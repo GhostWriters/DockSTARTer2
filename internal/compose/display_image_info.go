@@ -106,6 +106,114 @@ func (p *consoleEventProcessor) inspectPreviousImages(ctx context.Context) {
 	}
 }
 
+// staleImage returns, under status, the ID of the image svc's container runs when it
+// isn't the one its tag now points to on disk (pulled since, not recreated); "" otherwise.
+func (p *consoleEventProcessor) staleImage(svc string) string {
+	if p.command != statusCommand {
+		return ""
+	}
+	if _, ok := p.prevMeta[svc]; ok || p.prevGone[svc] {
+		return p.preRunImage[svc]
+	}
+	return ""
+}
+
+// splitByImage splits svcs, one image's services (sorted), by the image their
+// containers run, under status: a group for those on the image on disk and one for
+// each older image, in the order of their first service. Any other command keeps them
+// together.
+func (p *consoleEventProcessor) splitByImage(svcs []string) [][]string {
+	if p.command != statusCommand {
+		return [][]string{svcs}
+	}
+	var current []string
+	var older [][]string
+	index := map[string]int{}
+	for _, svc := range svcs {
+		id := p.staleImage(svc)
+		if id == "" {
+			current = append(current, svc)
+			continue
+		}
+		i, ok := index[id]
+		if !ok {
+			i = len(older)
+			index[id] = i
+			older = append(older, nil)
+		}
+		older[i] = append(older[i], svc)
+	}
+	out := older
+	if len(current) > 0 {
+		out = append(out, current)
+	}
+	slices.SortFunc(out, func(a, b []string) int { return strings.Compare(a[0], b[0]) })
+	return out
+}
+
+// staleImageInfoLines returns the info lines under an image for its services whose
+// containers run an older image than the one on disk (staleImage; svc is one of them):
+// the version they run, or that their image is removed (with verbose its version,
+// built, digest and source lines), and the image on disk as an update "on disk"; then
+// an update on the registry, "not pulled", as imageInfoLines shows it.
+func (p *consoleEventProcessor) staleImageInfoLines(imgName, svc string, termW int, verbose bool) []string {
+	prev, current := p.tagVersions(p.prevMeta[svc], p.imageMetaBefore[imgName])
+	// named is an image's name, its version or else its digest cut short (as an update
+	// is named), and, in brackets, its build date and note.
+	named := func(m imageMeta, note string) []infoPart {
+		name := infoPart{m.version, p.versionURL(imgName, m)}
+		if m.version == "" {
+			name = infoPart{shortDigest(m.digest), ""}
+		}
+		inner := strings.TrimPrefix(m.built+", "+note, ", ")
+		if name.text == "" {
+			return []infoPart{{inner, ""}}
+		}
+		return []infoPart{name, {" (" + inner + ")", ""}}
+	}
+	type field struct {
+		label string
+		value []infoPart
+	}
+	// What the container runs: its version and build date, just the build date for an
+	// image with no version, or that the image is removed; with verbose, as the other
+	// blocks show theirs, version, built, digest (its ID cut short when, its tag moved
+	// on, the image has none) and source each on a line.
+	fields := []field{{"version", []infoPart{{prev.version, p.versionURL(imgName, prev)}, {" (" + prev.built + ")", ""}}}}
+	switch {
+	case p.prevGone[svc]:
+		fields = []field{{"version", []infoPart{{"image removed", ""}}}}
+	case verbose:
+		id := field{"digest", []infoPart{{prev.digest, ""}}}
+		if prev.digest == "" {
+			id = field{"id", []infoPart{{shortDigest(prev.id), ""}}}
+		}
+		fields = []field{{"version", []infoPart{{prev.version, p.versionURL(imgName, prev)}}}, {"built", []infoPart{{prev.built, ""}}},
+			id, {"source", []infoPart{{prev.source, prev.source}}}}
+	case prev.version == "":
+		fields = []field{{"built", []infoPart{{prev.built, ""}}}}
+	case prev.built == "":
+		fields = []field{{"version", []infoPart{{prev.version, p.versionURL(imgName, prev)}}}}
+	}
+	fields = append(fields, field{"update", named(current, "on disk")})
+	if update := p.statusUpdateValue(imgName); update != nil {
+		fields = append(fields, field{"update", update})
+	}
+	labelW := 0
+	for _, f := range fields {
+		if f.value[0].text != "" {
+			labelW = max(labelW, len(f.label))
+		}
+	}
+	var lines []string
+	for _, f := range fields {
+		if f.value[0].text != "" {
+			lines = append(lines, p.infoLine(f.label, labelW, f.value, termW))
+		}
+	}
+	return lines
+}
+
 // broughtUp reports whether this run brought svc's container up: created, started
 // or recreated.
 func (p *consoleEventProcessor) broughtUp(svc string) bool {
@@ -282,8 +390,8 @@ func safeURL(raw string) string {
 // infoLine returns one info line: an "i" marker and Info in the status column, then
 // label: value one step in under image:, all but the value in DockerInfo, the value
 // padded to start labelW past the label's start. Each part of the value is linked to its
-// url when it has one (the URL style), else dim, except a version, build date, digest
-// or update, which are in the Version style linked or not: the hyperlink code underlines a
+// url when it has one (the URL style), else dim, except a version, build date, digest,
+// image ID or update, which are in the Version style linked or not: the hyperlink code underlines a
 // clickable one. A value too long for termW is cut: still linked when it
 // is a single linked part (a source URL), else dim and unlinked.
 func (p *consoleEventProcessor) infoLine(label string, labelW int, value []infoPart, termW int) string {
@@ -293,10 +401,10 @@ func (p *consoleEventProcessor) infoLine(label string, labelW int, value []infoP
 		strutil.Repeat(" ", 3*sectionChildIndentW) + "{{|DockerInfo|}}" + label + "{{[-]}}{{|DockerColon|}}:{{[-]}} " +
 		strutil.Repeat(" ", max(labelW-len(label), 0))
 	room := max(termW-timerReserveW-summaryHeaderIndentW-utf8.RuneCountInString(semstyle.ToPlain(prefix)), minDetailW)
-	// A version, build date or digest is in the Version style, so the block reads as Info
-	// labels and cyan values; the separators between them stay dim, a source link is in
-	// the URL style.
-	valued := label == "version" || label == "built" || label == "digest" || label == "update"
+	// A version, build date, digest, image ID or update is in the Version style, so the
+	// block reads as Info labels and cyan values; the separators between them stay dim, a
+	// source link is in the URL style.
+	valued := label == "version" || label == "built" || label == "digest" || label == "id" || label == "update"
 	var plain strings.Builder
 	for i := range value {
 		value[i].text = stripControl(value[i].text)

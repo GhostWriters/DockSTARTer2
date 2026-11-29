@@ -425,10 +425,16 @@ func (p *consoleEventProcessor) updateName(imgName string) infoPart {
 		}
 		return infoPart{v, p.versionURL(imgName, imageMeta{version: v, source: source})}
 	}
-	if _, hex, ok := strings.Cut(remote, ":"); ok && len(hex) > 12 {
-		return infoPart{"sha256:" + hex[:12], ""}
+	return infoPart{shortDigest(remote), ""}
+}
+
+// shortDigest returns a digest cut short to its first 12 hex characters, as an update
+// with no version is named; d as it is when it isn't longer.
+func shortDigest(d string) string {
+	if _, hex, ok := strings.Cut(d, ":"); ok && len(hex) > 12 {
+		return "sha256:" + hex[:12]
 	}
-	return infoPart{remote, ""}
+	return d
 }
 
 // updateDate returns imgName's update's date followed by ", " (its build date from
