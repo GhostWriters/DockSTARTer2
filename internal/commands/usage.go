@@ -72,11 +72,12 @@ func PrintHelp(ctx context.Context, target string) {
 // If target is specified, returns usage for that specific flag/command.
 func GetUsage(target string, noHeading bool) string {
 	var sb strings.Builder
-	// printStr writes one entry's lines. Description lines (one tab, then text)
-	// that follow each other form one paragraph, wrapped by paragraph(), so a
-	// description split over several source lines wraps evenly. Header lines and
+	// printStr writes one entry's lines. A description line (one tab, then text)
+	// is wrapped by paragraph(), together with the description lines that
+	// continue its sentence: those starting with a lowercase letter or "(". A
+	// line starting with a capital or a tag starts a new point. Header lines and
 	// hand-aligned lines (extra whitespace after the tab, e.g. the -M page list)
-	// are written as they are and end the paragraph.
+	// are written as they are.
 	printStr := func(lines ...string) {
 		var desc []string
 		flush := func() {
@@ -89,6 +90,9 @@ func GetUsage(target string, noHeading bool) string {
 		}
 		for _, s := range lines {
 			if len(s) > 1 && s[0] == '\t' && s[1] != ' ' && s[1] != '\t' {
+				if r := s[1]; len(desc) == 0 || !(r >= 'a' && r <= 'z' || r == '(') {
+					flush()
+				}
 				desc = append(desc, s)
 				continue
 			}
@@ -544,8 +548,8 @@ func GetUsage(target string, noHeading bool) string {
 			"	Apply a theme. No arg shows the current theme.",
 			"	  {{|UsageTheme|}}<themename>{{[-]}}: embedded theme   {{|UsageTheme|}}user:<themename>{{[-]}}: user themes folder",
 			"	  {{|UsageTheme|}}<path>.ds2theme{{[-]}} or {{|UsageTheme|}}file:<path>{{[-]}}: arbitrary file path",
-			"	This and the commands below marked with a connection-type list set that setting separately for",
-			"	{{|UsageOption|}}local{{[-]}}, {{|UsageOption|}}ssh{{[-]}}, and {{|UsageOption|}}web{{[-]}} sessions; omitting it targets all three. A value-taking",
+			"	This and the commands below marked with a connection-type list set that setting",
+			"	separately for {{|UsageOption|}}local{{[-]}}, {{|UsageOption|}}ssh{{[-]}}, and {{|UsageOption|}}web{{[-]}} sessions; omitting it targets all three. A value-taking",
 			"	command given only a type list shows the current value for those types.",
 			"	  {{|UsageOption|}}local{{[-]}}: DS2 run in a terminal on this machine (including one reached through a normal SSH login)",
 			"	  {{|UsageOption|}}ssh{{[-]}}: DS2's own SSH server   {{|UsageOption|}}web{{[-]}}: DS2's own web server",
