@@ -18,14 +18,11 @@ import (
 const usageParagraphWidth = 75
 
 // paragraph word-wraps text (which may contain semstyle "{{|Tag|}}...{{[-]}}"
-// markup, and/or a leading tab -- both are ignored by strings.Fields) to
-// usageParagraphWidth and returns each resulting line prefixed with a
-// leading tab, so long prose stays indented to match this file's
-// single-line "\tDescription" convention instead of soft-wrapping
-// unindented at the terminal's own width. A short text that already fits
-// returns as a single line, so this is safe to use unconditionally for
-// every description regardless of length, not just the ones that happen to
-// be long today.
+// markup) to usageParagraphWidth and returns each resulting line prefixed
+// with text's own leading indent ("\t" for a description, more for a
+// hand-aligned line, whose width shrinks by the extra indent), so long prose
+// stays indented instead of soft-wrapping unindented at the terminal's own
+// width. A short text that already fits returns as a single line.
 //
 // Unlike strutil.WordWrapToSlice, this measures each word's *visible*
 // width (via semstyle.StripTags) while keeping its tags intact in the
@@ -41,14 +38,19 @@ func paragraph(text string) []string {
 	if len(words) == 0 {
 		return nil
 	}
+	indent := text[:len(text)-len(strings.TrimLeft(text, " \t"))]
+	if indent == "" {
+		indent = "\t"
+	}
+	width := usageParagraphWidth - len(strings.TrimLeft(indent, "\t"))
 
 	var lines []string
 	currentLine := words[0]
 	currentWidth := len(semstyle.StripTags(words[0]))
 	for _, word := range words[1:] {
 		wordWidth := len(semstyle.StripTags(word))
-		if currentWidth+1+wordWidth > usageParagraphWidth {
-			lines = append(lines, "\t"+currentLine)
+		if currentWidth+1+wordWidth > width {
+			lines = append(lines, indent+currentLine)
 			currentLine = word
 			currentWidth = wordWidth
 		} else {
@@ -56,7 +58,7 @@ func paragraph(text string) []string {
 			currentWidth += 1 + wordWidth
 		}
 	}
-	lines = append(lines, "\t"+currentLine)
+	lines = append(lines, indent+currentLine)
 	return lines
 }
 
@@ -74,12 +76,15 @@ func GetUsage(target string, noHeading bool) string {
 	var sb strings.Builder
 	// printStr writes one entry's lines. Each description line (one tab, then
 	// text) is a whole paragraph or list item, wrapped by paragraph(); write a
-	// paragraph as one string and let it wrap. Header lines and hand-aligned
-	// lines (extra whitespace after the tab, e.g. the -M page list) are written
-	// as they are.
+	// paragraph as one string and let it wrap. A hand-aligned line (extra
+	// whitespace after the tab, e.g. the -M page list) is written as it is
+	// while it fits, keeping its spacing, and wrapped at its own indent when it
+	// doesn't. Header lines are written as they are.
 	printStr := func(lines ...string) {
 		for _, s := range lines {
-			if len(s) > 1 && s[0] == '\t' && s[1] != ' ' && s[1] != '\t' {
+			description := len(s) > 1 && s[0] == '\t'
+			aligned := description && (s[1] == ' ' || s[1] == '\t')
+			if description && (!aligned || len(semstyle.StripTags(s))-1 > usageParagraphWidth) {
 				for _, wrapped := range paragraph(s) {
 					sb.WriteString(wrapped + "\n")
 				}

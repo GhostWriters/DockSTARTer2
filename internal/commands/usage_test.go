@@ -13,10 +13,20 @@ func usageRows(target string) []string {
 }
 
 func TestUsageDescriptionsWrapAsParagraphs(t *testing.T) {
-	// Every wrapped description row fits the width.
+	// Every description row, hand-aligned ones too, fits the width.
 	for _, row := range usageRows("") {
-		if len(row) > 1 && row[0] == '\t' && row[1] != ' ' && len(row)-1 > usageParagraphWidth {
+		if len(row) > 1 && row[0] == '\t' && len(row)-1 > usageParagraphWidth {
 			t.Errorf("row wider than %d: %q", usageParagraphWidth, row)
+		}
+	}
+
+	// A long hand-aligned line wraps at its own indent.
+	slot := usageRows("--ansi-override")
+	for i, row := range slot {
+		if strings.HasPrefix(row, "\t  <slot>:") {
+			if i+1 >= len(slot) || !strings.HasPrefix(slot[i+1], "\t  ") || slot[i+1][3] == ' ' {
+				t.Errorf("--ansi-override <slot> line didn't wrap at its indent: %q", slot[i:])
+			}
 		}
 	}
 
