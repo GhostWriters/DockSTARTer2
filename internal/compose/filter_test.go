@@ -41,6 +41,50 @@ func TestResolveServiceFilter(t *testing.T) {
 	}
 }
 
+// Groups: a lone "+" or "-" combines the groups around it, left to right; each group
+// starts from every service and its words narrow it.
+func TestResolveServiceFilterGroups(t *testing.T) {
+	services := []string{"sonarr", "sonarr__4k", "radarr", "seerr", "nzbfast"}
+	for _, tc := range []struct {
+		words   []string
+		want    []string
+		removed []string
+	}{
+		// A leading "-": every service but these.
+		{[]string{"-", "sonarr"}, []string{"nzbfast", "radarr", "seerr", "sonarr__4k"}, []string{"sonarr"}},
+		{[]string{"-", "sonarr", "-", "radarr"}, []string{"nzbfast", "seerr", "sonarr__4k"}, []string{"radarr", "sonarr"}},
+		{[]string{"-", "service:sonarr,radarr"}, []string{"nzbfast", "seerr", "sonarr__4k"}, []string{"radarr", "sonarr"}},
+		// A group narrows; "+" adds the next.
+		{[]string{"sonarr", "+", "radarr"}, []string{"radarr", "sonarr"}, nil},
+		{[]string{"service:sonarr,sonarr__4k", "-", "sonarr__4k"}, []string{"sonarr"}, []string{"sonarr__4k"}},
+		// Left to right, no precedence: (sonarr + radarr) - radarr.
+		{[]string{"sonarr", "+", "radarr", "-", "radarr"}, []string{"sonarr"}, []string{"radarr"}},
+		// Names in one group are a list: "- sonarr radarr" removes both.
+		{[]string{"-", "sonarr", "radarr"}, []string{"nzbfast", "seerr", "sonarr__4k"}, []string{"radarr", "sonarr"}},
+		{[]string{"sonarr", "radarr"}, []string{"radarr", "sonarr"}, nil},
+		{[]string{"service:sonarr", "service:radarr"}, []string{"radarr", "sonarr"}, nil},
+		// A "-" group protects what it names, even when the first group left it out.
+		{[]string{"radarr", "-", "sonarr"}, []string{"radarr"}, []string{"sonarr"}},
+		// Re-added: no longer protected.
+		{[]string{"-", "sonarr", "+", "sonarr"}, []string{"nzbfast", "radarr", "seerr", "sonarr", "sonarr__4k"}, nil},
+	} {
+		res, err := resolveServiceFilter(tc.words, services, nil)
+		if err != nil {
+			t.Errorf("%v: %v", tc.words, err)
+			continue
+		}
+		removed := slices.Sorted(maps.Keys(res.Removed))
+		if !slices.Equal(res.Names, tc.want) || !slices.Equal(removed, tc.removed) {
+			t.Errorf("%v = %v removed %v, want %v removed %v", tc.words, res.Names, removed, tc.want, tc.removed)
+		}
+	}
+	// A "-" group's removal names the group, for the refusal.
+	res, _ := resolveServiceFilter([]string{"-", "sonarr"}, services, nil)
+	if res.Removed["sonarr"] != "- sonarr" {
+		t.Errorf("removed by %q, want - sonarr", res.Removed["sonarr"])
+	}
+}
+
 func TestResolveServiceFilterErrors(t *testing.T) {
 	services := []string{"sonarr", "radarr", "seerr"}
 	for _, tc := range []struct {
@@ -53,9 +97,18 @@ func TestResolveServiceFilterErrors(t *testing.T) {
 		{[]string{"service:"}, "empty name"},
 		{[]string{"service:sonarr,status:running"}, "looks like another filter"},
 		{[]string{"service:-sonar"}, "no service named sonar"},
-		// Two bare words keep only what both match: nothing.
-		{[]string{"service:radarr", "service:sonarr"}, "service:sonarr removed the last"},
+		// A plain name and a "-" for it leave nothing.
+		{[]string{"sonarr", "service:-sonarr"}, "service:-sonarr removed the last"},
 		{[]string{"service:-sonarr,radarr,seerr"}, "service:-sonarr,radarr,seerr removed the last"},
+		{[]string{"-", "service:sonarr,radarr,seerr"}, "- service:sonarr,radarr,seerr removed the last"},
+		// An operator needs a filter after it.
+		{[]string{"-"}, "- needs a filter after it"},
+		{[]string{"sonarr", "+"}, "+ needs a filter after it"},
+		{[]string{"-", "+", "sonarr"}, "- needs a filter after it"},
+		// A "+" that adds to every service changes nothing.
+		{[]string{"+", "sonarr"}, "+ sonarr adds to every service, so it changes nothing; to act on sonarr only, write sonarr"},
+		{[]string{"service:+sonarr"}, "service:+sonarr adds to every service, so it changes nothing; to act on sonarr only, write sonarr"},
+		{[]string{"service:+sonarr,radarr"}, "to act on sonarr and radarr only, write service:sonarr,radarr"},
 	} {
 		_, err := resolveServiceFilter(tc.words, services, nil)
 		if err == nil || !strings.Contains(semstyle.ToPlain(err.Error()), tc.want) {
@@ -113,6 +166,9 @@ func TestExcludedBack(t *testing.T) {
 		// Every direct dependent left is named; doplarrrs only through seerr is not.
 		{"update", DepsDefault, []string{"service:-sonarr"}, "service:-sonarr excludes sonarr, but notifier and seerr depend on it: add --no-deps, or exclude them too"},
 		{"update", DepsNone, []string{"service:-sonarr"}, ""},
+		// A "-" group protects as a "-" word does, and the refusal names the group.
+		{"update", DepsDefault, []string{"-", "sonarr"}, "- sonarr excludes sonarr, but notifier and seerr depend on it: add --no-deps, or exclude them too"},
+		{"update", DepsDefault, []string{"-", "sonarr", "seerr", "notifier", "doplarrrs"}, ""},
 		// doplarrrs brings back seerr and, through it, sonarr: one sentence.
 		{"update", DepsDefault, []string{"service:-sonarr,seerr,notifier"}, "service:-sonarr,seerr,notifier excludes seerr and sonarr, but doplarrrs depends on them: add --no-deps, or exclude doplarrrs too"},
 		{"update", DepsDefault, []string{"service:-sonarr,seerr,notifier,doplarrrs"}, ""},

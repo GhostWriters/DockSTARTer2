@@ -16,24 +16,43 @@ import (
 )
 
 // A filter word picks services by key: key:value, key:+value or key:-value, with a
-// comma list of values ("=" may stand for ":"). Words apply left to right to a set
-// that starts as every service: a bare word keeps only the services it matches, "+"
-// adds them, "-" removes them. A plain app name is a bare service: word.
+// comma list of values ("=" may stand for ":"). A plain app name is a bare service:
+// word. A lone "+" or "-" splits the words into groups, combined left to right: each group
+// starts as every service; its bare words keep only the services they match (words
+// with the same key forming one list), then its "+" words add services and its "-"
+// words remove them, in order; then "+" adds the next group's services to the result and
+// "-" removes them. A leading "+" or "-" applies to every service.
+
+// filterKeys are the keys a filter word can have.
+var filterKeys = []string{"service"}
 
 // filterResult is what a list of filter words resolves to.
 type filterResult struct {
 	Names   []string          // the services left, sorted
-	Removed map[string]string // service → the "-" word that removed it, unless a later "+" added it back
+	Removed map[string]string // service → the "-" word or group that removed it, unless it's in Names
 }
 
-// hasFilterWords reports whether args holds a filter word, one with a key.
+// hasFilterWords reports whether args holds filter syntax: a lone "+" or "-", or a
+// word with a key.
 func hasFilterWords(args []string) bool {
-	return slices.ContainsFunc(args, isFilterWord)
+	return slices.ContainsFunc(args, func(arg string) bool { return isSetOperator(arg) || isKeyWord(arg) })
 }
 
-func isFilterWord(arg string) bool {
-	return strings.ContainsAny(arg, ":=")
+// IsFilterWord reports whether arg is filter syntax a command that doesn't take filters
+// should refuse: a lone "+" or "-", or a word with a filter key (service:…).
+func IsFilterWord(arg string) bool {
+	if isSetOperator(arg) {
+		return true
+	}
+	if i := strings.IndexAny(arg, ":="); i > 0 {
+		return slices.Contains(filterKeys, strings.ToLower(arg[:i]))
+	}
+	return false
 }
+
+func isSetOperator(arg string) bool { return arg == "+" || arg == "-" }
+
+func isKeyWord(arg string) bool { return strings.ContainsAny(arg, ":=") }
 
 // The filter's messages are themed: filterTyped for what the user typed, filterService
 // for a service, filterFlag for a flag to add or drop.
@@ -54,7 +73,7 @@ func parseFilterWord(word string) (filterWord, error) {
 	value := word
 	if i := strings.IndexAny(word, ":="); i >= 0 {
 		w.key, value = strings.ToLower(word[:i]), word[i+1:]
-		if w.key != "service" {
+		if !slices.Contains(filterKeys, w.key) {
 			return w, fmt.Errorf("%s: unknown filter %s; the filter that works is %s", filterTyped(word), filterTyped(w.key), filterTyped("service"))
 		}
 	}
@@ -71,7 +90,7 @@ func parseFilterWord(word string) (filterWord, error) {
 		switch {
 		case item == "":
 			return w, fmt.Errorf("%s has an empty name", filterTyped(word))
-		case isFilterWord(item):
+		case isKeyWord(item):
 			return w, fmt.Errorf("%s: %s looks like another filter; separate filters with a space", filterTyped(word), filterTyped(item))
 		}
 		w.values = append(w.values, item)
@@ -79,9 +98,17 @@ func parseFilterWord(word string) (filterWord, error) {
 	return w, nil
 }
 
-// resolveServiceFilter applies words, in order, to services: every service in the
-// project except profiled ones, the services with a Compose profile, which DS2 never
-// runs. It fails on a malformed word, a name no service has, a profiled service, or a
+// addsNothing is the error for a "+" (text) that would add to every service and so
+// change nothing; it was almost certainly meant to keep only names, written as only.
+func addsNothing(text, only string, names []string) error {
+	return fmt.Errorf("%s adds to every service, so it changes nothing; to act on %s only, write %s",
+		filterTyped(text), filterServiceList(names), filterTyped(only))
+}
+
+// resolveServiceFilter applies words, groups and their words in order, to services: every
+// service in the project except profiled ones, the services with a Compose profile,
+// which DS2 never runs. It fails on a malformed word, a name no service has, a profiled
+// service, a "+" or "-" with no filter after it, a "+" that adds to every service, or a
 // result with no services, which would otherwise reach compose as "every service".
 func resolveServiceFilter(words, services, profiled []string) (filterResult, error) {
 	all := slices.Sorted(slices.Values(services))
@@ -93,55 +120,145 @@ func resolveServiceFilter(words, services, profiled []string) (filterResult, err
 	for _, s := range profiled {
 		profiledLower[strings.ToLower(s)] = true
 	}
-
 	res := filterResult{Removed: map[string]string{}}
-	current := map[string]bool{}
-	for _, s := range all {
-		current[s] = true
+
+	// evalGroup applies one group's words to every service, and returns what's left and
+	// the word or words that removed the last service, if any did. The bare words go
+	// first: those with the same key are one list (a service has one name, so "and"
+	// between them would always be empty), each key's list narrowing the set; then the
+	// "+" and "-" words, in order.
+	evalGroup := func(ws []string) (map[string]bool, string, error) {
+		type keyList struct {
+			words   []string
+			matched map[string]bool
+		}
+		type opWord struct {
+			word    string
+			w       filterWord
+			matched map[string]bool
+		}
+		var lists []*keyList
+		byKey := map[string]*keyList{}
+		var ops []opWord
+		for _, word := range ws {
+			w, err := parseFilterWord(word)
+			if err != nil {
+				return nil, "", err
+			}
+			matched := map[string]bool{}
+			for _, v := range w.values {
+				name, ok := byLower[strings.ToLower(v)]
+				switch {
+				case !ok && profiledLower[strings.ToLower(v)]:
+					return nil, "", fmt.Errorf("%s: %s has a Compose profile, and {{|ApplicationName|}}%s{{[-]}} doesn't run profiled services", filterTyped(word), filterService(v), version.ApplicationName)
+				case !ok:
+					return nil, "", fmt.Errorf("%s: there's no service named %s", filterTyped(word), filterTyped(v))
+				}
+				matched[name] = true
+			}
+			if w.op != 0 {
+				ops = append(ops, opWord{word, w, matched})
+				continue
+			}
+			l := byKey[w.key]
+			if l == nil {
+				l = &keyList{matched: map[string]bool{}}
+				byKey[w.key] = l
+				lists = append(lists, l)
+			}
+			l.words = append(l.words, word)
+			maps.Copy(l.matched, matched)
+		}
+
+		current := map[string]bool{}
+		for _, s := range all {
+			current[s] = true
+		}
+		emptiedBy := ""
+		for _, l := range lists {
+			hadServices := len(current) > 0
+			for _, s := range all {
+				if !l.matched[s] {
+					delete(current, s)
+				}
+			}
+			if hadServices && len(current) == 0 {
+				emptiedBy = strings.Join(l.words, " ")
+			}
+		}
+		for _, o := range ops {
+			if o.w.op == '+' && len(current) == len(all) {
+				only := strings.Join(o.w.values, ",")
+				if len(o.w.values) > 1 {
+					only = "service:" + only
+				}
+				return nil, "", addsNothing(o.word, only, o.w.values)
+			}
+			hadServices := len(current) > 0
+			for s := range o.matched {
+				if o.w.op == '+' {
+					current[s] = true
+				} else {
+					delete(current, s)
+					res.Removed[s] = o.word // protected, even if already left out
+				}
+			}
+			if hadServices && len(current) == 0 {
+				emptiedBy = o.word
+			}
+		}
+		return current, emptiedBy, nil
 	}
-	emptiedBy := ""
-	for _, word := range words {
-		w, err := parseFilterWord(word)
+
+	// The groups: the first, with no operator (empty when the words start with one), and
+	// one for each "+" or "-" with the words after it.
+	type group struct {
+		op    string
+		words []string
+	}
+	groups := []group{{}}
+	for i, word := range words {
+		if isSetOperator(word) {
+			if i == len(words)-1 || isSetOperator(words[i+1]) {
+				return res, fmt.Errorf("%s needs a filter after it", filterTyped(word))
+			}
+			groups = append(groups, group{op: word})
+			continue
+		}
+		groups[len(groups)-1].words = append(groups[len(groups)-1].words, word)
+	}
+
+	result, emptiedBy, err := evalGroup(groups[0].words)
+	if err != nil {
+		return res, err
+	}
+	for _, gr := range groups[1:] {
+		text := gr.op + " " + strings.Join(gr.words, " ")
+		if gr.op == "+" && len(result) == len(all) {
+			return res, addsNothing(text, strings.Join(gr.words, " "), gr.words)
+		}
+		matched, _, err := evalGroup(gr.words)
 		if err != nil {
 			return res, err
 		}
-		hadServices := len(current) > 0
-		matched := map[string]bool{}
-		for _, v := range w.values {
-			name, ok := byLower[strings.ToLower(v)]
-			switch {
-			case !ok && profiledLower[strings.ToLower(v)]:
-				return res, fmt.Errorf("%s: %s has a Compose profile, and {{|ApplicationName|}}%s{{[-]}} doesn't run profiled services", filterTyped(word), filterService(v), version.ApplicationName)
-			case !ok:
-				return res, fmt.Errorf("%s: there's no service named %s", filterTyped(word), filterTyped(v))
-			}
-			matched[name] = true
-		}
-		for _, s := range all {
-			switch w.op {
-			case 0:
-				if !matched[s] {
-					delete(current, s)
-				}
-			case '+':
-				if matched[s] {
-					current[s] = true
-					delete(res.Removed, s)
-				}
-			case '-':
-				if matched[s] {
-					delete(current, s)
-					res.Removed[s] = word
-				}
+		hadServices := len(result) > 0
+		for s := range matched {
+			switch gr.op {
+			case "+":
+				result[s] = true
+			case "-":
+				delete(result, s)
+				res.Removed[s] = text // protected, even if already left out
 			}
 		}
-		if hadServices && len(current) == 0 {
-			emptiedBy = word
+		if hadServices && len(result) == 0 {
+			emptiedBy = text
 		}
 	}
 	for _, s := range all {
-		if current[s] {
+		if result[s] {
 			res.Names = append(res.Names, s)
+			delete(res.Removed, s)
 		}
 	}
 	if len(res.Names) == 0 {
@@ -156,7 +273,7 @@ func resolveServiceFilter(words, services, profiled []string) (filterResult, err
 // applyServiceFilter resolves words against the services the next merge will produce
 // and returns the services left, after showing the filter and what it resolved to.
 // It logs and returns a reportedError when the filter doesn't resolve, or when command
-// would bring back a service a "-" word removed.
+// would bring back a service a "-" word or group removed.
 func applyServiceFilter(ctx context.Context, command string, deps DepsMode, words []string) ([]string, error) {
 	fail := func(err error) ([]string, error) {
 		logger.Error(ctx, "Can't apply the filter: %s", err.Error())
@@ -193,8 +310,8 @@ func applyServiceFilter(ctx context.Context, command string, deps DepsMode, word
 }
 
 // excludedBack returns an error when command would still act on a service a "-" word
-// removed, through the dependencies or dependents it brings with the services left.
-// It names every service left that brings one back, in one sentence for each word
+// or group removed, through the dependencies or dependents it brings with the services
+// left. It names every service left that brings one back, in one sentence for each word
 // and set of services.
 func excludedBack(project *types.Project, command string, deps DepsMode, res filterResult) error {
 	if len(res.Removed) == 0 {

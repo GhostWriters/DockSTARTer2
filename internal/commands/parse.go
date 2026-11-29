@@ -8,11 +8,30 @@ import (
 
 	"github.com/spf13/pflag"
 
+	"DockSTARTer2/internal/compose"
 	"DockSTARTer2/internal/strutil"
 	"DockSTARTer2/internal/version"
 )
 
 var ErrHelp = errors.New("help shown")
+
+// isFlag reports whether arg is an option: it starts with "-" and isn't a lone "-",
+// which is a word like any other (a filter's subtract).
+func isFlag(arg string) bool {
+	return strings.HasPrefix(arg, "-") && arg != "-"
+}
+
+// refusesFilters lists the commands that take app or container names but no filters
+// yet, so filter syntax (compose.IsFilterWord) given to them is a parse error.
+var refusesFilters = map[string]bool{
+	"-a": true, "--add": true,
+	"-r": true, "--remove": true,
+	"-s": true, "--status": true,
+	"--status-enable": true, "--status-disable": true,
+	"--env-appvars": true, "--env-appvars-lines": true,
+	"--start": true, "--stop": true, "--restart": true,
+	"--logs": true,
+}
 
 // ParseError wraps argument parsing errors to provide rich output matching bash script style
 type ParseError struct {
@@ -171,7 +190,7 @@ func Parse(args []string) ([]CommandGroup, error) {
 	for i < len(expandedArgs) {
 		arg := expandedArgs[i]
 
-		if !strings.HasPrefix(arg, "-") {
+		if !isFlag(arg) {
 			return nil, &ParseError{Args: expandedArgs, Index: i, Message: fmt.Sprintf("invalid option '%s'", arg), FailingCommand: lastCommand}
 		}
 
@@ -216,6 +235,7 @@ func Parse(args []string) ([]CommandGroup, error) {
 		// checks below (which look at the *next* token) must not apply.
 		hasEqualsValue := arg != cmd
 		i++
+		argStart := i // where this command's arguments start in expandedArgs
 
 		consumesUntilDash := false
 
@@ -224,14 +244,14 @@ func Parse(args []string) ([]CommandGroup, error) {
 			"--env-appvars", "--env-appvars-lines",
 			"-s", "--status",
 			"--status-enable", "--status-disable":
-			if !hasEqualsValue && (i >= len(expandedArgs) || strings.HasPrefix(expandedArgs[i], "-")) {
+			if !hasEqualsValue && (i >= len(expandedArgs) || isFlag(expandedArgs[i])) {
 				return nil, &ParseError{Args: expandedArgs, Index: i - 1, FailingCommand: cmd, Message: fmt.Sprintf("Command %s requires one or more application names.", cmd)}
 			}
 			consumesUntilDash = true
 
 		case "--env-get", "--env-get-line", "--env-get-line-regex", "--env-get-literal",
 			"--env-get-lower", "--env-get-lower-line", "--env-get-lower-literal":
-			if !hasEqualsValue && (i >= len(expandedArgs) || strings.HasPrefix(expandedArgs[i], "-")) {
+			if !hasEqualsValue && (i >= len(expandedArgs) || isFlag(expandedArgs[i])) {
 				return nil, &ParseError{Args: expandedArgs, Index: i - 1, FailingCommand: cmd, Message: fmt.Sprintf("Command %s requires one or more variable names.", cmd)}
 			}
 			consumesUntilDash = true
@@ -243,20 +263,20 @@ func Parse(args []string) ([]CommandGroup, error) {
 			consumesUntilDash = true
 
 		case "--start", "--stop", "--restart":
-			if i >= len(expandedArgs) || strings.HasPrefix(expandedArgs[i], "-") {
+			if i >= len(expandedArgs) || isFlag(expandedArgs[i]) {
 				return nil, &ParseError{Args: expandedArgs, Index: i - 1, FailingCommand: cmd, Message: fmt.Sprintf("Command %s requires at least one container name.", cmd)}
 			}
 			consumesUntilDash = true
 
 		case "--logs":
-			if i >= len(expandedArgs) || strings.HasPrefix(expandedArgs[i], "-") {
+			if i >= len(expandedArgs) || isFlag(expandedArgs[i]) {
 				return nil, &ParseError{Args: expandedArgs, Index: i - 1, FailingCommand: cmd, Message: fmt.Sprintf("Command %s requires a container name.", cmd)}
 			}
 			currentGroup.Args = append(currentGroup.Args, expandedArgs[i])
 			i++
 
 		case "-c", "--compose":
-			if i < len(expandedArgs) && !strings.HasPrefix(expandedArgs[i], "-") {
+			if i < len(expandedArgs) && !isFlag(expandedArgs[i]) {
 				sub := expandedArgs[i]
 				validSubs := map[string]bool{
 					"pull": true, "up": true, "down": true, "stop": true, "start": true, "restart": true, "update": true,
@@ -276,7 +296,7 @@ func Parse(args []string) ([]CommandGroup, error) {
 		case "-t", "--test", "--man", "--config-pm", "--config-folder", "--config-compose-folder",
 			"--edit-app", "--start-edit-app",
 			"--env-edit", "--env-edit-lower", "--env-appfiles":
-			if i >= len(expandedArgs) || strings.HasPrefix(expandedArgs[i], "-") {
+			if i >= len(expandedArgs) || isFlag(expandedArgs[i]) {
 				return nil, &ParseError{Args: expandedArgs, Index: i - 1, FailingCommand: cmd, Message: fmt.Sprintf("Command %s requires an argument.", cmd)}
 			}
 			currentGroup.Args = append(currentGroup.Args, expandedArgs[i])
@@ -290,7 +310,7 @@ func Parse(args []string) ([]CommandGroup, error) {
 			// An optional value, then an optional connection-type list (see
 			// splitThemeValueArgs).
 			for range 2 {
-				if i < len(expandedArgs) && !strings.HasPrefix(expandedArgs[i], "-") {
+				if i < len(expandedArgs) && !isFlag(expandedArgs[i]) {
 					currentGroup.Args = append(currentGroup.Args, expandedArgs[i])
 					i++
 				} else {
@@ -308,19 +328,19 @@ func Parse(args []string) ([]CommandGroup, error) {
 			"--theme-menu-brackets", "--theme-no-menu-brackets",
 			"--theme-show-preview", "--theme-no-show-preview":
 			// An optional connection-type list.
-			if i < len(expandedArgs) && !strings.HasPrefix(expandedArgs[i], "-") {
+			if i < len(expandedArgs) && !isFlag(expandedArgs[i]) {
 				currentGroup.Args = append(currentGroup.Args, expandedArgs[i])
 				i++
 			}
 
 		case "-S", "--select", "--menu-config-app-select", "--menu-app-select":
-			if i < len(expandedArgs) && !strings.HasPrefix(expandedArgs[i], "-") {
+			if i < len(expandedArgs) && !isFlag(expandedArgs[i]) {
 				currentGroup.Args = append(currentGroup.Args, expandedArgs[i])
 				i++
 			}
 
 		case "-M", "--menu":
-			if i < len(expandedArgs) && !strings.HasPrefix(expandedArgs[i], "-") {
+			if i < len(expandedArgs) && !isFlag(expandedArgs[i]) {
 				sub := expandedArgs[i]
 				validSubs := map[string]bool{
 					"main": true, "config": true, "options": true,
@@ -338,13 +358,13 @@ func Parse(args []string) ([]CommandGroup, error) {
 
 		case "--disconnect":
 			// Optional target: all, web, ssh, ip:port, or a bare port number.
-			if i < len(expandedArgs) && !strings.HasPrefix(expandedArgs[i], "-") {
+			if i < len(expandedArgs) && !isFlag(expandedArgs[i]) {
 				currentGroup.Args = append(currentGroup.Args, expandedArgs[i])
 				i++
 			}
 
 		case "--server":
-			if i < len(expandedArgs) && !strings.HasPrefix(expandedArgs[i], "-") {
+			if i < len(expandedArgs) && !isFlag(expandedArgs[i]) {
 				sub := expandedArgs[i]
 				validSubs := map[string]bool{
 					"status": true, "start": true, "start-ssh": true, "start-web": true,
@@ -366,7 +386,7 @@ func Parse(args []string) ([]CommandGroup, error) {
 					maxExtra = 3
 				}
 				for count := 0; count < maxExtra; count++ {
-					if i < len(expandedArgs) && !strings.HasPrefix(expandedArgs[i], "-") {
+					if i < len(expandedArgs) && !isFlag(expandedArgs[i]) {
 						arg := expandedArgs[i]
 						// Accept empty string ("") or numeric value; reject anything else.
 						if arg != "" {
@@ -381,20 +401,20 @@ func Parse(args []string) ([]CommandGroup, error) {
 					}
 				}
 				// disconnect also takes an optional non-numeric target arg
-				if sub == "disconnect" && i < len(expandedArgs) && !strings.HasPrefix(expandedArgs[i], "-") {
+				if sub == "disconnect" && i < len(expandedArgs) && !isFlag(expandedArgs[i]) {
 					currentGroup.Args = append(currentGroup.Args, expandedArgs[i])
 					i++
 				}
 			}
 
 		case "--theme-extract":
-			if i >= len(expandedArgs) || strings.HasPrefix(expandedArgs[i], "-") {
+			if i >= len(expandedArgs) || isFlag(expandedArgs[i]) {
 				return nil, &ParseError{Args: expandedArgs, Index: i - 1, FailingCommand: cmd, Message: fmt.Sprintf("Command %s requires a theme name.", cmd)}
 			}
 			currentGroup.Args = append(currentGroup.Args, expandedArgs[i])
 			i++
 			for count := 0; count < 2; count++ {
-				if i < len(expandedArgs) && !strings.HasPrefix(expandedArgs[i], "-") {
+				if i < len(expandedArgs) && !isFlag(expandedArgs[i]) {
 					currentGroup.Args = append(currentGroup.Args, expandedArgs[i])
 					i++
 				} else {
@@ -409,7 +429,7 @@ func Parse(args []string) ([]CommandGroup, error) {
 			// meaning "all". <ref> uses the same vocabulary as ui.theme
 			// ("user:"/"file:"/"embedded:"/"repo:"/bare-name).
 			for range 3 {
-				if i < len(expandedArgs) && !strings.HasPrefix(expandedArgs[i], "-") {
+				if i < len(expandedArgs) && !isFlag(expandedArgs[i]) {
 					currentGroup.Args = append(currentGroup.Args, expandedArgs[i])
 					i++
 				} else {
@@ -427,7 +447,7 @@ func Parse(args []string) ([]CommandGroup, error) {
 			// Up to two args, in any order (see splitTintTypeElementArgs);
 			// either or both may be omitted, meaning "all".
 			for range 2 {
-				if i < len(expandedArgs) && !strings.HasPrefix(expandedArgs[i], "-") {
+				if i < len(expandedArgs) && !isFlag(expandedArgs[i]) {
 					currentGroup.Args = append(currentGroup.Args, expandedArgs[i])
 					i++
 				} else {
@@ -445,7 +465,7 @@ func Parse(args []string) ([]CommandGroup, error) {
 			// sorts each by shape (a source filter's parts all end with
 			// ":") and joins same-kind ones together. Just capture every
 			// non-flag token here.
-			for i < len(expandedArgs) && !strings.HasPrefix(expandedArgs[i], "-") {
+			for i < len(expandedArgs) && !isFlag(expandedArgs[i]) {
 				currentGroup.Args = append(currentGroup.Args, expandedArgs[i])
 				i++
 			}
@@ -453,41 +473,41 @@ func Parse(args []string) ([]CommandGroup, error) {
 		case "--ansi-override":
 			// <slot> <value> are both required; the trailing connection-type
 			// arg is optional (omitted means "all"), same as --tint.
-			if i >= len(expandedArgs) || strings.HasPrefix(expandedArgs[i], "-") {
+			if i >= len(expandedArgs) || isFlag(expandedArgs[i]) {
 				return nil, &ParseError{Args: expandedArgs, Index: i - 1, FailingCommand: cmd, Message: fmt.Sprintf("Command %s requires a color slot name.", cmd)}
 			}
 			currentGroup.Args = append(currentGroup.Args, expandedArgs[i])
 			i++
-			if i >= len(expandedArgs) || strings.HasPrefix(expandedArgs[i], "-") {
+			if i >= len(expandedArgs) || isFlag(expandedArgs[i]) {
 				return nil, &ParseError{Args: expandedArgs, Index: i - 1, FailingCommand: cmd, Message: fmt.Sprintf("Command %s requires a value (a color, or \"none\" to clear).", cmd)}
 			}
 			currentGroup.Args = append(currentGroup.Args, expandedArgs[i])
 			i++
-			if i < len(expandedArgs) && !strings.HasPrefix(expandedArgs[i], "-") {
+			if i < len(expandedArgs) && !isFlag(expandedArgs[i]) {
 				currentGroup.Args = append(currentGroup.Args, expandedArgs[i])
 				i++
 			}
 
 		case "--theme-extract-all":
-			if i < len(expandedArgs) && !strings.HasPrefix(expandedArgs[i], "-") {
+			if i < len(expandedArgs) && !isFlag(expandedArgs[i]) {
 				currentGroup.Args = append(currentGroup.Args, expandedArgs[i])
 				i++
 			}
 
 		case "--app-template-extract", "--app-template-new":
-			if i >= len(expandedArgs) || strings.HasPrefix(expandedArgs[i], "-") {
+			if i >= len(expandedArgs) || isFlag(expandedArgs[i]) {
 				return nil, &ParseError{Args: expandedArgs, Index: i - 1, FailingCommand: cmd, Message: fmt.Sprintf("Command %s requires an app name.", cmd)}
 			}
 			currentGroup.Args = append(currentGroup.Args, expandedArgs[i])
 			i++
-			if i < len(expandedArgs) && !strings.HasPrefix(expandedArgs[i], "-") {
+			if i < len(expandedArgs) && !isFlag(expandedArgs[i]) {
 				currentGroup.Args = append(currentGroup.Args, expandedArgs[i])
 				i++
 			}
 
 		case "-u", "--update", "--update-app", "--update-templates", "-V", "--version":
 			for count := 0; count < 2; count++ {
-				if i < len(expandedArgs) && !strings.HasPrefix(expandedArgs[i], "-") {
+				if i < len(expandedArgs) && !isFlag(expandedArgs[i]) {
 					currentGroup.Args = append(currentGroup.Args, expandedArgs[i])
 					i++
 				} else {
@@ -496,7 +516,7 @@ func Parse(args []string) ([]CommandGroup, error) {
 			}
 
 		case "-h", "--help":
-			if i < len(expandedArgs) && strings.HasPrefix(expandedArgs[i], "-") {
+			if i < len(expandedArgs) && isFlag(expandedArgs[i]) {
 				currentGroup.Args = append(currentGroup.Args, expandedArgs[i])
 				i++
 			}
@@ -525,11 +545,19 @@ func Parse(args []string) ([]CommandGroup, error) {
 		if consumesUntilDash {
 			for i < len(expandedArgs) {
 				nextArg := expandedArgs[i]
-				if strings.HasPrefix(nextArg, "-") {
+				if isFlag(nextArg) {
 					break
 				}
 				currentGroup.Args = append(currentGroup.Args, nextArg)
 				i++
+			}
+		}
+
+		if refusesFilters[cmd] {
+			for k, a := range currentGroup.Args {
+				if compose.IsFilterWord(a) {
+					return nil, &ParseError{Args: expandedArgs, Index: argStart + k, FailingCommand: cmd, Message: "%c doesn't support filters."}
+				}
 			}
 		}
 

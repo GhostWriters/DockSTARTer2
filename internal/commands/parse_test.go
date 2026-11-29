@@ -1,6 +1,11 @@
 package commands
 
-import "testing"
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+)
 
 // TestParseTintArgCounts checks --tint parses with no args (status) and with
 // a ref plus optional type/element args.
@@ -28,6 +33,49 @@ func TestParseTintArgCounts(t *testing.T) {
 func TestParseTintRejectsExplicitRemoteCLI(t *testing.T) {
 	if _, err := Parse([]string{"--tint", "embedded:ansi", "web", "cli:"}); err == nil {
 		t.Error("--tint embedded:ansi web cli: parsed without error")
+	}
+}
+
+// A lone "-" is a word, not an option: -c passes it on with the rest of its filter;
+// options around it still parse.
+func TestParseLoneDashIsAWord(t *testing.T) {
+	groups, err := Parse([]string{"-y", "-c", "update", "-", "sonarr", "+", "service:radarr", "-v"})
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if len(groups) != 2 || groups[0].Command != "-c" || strings.Join(groups[0].Args, " ") != "update - sonarr + service:radarr" {
+		t.Errorf("groups = %+v, want -c with update - sonarr + service:radarr, then -v", groups)
+	}
+	if !slices.Contains(groups[0].Flags, "-y") {
+		t.Errorf("-c flags = %v, want -y", groups[0].Flags)
+	}
+}
+
+// Commands that take names but no filters refuse filter syntax, the caret on the word.
+func TestParseRefusesFiltersElsewhere(t *testing.T) {
+	for _, tc := range []struct {
+		args  []string
+		index int
+	}{
+		{[]string{"-r", "-"}, 1},
+		{[]string{"-a", "sonarr", "+"}, 2},
+		{[]string{"--stop", "service:sonarr"}, 1},
+		{[]string{"--logs", "service:sonarr"}, 1},
+		{[]string{"-s", "radarr", "Service=sonarr"}, 2},
+		{[]string{"--status-enable", "-"}, 1},
+		{[]string{"--env-appvars", "radarr", "+"}, 2},
+	} {
+		_, err := Parse(tc.args)
+		var pe *ParseError
+		if !errors.As(err, &pe) || pe.Index != tc.index || pe.Message != "%c doesn't support filters." {
+			t.Errorf("Parse(%v) = %v, want the filters error at %d", tc.args, err, tc.index)
+		}
+	}
+	// Colons that aren't filter keys are left to the commands that take them.
+	for _, args := range [][]string{{"--env-set", "SONARR__TAG=develop"}, {"-a", "sonarr"}} {
+		if _, err := Parse(args); err != nil {
+			t.Errorf("Parse(%v): %v", args, err)
+		}
 	}
 }
 
