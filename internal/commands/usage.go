@@ -18,14 +18,11 @@ import (
 const usageParagraphWidth = 75
 
 // paragraph word-wraps text (which may contain semstyle "{{|Tag|}}...{{[-]}}"
-// markup, and/or a leading tab -- both are ignored by strings.Fields) to
-// usageParagraphWidth and returns each resulting line prefixed with a
-// leading tab, so long prose stays indented to match this file's
-// single-line "\tDescription" convention instead of soft-wrapping
-// unindented at the terminal's own width. A short text that already fits
-// returns as a single line, so this is safe to use unconditionally for
-// every description regardless of length, not just the ones that happen to
-// be long today.
+// markup) to usageParagraphWidth and returns each resulting line prefixed
+// with text's own leading indent ("\t" for a description, more for a
+// hand-aligned line, whose width shrinks by the extra indent), so long prose
+// stays indented instead of soft-wrapping unindented at the terminal's own
+// width. A short text that already fits returns as a single line.
 //
 // Unlike strutil.WordWrapToSlice, this measures each word's *visible*
 // width (via semstyle.StripTags) while keeping its tags intact in the
@@ -41,14 +38,19 @@ func paragraph(text string) []string {
 	if len(words) == 0 {
 		return nil
 	}
+	indent := text[:len(text)-len(strings.TrimLeft(text, " \t"))]
+	if indent == "" {
+		indent = "\t"
+	}
+	width := usageParagraphWidth - len(strings.TrimLeft(indent, "\t"))
 
 	var lines []string
 	currentLine := words[0]
 	currentWidth := len(semstyle.StripTags(words[0]))
 	for _, word := range words[1:] {
 		wordWidth := len(semstyle.StripTags(word))
-		if currentWidth+1+wordWidth > usageParagraphWidth {
-			lines = append(lines, "\t"+currentLine)
+		if currentWidth+1+wordWidth > width {
+			lines = append(lines, indent+currentLine)
 			currentLine = word
 			currentWidth = wordWidth
 		} else {
@@ -56,7 +58,7 @@ func paragraph(text string) []string {
 			currentWidth += 1 + wordWidth
 		}
 	}
-	lines = append(lines, "\t"+currentLine)
+	lines = append(lines, indent+currentLine)
 	return lines
 }
 
@@ -72,23 +74,17 @@ func PrintHelp(ctx context.Context, target string) {
 // If target is specified, returns usage for that specific flag/command.
 func GetUsage(target string, noHeading bool) string {
 	var sb strings.Builder
+	// printStr writes one entry's lines. Each description line (one tab, then
+	// text) is a whole paragraph or list item, wrapped by paragraph(); write a
+	// paragraph as one string and let it wrap. A hand-aligned line (extra
+	// whitespace after the tab, e.g. the -M page list) is written as it is
+	// while it fits, keeping its spacing, and wrapped at its own indent when it
+	// doesn't. Header lines are written as they are.
 	printStr := func(lines ...string) {
 		for _, s := range lines {
-			// By convention every plain description line in this file
-			// starts with exactly one tab followed directly by text (flag/
-			// command header lines don't); route those through paragraph()
-			// uniformly so a description that's grown too long to fit on
-			// one line wraps indented instead of falling back to the
-			// terminal's own unindented soft-wrap. A short description
-			// that already fits comes back unchanged. A handful of lines
-			// (e.g. the -M --menu page list) use extra whitespace after
-			// the tab to hand-align a sub-list -- paragraph()'s
-			// strings.Fields-based rebuild would silently collapse that
-			// alignment down to a single tab even when the line is short
-			// enough to never actually need wrapping, so those are left
-			// untouched by requiring the tab be immediately followed by
-			// non-whitespace.
-			if len(s) > 1 && s[0] == '\t' && s[1] != ' ' && s[1] != '\t' {
+			description := len(s) > 1 && s[0] == '\t'
+			aligned := description && (s[1] == ' ' || s[1] == '\t')
+			if description && (!aligned || len(semstyle.StripTags(s))-1 > usageParagraphWidth) {
 				for _, wrapped := range paragraph(s) {
 					sb.WriteString(wrapped + "\n")
 				}
@@ -220,15 +216,11 @@ func GetUsage(target string, noHeading bool) string {
 	if match("-c", "--compose") {
 		printStr(
 			"{{|UsageCommand|}}-c --compose{{[-]}} < {{|UsageOption|}}pull{{[-]}} | {{|UsageOption|}}up{{[-]}} | {{|UsageOption|}}down{{[-]}} | {{|UsageOption|}}stop{{[-]}} | {{|UsageOption|}}start{{[-]}} | {{|UsageOption|}}restart{{[-]}} | {{|UsageOption|}}create{{[-]}} | {{|UsageOption|}}rm{{[-]}} | {{|UsageOption|}}kill{{[-]}} | {{|UsageOption|}}pause{{[-]}} | {{|UsageOption|}}unpause{{[-]}} | {{|UsageOption|}}update{{[-]}} > [{{|UsageApp|}}<app>{{[-]}} ...]{{[-]}}",
-			"	Run docker compose commands. If no command is given, it does an '{{|UsageOption|}}update{{[-]}}'.",
-			"	The '{{|UsageOption|}}update{{[-]}}' command is the same as a '{{|UsageOption|}}pull{{[-]}}' followed by an '{{|UsageOption|}}up{{[-]}}'",
+			"	Run docker compose commands. If no command is given, it does an '{{|UsageOption|}}update{{[-]}}'. The '{{|UsageOption|}}update{{[-]}}' command is the same as a '{{|UsageOption|}}pull{{[-]}}' followed by an '{{|UsageOption|}}up{{[-]}}'.",
 			"{{|UsageCommand|}}-c --compose{{[-]}} {{|UsageOption|}}run{{[-]}} {{|UsageApp|}}<job>{{[-]}}",
 			"	Run a job from the compose files now, after starting its dependencies, and show its output",
 			"{{|UsageCommand|}}-c --compose{{[-]}} {{|UsageOption|}}status{{[-]}} [{{|UsageApp|}}<app>{{[-]}} ...]{{[-]}}",
-			"	Show the state of the services, networks, models and jobs without changing anything: each in the group",
-			"	of its state, with the state and log of any service crashing, failed to start or exited with an error,",
-			"	watched for a few seconds to catch a crash loop, what holds a port one couldn't bind, and the images",
-			"	whose registry has a newer image for their tag, without pulling it",
+			"	Show the state of the services, networks, models and jobs without changing anything: each in the group of its state, with the state and log of any service crashing, failed to start or exited with an error, watched for a few seconds to catch a crash loop, what holds a port one couldn't bind, and the images whose registry has a newer image for their tag, without pulling it",
 			"{{|UsageCommand|}}-c --compose{{[-]}} < {{|UsageOption|}}generate{{[-]}} | {{|UsageOption|}}merge{{[-]}} >{{[-]}}",
 			"	Generates the '{{|UsageFile|}}docker-compose.yml{{[-]}}' file",
 		)
@@ -288,16 +280,10 @@ func GetUsage(target string, noHeading bool) string {
 			"	Sets which panel shows below the menus (see {{|UsageCommand|}}-T{{[-]}} for connection types).",
 			"{{|UsageCommand|}}--config-web-ancestors{{[-]}} [{{|UsageVar|}}<site>{{[-]}} ...|{{|UsageOption|}}none{{[-]}}]",
 			"{{|UsageCommand|}}--config-web-frame-ancestors{{[-]}} [{{|UsageVar|}}<site>{{[-]}} ...|{{|UsageOption|}}none{{[-]}}]",
-			"	Sets the sites allowed to embed the web server in a frame (CSP frame-ancestors),",
-			"	such as a dashboard at {{|UsageVar|}}https://organizr.example.com{{[-]}}. {{|UsageOption|}}none{{[-]}} clears them;",
-			"	no argument shows them. Takes effect when the server restarts.",
+			"	Sets the sites allowed to embed the web server in a frame (CSP frame-ancestors), such as a dashboard at {{|UsageVar|}}https://organizr.example.com{{[-]}}. {{|UsageOption|}}none{{[-]}} clears them; no argument shows them. Takes effect when the server restarts.",
 			"{{|UsageCommand|}}--config-web-hosts{{[-]}} [{{|UsageVar|}}<host>{{[-]}} ...|{{|UsageOption|}}none{{[-]}}]",
 			"{{|UsageCommand|}}--config-web-allowed-hosts{{[-]}} [{{|UsageVar|}}<host>{{[-]}} ...|{{|UsageOption|}}none{{[-]}}]",
-			"	Sets the host names browsers may use to reach the web server with plain HTTP and no",
-			"	password, such as a reverse proxy's {{|UsageVar|}}ds2.example.com{{[-]}}. Other names are refused, except IP",
-			"	addresses, {{|UsageVar|}}localhost{{[-]}}, names under {{|UsageVar|}}.localhost{{[-]}} and this machine's hostname. {{|UsageVar|}}*{{[-]}} (the",
-			"	default) allows any name; {{|UsageOption|}}none{{[-]}} allows only those; no argument shows them. Takes effect",
-			"	when the server restarts.",
+			"	Sets the host names browsers may use to reach the web server with plain HTTP and no password, such as a reverse proxy's {{|UsageVar|}}ds2.example.com{{[-]}}. Other names are refused, except IP addresses, {{|UsageVar|}}localhost{{[-]}}, names under {{|UsageVar|}}.localhost{{[-]}} and this machine's hostname. {{|UsageVar|}}*{{[-]}} (the default) allows any name; {{|UsageOption|}}none{{[-]}} allows only those; no argument shows them. Takes effect when the server restarts.",
 		)
 	}
 	if match("--disconnect", "--server") {
@@ -305,8 +291,7 @@ func GetUsage(target string, noHeading bool) string {
 			"{{|UsageCommand|}}--disconnect{{[-]}}",
 			"	Release the active editor session edit lock (graceful, waits up to 10s).",
 			"{{|UsageCommand|}}--disconnect{{[-]}} [{{|UsageOption|}}all{{[-]}}|{{|UsageOption|}}web{{[-]}}|{{|UsageOption|}}ssh{{[-]}}|{{|UsageVar|}}<port>{{[-]}}|{{|UsageVar|}}<ip:port>{{[-]}}]",
-			"	Disconnect sessions matching the target. A bare port number (SSH or web) disconnects",
-			"	all sessions on the server instance using that port.",
+			"	Disconnect sessions matching the target. A bare port number (SSH or web) disconnects all sessions on the server instance using that port.",
 		)
 	}
 	if match("-e", "--env") {
@@ -436,16 +421,13 @@ func GetUsage(target string, noHeading bool) string {
 	if match("--app-template-extract") {
 		printStr(
 			"{{|UsageCommand|}}--app-template-extract{{[-]}} {{|UsageApp|}}<appname>{{[-]}} {{|UsageOption|}}user:<subfolder>{{[-]}}",
-			"	Extract a bundled app template's folder into the user app templates folder (optional subfolder is purely organizational, auto-suffixed \".d\")",
-			"	A user copy takes precedence over the bundled template while it exists -- useful for drafting/testing changes before a PR",
-			"	Fails if the destination already exists; add {{|UsageOption|}}-f{{[-]}}/{{|UsageOption|}}--force{{[-]}} to wipe and re-extract it",
+			"	Extract a bundled app template's folder into the user app templates folder (optional subfolder is purely organizational, auto-suffixed \".d\"). A user copy takes precedence over the bundled template while it exists -- useful for drafting/testing changes before a PR. Fails if the destination already exists; add {{|UsageOption|}}-f{{[-]}}/{{|UsageOption|}}--force{{[-]}} to wipe and re-extract it.",
 		)
 	}
 	if match("--app-template-new") {
 		printStr(
 			"{{|UsageCommand|}}--app-template-new{{[-]}} {{|UsageApp|}}<appname>{{[-]}} {{|UsageOption|}}user:<subfolder>{{[-]}}",
-			"	Scaffold a brand-new app template in the user app templates folder from the .TEMPLATE reference",
-			"	The optional subfolder is purely organizational (its segments are auto-suffixed \".d\"); the app is still identified by its own folder name",
+			"	Scaffold a brand-new app template in the user app templates folder from the .TEMPLATE reference. The optional subfolder is purely organizational (its segments are auto-suffixed \".d\"); the app is still identified by its own folder name.",
 		)
 	}
 	if match("-p", "--prune") {
@@ -465,8 +447,7 @@ func GetUsage(target string, noHeading bool) string {
 	if match("-R", "--reset") {
 		printStr(
 			"{{|UsageCommand|}}-R --reset{{[-]}}",
-			fmt.Sprintf("	Resets {{|ApplicationName|}}%s{{[-]}} to always process environment files.", appName),
-			"	This is usually not needed unless you have modified application templates yourself.",
+			fmt.Sprintf("	Resets {{|ApplicationName|}}%s{{[-]}} to always process environment files. This is usually not needed unless you have modified application templates yourself.", appName),
 		)
 	}
 
@@ -485,14 +466,11 @@ func GetUsage(target string, noHeading bool) string {
 			"{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}stop{{[-]}} [{{|UsageVar|}}<port>{{[-]}}]",
 			"	Stop the running server daemon. Specify a port (SSH or web) to stop a specific instance.",
 			"{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}restart{{[-]}} [{{|UsageVar|}}<port>{{[-]}} [{{|UsageVar|}}<newSshPort>{{[-]}} [{{|UsageVar|}}<newWebPort>{{[-]}}]]]",
-			"	Stop and restart the server daemon. Optionally target a specific instance by port",
-			"	(SSH or web) and override ports for the new instance. Use 0 or \"\" to target the",
-			"	single running instance when changing ports without specifying a target port.",
+			"	Stop and restart the server daemon. Optionally target a specific instance by port (SSH or web) and override ports for the new instance. Use 0 or \"\" to target the single running instance when changing ports without specifying a target port.",
 			"{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}disconnect{{[-]}} [{{|UsageOption|}}all{{[-]}}|{{|UsageOption|}}web{{[-]}}|{{|UsageOption|}}ssh{{[-]}}|{{|UsageVar|}}<port>{{[-]}}|{{|UsageVar|}}<ip:port>{{[-]}}]",
 			"	Alias for --disconnect. See --disconnect for full details.",
 			"{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}install{{[-]}} [{{|UsageVar|}}<sshPort>{{[-]}} [{{|UsageVar|}}<webPort>{{[-]}}]]",
-			"	Install the OS service unit for the server daemon. Port args are written into",
-			"	the service unit and override the config file.",
+			"	Install the OS service unit for the server daemon. Port args are written into the service unit and override the config file.",
 			"{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}uninstall{{[-]}}",
 			"	Remove the OS service unit for the server daemon.",
 			"{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}enable{{[-]}} [{{|UsageVar|}}<sshPort>{{[-]}} [{{|UsageVar|}}<webPort>{{[-]}}]]",
@@ -500,8 +478,7 @@ func GetUsage(target string, noHeading bool) string {
 			"{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}disable{{[-]}}",
 			"	Disable the server from starting at boot (keeps it installed).",
 			"{{|UsageCommand|}}--server-daemon{{[-]}} [{{|UsageVar|}}<sshPort>{{[-]}} [{{|UsageVar|}}<webPort>{{[-]}}]]",
-			"	Run the server daemon directly in the foreground (blocking). Useful if you",
-			"	want to manage the process yourself rather than using '{{|UsageOption|}}--server start{{[-]}}'.",
+			"	Run the server daemon directly in the foreground (blocking). Useful if you want to manage the process yourself rather than using '{{|UsageOption|}}--server start{{[-]}}'.",
 		)
 	}
 	if match("-s", "--status") {
@@ -544,9 +521,7 @@ func GetUsage(target string, noHeading bool) string {
 			"	Apply a theme. No arg shows the current theme.",
 			"	  {{|UsageTheme|}}<themename>{{[-]}}: embedded theme   {{|UsageTheme|}}user:<themename>{{[-]}}: user themes folder",
 			"	  {{|UsageTheme|}}<path>.ds2theme{{[-]}} or {{|UsageTheme|}}file:<path>{{[-]}}: arbitrary file path",
-			"	This and the commands below marked with a connection-type list set that setting separately for",
-			"	{{|UsageOption|}}local{{[-]}}, {{|UsageOption|}}ssh{{[-]}}, and {{|UsageOption|}}web{{[-]}} sessions; omitting it targets all three. A value-taking",
-			"	command given only a type list shows the current value for those types.",
+			"	This and the commands below marked with a connection-type list set that setting separately for {{|UsageOption|}}local{{[-]}}, {{|UsageOption|}}ssh{{[-]}}, and {{|UsageOption|}}web{{[-]}} sessions; omitting it targets all three. A value-taking command given only a type list shows the current value for those types.",
 			"	  {{|UsageOption|}}local{{[-]}}: DS2 run in a terminal on this machine (including one reached through a normal SSH login)",
 			"	  {{|UsageOption|}}ssh{{[-]}}: DS2's own SSH server   {{|UsageOption|}}web{{[-]}}: DS2's own web server",
 			"{{|UsageCommand|}}--theme-list{{[-]}}",
@@ -732,8 +707,7 @@ func GetUsage(target string, noHeading bool) string {
 	if match("-M", "--menu") {
 		printStr(
 			"{{|UsageCommand|}}-M --menu{{[-]}}",
-			"	Start the menu system.",
-			fmt.Sprintf("	This is the same as typing '{{|UsageCommand|}}%s{{[-]}}'.", appCmd),
+			fmt.Sprintf("	Start the menu system. This is the same as typing '{{|UsageCommand|}}%s{{[-]}}'.", appCmd),
 			"{{|UsageCommand|}}-M --menu{{[-]}} < {{|UsageOption|}}page{{[-]}} >{{[-]}}",
 			"	Load the page as the root (no Back button, Exit goes to shell).",
 			"{{|UsageCommand|}}-M --menu{{[-]}} < {{|UsageOption|}}start-page{{[-]}} >{{[-]}}",
