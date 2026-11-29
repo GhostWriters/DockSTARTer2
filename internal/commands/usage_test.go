@@ -20,8 +20,7 @@ func TestUsageDescriptionsWrapAsParagraphs(t *testing.T) {
 		}
 	}
 
-	// A sentence split over source lines flows as one paragraph: only its last
-	// row may be short.
+	// A paragraph flows evenly: only its last row may be short.
 	var status []string
 	for _, row := range usageRows("-c") {
 		if strings.HasPrefix(row, "\tShow the state") || len(status) > 0 && strings.HasPrefix(row, "\t") {
@@ -39,14 +38,8 @@ func TestUsageDescriptionsWrapAsParagraphs(t *testing.T) {
 		}
 	}
 
-	// A line starting with a capital or a tag starts a new point.
-	rows := strings.Join(usageRows("--app-template-extract"), "\n")
-	for _, start := range []string{"\tA user copy takes precedence", "\tFails if the destination"} {
-		if !strings.Contains(rows, "\n"+start) {
-			t.Errorf("--app-template-extract: want a row starting %q in\n%s", start, rows)
-		}
-	}
-	rows = strings.Join(usageRows("--tint"), "\n")
+	// Separate strings stay separate: each list item starts its own row.
+	rows := strings.Join(usageRows("--tint"), "\n")
 	for _, start := range []string{"\tuser:<name> --", "\tembedded:<name> --", "\tfile:<path> --"} {
 		if !strings.Contains(rows, "\n"+start) {
 			t.Errorf("--tint: want list item row starting %q in\n%s", start, rows)
