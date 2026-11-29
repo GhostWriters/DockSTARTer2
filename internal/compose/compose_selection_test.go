@@ -1,9 +1,11 @@
 package compose
 
 import (
+	"context"
 	"slices"
 	"testing"
 
+	"github.com/GhostWriters/semstyle"
 	"github.com/compose-spec/compose-go/v2/types"
 )
 
@@ -63,6 +65,35 @@ func TestExtraServices(t *testing.T) {
 		if !slices.Equal(deps, tc.wantDependencies) || !slices.Equal(dependents, tc.wantDepends) || restartOnly != tc.wantRestartOnly {
 			t.Errorf("%s %v %v: dependencies %v dependents %v restartOnly %v, want %v, %v, %v",
 				tc.command, tc.deps, tc.names, deps, dependents, restartOnly, tc.wantDependencies, tc.wantDepends, tc.wantRestartOnly)
+		}
+	}
+}
+
+func TestExtraServicesTextNoDeps(t *testing.T) {
+	// app depends on db; worker depends on app with restart: true.
+	project := &types.Project{Services: types.Services{
+		"db": {Name: "db"},
+		"app": {Name: "app", DependsOn: types.DependsOnConfig{
+			"db": {Condition: types.ServiceConditionStarted, Required: true},
+		}},
+		"worker": {Name: "worker", DependsOn: types.DependsOnConfig{
+			"app": {Condition: types.ServiceConditionStarted, Restart: true, Required: true},
+		}},
+	}}
+	ctx := context.Background()
+	for _, tc := range []struct {
+		command string
+		deps    DepsMode
+		want    string // "" for nothing added
+	}{
+		{"update", DepsNone, ", without its dependencies: Db"},
+		{"update", DepsDefault, ", and its dependencies: Db"},
+		{"restart", DepsNone, ", without the apps that restart with it: Worker"},
+		{"stop", DepsNone, ""},
+	} {
+		got := semstyle.ToPlain(extraServicesText(ctx, project, tc.command, tc.deps, []string{"app"}))
+		if got != tc.want {
+			t.Errorf("%s %v = %q, want %q", tc.command, tc.deps, got, tc.want)
 		}
 	}
 }

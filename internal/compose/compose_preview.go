@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/compose-spec/compose-go/v2/types"
 	"go.yaml.in/yaml/v4"
@@ -17,8 +18,8 @@ import (
 // previewDependencies returns each service's depends_on as the next merge will produce
 // them, read from the enabled apps' template files and the override file without
 // merging, interpolating or writing anything, so a command's question can list the
-// services it affects even before the first merge. Only service names and depends_on
-// are filled in. It returns nil when no app is enabled.
+// services it affects even before the first merge. Only service names, depends_on and
+// profiles are filled in. It returns nil when no app is enabled.
 func previewDependencies(ctx context.Context) (*types.Project, error) {
 	conf := config.LoadAppConfig()
 	envFile := filepath.Join(conf.ComposeDir, constants.EnvFileName)
@@ -51,13 +52,14 @@ func previewDependencies(ctx context.Context) (*types.Project, error) {
 	return &types.Project{Services: services}, nil
 }
 
-// mergeDependsOn adds the services and depends_on entries in one compose file's YAML to
-// services, a later file's entry for a dependency replacing an earlier one's, as
-// compose merges them.
+// mergeDependsOn adds the services, depends_on entries and profiles in one compose
+// file's YAML to services, a later file's entry for a dependency replacing an earlier
+// one's and its profiles adding to them, as compose merges them.
 func mergeDependsOn(services types.Services, data []byte) error {
 	var doc struct {
 		Services map[string]struct {
 			DependsOn yaml.Node `yaml:"depends_on"`
+			Profiles  []string  `yaml:"profiles"`
 		} `yaml:"services"`
 	}
 	if err := yaml.Unmarshal(data, &doc); err != nil {
@@ -66,6 +68,11 @@ func mergeDependsOn(services types.Services, data []byte) error {
 	for name, svc := range doc.Services {
 		cfg := services[name]
 		cfg.Name = name
+		for _, p := range svc.Profiles {
+			if !slices.Contains(cfg.Profiles, p) {
+				cfg.Profiles = append(cfg.Profiles, p)
+			}
+		}
 		if cfg.DependsOn == nil {
 			cfg.DependsOn = types.DependsOnConfig{}
 		}

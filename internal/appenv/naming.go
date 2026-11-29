@@ -211,10 +211,14 @@ func StyledAppName(ctx context.Context, appName string) string {
 // instance suffix (e.g. "Radarr__4k" instead of just "Radarr") -- the
 // hyperlink still resolves to the base app's docs page, since instances
 // don't have their own. Falls back to the plain base name when appName has
-// no instance suffix.
+// no instance suffix. A multi-service app's other services keep their
+// service part (e.g. "PaperlessNGX-redis" for "paperlessngx-redis").
 func StyledInstanceName(ctx context.Context, appName string) string {
 	base := AppNameToBaseAppName(appName)
 	label := InstanceDisplayName(GetNiceName(ctx, base), appName)
+	if service := AppNameToServiceName(appName); service != "" {
+		label += "-" + service
+	}
 	return console.FormatLink(AppStyleTag(base), label, AppURL(base))
 }
 

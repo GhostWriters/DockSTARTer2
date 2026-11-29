@@ -1,6 +1,7 @@
 package compose
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/compose-spec/compose-go/v2/types"
@@ -52,5 +53,23 @@ services:
 	}
 	if _, ok := services["db"]; !ok {
 		t.Errorf("db missing: every service is listed, with or without depends_on")
+	}
+}
+
+func TestMergeDependsOnProfiles(t *testing.T) {
+	services := types.Services{}
+	for _, data := range []string{
+		"services:\n  backup:\n    image: example/backup\n    profiles: [manual]\n  app:\n    image: example/app\n",
+		"services:\n  backup:\n    profiles: [manual, nightly]\n",
+	} {
+		if err := mergeDependsOn(services, []byte(data)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := services["backup"].Profiles; !slices.Equal(got, []string{"manual", "nightly"}) {
+		t.Errorf("backup profiles = %v, want manual and nightly, merged", got)
+	}
+	if got := services["app"].Profiles; len(got) != 0 {
+		t.Errorf("app profiles = %v, want none", got)
 	}
 }

@@ -146,6 +146,20 @@ func ExecuteCompose(ctx context.Context, yes bool, force bool, deps DepsMode, co
 		}
 	}
 
+	// Filter words (see filter.go) become the services they leave, before anything
+	// below sees the names.
+	if command != "merge" && command != "generate" && hasFilterWords(appNames) {
+		if command == "run" {
+			logger.Error(ctx, "{{|UsageCommand|}}-c run{{[-]}} takes a job name, not a filter.")
+			return reportedError{errors.New("-c run takes a job name, not a filter")}
+		}
+		names, err := applyServiceFilter(ctx, command, deps, appNames)
+		if err != nil {
+			return err
+		}
+		appNames = names
+	}
+
 	// Build nice names for display
 	var appNamesJoined string
 	if command == "run" {
@@ -658,6 +672,10 @@ func ExecuteCompose(ctx context.Context, yes bool, force bool, deps DepsMode, co
 	logRunning := func(opArgs ...string) {
 		fullCmd := []string{"docker", "compose", "--project-directory", conf.ComposeDir + "/"}
 		fullCmd = append(fullCmd, opArgs...)
+		// docker compose's up and restart take --no-deps; its pull drops --include-deps instead.
+		if deps == DepsNone && len(logNames) > 0 && (opArgs[0] == "up" || opArgs[0] == "restart") {
+			fullCmd = append(fullCmd, "--no-deps")
+		}
 		fullCmd = append(fullCmd, logNames...)
 		logger.Notice(ctx, "Running: {{|RunningCommand|}}%s{{[-]}}", strings.Join(fullCmd, " "))
 	}
@@ -749,7 +767,11 @@ func ExecuteCompose(ctx context.Context, yes bool, force bool, deps DepsMode, co
 			}
 			return srv.Pause(sdkCtx, project.Name, pauseOpts)
 		case "pull":
-			logRunning("pull", "--include-deps")
+			if includesDependencies(command, deps) {
+				logRunning("pull", "--include-deps")
+			} else {
+				logRunning("pull")
+			}
 			return srv.Pull(sdkCtx, project, api.PullOptions{})
 		case statusCommand:
 			return nothingToDo(statusCommand) // no compose operation: the display's checks are the status
@@ -952,6 +974,16 @@ func extraServicesText(ctx context.Context, project *types.Project, command stri
 		text += "{{[-]}}, and the apps that restart with " + object + ": " + nice(dependents)
 	case len(dependents) > 0:
 		text += "{{[-]}}, and the apps that depend on " + object + ": " + nice(dependents)
+	}
+	// With --no-deps, name what the command would otherwise have brought.
+	if deps == DepsNone {
+		skipped, skippedDependents, _ := extraServices(project, command, DepsDefault, names)
+		if len(skipped) > 0 {
+			text += "{{[-]}}, without " + possessive + " dependencies: " + nice(skipped)
+		}
+		if len(skippedDependents) > 0 {
+			text += "{{[-]}}, without the apps that restart with " + object + ": " + nice(skippedDependents)
+		}
 	}
 	return text
 }
