@@ -72,30 +72,30 @@ func PrintHelp(ctx context.Context, target string) {
 // If target is specified, returns usage for that specific flag/command.
 func GetUsage(target string, noHeading bool) string {
 	var sb strings.Builder
+	// printStr writes one entry's lines. Description lines (one tab, then text)
+	// that follow each other form one paragraph, wrapped by paragraph(), so a
+	// description split over several source lines wraps evenly. Header lines and
+	// hand-aligned lines (extra whitespace after the tab, e.g. the -M page list)
+	// are written as they are and end the paragraph.
 	printStr := func(lines ...string) {
-		for _, s := range lines {
-			// By convention every plain description line in this file
-			// starts with exactly one tab followed directly by text (flag/
-			// command header lines don't); route those through paragraph()
-			// uniformly so a description that's grown too long to fit on
-			// one line wraps indented instead of falling back to the
-			// terminal's own unindented soft-wrap. A short description
-			// that already fits comes back unchanged. A handful of lines
-			// (e.g. the -M --menu page list) use extra whitespace after
-			// the tab to hand-align a sub-list -- paragraph()'s
-			// strings.Fields-based rebuild would silently collapse that
-			// alignment down to a single tab even when the line is short
-			// enough to never actually need wrapping, so those are left
-			// untouched by requiring the tab be immediately followed by
-			// non-whitespace.
-			if len(s) > 1 && s[0] == '\t' && s[1] != ' ' && s[1] != '\t' {
-				for _, wrapped := range paragraph(s) {
+		var desc []string
+		flush := func() {
+			if len(desc) > 0 {
+				for _, wrapped := range paragraph(strings.Join(desc, " ")) {
 					sb.WriteString(wrapped + "\n")
 				}
+				desc = nil
+			}
+		}
+		for _, s := range lines {
+			if len(s) > 1 && s[0] == '\t' && s[1] != ' ' && s[1] != '\t' {
+				desc = append(desc, s)
 				continue
 			}
+			flush()
 			sb.WriteString(s + "\n")
 		}
+		flush()
 	}
 
 	// Helper for header info
