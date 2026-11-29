@@ -145,7 +145,15 @@ func (p *consoleEventProcessor) buildLines(termW int, level int) []string {
 
 		appendLine(p.buildImageLine(imgName, img, layers, maxImgNameW, termW), img, timerImage)
 		appendError(img)
-		for _, line := range p.imageInfoLines(imgName, termW, level >= dockerlayout.VerboseDetails) {
+		// Under status a block's services all run the same image (splitByImage): the
+		// one on disk, or an older one, whose lines say so.
+		info := p.imageInfoLines
+		if p.staleImage(b.svcs[0]) != "" {
+			info = func(imgName string, termW int, verbose bool) []string {
+				return p.staleImageInfoLines(imgName, b.svcs[0], termW, verbose)
+			}
+		}
+		for _, line := range info(imgName, termW, level >= dockerlayout.VerboseDetails) {
 			appendLine(line, nil, timerLayer)
 		}
 
@@ -195,7 +203,9 @@ func (p *consoleEventProcessor) buildLines(termW int, level int) []string {
 		for _, s := range svcs {
 			coveredSvcs[s] = true
 		}
-		place(block{img: imgName, svcs: svcs})
+		for _, part := range p.splitByImage(svcs) {
+			place(block{img: imgName, svcs: part})
+		}
 	}
 	for _, svcID := range p.serviceIDs {
 		if !coveredSvcs[svcID] && !looksLikeImageName(svcID) && !contains(p.imageIDs, svcID) {
@@ -257,52 +267,78 @@ func (p *consoleEventProcessor) buildLines(termW int, level int) []string {
 						continue
 					}
 					slices.Sort(names)
+					// The group's entries with something to show, each a block or a folded
+					// line with its own lines, drawn in the order of their first service;
+					// then the folded line of the rest, with nothing to show.
+					type entry struct {
+						first string
+						draw  func()
+					}
+					var entries []entry
 					if p.command == statusCommand {
-						// A service with lines to show (a crash's state and log, a failing
-						// health check) or an update for its image shows its block in the
-						// group's place.
+						// Services running an older image than the one on disk show their
+						// block, together; a service with lines to show (a crash's state and
+						// log, a failing health check) or an update for its image shows its own.
+						stale := map[string]block{} // service → its older image's block
+						for _, b := range groups[word] {
+							if b.img != "" && p.staleImage(b.svcs[0]) != "" {
+								for _, svc := range b.svcs {
+									stale[svc] = b
+								}
+							}
+						}
+						drawn := map[string]bool{}
 						names = slices.DeleteFunc(names, func(svc string) bool {
+							if b, ok := stale[svc]; ok {
+								if !drawn[svc] {
+									entries = append(entries, entry{svc, func() { renderBlock(b) }})
+									for _, s := range b.svcs {
+										drawn[s] = true
+									}
+								}
+								return true
+							}
 							if len(p.serviceDetailLines(svc, termW, level, true)) == 0 && !p.hasUpdate(svcImageMap[svc]) {
 								return false
 							}
-							renderBlock(block{img: svcImageMap[svc], svcs: []string{svc}})
+							entries = append(entries, entry{svc, func() { renderBlock(block{img: svcImageMap[svc], svcs: []string{svc}}) }})
 							return true
 						})
-						if len(names) == 0 {
-							continue
-						}
 					}
 					notRunning := word != api.StatusRunning && word != cachedText
+					// folded is a folded line of members, then its own lines.
+					folded := func(members []string, extra func() []string) entry {
+						return entry{slices.Min(members), func() {
+							for _, line := range p.groupLines(word, notRunning, members, "service", "services", termW) {
+								appendLine(line, nil, timerLayer)
+							}
+							for _, line := range extra() {
+								appendLine(line, nil, timerLayer)
+							}
+						}}
+					}
 					// Services with possible port conflicts fold apart, one group per
 					// identical set of them, each with its unconfirmed ports line.
 					plain, possible := p.splitPossible(names)
 					// Services still checking a dependency fold apart the same way, one
 					// group per identical set of lines, until the check passes. Status has
-					// none: its lines are final, shown with the blocks above.
+					// none: its lines are final, shown with the blocks.
 					var checking []checkingGroup
 					if p.command != statusCommand {
 						plain, checking = p.splitChecking(plain, termW)
 					}
 					for _, g := range checking {
-						for _, line := range p.groupLines(word, notRunning, g.members, "service", "services", termW) {
-							appendLine(line, nil, timerLayer)
-						}
-						for _, line := range g.lines {
-							appendLine(line, nil, timerLayer)
-						}
-					}
-					if len(plain) > 0 {
-						for _, line := range p.groupLines(word, notRunning, plain, "service", "services", termW) {
-							appendLine(line, nil, timerLayer)
-						}
+						entries = append(entries, folded(g.members, func() []string { return g.lines }))
 					}
 					for _, g := range possible {
-						for _, line := range p.groupLines(word, notRunning, g.members, "service", "services", termW) {
-							appendLine(line, nil, timerLayer)
-						}
-						for _, line := range p.possibleGroupLine(g, termW) {
-							appendLine(line, nil, timerLayer)
-						}
+						entries = append(entries, folded(g.members, func() []string { return p.possibleGroupLine(g, termW) }))
+					}
+					slices.SortStableFunc(entries, func(a, b entry) int { return strings.Compare(a.first, b.first) })
+					if len(plain) > 0 {
+						entries = append(entries, folded(plain, func() []string { return nil }))
+					}
+					for _, e := range entries {
+						e.draw()
 					}
 				}
 			})
