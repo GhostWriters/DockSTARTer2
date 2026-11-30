@@ -13,6 +13,7 @@ import (
 	"github.com/GhostWriters/semstyle"
 	"github.com/buger/goterm"
 	"github.com/compose-spec/compose-go/v2/types"
+	"github.com/containerd/errdefs"
 	"github.com/docker/compose/v5/pkg/api"
 	dockerclient "github.com/moby/moby/client"
 
@@ -355,6 +356,9 @@ type consoleEventProcessor struct {
 	// (the copy on disk) and the one after it (the image pulled).
 	imageMetaBefore map[string]imageMeta
 	imageMetaAfter  map[string]imageMeta
+	// imageUnknown marks images whose inspect failed for a reason other than not
+	// being on disk.
+	imageUnknown map[string]bool
 
 	// Links for versions on the info lines, found by background checks: versionLinks
 	// [versionKey] is the link a check found; versionChecked marks the checks started;
@@ -421,6 +425,7 @@ func NewConsoleEventProcessor(logCtx context.Context, out io.Writer, command str
 		inspectedImages:   make(map[string]bool),
 		imagePullOrder:    make(map[string][]string),
 		imageMetaBefore:   make(map[string]imageMeta),
+		imageUnknown:      make(map[string]bool),
 		imageMetaAfter:    make(map[string]imageMeta),
 		modelPulled:       make(map[string]bool),
 		versionLinks:      make(map[string]string),
@@ -830,9 +835,10 @@ func (p *consoleEventProcessor) upsert(e api.Resource) {
 		// compose reports an optional dependency's failure on the dependency's own
 		// containers; this row stays as it was, and its dependents' needs lines show it.
 	} else if e.Text != "" {
-		t.text = e.Text
+		text := stripControl(e.Text)
+		t.text, t.interrupted = text, false
 		if isServiceEvent {
-			t.text = p.restartWord(id, e.Text)
+			t.text = p.restartWord(id, text)
 		}
 		// A Skipped event carries its reason in its text (progress.Skipped); the row
 		// shows Skipped and the reason goes under it.
@@ -1001,7 +1007,7 @@ func (p *consoleEventProcessor) render() {
 	}
 
 	buf.WriteString("\033[?25h") // show cursor
-	fmt.Fprint(p.out, buf.String())
+	fmt.Fprint(p.out, console.ToProfile(buf.String()))
 	p.numLines = len(lines)
 	_ = termH
 }
@@ -1014,26 +1020,33 @@ func (p *consoleEventProcessor) preflight(ctx context.Context) {
 		return
 	}
 	type result struct {
-		imgRef string
-		layers []string
-		meta   imageMeta
+		imgRef  string
+		layers  []string
+		meta    imageMeta
+		found   bool
+		unknown bool
 	}
 	ch := make(chan result, len(p.imageOrder))
 	for _, imgRef := range p.imageOrder {
 		go func(ref string) {
 			info, err := p.dockerClient.ImageInspect(ctx, ref)
 			if err != nil {
-				ch <- result{ref, nil, imageMeta{}}
+				ch <- result{imgRef: ref, unknown: !errdefs.IsNotFound(err)}
 				return
 			}
-			ch <- result{ref, info.RootFS.Layers, metaFromInspect(info.InspectResponse)}
+			ch <- result{ref, info.RootFS.Layers, metaFromInspect(info.InspectResponse), true, false}
 		}(imgRef)
 	}
 	for range p.imageOrder {
 		r := <-ch
+		if r.unknown {
+			p.imageUnknown[r.imgRef] = true
+		}
+		if r.found {
+			p.imageMetaBefore[r.imgRef] = r.meta
+		}
 		if len(r.layers) > 0 {
 			p.imageLayerDiffIDs[r.imgRef] = r.layers
-			p.imageMetaBefore[r.imgRef] = r.meta
 			for _, sha := range r.layers {
 				p.diffIDImageCount[sha]++
 			}

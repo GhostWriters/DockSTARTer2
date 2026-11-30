@@ -384,8 +384,13 @@ func safeURL(raw string) string {
 	if err != nil || u.Host == "" || u.Scheme != "http" && u.Scheme != "https" {
 		return ""
 	}
+	// String encodes the path and fragment but keeps the query as given.
+	u.RawQuery = queryMarkupEscaper.Replace(u.RawQuery)
 	return u.String()
 }
+
+// queryMarkupEscaper percent-encodes the characters link markup reads.
+var queryMarkupEscaper = strings.NewReplacer("{", "%7B", "}", "%7D", "|", "%7C", "[", "%5B", "]", "%5D")
 
 // infoLine returns one info line: an "i" marker and Info in the status column, then
 // label: value one step in under image:, all but the value in DockerInfo, the value

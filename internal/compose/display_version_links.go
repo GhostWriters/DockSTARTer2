@@ -45,7 +45,7 @@ var hubLookupClient = &http.Client{CheckRedirect: func(req *http.Request, via []
 func sameHost(raw, base string) bool {
 	u, err := url.Parse(raw)
 	b, berr := url.Parse(base)
-	return err == nil && berr == nil && u.Host != "" && u.Scheme == b.Scheme && u.Host == b.Host
+	return err == nil && berr == nil && u.Host != "" && u.Scheme == b.Scheme && strings.EqualFold(u.Host, b.Host)
 }
 
 // versionKey identifies a version of an image in versionLinks.

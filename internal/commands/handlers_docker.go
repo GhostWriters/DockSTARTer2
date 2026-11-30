@@ -204,6 +204,9 @@ func HandleContainerLogs(ctx context.Context, group *CommandGroup, state *CmdSta
 
 	rc, err := docker.ContainerLogs(logCtx, name, state.Follow)
 	if err != nil {
+		if logStreamEnd(logCtx, err) == nil {
+			return nil // Ctrl+C while the stream was being set up
+		}
 		logger.Error(ctx, "Failed to get logs for '{{|App|}}%s{{[-]}}': %v", name, err)
 		return err
 	}
