@@ -37,8 +37,9 @@ func newStreamOutputSection(id string, box *ProgramBoxModel) *displayengine.Menu
 	// This section renders its own console-styled viewport, not the
 	// dialog's usual background -- see SectionBackgrounder. Still needed
 	// for the viewport's blank padding rows (plain, unstyled content with
-	// no ANSI of their own).
-	m.SetSectionOwnBackground(displayengine.GetStyles().Console)
+	// no ANSI of their own). ContentRenderer refreshes it on every render so
+	// it follows the current tint.
+	m.SetSectionOwnBackground(displayengine.OutputConsoleStyle())
 
 	// Always maximized in practice (see newProgramBox), so calculateSectionLayout's
 	// Pass 1 natural-height query (menu_sections.go's expandableNaturalTotal, used
@@ -57,6 +58,7 @@ func newStreamOutputSection(id string, box *ProgramBoxModel) *displayengine.Menu
 		// takes the output's background so the content stays flush with
 		// the border.
 		output := displayengine.OutputConsoleStyle()
+		m.SetSectionOwnBackground(output)
 		outputBG := lipgloss.NewStyle().
 			Background(output.GetBackground()).
 			Foreground(output.GetForeground())

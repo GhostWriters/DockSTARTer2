@@ -485,11 +485,11 @@ func (m *HelpDialogModel) ViewString() string {
 
 	if boxContent != "" {
 		// The documentation page is a viewport onto rendered text, so it looks
-		// like the program box and the CLI. Standard context boxes match the
+		// like the program box, tint included. Standard context boxes match the
 		// outer dialog theme.
 		scrollCtx := ctx
 		if isDoc {
-			scrollCtx.ContentBackground = displayengine.GetStyles().Console
+			scrollCtx.ContentBackground = displayengine.OutputConsoleStyle()
 		}
 
 		boxContent = displayengine.ApplyScrollbar(
