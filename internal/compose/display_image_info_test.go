@@ -239,12 +239,13 @@ func TestImageLabelsCantForgeStyleOrLinkMarkup(t *testing.T) {
 	}
 	// A link target is a plain http(s) URL, encoded, or none.
 	for raw, want := range map[string]string{
-		"https://github.com/acme/app": "https://github.com/acme/app",
-		"https://x.example/a|}}b":     "https://x.example/a%7C%7D%7Db",
-		"javascript:alert(1)":         "",
-		"file:///etc/passwd":          "",
-		"":                            "",
-		"https:///nohost":             "",
+		"https://github.com/acme/app":        "https://github.com/acme/app",
+		"https://x.example/a|}}b":            "https://x.example/a%7C%7D%7Db",
+		"https://x.example/a?q=|}}{{[red]}}": "https://x.example/a?q=%7C%7D%7D%7B%7B%5Bred%5D%7D%7D",
+		"javascript:alert(1)":                "",
+		"file:///etc/passwd":                 "",
+		"":                                   "",
+		"https:///nohost":                    "",
 	} {
 		if got := safeURL(raw); got != want {
 			t.Errorf("safeURL(%q) = %q, want %q", raw, got, want)

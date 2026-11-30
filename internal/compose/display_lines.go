@@ -580,8 +580,11 @@ func (p *consoleEventProcessor) buildImageLine(imgName string, t *consoleTask, l
 		statusText, statusTag, icon := p.cachedStatus(t != nil && isPullingText(t.text), imageFinalTag)
 		if _, onDisk := p.imageMetaBefore[imgName]; t == nil && !onDisk && p.command == statusCommand {
 			// Status pulls nothing: the line says whether the image is on disk (an update
-			// it found goes on its update line).
+			// it found goes on its update line), Unknown when its inspect failed.
 			statusText = notPulledText
+			if p.imageUnknown[imgName] {
+				statusText = unknownText
+			}
 			statusTag, icon = "{{|DockerStatusPending|}}"+statusText+"{{[-]}}", "{{|DockerStatusPending|}}"+p.icons().pending+"{{[-]}}"
 		}
 		statusPad := strutil.Repeat(" ", sectionStatusW-len(statusText))

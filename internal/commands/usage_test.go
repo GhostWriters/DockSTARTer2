@@ -13,10 +13,16 @@ func usageRows(target string) []string {
 }
 
 func TestUsageDescriptionsWrapAsParagraphs(t *testing.T) {
-	// Every description row, hand-aligned ones too, fits the width.
+	saved := usageTermWidth
+	usageTermWidth = func() int { return 80 }
+	t.Cleanup(func() { usageTermWidth = saved })
+	width := usageTextWidth("\t", 80)
+
+	// Every description row, hand-aligned ones too, fits an 80-column terminal,
+	// its tab taking 8.
 	for _, row := range usageRows("") {
-		if len(row) > 1 && row[0] == '\t' && len(row)-1 > usageParagraphWidth {
-			t.Errorf("row wider than %d: %q", usageParagraphWidth, row)
+		if len(row) > 1 && row[0] == '\t' && len(row)-1 > width {
+			t.Errorf("row wider than %d after its tab: %q", width, row)
 		}
 	}
 
@@ -43,9 +49,17 @@ func TestUsageDescriptionsWrapAsParagraphs(t *testing.T) {
 		t.Fatalf("status description = %q, want several rows", status)
 	}
 	for _, row := range status[:len(status)-1] {
-		if len(row)-1 < usageParagraphWidth-15 {
+		if len(row)-1 < width-15 {
 			t.Errorf("status row %q is short: the paragraph didn't flow", row)
 		}
+	}
+
+	// A wide terminal gives more room, up to the cap.
+	if got := usageTextWidth("\t", 300); got != usageMaxTextWidth {
+		t.Errorf("text width on a 300-column terminal = %d; want the cap %d", got, usageMaxTextWidth)
+	}
+	if got := usageTextWidth("\t  ", 80); got != 70 {
+		t.Errorf("text width after a tab and two spaces = %d; want 70", got)
 	}
 
 	// Separate strings stay separate: each list item starts its own row.

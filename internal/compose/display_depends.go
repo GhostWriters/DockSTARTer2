@@ -238,7 +238,10 @@ func (p *consoleEventProcessor) dependentStatus(svc string, d serviceDep) (depSt
 		return state, ""
 	}
 	t := p.tasks[d.name]
-	if t != nil && (t.status == api.Error && !t.healthErr || t.interrupted) {
+	if t != nil && t.interrupted {
+		return depFailed, interruptedText
+	}
+	if t != nil && t.status == api.Error && !t.healthErr {
 		return depFailed, "Failed"
 	}
 	if p.command == "restart" {

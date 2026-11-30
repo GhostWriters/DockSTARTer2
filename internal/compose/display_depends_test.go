@@ -133,6 +133,15 @@ func TestUnmetOnAnInterruptedDependencyIsAWarning(t *testing.T) {
 	if lines := p.neededByLines("db", 160, true); len(lines) != 1 || !strings.Contains(lines[0], "DockerStatusWarn") || strings.Contains(lines[0], "DockerStatusFail") {
 		t.Errorf("needed-by lines = %q, want one Unmet warning", lines)
 	}
+
+	// Stopping, an interrupted dependent is named Interrupted, not Failed.
+	p = newDependsTestProcessor()
+	p.command = "stop"
+	p.dependsOn["web"] = []serviceDep{dep("db", types.ServiceConditionStarted, true)}
+	p.On(api.Resource{ID: "Container web", Status: api.Error, Text: "interrupted by the failure of Container proxy"})
+	if got := strings.Join(plainLines(p.neededByLines("db", 160, true)), "\n"); !strings.Contains(got, "web (Interrupted)") {
+		t.Errorf("needed-by lines = %q, want web (Interrupted)", got)
+	}
 }
 
 func TestDependsLinesGroupByCondition(t *testing.T) {

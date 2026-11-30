@@ -185,7 +185,7 @@ func TestHubTagsForDigestStaysOnTheHubHost(t *testing.T) {
 	if got := hubTagsForDigest(context.Background(), "acme/app", "sha256:rel"); got != nil || elsewhereHits != 0 {
 		t.Errorf("tags = %v, other host hit %d times; want none and 0", got, elsewhereHits)
 	}
-	if !sameHost("https://hub.docker.com/v2/x", "https://hub.docker.com") || sameHost("https://evil.example/v2", "https://hub.docker.com") || sameHost("http://hub.docker.com/v2", "https://hub.docker.com") {
+	if !sameHost("https://hub.docker.com/v2/x", "https://hub.docker.com") || !sameHost("https://Hub.Docker.com/v2/x", "https://hub.docker.com") || sameHost("https://evil.example/v2", "https://hub.docker.com") || sameHost("http://hub.docker.com/v2", "https://hub.docker.com") {
 		t.Error("sameHost wrong: want the same scheme and host only")
 	}
 }

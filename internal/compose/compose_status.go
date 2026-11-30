@@ -59,7 +59,7 @@ func (p *consoleEventProcessor) statusGroupWord(svc, imgName string) string {
 	state, seen := p.preRun[svc]
 	switch {
 	case !seen:
-		if _, onDisk := p.imageMetaBefore[imgName]; imgName != "" && !onDisk {
+		if _, onDisk := p.imageMetaBefore[imgName]; imgName != "" && !onDisk && !p.imageUnknown[imgName] {
 			return notPulledText
 		}
 		return notCreatedText
@@ -174,7 +174,8 @@ func (p *consoleEventProcessor) findStatusPortConflict() {
 	p.resolvePortConflict(failed, port, proto, hostHeld)
 }
 
-// unknownText is the group status gives a model when the runner couldn't be asked.
+// unknownText is what -c status shows for a model when the runner couldn't be asked,
+// and on an image's line when its inspect failed.
 const unknownText = "Unknown"
 
 // statusModelWord returns the group status puts model name in: Existing when the runner
