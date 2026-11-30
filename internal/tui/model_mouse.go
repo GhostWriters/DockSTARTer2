@@ -223,7 +223,7 @@ func (m *AppModel) handleMouseMsg(msg tea.MouseMsg) (tea.Model, tea.Cmd, bool) {
 	// 4b. GLOBAL RIGHT-CLICK: Intercept right-click on background or anywhere
 	// if it wasn't intercepted by a modal blockade above.
 	if click, ok := msg.(tea.MouseClickMsg); ok && click.Button == tea.MouseRight {
-		hit := m.hitRegions.FindHit(click.X, click.Y)
+		hit := m.hitRegions.FindHitUnderLinks(click.X, click.Y)
 		hitID := ""
 		if hit != nil {
 			hitID = hit.ID
@@ -469,7 +469,12 @@ func (m *AppModel) handleMouseMsg(msg tea.MouseMsg) (tea.Model, tea.Cmd, bool) {
 	var hit *displayengine.HitRegion
 	switch me := msg.(type) {
 	case tea.MouseClickMsg:
-		hit = m.hitRegions.FindHit(me.X, me.Y)
+		if me.Button == tea.MouseRight {
+			// A link inside a row is part of the row for its context menu.
+			hit = m.hitRegions.FindHitUnderLinks(me.X, me.Y)
+		} else {
+			hit = m.hitRegions.FindHit(me.X, me.Y)
+		}
 		hitButton = me.Button
 		hitX, hitY = me.X, me.Y
 	case tea.MouseWheelMsg:
@@ -590,9 +595,9 @@ func (m *AppModel) handleMouseMsg(msg tea.MouseMsg) (tea.Model, tea.Cmd, bool) {
 			// box) are still present in m.hitRegions, so without this a click
 			// outside the dialog's bounds would open more dialogs instead of
 			// being ignored/dismissed.
-			if m.dialog == nil && strings.HasPrefix(hitID, "link:") {
+			if m.dialog == nil && strings.HasPrefix(hitID, displayengine.LinkHitPrefix) {
 				if me, ok := msg.(tea.MouseClickMsg); ok && me.Button == tea.MouseLeft {
-					url := strings.TrimPrefix(hitID, "link:")
+					url := strings.TrimPrefix(hitID, displayengine.LinkHitPrefix)
 					return m, OpenAppLink(m.ctx, url), true
 				}
 			}

@@ -43,6 +43,7 @@ func SetPromptTextHook(fn func(title, question string, sensitive bool) (string, 
 // Constants
 const (
 	HoverButton               = classic.HoverButton
+	LinkHitPrefix             = classic.LinkHitPrefix
 	LargeTitleBarOverhead     = classic.LargeTitleBarOverhead
 	MinDialogHeight           = classic.MinDialogHeight
 	ScrollbarGutterWidth      = classic.ScrollbarGutterWidth

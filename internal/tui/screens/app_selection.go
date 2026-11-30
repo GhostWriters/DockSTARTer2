@@ -8,6 +8,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/atotto/clipboard"
 
 	"DockSTARTer2/internal/appenv"
 	"DockSTARTer2/internal/config"
@@ -1113,7 +1114,30 @@ func (s *AppSelectionScreen) contextMenuHandler(idx int) []displayengine.Context
 		})
 	}
 
+	// --- 4. Docs Link Actions (the name links to the docs page) ---
+	if url := item.Metadata["docsURL"]; url != "" {
+		closeMenu := func() tea.Msg { return displayengine.CloseDialogMsg{} }
+		res = append(res, displayengine.ContextMenuItem{
+			Label:  "Open Docs Page",
+			Help:   "Open this app's documentation page.",
+			Action: tea.Sequence(closeMenu, tui.OpenAppLink(context.Background(), url)),
+		}, displayengine.ContextMenuItem{
+			Label:  "Copy Link",
+			Help:   "Copy the documentation page's address to the clipboard.",
+			Action: tea.Sequence(closeMenu, copyLinkCmd(url)),
+		})
+	}
+
 	return res
+}
+
+// copyLinkCmd copies url through the system clipboard and OSC52, so it works
+// locally and over SSH.
+func copyLinkCmd(url string) tea.Cmd {
+	return tea.Batch(
+		func() tea.Msg { _ = clipboard.WriteAll(url); return nil },
+		tea.SetClipboard(url),
+	)
 }
 
 func (s *AppSelectionScreen) ShortHelp() []key.Binding {
