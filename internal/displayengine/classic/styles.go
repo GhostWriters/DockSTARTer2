@@ -66,6 +66,25 @@ func (regions HitRegions) FindHit(x, y int) *HitRegion {
 	return nil
 }
 
+// LinkHitPrefix starts the ID of every hyperlink hit region ("link:<URL>").
+const LinkHitPrefix = "link:"
+
+// FindHitUnderLinks returns the topmost non-hyperlink region containing the
+// point, or nil. Right-clicks use it so a link inside a row opens the row's
+// context menu.
+func (regions HitRegions) FindHitUnderLinks(x, y int) *HitRegion {
+	for i := len(regions) - 1; i >= 0; i-- {
+		r := &regions[i]
+		if strings.HasPrefix(r.ID, LinkHitPrefix) {
+			continue
+		}
+		if x >= r.X && x < r.X+r.Width && y >= r.Y && y < r.Y+r.Height {
+			return r
+		}
+	}
+	return nil
+}
+
 // hyperlinkRegex matches an OSC 8 hyperlink span: \x1b]8;[params];[url]\a[content]\x1b]8;;\a
 // Both \x07 (BEL) and \x1b\\ (ST) terminators are supported. Used by
 // ScanForHyperlinks (hit-region detection), which needs the paired
@@ -141,7 +160,7 @@ func ScanForHyperlinks(rendered string, offsetX, offsetY, baseZ int) []HitRegion
 			visualW := lipgloss.Width(content)
 
 			regions = append(regions, HitRegion{
-				ID:     "link:" + url,
+				ID:     LinkHitPrefix + url,
 				X:      offsetX + visualX,
 				Y:      offsetY + y,
 				Width:  visualW,

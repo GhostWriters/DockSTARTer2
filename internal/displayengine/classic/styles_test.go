@@ -158,3 +158,19 @@ func TestStyleWithFallbackHonorsHardReset(t *testing.T) {
 		}
 	})
 }
+
+func TestFindHitUnderLinks(t *testing.T) {
+	regions := HitRegions{
+		{ID: "item-app-select-3", X: 0, Y: 5, Width: 40, Height: 1, ZOrder: 10},
+		{ID: LinkHitPrefix + "https://example.com/sonarr", X: 8, Y: 5, Width: 6, Height: 1, ZOrder: 60},
+	}
+	if got := regions.FindHit(10, 5); got == nil || got.ID != LinkHitPrefix+"https://example.com/sonarr" {
+		t.Fatalf("FindHit on the name = %v; want the link", got)
+	}
+	if got := regions.FindHitUnderLinks(10, 5); got == nil || got.ID != "item-app-select-3" {
+		t.Fatalf("FindHitUnderLinks on the name = %v; want the row", got)
+	}
+	if got := regions.FindHitUnderLinks(50, 5); got != nil {
+		t.Fatalf("FindHitUnderLinks off the row = %v; want nil", got)
+	}
+}
