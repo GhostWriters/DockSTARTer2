@@ -38,7 +38,7 @@ func newStreamOutputSection(id string, box *ProgramBoxModel) *displayengine.Menu
 	// dialog's usual background -- see SectionBackgrounder. Still needed
 	// for the viewport's blank padding rows (plain, unstyled content with
 	// no ANSI of their own).
-	m.SetSectionOwnBackground(displayengine.GetStyles().Console)
+	m.SetSectionOwnBackground(displayengine.OutputConsoleStyle())
 
 	// Always maximized in practice (see newProgramBox), so calculateSectionLayout's
 	// Pass 1 natural-height query (menu_sections.go's expandableNaturalTotal, used
