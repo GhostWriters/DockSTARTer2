@@ -1,0 +1,136 @@
+package linebatch
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"reflect"
+	"testing"
+	"time"
+)
+
+// drain takes items until done and returns them with the final error.
+func drain(t *testing.T, w *Writer) ([]Item, error) {
+	t.Helper()
+	var all []Item
+	for {
+		items, done, err := w.Next()
+		if done {
+			return all, err
+		}
+		all = append(all, items...)
+	}
+}
+
+// lines flattens the line runs, skipping live output.
+func lines(items []Item) []string {
+	var out []string
+	for _, it := range items {
+		if !it.Replace {
+			out = append(out, it.Lines...)
+		}
+	}
+	return out
+}
+
+// TestConcurrentReadingKeepsEveryLine checks that taking lines while they are
+// still being written loses none and keeps their order.
+func TestConcurrentReadingKeepsEveryLine(t *testing.T) {
+	w := New()
+	const n = 500
+	go func() {
+		for i := range n {
+			fmt.Fprintln(w, i)
+		}
+		w.Close()
+	}()
+	items, err := drain(t, w)
+	if err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	got := lines(items)
+	if len(got) != n {
+		t.Fatalf("got %d lines, want %d", len(got), n)
+	}
+	for i, line := range got {
+		if line != fmt.Sprint(i) {
+			t.Fatalf("line %d = %q", i, line)
+		}
+	}
+}
+
+// TestQueuedOutputComesOutInOrder checks one Next returns everything queued,
+// line runs joined, live output in its place, and back-to-back live output
+// reduced to the newest.
+func TestQueuedOutputComesOutInOrder(t *testing.T) {
+	w := New()
+	io.WriteString(w, "a\nb\n")
+	io.WriteString(w, "c\n")
+	w.Replace([]string{"live 1"})
+	w.Replace([]string{"live 2"})
+	io.WriteString(w, "d\n")
+	items, done, _ := w.Next()
+	want := []Item{
+		{Lines: []string{"a", "b", "c"}},
+		{Lines: []string{"live 2"}, Replace: true},
+		{Lines: []string{"d"}},
+	}
+	if done || !reflect.DeepEqual(items, want) {
+		t.Fatalf("Next = %+v, done %v; want %+v", items, done, want)
+	}
+}
+
+// TestPartialLinesWaitForTheirEnd checks a line split across writes is queued
+// once complete, CRLF endings are trimmed, and Close ends an unterminated tail.
+func TestPartialLinesWaitForTheirEnd(t *testing.T) {
+	w := New()
+	io.WriteString(w, "hel")
+	io.WriteString(w, "lo\r\nwor")
+	io.WriteString(w, "ld")
+	w.Close()
+	items, _ := drain(t, w)
+	if got := lines(items); !reflect.DeepEqual(got, []string{"hello", "world"}) {
+		t.Fatalf("lines = %q", got)
+	}
+}
+
+// TestErrorComesWithDone checks the close error is reported after the lines,
+// and writing after Close fails.
+func TestErrorComesWithDone(t *testing.T) {
+	w := New()
+	want := errors.New("exit status 1")
+	io.WriteString(w, "last\n")
+	w.CloseWithError(want)
+	if _, err := io.WriteString(w, "late\n"); err == nil {
+		t.Error("write after close succeeded")
+	}
+	items, err := drain(t, w)
+	if !errors.Is(err, want) {
+		t.Errorf("err = %v, want %v", err, want)
+	}
+	if got := lines(items); !reflect.DeepEqual(got, []string{"last"}) {
+		t.Errorf("lines = %q", got)
+	}
+}
+
+// TestFullQueueHoldsTheWriter checks the cap: Write blocks until Next makes room.
+func TestFullQueueHoldsTheWriter(t *testing.T) {
+	w := New()
+	wrote := make(chan struct{})
+	go func() {
+		for i := range maxQueued + 100 {
+			fmt.Fprintln(w, i)
+		}
+		close(wrote)
+		w.Close()
+	}()
+	select {
+	case <-wrote:
+		t.Fatal("writer finished past the cap without anyone taking lines")
+	case <-time.After(100 * time.Millisecond):
+	}
+	items, _ := drain(t, w)
+	if got := len(lines(items)); got != maxQueued+100 {
+		t.Errorf("got %d lines, want %d", got, maxQueued+100)
+	}
+}

@@ -1349,7 +1349,7 @@ func CmdLine(args ...string) string {
 func TriggerAppUpdate() tea.Cmd {
 	return func() tea.Msg {
 		task := func(ctx context.Context, w io.Writer) error {
-			// Redirect logger to the pipe so output is captured by the viewport
+			// Redirect logger to the task writer so output is captured by the viewport
 			ctx = console.WithTUIWriter(ctx, w)
 
 			force := console.Force()
@@ -1405,7 +1405,7 @@ func TriggerAppUpdate() tea.Cmd {
 func TriggerTemplateUpdate() tea.Cmd {
 	return func() tea.Msg {
 		task := func(ctx context.Context, w io.Writer) error {
-			// Redirect logger to the pipe so output is captured by the viewport
+			// Redirect logger to the task writer so output is captured by the viewport
 			ctx = console.WithTUIWriter(ctx, w)
 
 			force := console.Force()
@@ -1435,7 +1435,7 @@ func TriggerTemplateUpdate() tea.Cmd {
 func TriggerUpdate() tea.Cmd {
 	return func() tea.Msg {
 		task := func(ctx context.Context, w io.Writer) error {
-			// Redirect logger to the pipe so output is captured by the viewport
+			// Redirect logger to the task writer so output is captured by the viewport
 			ctx = console.WithTUIWriter(ctx, w)
 
 			force := console.Force()

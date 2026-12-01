@@ -46,7 +46,7 @@ func tuiLogLine(r slog.Record) LogLine {
 func (h *TUIHandler) Handle(ctx context.Context, r slog.Record) error {
 	if h.global {
 		// Skip the broadcast when a panel writer is active — the panel already
-		// receives lines via its pipe scanner, so publishLogLine would double-log.
+		// receives lines via its output queue, so publishLogLine would double-log.
 		// Program box writers use TUIWriterKey only (no PanelWriterKey), so they
 		// still reach subscribers via publishLogLine.
 		if ctx.Value(console.PanelWriterKey) != nil {
