@@ -22,6 +22,14 @@ func drain(t *testing.T, w *Writer) ([]Item, error) {
 	}
 }
 
+// write writes s to w and fails the test on an error.
+func write(t *testing.T, w *Writer, s string) {
+	t.Helper()
+	if _, err := io.WriteString(w, s); err != nil {
+		t.Fatalf("write %q: %v", s, err)
+	}
+}
+
 // lines flattens the line runs, skipping live output.
 func lines(items []Item) []string {
 	var out []string
@@ -64,11 +72,11 @@ func TestConcurrentReadingKeepsEveryLine(t *testing.T) {
 // reduced to the newest.
 func TestQueuedOutputComesOutInOrder(t *testing.T) {
 	w := New()
-	io.WriteString(w, "a\nb\n")
-	io.WriteString(w, "c\n")
+	write(t, w, "a\nb\n")
+	write(t, w, "c\n")
 	w.Replace([]string{"live 1"})
 	w.Replace([]string{"live 2"})
-	io.WriteString(w, "d\n")
+	write(t, w, "d\n")
 	items, done, _ := w.Next()
 	want := []Item{
 		{Lines: []string{"a", "b", "c"}},
@@ -84,9 +92,9 @@ func TestQueuedOutputComesOutInOrder(t *testing.T) {
 // once complete, CRLF endings are trimmed, and Close ends an unterminated tail.
 func TestPartialLinesWaitForTheirEnd(t *testing.T) {
 	w := New()
-	io.WriteString(w, "hel")
-	io.WriteString(w, "lo\r\nwor")
-	io.WriteString(w, "ld")
+	write(t, w, "hel")
+	write(t, w, "lo\r\nwor")
+	write(t, w, "ld")
 	w.Close()
 	items, _ := drain(t, w)
 	if got := lines(items); !reflect.DeepEqual(got, []string{"hello", "world"}) {
@@ -99,7 +107,7 @@ func TestPartialLinesWaitForTheirEnd(t *testing.T) {
 func TestErrorComesWithDone(t *testing.T) {
 	w := New()
 	want := errors.New("exit status 1")
-	io.WriteString(w, "last\n")
+	write(t, w, "last\n")
 	w.CloseWithError(want)
 	if _, err := io.WriteString(w, "late\n"); err == nil {
 		t.Error("write after close succeeded")

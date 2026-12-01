@@ -92,16 +92,18 @@ func (w *Writer) Replace(lines []string) {
 }
 
 // Close ends the output; Next reports done once everything queued is taken.
+// It always returns nil.
 func (w *Writer) Close() error {
-	return w.CloseWithError(nil)
+	w.CloseWithError(nil)
+	return nil
 }
 
 // CloseWithError is Close with an error for Next to report with done.
-func (w *Writer) CloseWithError(err error) error {
+func (w *Writer) CloseWithError(err error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.closed {
-		return nil
+		return
 	}
 	if len(w.partial) > 0 {
 		w.addLines([]string{strings.TrimSuffix(string(w.partial), "\r")})
@@ -109,7 +111,6 @@ func (w *Writer) CloseWithError(err error) error {
 	}
 	w.closed, w.err = true, err
 	w.cond.Broadcast()
-	return nil
 }
 
 // addLines appends lines to the queue, joining the run at its end. Callers hold mu.
