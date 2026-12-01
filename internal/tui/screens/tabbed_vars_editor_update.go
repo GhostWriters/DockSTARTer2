@@ -707,16 +707,22 @@ func (m *TabbedVarsEditorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// Specific editor hotkeys
 			switch {
 			case key.Matches(msg, displayengine.Keys.EnvDelete):
+				// A toggle: a line already marked for deletion is restored. A held key's
+				// repeats do nothing, so its press's effect stands.
 				if len(m.tabs) > 0 {
-					varName := m.tabs[m.activeTab].editor.CurrentVariableName()
-					m.tabs[m.activeTab].editor.DeleteCurrentVariable()
-					return m, m.checkEnabledChangedForKey(varName)
-				}
-				return m, nil
-			case msg.String() == "ctrl+u":
-				if len(m.tabs) > 0 {
-					varName := m.tabs[m.activeTab].editor.CurrentVariableName()
-					m.tabs[m.activeTab].editor.UndeleteCurrentVariable()
+					if m.deleteKeys == nil {
+						m.deleteKeys = &displayengine.KeyRepeatGuard{}
+					}
+					ed := &m.tabs[m.activeTab].editor
+					varName := ed.CurrentVariableName()
+					kp, _ := msg.(tea.KeyPressMsg)
+					// Per line: a held key stays on its line, so another line's press is fresh.
+					if !m.deleteKeys.Fresh(strconv.Itoa(m.activeTab)+":"+varName) || kp.IsRepeat {
+						return m, nil
+					}
+					if !ed.UndeleteCurrentVariable() {
+						ed.DeleteCurrentVariable()
+					}
 					return m, m.checkEnabledChangedForKey(varName)
 				}
 				return m, nil

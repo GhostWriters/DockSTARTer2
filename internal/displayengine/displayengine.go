@@ -171,6 +171,7 @@ type (
 	RightMarginSuppressor      = classic.RightMarginSuppressor
 	HitRegions                 = classic.HitRegions
 	KeyMap                     = classic.KeyMap
+	KeyRepeatGuard             = classic.KeyRepeatGuard
 	LayerHitMsg                = classic.LayerHitMsg
 	LayerSpec                  = classic.LayerSpec
 	LayerWheelMsg              = classic.LayerWheelMsg

@@ -108,7 +108,8 @@ func DefaultKeyMap() KeyMap {
 		DeleteWordBackward: key.NewBinding(key.WithKeys("ctrl+backspace", "alt+backspace", "ctrl+alt+backspace"), key.WithHelp("alt+bksp", "delete word backward")),
 		DeleteWordForward:  key.NewBinding(key.WithKeys("ctrl+delete", "alt+delete", "ctrl+alt+delete"), key.WithHelp("alt+del", "delete word forward")),
 		DeleteAfterCursor:  key.NewBinding(key.WithKeys("ctrl+k", "alt+k", "ctrl+alt+k"), key.WithHelp("alt+k", "delete after cursor")),
-		DeleteBeforeCursor: key.NewBinding(key.WithKeys("ctrl+u", "alt+u", "ctrl+alt+u"), key.WithHelp("alt+u", "delete before cursor")),
+		// Unbound, freeing ctrl/alt/ctrl+alt+u; shift+home then delete does this.
+		DeleteBeforeCursor: key.NewBinding(key.WithDisabled()),
 		InsertNewline:      key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "insert newline")),
 		SplitLine:          key.NewBinding(key.WithKeys("ctrl+j", "alt+j", "ctrl+alt+j"), key.WithHelp("alt+j", "split line at cursor")),
 		// ctrl+h: some clients send raw BS (0x08) for Backspace instead of DEL.

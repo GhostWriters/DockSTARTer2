@@ -181,6 +181,9 @@ type TabbedVarsEditorModel struct {
 	// so does focus returning to the editor.
 	editorIdle bool
 
+	// deleteKeys tells the delete toggle's held-key repeats from fresh presses.
+	deleteKeys *displayengine.KeyRepeatGuard
+
 	tabs      []envTab
 	activeTab int
 
@@ -394,7 +397,7 @@ type deleteVarMsg struct {
 // delete the active editor's current text selection.
 type cutSelectionMsg struct{}
 
-// restoreVarMsg is dispatched by the context menu or keyboard shortcut to undelete a pending-delete line.
+// restoreVarMsg is dispatched by the context menu to undelete a pending-delete line.
 type restoreVarMsg struct {
 	VarName string
 }
