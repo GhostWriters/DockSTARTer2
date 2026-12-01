@@ -17,20 +17,17 @@ import (
 
 type cliAppendMsg struct{ lines []string }
 type cliSetLinesMsg struct{ lines []string }
-type cliSetHeaderMsg struct{ line string }
 type cliQuitMsg struct{}
 
 // -- model --------------------------------------------------------------------
 
-// Log lines (history and header) wrap at the viewport's width, as they do on the
-// terminal after it closes; they're kept as written and rewrapped when the width
-// changes. Compose's lines are already laid out for the width and are only cut to it.
+// Log lines wrap at the viewport's width, as they do on the terminal after it
+// closes; they're kept as written and rewrapped when the width changes. Compose's
+// lines are already laid out for the width and are only cut to it.
 type cliViewportModel struct {
 	vp              viewport.Model
 	historyLines    []string // as written
 	historyWrapped  []string // historyLines wrapped at width
-	headerLine      string   // as written
-	header          string   // headerLine wrapped at width
 	composeRendered []string
 	width           int
 	termHeight      int
@@ -59,7 +56,6 @@ func (m *cliViewportModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			for i, l := range m.historyLines {
 				m.historyWrapped[i] = m.wrapLine(l)
 			}
-			m.header = m.wrapLine(m.headerLine)
 		}
 		m.termHeight = msg.Height
 		m.vp.SetWidth(msg.Width)
@@ -78,12 +74,6 @@ func (m *cliViewportModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.historyWrapped = append(m.historyWrapped, m.wrapLine(l))
 		}
 		m.rebuild(atBottom)
-		return m, nil
-
-	case cliSetHeaderMsg:
-		m.headerLine = msg.line
-		m.header = m.wrapLine(msg.line)
-		m.rebuild(m.vp.AtBottom())
 		return m, nil
 
 	case cliSetLinesMsg:
@@ -162,9 +152,6 @@ func (m *cliViewportModel) rebuild(scrollToBottom bool) {
 	var parts []string
 	if len(m.historyWrapped) > 0 {
 		parts = append(parts, strings.Join(m.historyWrapped, "\n"))
-	}
-	if m.header != "" {
-		parts = append(parts, m.header)
 	}
 	if len(m.composeRendered) > 0 {
 		parts = append(parts, strings.Join(m.composeRendered, "\n"))

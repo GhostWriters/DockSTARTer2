@@ -89,7 +89,6 @@ func TestWrapHeading(t *testing.T) {
 
 func TestNarrowTableWrapsItsHeading(t *testing.T) {
 	p := newGroupsTestProcessor("up")
-	p.table = true
 	for _, l := range plainLines(p.buildLines(60, 0)) {
 		if w := utf8.RuneCountInString(l); w > 60 {
 			t.Errorf("line %d wide at 60: %q", w, l)
@@ -126,7 +125,6 @@ func TestSplitAtColumn(t *testing.T) {
 
 func TestLogIsATable(t *testing.T) {
 	p := newGroupsTestProcessor("up")
-	p.table = true
 	p.On(containerEvent("db", "Recreated", api.Done))
 	p.tableLineW = 2 * logWidth // a wide terminal's table
 	p.asciiMode = true          // the session's setting doesn't choose the log's copies

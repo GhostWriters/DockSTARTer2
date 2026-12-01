@@ -39,7 +39,44 @@ func newGroupsTestProcessor(command string) *consoleEventProcessor {
 // renderPlain returns the processor's lines, plain, at level, with one space after a
 // label (N noun:) whatever column alignNames moved its names to.
 func renderPlain(p *consoleEventProcessor, level int) string {
-	return unalignNames(strings.Join(plainLines(p.buildLines(160, level)), "\n"))
+	return unalignNames(strings.Join(plainLines(untableLines(p.buildLines(160, level))), "\n"))
+}
+
+// untableLines returns a table's rows (tableLines) as plain lines: a heading row's
+// text, a row's status cell, the gutter's space and its detail cell, then a timer
+// when it has one. Borders are dropped.
+func untableLines(lines []string) []string {
+	var out []string
+	heading, top := false, true
+	for _, l := range lines {
+		r := []rune(semstyle.ToPlain(l))
+		if len(r) == 0 {
+			continue
+		}
+		if r[0] != '│' && r[0] != '|' {
+			// A border: the top one says whether heading rows follow.
+			heading = top && len(r) > 1+tableStatusW && (r[1+tableStatusW] == '─' || r[1+tableStatusW] == '-')
+			top = false
+			continue
+		}
+		body := string(r[:len(r)-1])
+		cut := max(strings.LastIndexAny(body, "│|"), 0)
+		rest := []rune(body[:cut])
+		_, sepW := utf8.DecodeRuneInString(body[cut:])
+		timer := strings.TrimSpace(body[cut+sepW:])
+		var line string
+		if heading {
+			line = string(rest[1:])
+		} else {
+			line = string(rest[1:1+tableStatusW]) + " " + string(rest[2+tableStatusW:])
+		}
+		line = strings.TrimRight(line, " ")
+		if timer != "" {
+			line += "  " + timer
+		}
+		out = append(out, line)
+	}
+	return out
 }
 
 // renderGrouped returns groupedLines' lines as the display shows them, each heading's
@@ -765,7 +802,7 @@ func TestGroupHeadingsHaveRules(t *testing.T) {
 
 // A heading's rule follows its title and runs to the line column's right edge, where
 // the timer column starts, in the line characters setting's character.
-func TestHeadingRuleReachesTheLineColumnsRightEdge(t *testing.T) {
+func TestHeadingRuleReachesTheDetailCellsRightEdge(t *testing.T) {
 	for _, ascii := range []bool{false, true} {
 		p := newGroupsTestProcessor("up")
 		p.asciiMode = ascii
@@ -773,11 +810,15 @@ func TestHeadingRuleReachesTheLineColumnsRightEdge(t *testing.T) {
 		status := globalIndent + "+ " + strutil.Repeat(" ", sectionStatusW)
 		lines := []string{status + "unchanged", status + sectionChildIndent + strutil.Repeat("x", 60)}
 		timers := []timerEntry{{task: task, style: timerGroup, rule: true}, {task: task, style: timerService}}
-		var out []string
+		var head, row string
 		for _, l := range p.prependSummary(lines, timers) {
-			out = append(out, semstyle.ToPlain(l))
+			switch plain := semstyle.ToPlain(l); {
+			case strings.Contains(plain, "unchanged"):
+				head = plain
+			case strings.Contains(plain, "xxx"):
+				row = plain
+			}
 		}
-		head, row := out[len(out)-2], out[len(out)-1]
 		want, other := "─", "-"
 		if ascii {
 			want, other = other, want
@@ -785,8 +826,10 @@ func TestHeadingRuleReachesTheLineColumnsRightEdge(t *testing.T) {
 		if hw, rw := utf8.RuneCountInString(head), utf8.RuneCountInString(row); hw != rw {
 			t.Errorf("ascii=%v: heading %q is %d wide, want %d like %q", ascii, head, hw, rw, row)
 		}
-		if !strings.Contains(head, strutil.Repeat(" ", sectionStatusW)+"unchanged "+strutil.Repeat(want, minRuleW)) || strings.Contains(head, other) {
-			t.Errorf("ascii=%v: heading = %q, want unchanged at the title column, then %q", ascii, head, want)
+		// The rule fills the detail cell, ending at its border with no gap.
+		v := map[bool]string{false: "│", true: "|"}[ascii]
+		if !strings.Contains(head, "unchanged "+strutil.Repeat(want, minRuleW)) || !strings.Contains(head, want+v) || strings.Contains(head, other) {
+			t.Errorf("ascii=%v: heading = %q, want unchanged, then %q out to the detail cell's border", ascii, head, want)
 		}
 	}
 }

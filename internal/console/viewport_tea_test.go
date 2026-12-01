@@ -13,12 +13,11 @@ func TestCLIViewportWrapsLogLines(t *testing.T) {
 	m := newCLIViewportModel([]string{long})
 	m.Update(tea.WindowSizeMsg{Width: 30, Height: 10})
 	m.Update(cliAppendMsg{lines: []string{long}})
-	m.Update(cliSetHeaderMsg{line: long})
 	m.Update(cliSetLinesMsg{lines: []string{long}})
 
 	check := func(width int) {
 		t.Helper()
-		for _, wrapped := range append(append([]string(nil), m.historyWrapped...), m.header) {
+		for _, wrapped := range m.historyWrapped {
 			if strings.Join(strings.Fields(wrapped), " ") != long {
 				t.Errorf("width %d: wrapped line %q doesn't hold the whole line", width, wrapped)
 			}
