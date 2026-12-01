@@ -707,11 +707,13 @@ func (m *TabbedVarsEditorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// Specific editor hotkeys
 			switch {
 			case key.Matches(msg, displayengine.Keys.EnvDelete):
-				// A toggle: a line already marked for deletion is restored.
+				// A toggle: a line already marked for deletion is restored. A held key's
+				// repeats only delete, so holding it can't flip the line back.
 				if len(m.tabs) > 0 {
 					ed := &m.tabs[m.activeTab].editor
 					varName := ed.CurrentVariableName()
-					if !ed.UndeleteCurrentVariable() {
+					kp, _ := msg.(tea.KeyPressMsg)
+					if kp.IsRepeat || !ed.UndeleteCurrentVariable() {
 						ed.DeleteCurrentVariable()
 					}
 					return m, m.checkEnabledChangedForKey(varName)
