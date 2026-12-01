@@ -181,6 +181,9 @@ type TabbedVarsEditorModel struct {
 	// so does focus returning to the editor.
 	editorIdle bool
 
+	// deleteKeys tells the delete toggle's held-key repeats from fresh presses.
+	deleteKeys *displayengine.KeyRepeatGuard
+
 	tabs      []envTab
 	activeTab int
 

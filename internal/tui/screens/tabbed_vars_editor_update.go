@@ -710,10 +710,15 @@ func (m *TabbedVarsEditorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				// A toggle: a line already marked for deletion is restored. A held key's
 				// repeats only delete, so holding it can't flip the line back.
 				if len(m.tabs) > 0 {
+					if m.deleteKeys == nil {
+						m.deleteKeys = &displayengine.KeyRepeatGuard{}
+					}
 					ed := &m.tabs[m.activeTab].editor
 					varName := ed.CurrentVariableName()
 					kp, _ := msg.(tea.KeyPressMsg)
-					if kp.IsRepeat || !ed.UndeleteCurrentVariable() {
+					// Per line: a held key stays on its line, so another line's press is fresh.
+					fresh := m.deleteKeys.Fresh(strconv.Itoa(m.activeTab)+":"+varName) && !kp.IsRepeat
+					if !fresh || !ed.UndeleteCurrentVariable() {
 						ed.DeleteCurrentVariable()
 					}
 					return m, m.checkEnabledChangedForKey(varName)
