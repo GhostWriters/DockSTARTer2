@@ -1,7 +1,6 @@
 package classic
 
 import (
-	"bufio"
 	"context"
 	"time"
 
@@ -10,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"DockSTARTer2/internal/console"
+	"DockSTARTer2/internal/linebatch"
 	"DockSTARTer2/internal/logger"
 	"DockSTARTer2/internal/tui/components/sinput"
 	"DockSTARTer2/internal/tui/components/streamvp"
@@ -23,27 +23,29 @@ const (
 
 // ─── Message types ────────────────────────────────────────────────────────────
 
-// PanelLineMsg carries new log lines: from the subscription channel, with any
-// version without line characters, or the log file's last lines when the panel opens.
-type PanelLineMsg logger.LogLine
+// PanelLinesMsg carries new log lines: everything the subscription channel had
+// queued, each with any version without line characters, or the log file's
+// last lines when the panel opens.
+type PanelLinesMsg struct{ Lines []logger.LogLine }
 
 // TogglePanelMsg requests the log panel to expand or collapse.
 type TogglePanelMsg struct{}
 
-// ConsoleLinesMsg carries a batch of lines from a running console command.
-type ConsoleLinesMsg struct{ Lines []string }
+// ConsoleOutputMsg carries everything a running console command queued since
+// the last one: line runs and live output, in order.
+type ConsoleOutputMsg struct{ Items []linebatch.Item }
 
-// ConsoleScannerReadyMsg hands a newly created scanner back to Update so it
-// can assign m.consoleScanner synchronously within an actual Update call.
+// ConsoleOutputReadyMsg hands a newly created output queue back to Update so it
+// can assign m.consoleOut synchronously within an actual Update call.
 // PanelModel.Update has a value receiver, so a command that instead mutates
-// m.consoleScanner directly from inside a deferred closure (e.g. one that
-// blocks on a password prompt before setting up the pipe/scanner) mutates
+// m.consoleOut directly from inside a deferred closure (e.g. one that
+// blocks on a password prompt before setting up the queue) mutates
 // an orphaned copy: Update already returned its own unmutated copy long
 // before the closure runs, and that copy -- not the mutated one -- is what
 // gets persisted back into AppModel.panel.
-type ConsoleScannerReadyMsg struct {
-	Scanner *bufio.Scanner
-	Cancel  context.CancelFunc
+type ConsoleOutputReadyMsg struct {
+	Output *linebatch.Writer
+	Cancel context.CancelFunc
 }
 
 // ConsoleLockMsg is sent by any long-running operation to lock or unlock the
@@ -98,7 +100,7 @@ type PanelModel struct {
 	TitleBarFocus
 
 	// Running console command state
-	consoleScanner       *bufio.Scanner
+	consoleOut           *linebatch.Writer
 	ConsoleCancel        context.CancelFunc
 	consoleConfigChanged bool
 	consoleAppsChanged   bool
@@ -111,7 +113,7 @@ type PanelModel struct {
 	graphicsSupported  bool                                                                                 // whether the terminal shows Kitty placeholder images -- see AppModel.kittyImages; kept in sync via SetGraphicsSupported
 	clientIP           string                                                                               // the owning session's real client IP/address, for edit-lock terminal attribution (see sessionlocks.SessionManager.AcquireEditLock)
 	sessionKey         string                                                                               // identifies the owning TUI session for edit-lock re-entry (see sessionlocks.SessionManager.localSessionKey)
-	logSub             <-chan logger.LogLine                                                                // this panel's own subscription to logger.SubscribeLogLines -- see UnsubscribeLog
+	logSub             <-chan []logger.LogLine                                                              // this panel's own subscription to logger.SubscribeLogLines -- see UnsubscribeLog
 	logUnsub           func()                                                                               // releases logSub; call once when this panel's session ends (see UnsubscribeLog)
 	confirmFunc        func(title, question string, defaultYes bool) bool                                   // this session's own confirm callback, set via SetConfirmFunc; attached to console commands' ctx so their prompts reach this session, not whichever session's Program is currently the global tui.program
 	promptFunc         func(title, question string, sensitive bool, initialValue ...string) (string, error) // this session's own text-prompt callback, set via SetPromptFunc; same purpose as confirmFunc but for TextPrompt (e.g. the sudo password prompt)
@@ -580,7 +582,7 @@ func (m *PanelModel) SetSize(width, totalTermHeight int) {
 func (m PanelModel) Init() tea.Cmd {
 	return tea.Batch(
 		func() tea.Msg { return preloadPanelLog() },
-		waitForPanelLine(m.logSub),
+		waitForPanelLines(m.logSub),
 	)
 }
 

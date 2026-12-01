@@ -206,10 +206,10 @@ type (
 	TogglePanelMsg             = classic.TogglePanelMsg
 	WidgetClearPressMsg        = classic.WidgetClearPressMsg
 	MenuDeferredActionMsg      = classic.MenuDeferredActionMsg
-	PanelLineMsg               = classic.PanelLineMsg
-	ConsoleLinesMsg            = classic.ConsoleLinesMsg
+	PanelLinesMsg              = classic.PanelLinesMsg
+	ConsoleOutputMsg           = classic.ConsoleOutputMsg
 	ConsoleDoneMsg             = classic.ConsoleDoneMsg
-	ConsoleScannerReadyMsg     = classic.ConsoleScannerReadyMsg
+	ConsoleOutputReadyMsg      = classic.ConsoleOutputReadyMsg
 )
 
 // Vars

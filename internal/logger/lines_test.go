@@ -3,6 +3,7 @@ package logger
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -58,7 +59,7 @@ func TestLinesGiveTheFileTheirASCIIVersions(t *testing.T) {
 func TestLinesGiveEachOutputItsVersion(t *testing.T) {
 	console.SetConnTypeDisplay("test-lines", console.ConnTypeDisplay{LineCharacters: true})
 	console.SetConnTypeDisplay("test-ascii", console.ConnTypeDisplay{LineCharacters: false})
-	ch, unsubscribe := SubscribeLogLines()
+	ch, unsubscribe := subscribeLines()
 	defer unsubscribe()
 	withHandlers(t, &TUIHandler{level: LevelDebug, global: true}, &TUIHandler{level: LevelDebug})
 
@@ -90,6 +91,49 @@ func receive(t *testing.T, ch <-chan LogLine) LogLine {
 		t.Fatal("no line published")
 		return LogLine{}
 	}
+}
+
+// TestQueuedLinesArriveAsOneBatch checks a burst published while nobody reads
+// comes out in at most two receives: whatever the forwarder took before the
+// burst, then the rest together.
+func TestQueuedLinesArriveAsOneBatch(t *testing.T) {
+	ch, unsubscribe := SubscribeLogLines()
+	defer unsubscribe()
+	publishLogLine(LogLine{Text: "first"})
+	for i := range 100 {
+		publishLogLine(LogLine{Text: fmt.Sprint(i)})
+	}
+	var got []LogLine
+	for receives := 1; len(got) < 101; receives++ {
+		if receives > 2 {
+			t.Fatalf("%d lines took more than two receives", len(got))
+		}
+		select {
+		case batch := <-ch:
+			got = append(got, batch...)
+		case <-time.After(time.Second):
+			t.Fatalf("got %d of 101 lines", len(got))
+		}
+	}
+	if got[0].Text != "first" || got[100].Text != "99" {
+		t.Errorf("order: first %q, last %q", got[0].Text, got[100].Text)
+	}
+}
+
+// subscribeLines subscribes and hands out the batches one line at a time; the
+// channel closes after the subscription's does.
+func subscribeLines() (<-chan LogLine, func()) {
+	batches, unsubscribe := SubscribeLogLines()
+	lines := make(chan LogLine)
+	go func() {
+		defer close(lines)
+		for batch := range batches {
+			for _, line := range batch {
+				lines <- line
+			}
+		}
+	}()
+	return lines, unsubscribe
 }
 
 func TestLinesSkipDisabledLevels(t *testing.T) {

@@ -121,6 +121,10 @@ func (m *Model) ViewUpdate(msg tea.Msg) tea.Cmd {
 // and rebuilds viewport content scrolling to the bottom.
 // renderFn converts a raw string to a display-ready string (theme colors, ANSI, etc.).
 func (m *Model) AppendLines(rawLines []string, renderFn func(string) string) {
+	// Lines a large batch pushes past the history cap would be trimmed below.
+	if len(rawLines) > maxHistory {
+		rawLines = rawLines[len(rawLines)-maxHistory:]
+	}
 	w := m.viewport.Width()
 	for _, raw := range rawLines {
 		m.rawLines = append(m.rawLines, raw)

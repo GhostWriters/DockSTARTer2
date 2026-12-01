@@ -44,7 +44,7 @@ func TestForwardedLinesReachTheListenersPanels(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer stop()
-	ch, unsubscribe := SubscribeLogLines()
+	ch, unsubscribe := subscribeLines()
 	defer unsubscribe()
 
 	f := newTestForwarder()
@@ -132,7 +132,7 @@ func TestLineQueueDropsTheOldestPastItsCap(t *testing.T) {
 }
 
 func TestSubscribersGetABurstWhole(t *testing.T) {
-	ch, unsubscribe := SubscribeLogLines()
+	ch, unsubscribe := subscribeLines()
 	defer unsubscribe()
 	const n = 1000 // well past the old 200-line buffer
 	for i := range n {
@@ -173,7 +173,7 @@ func TestAnOversizedLineIsCountedAsDropped(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer stop()
-	ch, unsubscribe := SubscribeLogLines()
+	ch, unsubscribe := subscribeLines()
 	defer unsubscribe()
 	conn, err := net.Dial("unix", path)
 	if err != nil {

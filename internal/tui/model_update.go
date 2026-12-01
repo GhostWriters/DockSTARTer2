@@ -196,7 +196,7 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.renderSkipped = !advanced && !m.renderPending && m.haveCachedView
 		return m, logger.BatchRecoverTUI(m.ctx, globalTickCmd(m.connType))
 
-	case displayengine.PanelLineMsg:
+	case displayengine.PanelLinesMsg:
 		// Freeze auto-follow while the log-panel scrollbar thumb is being
 		// dragged, so new lines can't yank the view back to the bottom out
 		// from under the user's manual scroll.
@@ -240,7 +240,7 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, logger.BatchRecoverTUI(m.ctx, cmd)
 		}
 
-	case displayengine.ConsoleLinesMsg:
+	case displayengine.ConsoleOutputMsg:
 		m.panel.Sv.FollowFrozen = m.panelSbDrag.Dragging
 		updated, cmd := m.panel.Update(msg)
 		m.panel = updated.(displayengine.PanelModel)
@@ -251,7 +251,7 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, logger.BatchRecoverTUI(m.ctx, cmd)
 
-	case displayengine.ConsoleScannerReadyMsg:
+	case displayengine.ConsoleOutputReadyMsg:
 		updated, cmd := m.panel.Update(msg)
 		m.panel = updated.(displayengine.PanelModel)
 		return m, logger.BatchRecoverTUI(m.ctx, cmd)

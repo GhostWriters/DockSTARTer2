@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"bufio"
 	"context"
 	"fmt"
 	"io"
@@ -13,6 +12,7 @@ import (
 
 	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/displayengine"
+	"DockSTARTer2/internal/linebatch"
 	"DockSTARTer2/internal/tui/components/streamvp"
 )
 
@@ -85,6 +85,9 @@ type ProgramBoxModel struct {
 
 	// headerLineCount tracks lines present before the first displayengine.ReplaceOutputMsg (-1 = not yet set).
 	headerLineCount int
+
+	// out queues the running task's output and live output; nil until the task starts.
+	out *linebatch.Writer
 
 	// displayengine.Scrollbar component
 	Scroll displayengine.Scrollbar
@@ -304,11 +307,16 @@ func (m *ProgramBoxModel) Choice(title, question string, choices ...string) int 
 	return PromptChoice(title, question, choices...)
 }
 
-// ReplaceOutput replaces this dialog's current viewport output with lines,
-// using this dialog's session-scoped send callback if set (see sendFunc),
-// falling back to the global Send otherwise. Suitable for
+// ReplaceOutput replaces this dialog's current viewport output with lines.
+// While its task runs it queues them behind the task's lines (see out);
+// otherwise it sends them through this dialog's session-scoped send callback
+// if set (see sendFunc), falling back to the global Send. Suitable for
 // console.WithReplaceOutputFunc, e.g. for compose's live progress lines.
 func (m *ProgramBoxModel) ReplaceOutput(lines []string) {
+	if m.out != nil {
+		m.out.Replace(lines)
+		return
+	}
 	send := m.sendFunc
 	if send == nil {
 		send = Send
@@ -355,38 +363,57 @@ func (m *ProgramBoxModel) Init() tea.Cmd {
 		}
 		taskCtx, cancel := context.WithCancel(m.ctx)
 		m.taskCancel = cancel
+		// The task's lines and live output share one queue, so live output
+		// never overtakes the lines written before it.
+		out := linebatch.New()
+		m.out = out
+		taskCtx = console.WithReplaceOutputFunc(taskCtx, m.ReplaceOutput)
 		lockID := fmt.Sprintf("programbox-%p", m)
 		return tea.Batch(
 			func() tea.Msg { return displayengine.ConsoleLockMsg{ID: lockID, Locked: true} },
 			func() tea.Msg {
-				reader, writer := io.Pipe()
-
 				errChan := make(chan error, 1)
 
-				// Start reading output in a goroutine — sends each line immediately to the viewport.
+				// Each pass sends everything queued since the last, so output
+				// that arrives while the program is busy reaches the viewport
+				// as one batch.
 				send := m.sendFunc
 				if send == nil {
 					send = Send
 				}
+				readDone := make(chan struct{})
 				go func() {
-					scanner := bufio.NewScanner(reader)
-					for scanner.Scan() {
-						send(outputLinesMsg{lines: []string{scanner.Text()}})
+					defer close(readDone)
+					for {
+						items, done, _ := out.Next()
+						if done {
+							return
+						}
+						for _, it := range items {
+							if it.Replace {
+								send(displayengine.ReplaceOutputMsg{Lines: it.Lines})
+							} else {
+								send(outputLinesMsg{lines: it.Lines})
+							}
+						}
 					}
 				}()
 
 				// Run the task in a goroutine
 				go func() {
-					defer writer.Close()
+					defer out.Close()
 					// task is already wrapped with WithTUIWriter if coming from RunCommand
 					if console.SendFuncFromContext(taskCtx) == nil {
 						taskCtx = console.WithSendFunc(taskCtx, send)
 					}
-					errChan <- task(taskCtx, writer)
+					errChan <- task(taskCtx, out)
 				}()
 
 				go func() {
 					err := <-errChan
+					// The last batch goes out before done; the queue closes
+					// right after the task returns, which ends the reader.
+					<-readDone
 					send(outputDoneMsg{err: err})
 				}()
 

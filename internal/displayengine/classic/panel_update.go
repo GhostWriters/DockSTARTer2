@@ -17,6 +17,7 @@ import (
 
 	"DockSTARTer2/internal/commands"
 	"DockSTARTer2/internal/console"
+	"DockSTARTer2/internal/linebatch"
 	"DockSTARTer2/internal/logger"
 	"DockSTARTer2/internal/tui/components/sinput"
 	"DockSTARTer2/internal/version"
@@ -47,19 +48,23 @@ func preloadPanelLog() tea.Msg {
 	if len(all) == 0 {
 		return nil
 	}
-	return PanelLineMsg{Text: strings.Join(all, "\n")}
+	lines := make([]logger.LogLine, len(all))
+	for i, text := range all {
+		lines[i] = logger.LogLine{Text: text}
+	}
+	return PanelLinesMsg{Lines: lines}
 }
 
-// waitForPanelLine blocks until the panel's own log subscription channel
-// (ch, from logger.SubscribeLogLines -- see PanelModel.logSub) sends a line,
-// then returns it as a message.
-func waitForPanelLine(ch <-chan logger.LogLine) tea.Cmd {
+// waitForPanelLines blocks until the panel's own log subscription channel
+// (ch, from logger.SubscribeLogLines -- see PanelModel.logSub) sends lines,
+// then returns them as one message.
+func waitForPanelLines(ch <-chan []logger.LogLine) tea.Cmd {
 	return func() tea.Msg {
-		line, ok := <-ch
+		lines, ok := <-ch
 		if !ok {
 			return nil
 		}
-		return PanelLineMsg(line)
+		return PanelLinesMsg{Lines: lines}
 	}
 }
 
@@ -104,25 +109,41 @@ func runShellCmd(ctx context.Context, cmdStr string, w io.Writer, stdinContent s
 	return shellCmd.Run()
 }
 
-// readConsoleBatch reads one line from the scanner and returns it as a
-// ConsoleLinesMsg, or ConsoleDoneMsg on EOF.
-func readConsoleBatch(sc *bufio.Scanner, cancel context.CancelFunc) tea.Cmd {
-	return readConsoleBatchWithFlag(sc, cancel, false, false)
+// readConsoleBatch returns everything the command has queued since the last
+// read as a ConsoleOutputMsg, or ConsoleDoneMsg once its output has ended.
+func readConsoleBatch(out *linebatch.Writer, cancel context.CancelFunc) tea.Cmd {
+	return readConsoleBatchWithFlag(out, cancel, false, false)
 }
 
 // readConsoleBatchWithFlag is like readConsoleBatch but carries post-execution
 // flags so AppModel can trigger config reload and/or app list refresh.
-func readConsoleBatchWithFlag(sc *bufio.Scanner, cancel context.CancelFunc, configChanged, appsChanged bool) tea.Cmd {
-	if sc == nil || cancel == nil {
+func readConsoleBatchWithFlag(out *linebatch.Writer, cancel context.CancelFunc, configChanged, appsChanged bool) tea.Cmd {
+	if out == nil || cancel == nil {
 		return nil
 	}
 	return func() tea.Msg {
-		if !sc.Scan() {
+		items, done, err := out.Next()
+		if done {
 			cancel()
-			return ConsoleDoneMsg{Err: sc.Err(), ConfigChanged: configChanged, AppsChanged: appsChanged}
+			return ConsoleDoneMsg{Err: err, ConfigChanged: configChanged, AppsChanged: appsChanged}
 		}
-		return ConsoleLinesMsg{Lines: []string{sc.Text()}}
+		return ConsoleOutputMsg{Items: items}
 	}
+}
+
+// replaceOutput replaces the command's live output with lines, keeping the
+// lines shown before its first live output.
+func (m *PanelModel) replaceOutput(lines []string) {
+	SetActiveOutputWidth(m.Sv.Width())
+	m.lastLineTime = time.Now()
+	if !m.Expanded {
+		m.panelChanged = true
+	}
+	m.Sv.CommandRunning = false
+	if m.replaceHeaderCount < 0 {
+		m.replaceHeaderCount = m.Sv.TotalLineCount()
+	}
+	m.Sv.ReplaceTailLines(m.replaceHeaderCount, lines, panelRenderFn())
 }
 
 // isDS2Prefix reports whether tok is a recognized ds2 command prefix —
@@ -398,7 +419,7 @@ func (m *PanelModel) dispatchShellCommand(cmdStr, rawCmd string, sudo bool) tea.
 }
 
 // runDS2Groups executes already-parsed, already sudo/block-checked ds2
-// command groups, streaming output through the panel writer/scanner path.
+// command groups, streaming output through the panel writer and its output queue.
 func (m *PanelModel) runDS2Groups(cmdStr string, groups []commands.CommandGroup) tea.Cmd {
 	// The edit-lock check happens per-group inside commands.Execute (matching
 	// CLI behavior exactly), not here -- a pre-check across all groups
@@ -412,8 +433,11 @@ func (m *PanelModel) runDS2Groups(cmdStr string, groups []commands.CommandGroup)
 	ctx, cancel := context.WithCancel(context.Background())
 	m.ConsoleCancel = cancel
 	m.replaceHeaderCount = -1
-	pr, pw := io.Pipe()
-	cmdCtx := console.WithPanelWriter(ctx, pw)
+	// The command's lines and live output share one queue, so live output
+	// never overtakes the lines written before it.
+	out := linebatch.New()
+	cmdCtx := console.WithPanelWriter(ctx, out)
+	cmdCtx = console.WithReplaceOutputFunc(cmdCtx, out.Replace)
 	if fn := m.ConfirmFunc(); fn != nil {
 		cmdCtx = console.WithConfirmFunc(cmdCtx, fn)
 	}
@@ -425,7 +449,7 @@ func (m *PanelModel) runDS2Groups(cmdStr string, groups []commands.CommandGroup)
 	}
 
 	go func() {
-		// Log the command header into the pipe first
+		// Log the command header into the queue first
 		if m.PanelMode == "system" {
 			logger.Notice(cmdCtx, "System Console command: '{{|UserCommand|}}%s{{[-]}}'", cmdStr)
 		} else {
@@ -433,16 +457,15 @@ func (m *PanelModel) runDS2Groups(cmdStr string, groups []commands.CommandGroup)
 		}
 
 		commands.Execute(cmdCtx, groups, m.clientIP, m.connType, m.sessionKey, m.graphicsSupported)
-		pw.Close()
+		out.Close()
 	}()
 
-	sc := bufio.NewScanner(pr)
-	m.consoleScanner = sc
+	m.consoleOut = out
 	m.consoleConfigChanged = configChanged
 	m.consoleAppsChanged = appsChanged
 	m.titleSpinner.Start()
 	lockCmd := m.lockSession("console.command", true)
-	return tea.Batch(lockCmd, readConsoleBatchWithFlag(sc, cancel, configChanged, appsChanged))
+	return tea.Batch(lockCmd, readConsoleBatchWithFlag(out, cancel, configChanged, appsChanged))
 }
 
 // runShellConsoleCommand runs rawCmd (already validated by
@@ -471,31 +494,29 @@ func (m *PanelModel) runShellConsoleCommand(cmdStr, rawCmd string) tea.Cmd {
 				return ConsoleDoneMsg{Err: err}
 			}
 
-			pr, pw := io.Pipe()
-			cmdCtx := console.WithPanelWriter(ctx, pw)
+			out := linebatch.New()
+			cmdCtx := console.WithPanelWriter(ctx, out)
 			go func() {
 				logger.Notice(cmdCtx, "System Console command: '{{|UserCommand|}}%s{{[-]}}'", cmdStr)
-				err := runShellCmd(ctx, rawCmd, pw, "")
-				pw.CloseWithError(err)
+				err := runShellCmd(ctx, rawCmd, out, "")
+				out.CloseWithError(err)
 			}()
 
-			sc := bufio.NewScanner(pr)
-			return ConsoleScannerReadyMsg{Scanner: sc, Cancel: cancel}
+			return ConsoleOutputReadyMsg{Output: out, Cancel: cancel}
 		}
 	}
 
-	pr, pw := io.Pipe()
-	cmdCtx := console.WithPanelWriter(ctx, pw)
+	out := linebatch.New()
+	cmdCtx := console.WithPanelWriter(ctx, out)
 	go func() {
 		logger.Notice(cmdCtx, "System Console command: '{{|UserCommand|}}%s{{[-]}}'", cmdStr)
-		err := runShellCmd(ctx, rawCmd, pw, "")
-		pw.CloseWithError(err)
+		err := runShellCmd(ctx, rawCmd, out, "")
+		out.CloseWithError(err)
 	}()
 
-	sc := bufio.NewScanner(pr)
-	m.consoleScanner = sc
+	m.consoleOut = out
 	lockCmd := m.lockSession("console.command", true)
-	return tea.Batch(lockCmd, readConsoleBatch(sc, cancel))
+	return tea.Batch(lockCmd, readConsoleBatch(out, cancel))
 }
 
 // runSudoShellCommand runs rawCmd (already validated by
@@ -532,20 +553,19 @@ func (m *PanelModel) runSudoShellCommand(cmdStr, rawCmd string) tea.Cmd {
 			return ConsoleDoneMsg{Err: err}
 		}
 
-		pr, pw := io.Pipe()
-		cmdCtx := console.WithPanelWriter(ctx, pw)
+		out := linebatch.New()
+		cmdCtx := console.WithPanelWriter(ctx, out)
 		go func() {
-			// Log the command header into the pipe first
+			// Log the command header into the queue first
 			logger.Notice(cmdCtx, "System Console command: '{{|UserCommand|}}%s{{[-]}}'", cmdStr)
 			// sudo prints its own "Sorry, try again"/exit reason as part of
 			// its output on a bad password, so no special-case error
 			// relabeling is needed here.
-			err := runSudoWithPassword(ctx, rawCmd, pass, pw)
-			pw.CloseWithError(err)
+			err := runSudoWithPassword(ctx, rawCmd, pass, out)
+			out.CloseWithError(err)
 		}()
 
-		sc := bufio.NewScanner(pr)
-		return ConsoleScannerReadyMsg{Scanner: sc, Cancel: cancel}
+		return ConsoleOutputReadyMsg{Output: out, Cancel: cancel}
 	}
 }
 
@@ -574,48 +594,49 @@ func (m PanelModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.applyInputStyles()
 		return m, nil
 
-	case PanelLineMsg:
+	case PanelLinesMsg:
 		m.lastLineTime = time.Now()
 		if !m.Expanded {
 			m.panelChanged = true
 		}
-		// The line as this session's line characters setting shows it.
-		text := logger.LogLine(msg).For(GetActiveContext().LineCharacters)
-		m.Sv.AppendLines(strings.Split(text, "\n"), panelRenderFn())
-		return m, waitForPanelLine(m.logSub)
+		// The lines as this session's line characters setting shows them.
+		lineChars := GetActiveContext().LineCharacters
+		var rows []string
+		for _, line := range msg.Lines {
+			rows = append(rows, strings.Split(line.For(lineChars), "\n")...)
+		}
+		m.Sv.AppendLines(rows, panelRenderFn())
+		return m, waitForPanelLines(m.logSub)
 
-	case ConsoleScannerReadyMsg:
-		m.consoleScanner = msg.Scanner
+	case ConsoleOutputReadyMsg:
+		m.consoleOut = msg.Output
 		m.ConsoleCancel = msg.Cancel
-		return m, readConsoleBatch(msg.Scanner, msg.Cancel)
+		return m, readConsoleBatch(msg.Output, msg.Cancel)
 
-	case ConsoleLinesMsg:
-		m.lastLineTime = time.Now()
-		if !m.Expanded {
-			m.panelChanged = true
+	case ConsoleOutputMsg:
+		for _, it := range msg.Items {
+			if it.Replace {
+				m.replaceOutput(it.Lines)
+				continue
+			}
+			m.lastLineTime = time.Now()
+			if !m.Expanded {
+				m.panelChanged = true
+			}
+			m.Sv.CommandRunning = true
+			m.Sv.AppendLines(it.Lines, panelRenderFn())
 		}
-		m.Sv.CommandRunning = true
-		m.Sv.AppendLines(msg.Lines, panelRenderFn())
-		if m.consoleScanner == nil {
+		if m.consoleOut == nil {
 			return m, nil
 		}
-		return m, readConsoleBatchWithFlag(m.consoleScanner, m.ConsoleCancel, m.consoleConfigChanged, m.consoleAppsChanged)
+		return m, readConsoleBatchWithFlag(m.consoleOut, m.ConsoleCancel, m.consoleConfigChanged, m.consoleAppsChanged)
 
 	case ReplaceOutputMsg:
-		SetActiveOutputWidth(m.Sv.Width())
-		m.lastLineTime = time.Now()
-		if !m.Expanded {
-			m.panelChanged = true
-		}
-		m.Sv.CommandRunning = false
-		if m.replaceHeaderCount < 0 {
-			m.replaceHeaderCount = m.Sv.TotalLineCount()
-		}
-		m.Sv.ReplaceTailLines(m.replaceHeaderCount, msg.Lines, panelRenderFn())
+		m.replaceOutput(msg.Lines)
 		return m, nil
 
 	case ConsoleDoneMsg:
-		m.consoleScanner = nil
+		m.consoleOut = nil
 		m.ConsoleCancel = nil
 		m.replaceHeaderCount = -1
 		m.Sv.CommandRunning = false

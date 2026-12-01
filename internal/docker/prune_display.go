@@ -114,10 +114,10 @@ func LogPruneReport(ctx context.Context, r PruneReport, imageServices map[string
 	// buildPruneLines is the only part that needs a session's render context
 	// (see console.RenderWithSessionContext) -- it's pure string-building,
 	// no I/O. The write loop below must run outside it: when out is a
-	// ProgramBox's TUI writer (an io.Pipe), each Fprintln blocks until
-	// bubbletea's main loop reads it via Update(), which is itself wrapped
-	// in the same render context on every tick -- holding that context
-	// across the write would deadlock this goroutine against the main loop.
+	// ProgramBox's TUI writer (a linebatch.Writer), a write into a full queue
+	// blocks until bubbletea's main loop takes it via Update(), which is
+	// itself wrapped in the same render context on every tick -- holding that
+	// context across the write would deadlock this goroutine against the main loop.
 	var dispLines, errs []string
 	console.RenderWithSessionContext(ctx, func() {
 		dispLines, errs = buildPruneLines(r, imageServices, console.VerboseLevel() >= dockerlayout.VerboseLayers,

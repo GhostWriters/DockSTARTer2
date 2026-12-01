@@ -88,10 +88,11 @@ var LevelStyleFunc func(tag string, label string) lipgloss.Style
 // Call once per subscriber lifetime -- not once per line -- and read repeatedly
 // from the returned channel, which unsubscribing closes. Lines wait in the
 // subscriber's own queue (lineQueue) until read, so a burst is never cut short
-// and a slow reader never holds up the others.
-func SubscribeLogLines() (ch <-chan LogLine, unsubscribe func()) {
+// and a slow reader never holds up the others. Each receive is every line
+// queued since the last one, so a burst arrives as one batch.
+func SubscribeLogLines() (ch <-chan []LogLine, unsubscribe func()) {
 	q := newLineQueue()
-	c := make(chan LogLine)
+	c := make(chan []LogLine)
 	done := make(chan struct{})
 	logSubMu.Lock()
 	logSubs[q] = struct{}{}
@@ -100,22 +101,21 @@ func SubscribeLogLines() (ch <-chan LogLine, unsubscribe func()) {
 		defer close(c)
 		for {
 			lines, finished := q.take()
-			for _, line := range lines {
+			if len(lines) > 0 {
 				select {
-				case c <- line:
+				case c <- lines:
 				case <-done:
 					return
 				}
+				continue
 			}
 			if finished {
 				return
 			}
-			if len(lines) == 0 {
-				select {
-				case <-q.ready:
-				case <-done:
-					return
-				}
+			select {
+			case <-q.ready:
+			case <-done:
+				return
 			}
 		}
 	}()
