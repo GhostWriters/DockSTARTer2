@@ -527,7 +527,7 @@ func (m *TabbedVarsEditorModel) showContextMenuForClick(x, y int) tea.Cmd {
 			restVarName := varName
 			items = append(items, displayengine.ContextMenuItem{
 				Label: "Restore Variable",
-				Help:  "Cancel the pending deletion of this variable (same as Ctrl+U).",
+				Help:  "Cancel the pending deletion of this variable (same as Ctrl+D).",
 				Action: func() tea.Msg {
 					return displayengine.CloseDialogMsg{Result: restoreVarMsg{VarName: restVarName}}
 				},

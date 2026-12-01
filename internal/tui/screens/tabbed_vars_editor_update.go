@@ -707,16 +707,13 @@ func (m *TabbedVarsEditorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// Specific editor hotkeys
 			switch {
 			case key.Matches(msg, displayengine.Keys.EnvDelete):
+				// A toggle: a line already marked for deletion is restored.
 				if len(m.tabs) > 0 {
-					varName := m.tabs[m.activeTab].editor.CurrentVariableName()
-					m.tabs[m.activeTab].editor.DeleteCurrentVariable()
-					return m, m.checkEnabledChangedForKey(varName)
-				}
-				return m, nil
-			case msg.String() == "ctrl+u":
-				if len(m.tabs) > 0 {
-					varName := m.tabs[m.activeTab].editor.CurrentVariableName()
-					m.tabs[m.activeTab].editor.UndeleteCurrentVariable()
+					ed := &m.tabs[m.activeTab].editor
+					varName := ed.CurrentVariableName()
+					if !ed.UndeleteCurrentVariable() {
+						ed.DeleteCurrentVariable()
+					}
 					return m, m.checkEnabledChangedForKey(varName)
 				}
 				return m, nil

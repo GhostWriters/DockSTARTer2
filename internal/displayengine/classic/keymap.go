@@ -238,7 +238,7 @@ var Keys = KeyMap{
 	),
 	EnvDelete: key.NewBinding(
 		key.WithKeys("ctrl+d", "alt+d", "ctrl+alt+d"),
-		key.WithHelp("alt+d", "delete var"),
+		key.WithHelp("alt+d", "delete/restore var"),
 	),
 	EnvReorderU: key.NewBinding(
 		key.WithKeys("ctrl+up", "alt+up", "ctrl+alt+up"),
