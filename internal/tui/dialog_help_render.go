@@ -198,7 +198,13 @@ func (m *HelpDialogModel) ViewString() string {
 	if !isDoc && targetWidth > 120 {
 		targetWidth = 120
 	}
-	m.help.SetWidth(targetWidth)
+	// pageWidth is the non-doc pages' width. Context and key bindings are
+	// measured at it on every page, the doc page included, so the page count
+	// doesn't change with the page shown: the doc page's wider width could
+	// otherwise fit the context beside the bindings, drop the context page,
+	// and leave the doc page out of range.
+	pageWidth := min(max(availW-8, 20), 120)
+	m.help.SetWidth(pageWidth)
 
 	dialogStyle := theme.ThemeSemanticStyle("{{|Dialog|}}")
 	haloColor := helpHaloColor()
@@ -246,7 +252,7 @@ func (m *HelpDialogModel) ViewString() string {
 	var itemLines []string     // word-wrapped ItemText lines
 	var legendLines []string   // resolved Legend lines (multi-line, each centered at bottom)
 
-	wrapWidth := targetWidth - 2
+	wrapWidth := pageWidth - 2
 	if wrapWidth < 10 {
 		wrapWidth = 10
 	}
@@ -291,9 +297,9 @@ func (m *HelpDialogModel) ViewString() string {
 		}
 	}
 
-	// Cap maxLineWidth at targetWidth and ensure minimum
-	if maxLineWidth > targetWidth {
-		maxLineWidth = targetWidth
+	// Cap maxLineWidth at pageWidth and ensure minimum
+	if maxLineWidth > pageWidth {
+		maxLineWidth = pageWidth
 	}
 	if maxLineWidth < 20 {
 		maxLineWidth = 20
@@ -302,7 +308,7 @@ func (m *HelpDialogModel) ViewString() string {
 	// Build per-page binding column groups (greedy column packing).
 	allCols := splitTallColumns(m.keyMap.FullHelp())
 	bPages := buildBindingPages(m.help, allCols, maxLineWidth)
-	m.help.SetWidth(targetWidth) // restore after measurement in buildBindingPages
+	m.help.SetWidth(pageWidth) // restore after measurement in buildBindingPages
 	if len(bPages) == 0 {
 		bPages = []subKeyMap{{cols: allCols}}
 	}
