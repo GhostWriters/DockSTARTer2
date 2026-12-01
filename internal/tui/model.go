@@ -265,6 +265,11 @@ type AppModel struct {
 	// probe and always count (sip's terminal draws them).
 	kittyImages bool
 
+	// keys follows which keys are down, when this session's terminal reports key
+	// event types (View asks for them), so held keys can be told from presses;
+	// active for the length of each Update (displayengine.SetKeyTracker).
+	keys displayengine.KeyTracker
+
 	// program is this session's own *tea.Program, set via SetProgram once it
 	// exists (AppModel is constructed before NewProgram(model, ...) returns
 	// it, so this can't be captured at construction time -- same two-phase

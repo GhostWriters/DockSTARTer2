@@ -19,6 +19,7 @@ import (
 // different connType/profile don't clobber each other's rendering.
 func (m *AppModel) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	ActivateSessionRenderContext(m.connType, m.colorProfile, func() {
+		defer displayengine.SetKeyTracker(&m.keys)()
 		model, cmd = m.updateWithTint(msg)
 	})
 	return model, cmd
@@ -44,6 +45,19 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.graphicsSupported = true
 		}
 		return m, nil
+	}
+
+	// View asks for key event types so held keys can be told from presses. A
+	// release only updates which keys are down: nothing acts on one.
+	switch msg := msg.(type) {
+	case tea.KeyboardEnhancementsMsg:
+		m.keys.EventTypes = msg.SupportsEventTypes()
+		return m, nil
+	case tea.KeyReleaseMsg:
+		m.keys.Observe(msg)
+		return m, nil
+	case tea.KeyPressMsg:
+		m.keys.Observe(msg)
 	}
 
 	if reply, ok := msg.(uv.KittyGraphicsEvent); ok {

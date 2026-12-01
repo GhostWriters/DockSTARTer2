@@ -172,6 +172,7 @@ type (
 	HitRegions                 = classic.HitRegions
 	KeyMap                     = classic.KeyMap
 	KeyRepeatGuard             = classic.KeyRepeatGuard
+	KeyTracker                 = classic.KeyTracker
 	LayerHitMsg                = classic.LayerHitMsg
 	LayerSpec                  = classic.LayerSpec
 	LayerWheelMsg              = classic.LayerWheelMsg
@@ -375,6 +376,7 @@ var (
 	SetActiveDialogOffset          = classic.SetActiveDialogOffset
 	SetActiveOutputWidth           = classic.SetActiveOutputWidth
 	SetActiveScreenSize            = classic.SetActiveScreenSize
+	SetKeyTracker                  = classic.SetKeyTracker
 	ShowInputContextMenu           = classic.ShowInputContextMenu
 	ShowInputContextMenuWithTitle  = classic.ShowInputContextMenuWithTitle
 	SinputSectionInit              = classic.SinputSectionInit
