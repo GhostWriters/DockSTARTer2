@@ -337,6 +337,12 @@ func (m *MenuModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 		// unconditionally regardless of showLockGutter -- so this must too.
 		lockMarkerWidth := m.StatusGutterWidth()
 
+		type flowRegion struct {
+			line   int
+			region HitRegion
+		}
+		var flowRegions []flowRegion
+
 		for i, item := range m.items {
 			if item.IsSeparator {
 				continue
@@ -385,10 +391,10 @@ func (m *MenuModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 				}
 			}
 
-			regions = append(regions, HitRegion{
+			flowRegions = append(flowRegions, flowRegion{line: flowLine, region: HitRegion{
 				ID:     GetMenuItemID(m.id, i),
 				X:      offsetX + lineContentX + itemX,
-				Y:      offsetY + listY + flowLine,
+				Y:      offsetY + listY,
 				Width:  itemWidth,
 				Height: 1,
 				ZOrder: baseZ + 10,
@@ -399,7 +405,17 @@ func (m *MenuModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 					ItemTitle:  GetPlainText(item.Tag),
 					ItemText:   item.Desc,
 				},
-			})
+			}})
+		}
+
+		// Only the rows renderFlowContent draws, at their scrolled positions.
+		startRow, endRow := columnModeVisibleRows(flowLine+1, m.MaxFlowRows, m.ViewStartY)
+		for _, fr := range flowRegions {
+			if fr.line < startRow || fr.line >= endRow {
+				continue
+			}
+			fr.region.Y += fr.line - startRow
+			regions = append(regions, fr.region)
 		}
 	}
 
