@@ -66,10 +66,9 @@ const (
 	timerReserveW     = 10 // reserved trailing width for the right-aligned elapsed timer + gutter (e.g. "  9999.9s")
 	imageSizesColBase = globalIndentW + iconW + spaceW + sectionStatusW + imageLabelW
 	minDetailW        = 20 // narrowest a detail line's text wraps or cuts to
-	// summaryHeaderIndentW shifts content lines right to nest under the summary header.
-	// Content lines carry their own global indent, so this adds the header's icon + space
-	// plus one child-indent step, putting content markers under the 3rd char of the header
-	// text (matching how section children nest beneath their section headers elsewhere).
+	// summaryHeaderIndentW is the summary indent (the header's icon + space plus one
+	// child-indent step) that each line's room leaves out; tableExtraW counts it among
+	// the columns the table doesn't use.
 	summaryHeaderIndentW = iconW + spaceW + sectionChildIndentW
 )
 
@@ -267,9 +266,7 @@ type consoleEventProcessor struct {
 	asciiMode     bool           // when true, use ASCII spinners, icons, and progress bar chars
 	verbosity     int            // verbosity level (dockerlayout.VerboseDetails, VerboseLayers)
 	staticOut     bool           // when true (redirected stdout, no TTY/TUI), skip live rendering and emit final lines once in Done
-	table         bool           // draw the output and the log as a table (tableLines)
 	tableLineW    int            // the table's detail cell width so far, which only grows
-	forceSummary  bool           // when true, prependSummary includes the header even if GlobalViewport still reports active -- set around the final pre-Deactivate render, whose whole point is baking the summary into the scrollback dump
 
 	dockerClient daemonClient // Docker client for layer inspection and container health
 
@@ -467,15 +464,6 @@ func (p *consoleEventProcessor) Start(ctx context.Context, operation string) {
 		}
 	}
 
-	// Summary line is built dynamically each render so network count updates as events arrive.
-	// Set a placeholder now for the CLI viewport header path; elsewhere, and in a table,
-	// the rendered lines carry the summary.
-	if !p.noViewport && !p.table {
-		if vp := console.GlobalViewport; vp != nil && vp.IsActive() {
-			vp.SetHeader(p.withSummaryTimer(p.buildSummaryLine()))
-		}
-	}
-
 	// Pre-print placeholder lines so render() can overwrite in-place.
 	// Skip when the global viewport is active or running in noViewport mode.
 	if !p.noViewport {
@@ -628,15 +616,10 @@ func (p *consoleEventProcessor) Done(_ string, success bool) {
 	p.render()
 
 	// Deactivate the viewport first — leaves alt screen, dumps history to main screen.
-	// logSummary must run after so buildLines sees the viewport as inactive and
-	// prependSummary includes the summary header the same way in all paths.
+	// logSummary runs after it.
 	if !p.noViewport {
 		if vp := console.GlobalViewport; vp != nil {
-			// Prepend the summary to lastComposeLines so it appears in the scrollback
-			// dump. The live header was shown via SetHeader; now bake it into the lines.
-			// The viewport hasn't been Deactivate()'d yet at this point (that happens
-			// below, using these lines), so it still reports IsActive() -- forceSummary
-			// overrides prependSummary's live-mode skip for this one render.
+			// The final frame goes into the scrollback dump.
 			termW := goterm.Width()
 			if termW <= 0 {
 				termW = 80
@@ -644,9 +627,7 @@ func (p *consoleEventProcessor) Done(_ string, success bool) {
 			// Built under p.mtx, as every render is, so a late event can't change a row
 			// partway through and leave this last frame disagreeing with itself.
 			p.mtx.Lock()
-			p.forceSummary = true
 			rawLines := p.buildLines(termW, p.verbosity)
-			p.forceSummary = false
 			p.mtx.Unlock()
 			finalLines := make([]string, len(rawLines))
 			for i, l := range rawLines {
@@ -941,9 +922,6 @@ func (p *consoleEventProcessor) render() {
 	if !p.noViewport {
 		if vp := console.GlobalViewport; vp != nil {
 			if vp.IsActive() {
-				if !p.table { // a table's lines carry its summary as their heading rows
-					vp.SetHeader(semstyle.ToANSI(p.withSummaryTimer(p.buildSummaryLine())))
-				}
 				ansiLines := make([]string, len(lines))
 				for i, l := range lines {
 					ansiLines[i] = semstyle.ToANSI(l)

@@ -30,9 +30,7 @@ func (p *consoleEventProcessor) isTeardownCommand() bool {
 // p.verbosity, the final log VerboseLayers, so the log has everything regardless of -v.
 func (p *consoleEventProcessor) buildLines(termW int, level int) []string {
 	p.buildLevel, p.buildW = level, termW
-	if p.table {
-		termW -= tableExtraW
-	}
+	termW -= tableExtraW
 	if p.isTeardownCommand() {
 		return p.buildTeardownLines(termW, level)
 	}

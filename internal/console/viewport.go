@@ -236,17 +236,6 @@ func (vp *Viewport) Append(line string) {
 	}
 }
 
-// SetHeader sets a persistent header line shown above all viewport content.
-func (vp *Viewport) SetHeader(line string) {
-	vp.mu.Lock()
-	prog := vp.teaProg
-	active := vp.active
-	vp.mu.Unlock()
-	if active && prog != nil {
-		prog.Send(cliSetHeaderMsg{line: line})
-	}
-}
-
 // UpdateLines replaces the visible viewport content (used by compose display).
 // Not added to history — compose's logSummary writes the final state via Append.
 // A snapshot is kept in lastComposeLines so stop() can dump them on forced exit.

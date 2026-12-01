@@ -13,9 +13,9 @@ const (
 	// tableStatusW is the status cell's width: a line's marker and status, without
 	// its indent or the gutter after the status.
 	tableStatusW = sectionHeaderIndent - globalIndentW - sectionStatusGutterW
-	// tableExtraW is the columns a table adds over the borderless layout, which
-	// buildLines takes off the width its lines fit: -1, as the table drops the
-	// summary indent, margin and gutter (6) and its borders and timer padding add 5.
+	// tableExtraW is the columns buildLines takes off the width its lines fit: -1, as
+	// the lines' rooms leave out the summary indent, margin and gutter (6), which the
+	// table doesn't use, and its borders and timer padding add 5.
 	tableExtraW = -1
 	// tableFrameW is a row's columns besides its detail and timer: the status cell,
 	// the borders and the timer's padding.

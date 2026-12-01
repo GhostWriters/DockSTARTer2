@@ -4,9 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
-	"github.com/GhostWriters/semstyle"
 	"github.com/docker/compose/v5/pkg/api"
 
 	"DockSTARTer2/internal/console"
@@ -131,8 +129,8 @@ const (
 // minRuleW is the fewest characters a heading's rule takes.
 const minRuleW = 3
 
-// timerEntry is a line's timer. rule marks a heading that attachTimers follows with a
-// rule out to the line column's right edge (headingRule), before the timer.
+// timerEntry is a line's timer. rule marks a heading that tableLines follows with a
+// rule out to the detail column's right edge (headingRule).
 type timerEntry struct {
 	task  *consoleTask
 	style timerStyle
@@ -143,40 +141,6 @@ type timerEntry struct {
 // setting's character.
 func (p *consoleEventProcessor) headingRule(w int) string {
 	return " {{|DockerSeparator|}}" + strutil.Repeat(p.icons().rule, max(w-1, minRuleW)) + "{{[-]}}"
-}
-
-// attachTimers right-aligns elapsed timers on lines. extraWidth lets the caller include
-// the width of a line not in `lines` (e.g. the summary header) so all timers share one column.
-func (p *consoleEventProcessor) attachTimers(lines []string, timers []timerEntry, extraWidth int) []string {
-	// Recompute the widest line each render (not grow-only) so the timer column follows
-	// the content when the terminal/viewport shrinks on resize.
-	p.maxLineWidth = extraWidth
-	for i, line := range lines {
-		w := utf8.RuneCountInString(semstyle.ToPlain(line))
-		if timers[i].rule {
-			w += 1 + minRuleW
-		}
-		p.maxLineWidth = max(p.maxLineWidth, w)
-	}
-	timerStrs, maxTimerW := p.timerStrings(timers)
-	col := p.maxLineWidth + timerGutterW
-	out := make([]string, len(lines))
-	for i, line := range lines {
-		e := timers[i]
-		if e.rule {
-			line += p.headingRule(p.maxLineWidth - utf8.RuneCountInString(semstyle.ToPlain(line)))
-		}
-		if e.task == nil {
-			out[i] = line
-			continue
-		}
-		visible := utf8.RuneCountInString(semstyle.ToPlain(line))
-		pad := strutil.Repeat(" ", col-visible)
-		s := timerStrs[i]
-		s = strutil.Repeat(" ", maxTimerW-len(s)) + s
-		out[i] = line + pad + timerStyleTag(e.style) + s + "{{[-]}}"
-	}
-	return out
 }
 
 // timerStrings returns each line's elapsed timer ("" for a line with none) and the
@@ -216,44 +180,9 @@ func timerStyleTag(style timerStyle) string {
 	return "{{[::D]}}"
 }
 
+// prependSummary lays out the rows as a table, its heading rows carrying the summary.
 func (p *consoleEventProcessor) prependSummary(lines []string, timers []timerEntry) []string {
-	summary := p.buildSummaryLine()
-	if p.table {
-		return p.tableLines(summary, lines, timers)
-	}
-	// Indent all content lines under the summary header (which carries the overall
-	// icon + the docker command) so the block nests beneath it. The header itself is not
-	// indented. Done before attachTimers so the timer column accounts for the shift.
-	headerIndent := strutil.Repeat(" ", summaryHeaderIndentW)
-	for i := range lines {
-		lines[i] = headerIndent + lines[i]
-	}
-	// Include the summary header's width so its timer and the row timers share one column
-	// (the header is often the widest line for teardown commands with no image/layer rows).
-	summaryW := utf8.RuneCountInString(semstyle.ToPlain(summary))
-	lines = p.attachTimers(lines, timers, summaryW)
-	if vp := console.GlobalViewport; vp != nil && vp.IsActive() && !p.forceSummary {
-		return lines
-	}
-	if summary == "" {
-		return lines
-	}
-	return append([]string{p.withSummaryTimer(summary)}, lines...)
-}
-
-// withSummaryTimer appends a right-aligned overall elapsed timer to the summary line.
-func (p *consoleEventProcessor) withSummaryTimer(summary string) string {
-	if p.startTime.IsZero() {
-		return summary
-	}
-	col := p.maxLineWidth + timerGutterW
-	visible := utf8.RuneCountInString(semstyle.ToPlain(summary))
-	padW := col - visible
-	if padW < timerGutterW {
-		padW = timerGutterW // always keep at least the gutter so the timer never glues to text
-	}
-	pad := strutil.Repeat(" ", padW)
-	return summary + pad + p.summaryTimer()
+	return p.tableLines(p.buildSummaryLine(), lines, timers)
 }
 
 // summaryTimer returns the overall elapsed timer, right-aligned in the timer column.

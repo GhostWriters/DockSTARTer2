@@ -426,7 +426,7 @@ func (p *consoleEventProcessor) groupedLines(kinds []kindGroups, termW int) ([]s
 			tag = strings.Replace(tag, sectionFinalTag, "{{|DockerGroupStatus|}}", 1) // in the group's hue, as a kind heading's is in its kind's
 		}
 		// A rule character leads the title, lining it up with the kind headings under it,
-		// and attachTimers follows it with a rule: together they mark where the block
+		// and tableLines follows it with a rule: together they mark where the block
 		// starts, as wrapped rows leave the status column blank.
 		lines = append(lines, globalIndent+icon+" "+tag+strutil.Repeat(" ", sectionStatusW-utf8.RuneCountInString(text))+
 			"{{|DockerSeparator|}}"+p.icons().rule+"{{[-]}} {{|DockerGroupHeading|}}"+adjective+"{{[-]}}")
