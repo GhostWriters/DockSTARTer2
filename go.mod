@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	charm.land/bubbles/v2 v2.2.2
 	charm.land/bubbletea/v2 v2.2.0
-	charm.land/glamour/v2 v2.0.2-0.20261124135012-e8e818de371b
+	charm.land/glamour/v2 v2.1.0
 	charm.land/lipgloss/v2 v2.1.1
 	charm.land/log/v2 v2.0.1
 	charm.land/ssh v0.4.3
@@ -215,7 +215,3 @@ require (
 	gotest.tools/v3 v3.5.2 // indirect
 	tags.cncf.io/container-device-interface v1.1.2 // indirect
 )
-
-// glamour with rgba() SVG colours fixed (charmbracelet/glamour#662, #663).
-// Remove once upstream has the fix: drop this line and bump charm.land/glamour/v2.
-replace charm.land/glamour/v2 => github.com/CLHatch/glamour/v2 v2.0.2-rgba.1
