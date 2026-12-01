@@ -715,9 +715,8 @@ func (m *TabbedVarsEditorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					}
 					ed := &m.tabs[m.activeTab].editor
 					varName := ed.CurrentVariableName()
-					kp, _ := msg.(tea.KeyPressMsg)
 					// Per line: a held key stays on its line, so another line's press is fresh.
-					if !m.deleteKeys.Fresh(strconv.Itoa(m.activeTab)+":"+varName) || kp.IsRepeat {
+					if !m.deleteKeys.FreshPress(strconv.Itoa(m.activeTab)+":"+varName, msg) {
 						return m, nil
 					}
 					if !ed.UndeleteCurrentVariable() {

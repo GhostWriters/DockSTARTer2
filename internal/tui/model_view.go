@@ -75,6 +75,8 @@ func (m *AppModel) View() (v tea.View) {
 	ActivateSessionRenderContext(m.connType, m.colorProfile, func() {
 		v = m.viewWithTint()
 	})
+	// Key event types tell held keys from presses (see AppModel.keys).
+	v.KeyboardEnhancements.ReportEventTypes = true
 	v.Content = console.ResolveSessionTints(v.Content, m.connType)
 	if v.Cursor != nil {
 		v.Cursor.Color = console.ResolveSessionColor(v.Cursor.Color, m.connType)

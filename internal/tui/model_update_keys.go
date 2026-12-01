@@ -345,12 +345,11 @@ func (m *AppModel) handleKeyMsg(msg tea.KeyMsg) (tea.Model, tea.Cmd, bool) {
 	// Key events only go to the dialog if it is focused; non-key messages always pass through.
 	if m.dialog != nil {
 		_, isKey := msg.(tea.KeyPressMsg)
-		_, isKeyRelease := msg.(tea.KeyReleaseMsg)
 		dialogFocused := true
 		if focusable, ok := m.dialog.(interface{ IsFocused() bool }); ok {
 			dialogFocused = focusable.IsFocused()
 		}
-		if !isKey && !isKeyRelease || dialogFocused {
+		if !isKey || dialogFocused {
 			var cmd tea.Cmd
 			m.dialog, cmd = m.dialog.Update(msg)
 			// Ensure helpline reflects current state after update
