@@ -444,6 +444,7 @@ func (m *TabbedVarsEditorModel) showContextMenuForClick(x, y int) tea.Cmd {
 				}
 				dlg := newSetValueDialog(evVarName, evTab.niceName, evTab.description, evTab.envFilePath, evOrigVal, evOpts, varHelp, docMarkdown, docAppName, nil, nil)
 				dlg.exitAction = m.confirmExitAction
+				dlg.restores = !evTab.editor.HasKeptVariable(evVarName)
 				return displayengine.CloseDialogMsg{Result: displayengine.ShowDialogMsg{Dialog: dlg}}
 			},
 		})
@@ -726,6 +727,7 @@ func (m *TabbedVarsEditorModel) showSetValueDialog() tea.Cmd {
 
 	dlg := newSetValueDialog(varName, tab.niceName, tab.description, tab.envFilePath, origVal, opts, varHelp, docMarkdown, docAppName, nil, nil)
 	dlg.exitAction = m.confirmExitAction
+	dlg.restores = !tab.editor.HasKeptVariable(varName)
 	return func() tea.Msg {
 		return displayengine.ShowDialogMsg{Dialog: dlg}
 	}

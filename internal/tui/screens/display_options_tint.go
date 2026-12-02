@@ -553,7 +553,7 @@ func showSearchPicker(id, title, noun, current string, values []string, picked f
 		menu := displayengine.NewMenuModel(id, title, "Show only these "+noun, items)
 		menu.SetUpdateInterceptor(tui.RadioGroupInterceptor(id))
 		menu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Help: "Confirm the marked choice."},
+			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked choice."},
 			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
 		})
 		menu.Select(sel)

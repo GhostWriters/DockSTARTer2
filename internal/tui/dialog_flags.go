@@ -118,7 +118,7 @@ func NewFlagsToggleDialog() *FlagsToggleDialog {
 	outer.SetDialogType(displayengine.DialogTypeConfirm)
 	outer.SetShowButtons(true)
 	outer.SetButtons([]displayengine.ButtonDef{
-		{Label: "Done", ZoneID: "btn-select", Action: func() tea.Msg { return TriggerApplyFlagsMsg{} }, Help: "Apply flag changes and close."},
+		{Label: "Done", ZoneID: "btn-select", Action: func() tea.Msg { return TriggerApplyFlagsMsg{} }, Disabled: func() bool { return !d.flagsChanged() }, Help: "Apply flag changes and close."},
 		{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Close without applying."},
 	})
 	outer.SetEscAction(CloseDialog())
@@ -128,6 +128,31 @@ func NewFlagsToggleDialog() *FlagsToggleDialog {
 
 	d.outer, d.list, d.levels = outer, list, levels
 	return d
+}
+
+// flagsChanged reports whether a flag's box or the verbosity level differs
+// from the live setting, so Done has something to apply.
+func (d *FlagsToggleDialog) flagsChanged() bool {
+	if d.verbosity != console.VerboseLevel() {
+		return true
+	}
+	for _, it := range d.list.GetItems() {
+		live := false
+		switch it.Tag {
+		case "DEBUG":
+			live = console.Debug()
+		case "FORCE":
+			live = console.Force()
+		case "YES":
+			live = console.AssumeYes()
+		default:
+			continue
+		}
+		if it.Selected != live {
+			return true
+		}
+	}
+	return false
 }
 
 // verbosityItem returns the VERBOSE row: the level picked as a dropdown value, opening
@@ -158,7 +183,7 @@ func (d *FlagsToggleDialog) showVerbosityDropdown() tea.Cmd {
 		menu := displayengine.NewMenuModel("verbosity_dropdown", "Verbose", "Select the verbosity level", items)
 		menu.SetUpdateInterceptor(RadioGroupInterceptor("verbosity_dropdown"))
 		menu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Done", ZoneID: "btn-select", Help: "Confirm the marked level.", Action: func() tea.Msg {
+			{Label: "Done", ZoneID: "btn-select", Help: "Confirm the marked level.", Disabled: menu.ChecksUnchanged(), Action: func() tea.Msg {
 				for i, it := range menu.GetItems() {
 					if it.Checked {
 						return CloseDialogThen(func() tea.Msg { return setVerbosityMsg{i} })()

@@ -499,6 +499,9 @@ func NewTabbedVarsEditorScreen(onClose tea.Cmd, title string, specs []EnvTabSpec
 	defs := make([]displayengine.ButtonDef, len(buttons))
 	for i, btn := range buttons {
 		defs[i] = displayengine.ButtonDef{Label: envButtonLabel(btn), ZoneID: zoneByName[btn]}
+		if btn == "Save" {
+			defs[i].Disabled = func() bool { return !m.hasChanges() } // nothing to save
+		}
 	}
 	m.btnRow = displayengine.NewButtonRow(defs)
 	// Maximize/Side-by-side/Stacked live on the pane's own (submenu-style)

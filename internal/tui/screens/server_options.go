@@ -3,6 +3,7 @@ package screens
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -26,6 +27,9 @@ type ServerOptionsScreen struct {
 
 	config   config.AppConfig
 	connType string
+	// saved is the server settings as last loaded or saved, so Apply knows
+	// whether there's anything to save.
+	saved config.ServerConfig
 
 	width   int
 	height  int
@@ -48,6 +52,7 @@ func NewServerOptionsScreen(isRoot bool, connType string) *ServerOptionsScreen {
 		config:   cfg,
 		connType: connType,
 		focused:  true,
+		saved:    cfg.Server,
 	}
 	s.initMenus()
 	return s
@@ -64,12 +69,12 @@ func (s *ServerOptionsScreen) initMenus() {
 	outerMenu := displayengine.NewMenuModel("server_outer", "Server Settings", "", nil)
 	if s.isRoot {
 		outerMenu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Apply", ZoneID: "btn-select", Action: s.handleApply(), Help: "Apply and save server settings."},
+			{Label: "Apply", ZoneID: "btn-select", Action: s.handleApply(), Disabled: func() bool { return reflect.DeepEqual(s.config.Server, s.saved) }, Help: "Apply and save server settings."},
 			{Label: "Exit", ZoneID: displayengine.IDExitButton, Action: tui.ConfirmExitAction(), Help: "Exit the application."},
 		})
 	} else {
 		outerMenu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Apply", ZoneID: "btn-select", Action: s.handleApply(), Help: "Apply and save server settings."},
+			{Label: "Apply", ZoneID: "btn-select", Action: s.handleApply(), Disabled: func() bool { return reflect.DeepEqual(s.config.Server, s.saved) }, Help: "Apply and save server settings."},
 			{Label: "Back", ZoneID: displayengine.IDBackButton, Action: outerBack, Help: "Return to the previous screen."},
 			{Label: "Exit", ZoneID: displayengine.IDExitButton, Action: tui.ConfirmExitAction(), Help: "Exit the application."},
 		})
@@ -225,12 +230,12 @@ func (s *ServerOptionsScreen) refreshStatus() {
 	outer := displayengine.NewMenuModel("server_outer", "Server Settings", "", nil)
 	if s.isRoot {
 		outer.SetButtons([]displayengine.ButtonDef{
-			{Label: "Apply", ZoneID: "btn-select", Action: s.handleApply(), Help: "Apply and save server settings."},
+			{Label: "Apply", ZoneID: "btn-select", Action: s.handleApply(), Disabled: func() bool { return reflect.DeepEqual(s.config.Server, s.saved) }, Help: "Apply and save server settings."},
 			{Label: "Exit", ZoneID: displayengine.IDExitButton, Action: tui.ConfirmExitAction(), Help: "Exit the application."},
 		})
 	} else {
 		outer.SetButtons([]displayengine.ButtonDef{
-			{Label: "Apply", ZoneID: "btn-select", Action: s.handleApply(), Help: "Apply and save server settings."},
+			{Label: "Apply", ZoneID: "btn-select", Action: s.handleApply(), Disabled: func() bool { return reflect.DeepEqual(s.config.Server, s.saved) }, Help: "Apply and save server settings."},
 			{Label: "Back", ZoneID: displayengine.IDBackButton, Action: outerBack, Help: "Return to the previous screen."},
 			{Label: "Exit", ZoneID: displayengine.IDExitButton, Action: tui.ConfirmExitAction(), Help: "Exit the application."},
 		})
@@ -485,6 +490,7 @@ func (s *ServerOptionsScreen) handleApply() tea.Cmd {
 			}
 		}
 		s.config = fresh
+		s.saved = fresh.Server
 		return tui.ShowMessageDialogMsg{
 			Title:   "Settings Saved",
 			Message: "Server settings saved. Restart the SSH server for changes to take effect.",

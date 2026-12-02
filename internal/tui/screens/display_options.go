@@ -512,14 +512,14 @@ func (s *DisplayOptionsScreen) initMenus() {
 	resetAction := func() tea.Msg { return s.handleReset()() }
 	if s.isRoot {
 		outerMenu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Apply", ZoneID: displayengine.IDApplyButton, Action: applyAction, Help: "Apply and save appearance settings."},
-			{Label: "Reset", ZoneID: displayengine.IDResetButton, Action: resetAction, Help: "Discard staged changes and revert to the current saved settings."},
+			{Label: "Apply", ZoneID: displayengine.IDApplyButton, Action: applyAction, Disabled: func() bool { return !s.anyTabChanged() }, Help: "Apply and save appearance settings."},
+			{Label: "Reset", ZoneID: displayengine.IDResetButton, Action: resetAction, Disabled: func() bool { return !s.tabChanged(s.editType) }, Help: "Discard staged changes and revert to the current saved settings."},
 			{Label: "Exit", ZoneID: displayengine.IDExitButton, Action: tui.ConfirmExitAction(), Help: "Exit the application."},
 		})
 	} else {
 		outerMenu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Apply", ZoneID: displayengine.IDApplyButton, Action: applyAction, Help: "Apply and save appearance settings."},
-			{Label: "Reset", ZoneID: displayengine.IDResetButton, Action: resetAction, Help: "Discard staged changes and revert to the current saved settings."},
+			{Label: "Apply", ZoneID: displayengine.IDApplyButton, Action: applyAction, Disabled: func() bool { return !s.anyTabChanged() }, Help: "Apply and save appearance settings."},
+			{Label: "Reset", ZoneID: displayengine.IDResetButton, Action: resetAction, Disabled: func() bool { return !s.tabChanged(s.editType) }, Help: "Discard staged changes and revert to the current saved settings."},
 			{Label: "Back", ZoneID: displayengine.IDBackButton, Action: func() tea.Msg { return displayOptionsBackMsg{} }, Help: "Return to the previous screen."},
 			{Label: "Exit", ZoneID: displayengine.IDExitButton, Action: tui.ConfirmExitAction(), Help: "Exit the application."},
 		})
@@ -1235,7 +1235,7 @@ func (s *DisplayOptionsScreen) showTitleAlignDropdown(menuName, label string, ge
 		menu.SetSavedRadio(savedIndex([]string{"left"}, s.savedSetting(menuName), 1))
 		menu.SetUpdateInterceptor(tui.RadioGroupInterceptor(menuName))
 		menu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Help: "Confirm the marked alignment."},
+			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked alignment."},
 			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
 		})
 		if current == "left" {
@@ -1264,7 +1264,7 @@ func (s *DisplayOptionsScreen) showBracketModeDropdown(menuName, label string, g
 		menu.SetSavedRadio(savedIndex([]string{"never", "selected", "always"}, s.savedSetting(menuName), 1))
 		menu.SetUpdateInterceptor(tui.RadioGroupInterceptor(menuName))
 		menu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Help: "Confirm the marked mode."},
+			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked mode."},
 			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
 		})
 		switch current {
@@ -1294,7 +1294,7 @@ func (s *DisplayOptionsScreen) showMarkdownHyperlinksDropdown(menuName, label st
 		menu.SetSavedRadio(savedIndex([]string{"off", "inline", "auto"}, s.savedSetting(menuName), 1))
 		menu.SetUpdateInterceptor(tui.RadioGroupInterceptor(menuName))
 		menu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Help: "Confirm the marked mode."},
+			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked mode."},
 			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
 		})
 		switch current {
@@ -1324,7 +1324,7 @@ func (s *DisplayOptionsScreen) showTabLayoutDropdown(menuName, label string, get
 		menu.SetSavedRadio(savedIndex([]string{"maximized", "sidebyside", "stacked"}, s.savedSetting(menuName), 0))
 		menu.SetUpdateInterceptor(tui.RadioGroupInterceptor(menuName))
 		menu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Help: "Confirm the marked layout."},
+			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked layout."},
 			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
 		})
 		switch current {
@@ -1445,7 +1445,7 @@ func (s *DisplayOptionsScreen) showPanelDropdown() tea.Cmd {
 		menu.SetSavedRadio(savedIndex([]string{"none", "log", "console", "system"}, s.savedSetting("panel"), -1))
 		menu.SetUpdateInterceptor(tui.RadioGroupInterceptor("panel_dropdown"))
 		menu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Help: "Confirm the marked layout."},
+			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked layout."},
 			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
 		})
 
@@ -1509,7 +1509,7 @@ func (s *DisplayOptionsScreen) showShadowDropdown() tea.Cmd {
 		menu.SetSavedRadio(s.baseConfig.Appearance.ForConnType(s.editType).ShadowLevel)
 		menu.SetUpdateInterceptor(tui.RadioGroupInterceptor("shadow_dropdown"))
 		menu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Help: "Confirm the marked shadow level."},
+			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked shadow level."},
 			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
 		})
 		menu.Select(s.config.Appearance.Ptr(s.editType).ShadowLevel)
@@ -1555,7 +1555,7 @@ func (s *DisplayOptionsScreen) showBorderColorDropdown() tea.Cmd {
 		menu.SetSavedRadio(s.baseConfig.Appearance.ForConnType(s.editType).BorderColor - 1)
 		menu.SetUpdateInterceptor(tui.RadioGroupInterceptor("border_dropdown"))
 		menu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Help: "Confirm the marked border coloring."},
+			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked border coloring."},
 			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
 		})
 		menu.Select(s.config.Appearance.Ptr(s.editType).BorderColor - 1)
@@ -1823,12 +1823,17 @@ func (s *DisplayOptionsScreen) handleApply() tea.Cmd {
 	}
 }
 
-// handleReset discards the shown tab's staged changes, reverting them to
-// baseConfig (the settings as of the last Apply,
-// or as loaded on screen entry); other tabs keep theirs. Rebuilds the inner
-// menus via initMenus so their states reflect the reverted config, then
-// re-applies focus since initMenus only resets the bookkeeping fields, not
-// the new MenuModels' own focus state.
+// anyTabChanged reports whether any tab's staged settings differ from the
+// saved ones, so Apply has something to save.
+func (s *DisplayOptionsScreen) anyTabChanged() bool {
+	for _, ct := range config.ConnTypes {
+		if s.tabChanged(ct) {
+			return true
+		}
+	}
+	return false
+}
+
 // tabChanged reports whether connType's staged settings differ from the
 // saved ones.
 func (s *DisplayOptionsScreen) tabChanged(connType string) bool {
@@ -2050,6 +2055,12 @@ func (s *DisplayOptionsScreen) confirmBack() tea.Cmd {
 	}
 }
 
+// handleReset discards the shown tab's staged changes, reverting them to
+// baseConfig (the settings as of the last Apply,
+// or as loaded on screen entry); other tabs keep theirs. Rebuilds the inner
+// menus via initMenus so their states reflect the reverted config, then
+// re-applies focus since initMenus only resets the bookkeeping fields, not
+// the new MenuModels' own focus state.
 func (s *DisplayOptionsScreen) handleReset() tea.Cmd {
 	return func() tea.Msg {
 		*s.config.Appearance.Ptr(s.editType) = s.baseConfig.Appearance.ForConnType(s.editType)

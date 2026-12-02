@@ -65,6 +65,10 @@ type setValueDialogModel struct {
 	// exitAction is Exit's confirmation: the editor's, which mentions unsaved
 	// changes. Nil: the standard one. Exit always asks.
 	exitAction func() tea.Cmd
+
+	// restores marks a variable whose line is staged for deletion: Done
+	// brings it back even with the value unchanged (see ApplyVarValueMsg).
+	restores bool
 }
 
 // newSetValueDialog constructs the Set Value dialog.
@@ -108,7 +112,7 @@ func newSetValueDialog(
 		DocAppName:  docAppName,
 	})
 	m.buttons = displayengine.NewButtonRow([]displayengine.ButtonDef{
-		{Label: "Done", ZoneID: "Save"},
+		{Label: "Done", ZoneID: "Save", Disabled: func() bool { return m.doneDisabled() }},
 		{Label: "Cancel", ZoneID: "Cancel"},
 		{Label: "Exit", ZoneID: "Exit"},
 	})
@@ -198,6 +202,9 @@ func (m *setValueDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.focus = setValueFocusExit
 			case setValueFocusCancel:
 				m.focus = setValueFocusSave
+				if m.doneDisabled() {
+					m.focus = setValueFocusExit
+				}
 			case setValueFocusExit:
 				m.focus = setValueFocusCancel
 			default: // list — jump to last button
@@ -216,11 +223,17 @@ func (m *setValueDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			default: // list — jump to first button
 				m.focus = setValueFocusSave
 			}
+			if m.focus == setValueFocusSave && m.doneDisabled() {
+				m.focus = setValueFocusCancel
+			}
 			return m, nil
 
 		case key.Matches(msg, displayengine.Keys.Enter):
 			switch m.focus {
 			case setValueFocusInput:
+				if m.doneDisabled() {
+					return m, nil
+				}
 				m.focus = setValueFocusSave
 				return m, m.buttons.SetProcessing("Save", m.submit())
 			case setValueFocusList:
@@ -324,6 +337,9 @@ func (m *setValueDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if msg.Button == tea.MouseLeft {
 			if strings.HasSuffix(msg.ID, ".Save") {
+				if m.doneDisabled() {
+					return m, nil
+				}
 				m.focus = setValueFocusSave
 				return m, m.buttons.SetProcessing("Save", m.submit())
 			}
@@ -405,9 +421,14 @@ func (m *setValueDialogModel) cycleFocus(dir int) {
 			break
 		}
 	}
-	next := ((cur + dir) + len(order)) % len(order)
-	if order[next] == setValueFocusList && len(m.opts) == 0 {
+	// Skip an empty presets list, and Done while it's disabled.
+	next := cur
+	for {
 		next = ((next + dir) + len(order)) % len(order)
+		if (order[next] != setValueFocusList || len(m.opts) > 0) &&
+			(order[next] != setValueFocusSave || !m.doneDisabled()) {
+			break
+		}
 	}
 	m.focus = order[next]
 	if m.focus == setValueFocusInput {
@@ -677,7 +698,7 @@ func (m *setValueDialogModel) ViewString() string {
 
 	// Button row — rendered before presets so we can derive the presets height budget.
 	svBtnSpecs := m.buttons.ApplySpinner([]displayengine.ButtonSpec{
-		{Text: "Done", Active: m.focus == setValueFocusSave || m.buttons.IsProcessingID("Save"), ZoneID: "Save"},
+		{Text: "Done", Active: m.focus == setValueFocusSave || m.buttons.IsProcessingID("Save"), ZoneID: "Save", Disabled: m.doneDisabled()},
 		{Text: "Cancel", Active: m.focus == setValueFocusCancel || m.buttons.IsProcessingID("Cancel"), ZoneID: "Cancel"},
 		{Text: "Exit", Active: m.focus == setValueFocusExit || m.buttons.IsProcessingID("Exit"), ZoneID: "Exit"},
 	})
@@ -895,6 +916,13 @@ func (m *setValueDialogModel) GetHitRegions(offsetX, offsetY int) []displayengin
 
 func (m *setValueDialogModel) closeWith(result any) tea.Cmd {
 	return func() tea.Msg { return displayengine.CloseDialogMsg{Result: result} }
+}
+
+// doneDisabled reports whether Done would change nothing: the value is the
+// one the dialog opened with, and the variable's line isn't staged for
+// deletion (see restores).
+func (m *setValueDialogModel) doneDisabled() bool {
+	return m.input.Value() == m.origVal && !m.restores
 }
 
 func (m *setValueDialogModel) submit() tea.Cmd {

@@ -1,8 +1,13 @@
 package classic
 
-import "charm.land/lipgloss/v2"
+import (
+	"slices"
+
+	"charm.land/lipgloss/v2"
+)
 
 // nextButtonFocus moves focus right through buttons, clamping at the last button (no wrap).
+// Disabled buttons (ButtonDef.Disabled) are skipped.
 func (m *MenuModel) nextButtonFocus() FocusItem {
 	if m.focusedItem == FocusList {
 		start := 0
@@ -12,21 +17,32 @@ func (m *MenuModel) nextButtonFocus() FocusItem {
 		if len(m.buttons) > 1 && m.buttons[0].ZoneID == "btn-select" {
 			start = 1
 		}
+		for start < len(m.buttons)-1 && m.btnRow.DisabledAt(start) {
+			start++
+		}
 		m.focusedBtnIndex = start
 		return FocusBtn
 	}
-	// FocusBtn / FocusSelectBtn: advance index, clamp at end
-	if m.focusedBtnIndex < len(m.buttons)-1 {
-		m.focusedBtnIndex++
+	// FocusBtn / FocusSelectBtn: advance to the next enabled button, or stay
+	for i := m.focusedBtnIndex + 1; i < len(m.buttons); i++ {
+		if !m.btnRow.DisabledAt(i) {
+			m.focusedBtnIndex = i
+			break
+		}
 	}
 	return FocusBtn
 }
 
 // prevButtonFocus moves focus left through buttons, clamping at Select (no wrap).
+// Disabled buttons (ButtonDef.Disabled) are skipped.
 func (m *MenuModel) prevButtonFocus() FocusItem {
-	if m.focusedItem == FocusBtn && m.focusedBtnIndex > 0 {
-		m.focusedBtnIndex--
-		return FocusBtn
+	if m.focusedItem == FocusBtn {
+		for i := m.focusedBtnIndex - 1; i > 0; i-- {
+			if !m.btnRow.DisabledAt(i) {
+				m.focusedBtnIndex = i
+				return FocusBtn
+			}
+		}
 	}
 	m.focusedBtnIndex = 0
 	return FocusSelectBtn
@@ -77,4 +93,21 @@ func (m *MenuModel) renderButtonBox(buttons string, contentWidth int) string {
 		Padding(0, 1)
 
 	return boxStyle.Render(centeredButtons)
+}
+
+// ChecksUnchanged takes a snapshot of the items' checked marks and returns
+// a func reporting whether they still match: a picker's Done uses it as
+// ButtonDef.Disabled, since with nothing changed Done would do nothing.
+func (m *MenuModel) ChecksUnchanged() func() bool {
+	start := m.checkedMarks()
+	return func() bool { return slices.Equal(start, m.checkedMarks()) }
+}
+
+// checkedMarks returns each item's Checked mark.
+func (m *MenuModel) checkedMarks() []bool {
+	marks := make([]bool, len(m.items))
+	for i, it := range m.items {
+		marks[i] = it.Checked
+	}
+	return marks
 }
