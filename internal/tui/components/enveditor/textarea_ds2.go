@@ -583,6 +583,38 @@ func (m *Model) HasVariable(varName string) bool {
 	return false
 }
 
+// HasKeptVariable reports whether varName has a line that isn't staged for
+// deletion.
+func (m *Model) HasKeptVariable(varName string) bool {
+	for row, meta := range m.lineMeta {
+		if meta.IsVariable && !meta.PendingDelete && m.rowVarName(row) == varName {
+			return true
+		}
+	}
+	return false
+}
+
+// DeletedVariableValue returns the value of varName's line staged for
+// deletion, and whether it has one.
+func (m *Model) DeletedVariableValue(varName string) (string, bool) {
+	for row, meta := range m.lineMeta {
+		if meta.IsVariable && meta.PendingDelete && m.rowVarName(row) == varName {
+			line := string(m.value[row])
+			return line[strings.Index(line, "=")+1:], true
+		}
+	}
+	return "", false
+}
+
+// rowVarName returns the variable name on row, or "" when it has no "=".
+func (m *Model) rowVarName(row int) string {
+	line := string(m.value[row])
+	if eqIdx := strings.Index(line, "="); eqIdx > 0 {
+		return strings.TrimSpace(line[:eqIdx])
+	}
+	return ""
+}
+
 // snapshot returns a deep copy of the current editor state.
 func (m *Model) snapshot() undoSnapshot {
 	valueCopy := make([][]rune, len(m.value))

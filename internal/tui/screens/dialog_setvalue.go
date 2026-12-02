@@ -645,7 +645,7 @@ func (m *setValueDialogModel) ViewString() string {
 	listFocused := m.focus == setValueFocusList
 	// Rows are a column short of the box, a margin on each side; the
 	// scrollbar is on the box's border.
-	maxItemW := sInnerW - 2 // cursor(1) + space(1)
+	maxItemW := sInnerW - 3 // margin(1) + cursor(1) + space(1)
 
 	// Scroll metrics — each option is always 1 row.
 	totalRows := len(m.opts)

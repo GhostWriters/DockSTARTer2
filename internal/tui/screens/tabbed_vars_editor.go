@@ -1051,10 +1051,23 @@ func (m *TabbedVarsEditorModel) enabledStateForApp(appUpper string) string {
 	return "absent"
 }
 
+// addVariable adds key with value to the active tab. A line for key staged
+// for deletion comes back with value instead of a second line being added,
+// as editing a deleted variable does (see ApplyVarValueMsg).
+func (m *TabbedVarsEditorModel) addVariable(key, value string) tea.Cmd {
+	ed := &m.tabs[m.activeTab].editor
+	if ed.UndeleteVariableByName(key) {
+		ed.SetVariableValue(key, value)
+	} else {
+		ed.AddVariable(key, value)
+	}
+	return m.checkEnabledChangedForKey(key)
+}
+
 // checkEnabledChangedForKey finds the global tab whose APPNAME__ENABLED key
-// matches the given varName and calls checkEnabledChanged on it. Used by
-// ApplyVarValueMsg, deleteVarMsg, and restoreVarMsg to trigger an immediate
-// refresh when an ENABLED variable is set, deleted, or restored.
+// matches the given varName and calls checkEnabledChanged on it. Used when
+// an ENABLED variable is added, set, deleted, or restored, to trigger an
+// immediate refresh.
 func (m *TabbedVarsEditorModel) checkEnabledChangedForKey(varName string) tea.Cmd {
 	upper := strings.ToUpper(varName)
 	for i := range m.tabs {
