@@ -620,11 +620,11 @@ func (m *MenuModel) SectionNaturalWidth(maxWidth int) int {
 	const minGap = 3
 	// Overhead subtracted between this section's assigned width and the
 	// actual text-formatting budget: viewSubMenu's own border (BorderWidth,
-	// 2) + ScrollbarGutterWidth (calculateLayout) + listContentWidth's own
-	// -1 (menu_render_list.go).
-	const scrollbarGutter = 4
+	// 2) + listContentWidth's own -1 (menu_render_list.go). The scrollbar
+	// sits on the border.
+	const frameOverhead = 3
 	totalGutterWidth := m.StatusGutterWidth() + m.itemPaddingWidth
-	natural := maxTagLen + maxDescLen + minGap + scrollbarGutter + totalGutterWidth + menuPrefixWidth
+	natural := maxTagLen + maxDescLen + minGap + frameOverhead + totalGutterWidth + menuPrefixWidth
 	if natural > maxWidth {
 		natural = maxWidth
 	}

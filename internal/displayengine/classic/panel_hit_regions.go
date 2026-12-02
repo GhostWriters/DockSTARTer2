@@ -108,8 +108,8 @@ func (m PanelModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 
 		if m.HasInputBox() {
 			// Input bar region (3 rows: top border + content + bottom border)
-			// Text X: 1 (input box left border) + promptWidth
-			m.Input.SetScreenTextX(offsetX + 1 + m.Input.PromptWidth())
+			// Text X: panel side + input box left border + promptWidth
+			m.Input.SetScreenTextX(offsetX + panelSideWidth/2 + 1 + m.Input.PromptWidth())
 			regions = append(regions, HitRegion{
 				ID:     IDConsoleInput,
 				X:      offsetX,
@@ -123,7 +123,7 @@ func (m PanelModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 			// INS/OVR hit region — bottom border of the input box.
 			regions = append(regions, HitRegion{
 				ID:     IDPanel + "." + IDInsOvr,
-				X:      offsetX + 1, // after the left border corner
+				X:      offsetX + panelSideWidth/2 + 1, // after the panel side and the box corner
 				Y:      offsetY + 1 + vpH + 2,
 				Width:  3,
 				Height: 1,
@@ -137,7 +137,7 @@ func (m PanelModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 		if ActiveAppearance().Scrollbar {
 			sbInfo := ComputeScrollbarInfo(m.Sv.TotalLineCount(), m.Sv.Height(), m.Sv.YOffset(), vpH)
 			if sbInfo.Needed {
-				sbX := offsetX + m.Sv.Width()
+				sbX := offsetX + m.width - 1 // the right border
 				sbTopY := offsetY + 1
 
 				regions = append(regions, HitRegion{

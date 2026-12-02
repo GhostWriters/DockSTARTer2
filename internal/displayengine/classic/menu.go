@@ -223,6 +223,22 @@ type MenuModel struct {
 	// Set only via SetBorderless.
 	borderless bool
 
+	// borderScroll and borderScrollOffset, set via SetParentBorderScrollbar,
+	// hand this borderless section's scrollbar to the bordered submenu it's
+	// a content section of, which draws it on its own right border.
+	borderScroll       *Scrollbar
+	borderScrollOffset func() int
+
+	// lastBoxWidth is the width viewSubMenu last drew this submenu's box at:
+	// m.width, or more when its title grew the box. Its scrollbar is on that
+	// box's right border.
+	lastBoxWidth int
+
+	// titleControlStep holds how far each title control's label is shortened
+	// (titleControlFull..titleControlKey), set by renderBorderWithTitle so
+	// the title fits the box; hit regions use it too. Nil means all full.
+	titleControlStep []int
+
 	// nonFocusable excludes this section from Tab-cycled focus even though
 	// it isn't the plain-text kind (which is non-focusable by default) --
 	// e.g. a header section with no interactive content of its own. Set
@@ -663,7 +679,7 @@ func NewMenuModel(id, title, subtitle string, items []MenuItem) *MenuModel {
 	// dialog-display path calls before first render) always recomputes and
 	// overwrites this, so it doesn't need to be exact (e.g. no radio/checkbox
 	// glyph accounting here; see calculateLayout for the authoritative width).
-	initialWidth := maxTagLen + 2 + maxDescLen + 2 + ScrollbarGutterWidth
+	initialWidth := maxTagLen + 2 + maxDescLen + 2
 
 	// Create bubbles list
 
@@ -960,6 +976,15 @@ func (m *MenuModel) headerHeight(sectionWidth int) int {
 // (optional) framing.
 func (m *MenuModel) SetBorderless(v bool) {
 	m.borderless = v
+}
+
+// SetParentBorderScrollbar has the bordered submenu this borderless section
+// sits in draw sb on its own right border, beside this section's rows, with
+// sb.Info as the section last computed it and offset giving the scroll
+// position. The section draws no scrollbar of its own and must reach that
+// border (no right margin in between).
+func (m *MenuModel) SetParentBorderScrollbar(sb *Scrollbar, offset func() int) {
+	m.borderScroll, m.borderScrollOffset = sb, offset
 }
 
 // SetNonFocusable excludes this section from Tab-cycled focus.
@@ -1401,6 +1426,7 @@ func (m *MenuModel) SetTitleChanged(fn func() bool) {
 // TitleControlID).
 type TitleControl struct {
 	Label   string
+	Short   string        // optional shorter label, drawn when Label doesn't fit (see titleControlStep)
 	Key     rune          // the label's letter drawn as its shortcut (TagKey), if any
 	Checked func() bool   // a checkbox, checked whenever this reports true
 	Value   func() string // a dropdown showing this value, when Checked is nil
@@ -1443,20 +1469,44 @@ func DropdownValueMarkup(value string) string {
 	return "{{|OptionValueBrackets|}}({{[-]}}{{|OptionValue|}}" + value + "{{[-]}}{{|OptionValueBrackets|}})▼{{[-]}}"
 }
 
-// titleControlLabel renders c's label with its Key letter (the first match,
-// ignoring case) drawn as its shortcut (Tag and TagKey). Each style resets
-// before the next, so attributes like bold don't carry over.
-func titleControlLabel(c TitleControl, ctx StyleContext, large bool) string {
-	markup := "{{|Tag|}}" + c.Label + "{{[-]}}"
-	if c.Key != 0 {
-		runes := []rune(c.Label)
+// Title control shortening steps, tried in turn until a title fits its box.
+const (
+	titleControlFull  = iota // Label
+	titleControlShort        // Short, where given
+	titleControlKey          // just the Key letter (or the label's first)
+)
+
+// titleControlLabel renders c's label, shortened to step, with its Key
+// letter (the first match, ignoring case) drawn as its shortcut (Tag and
+// TagKey). Each style resets before the next, so attributes like bold don't
+// carry over.
+func titleControlLabel(c TitleControl, step int, ctx StyleContext, large bool) string {
+	// keyIn returns where c.Key first appears in runes, ignoring case, or -1.
+	keyIn := func(runes []rune) int {
 		for i, r := range runes {
-			if unicode.ToLower(r) == unicode.ToLower(c.Key) {
-				markup = "{{|Tag|}}" + string(runes[:i]) + "{{[-]}}{{|TagKey|}}" + string(r) +
-					"{{[-]}}{{|Tag|}}" + string(runes[i+1:]) + "{{[-]}}"
-				break
+			if c.Key != 0 && unicode.ToLower(r) == unicode.ToLower(c.Key) {
+				return i
 			}
 		}
+		return -1
+	}
+	if full := []rune(c.Label); step >= titleControlKey && len(full) > 0 {
+		// A lone letter reads clearest in capitals.
+		if at := keyIn(full); at >= 0 {
+			return titleControlRender("{{|TagKey|}}"+string(unicode.ToUpper(full[at]))+"{{[-]}}", ctx, large)
+		}
+		return titleControlRender("{{|Tag|}}"+string(unicode.ToUpper(full[0]))+"{{[-]}}", ctx, large)
+	}
+	label := c.Label
+	if step >= titleControlShort && c.Short != "" {
+		label = c.Short
+	}
+	runes := []rune(label)
+	keyAt := keyIn(runes)
+	markup := "{{|Tag|}}" + label + "{{[-]}}"
+	if keyAt >= 0 {
+		markup = "{{|Tag|}}" + string(runes[:keyAt]) + "{{[-]}}{{|TagKey|}}" + string(runes[keyAt]) +
+			"{{[-]}}{{|Tag|}}" + string(runes[keyAt+1:]) + "{{[-]}}"
 	}
 	return titleControlRender(markup, ctx, large)
 }
@@ -1490,23 +1540,28 @@ func (m *MenuModel) TitleCheckboxID() string { return m.TitleControlID(0) }
 // styles, or with large for the large title row by the LargeTitleControl*
 // ones; both are the same width.
 func (m *MenuModel) titleControlPieces(ctx StyleContext, large bool) []string {
-	return titleControlPiecesFor(m.titleControls, ctx, large)
+	return titleControlPiecesFor(m.titleControls, m.titleControlStep, ctx, large)
 }
 
 // titleControlPiecesFor returns controls as drawn in a border (see
-// titleControlPieces).
-func titleControlPiecesFor(controls []TitleControl, ctx StyleContext, large bool) []string {
+// titleControlPieces), each label shortened to its entry in steps (full when
+// steps is nil or short).
+func titleControlPiecesFor(controls []TitleControl, steps []int, ctx StyleContext, large bool) []string {
 	pieces := make([]string, 0, len(controls))
 	pad := lipgloss.NewStyle().Background(ctx.Dialog.GetBackground()).Render(" ")
 	if large {
 		pad = " "
 	}
-	for _, c := range controls {
+	for i, c := range controls {
 		before, after := pad, pad
 		if c.Changed != nil && c.Changed() {
 			before, after = RenderChangedMarkers(ctx)
 		}
-		label := titleControlLabel(c, ctx, large)
+		step := titleControlFull
+		if i < len(steps) {
+			step = steps[i]
+		}
+		label := titleControlLabel(c, step, ctx, large)
 		if c.Checked == nil {
 			value := ""
 			if c.Value != nil {
@@ -1675,7 +1730,7 @@ func (m *MenuModel) GetInnerContentWidth() int {
 	if m.maximized {
 		contentWidth, _ = layout.InnerContentSize(m.width, m.height)
 	} else {
-		contentWidth = m.list.Width() + ScrollbarGutterWidth + layout.BorderWidth() + layout.ContentMarginWidth()
+		contentWidth = m.list.Width() + layout.BorderWidth() + layout.ContentMarginWidth()
 		maxWidth, _ := layout.InnerContentSize(m.width, m.height)
 		if contentWidth > maxWidth {
 			contentWidth = maxWidth

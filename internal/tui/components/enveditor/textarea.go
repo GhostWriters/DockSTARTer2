@@ -260,8 +260,6 @@ type StyleState struct {
 	GutterDeleted             lipgloss.Style // - marker for pending-delete lines
 	GutterModified            lipgloss.Style // ~ marker for changed lines
 	GutterInvalid             lipgloss.Style // ! marker for protected vars entered in user-defined section
-	ScrollbarTrack            lipgloss.Style
-	ScrollbarThumb            lipgloss.Style
 	SelectionText             lipgloss.Style
 }
 
@@ -377,12 +375,6 @@ type Model struct {
 	// LineCharacters determines whether to use stylized line-art characters for
 	// scrollbars and other UI elements.
 	LineCharacters bool
-
-	// ScrollbarFunc, when non-nil, is called to append a scrollbar/gutter column
-	// to the rendered viewport text. It has the same signature as
-	// tui.ApplyScrollbarColumn. When nil the textarea falls back to its built-in
-	// scrollbar renderer.
-	ScrollbarFunc func(content string, total, visible, offset int, lineChars bool) string
 
 	// Styling. Styles are defined in [Styles]. Use [SetStyles] and [GetStyles]
 	// to work with this value publicly.
@@ -564,8 +556,6 @@ func DefaultStyles(isDark bool) Styles {
 		GutterDeleted:             lipgloss.NewStyle().Foreground(lipgloss.Color("1")), // Red
 		GutterModified:            lipgloss.NewStyle().Foreground(lipgloss.Color("3")), // Yellow
 		GutterInvalid:             lipgloss.NewStyle().Foreground(lipgloss.Color("9")), // Bright red
-		ScrollbarTrack:            lipgloss.NewStyle().Foreground(lipgloss.Color("240")),
-		ScrollbarThumb:            lipgloss.NewStyle().Foreground(lipgloss.Color("7")),
 		SelectionText:             lipgloss.NewStyle().Reverse(true),
 	}
 	s.Blurred = StyleState{
@@ -590,8 +580,6 @@ func DefaultStyles(isDark bool) Styles {
 		GutterDeleted:             lipgloss.NewStyle().Foreground(lipgloss.Color("1")),
 		GutterModified:            lipgloss.NewStyle().Foreground(lipgloss.Color("3")),
 		GutterInvalid:             lipgloss.NewStyle().Foreground(lipgloss.Color("9")),
-		ScrollbarTrack:            lipgloss.NewStyle().Foreground(lipgloss.Color("240")),
-		ScrollbarThumb:            lipgloss.NewStyle().Foreground(lipgloss.Color("7")),
 		SelectionText:             lipgloss.NewStyle().Reverse(true),
 	}
 	s.Cursor = CursorStyle{
@@ -1495,11 +1483,9 @@ func (m *Model) SetWidth(w int) {
 	// borders, prompt and line numbers, we need to calculate it by subtracting
 	// the reserved width from them.
 
-	// Always reserve 1 column for the scrollbar (or space if no scrollbar)
-	reservedInner += 1
-
+	// No column for a scrollbar: the caller draws it on its border (see View).
 	m.totalWidth = inputWidth
-	m.viewport.SetWidth(inputWidth - reservedOuter - 1)
+	m.viewport.SetWidth(inputWidth - reservedOuter)
 	m.width = inputWidth - reservedOuter - reservedInner
 	m.InvalidateCache()
 }
@@ -2130,58 +2116,9 @@ func (m Model) View() string {
 
 	view := m.viewport.View()
 
-	// Scrollbar column — delegate to injected renderer when available.
-	total := m.totalDisplayLines()
-	visible := m.height
-	offset := m.viewport.YOffset()
-	if m.ScrollbarFunc != nil {
-		view = m.ScrollbarFunc(view, total, visible, offset, m.LineCharacters)
-	} else {
-		// Built-in fallback scrollbar (used when no ScrollbarFunc is injected).
-		lines := strings.Split(view, "\n")
-		if total > visible && visible >= 3 {
-			trackH := visible - 2 // rows 1..visible-2 are the track
-			maxOff := total - visible
-			thumbH := max(1, trackH*visible/total)
-			thumbStart := 0
-			if maxOff > 0 {
-				thumbStart = (trackH - thumbH) * offset / maxOff
-			}
-			thumbEnd := thumbStart + thumbH
-
-			var trackChar, thumbChar, upArrow, downArrow string
-			if m.LineCharacters {
-				trackChar, thumbChar, upArrow, downArrow = "░", "█", "▴", "▾"
-			} else {
-				trackChar, thumbChar, upArrow, downArrow = ";", "#", "^", "v"
-			}
-
-			for i := 0; i < len(lines) && i < visible; i++ {
-				var char string
-				switch {
-				case i == 0:
-					char = upArrow
-				case i == visible-1:
-					char = downArrow
-				case i-1 >= thumbStart && i-1 < thumbEnd:
-					char = thumbChar
-				default:
-					char = trackChar
-				}
-				if char == thumbChar || char == upArrow || char == downArrow {
-					lines[i] += m.activeStyle().ScrollbarThumb.Render(char)
-				} else {
-					lines[i] += m.activeStyle().ScrollbarTrack.Render(char)
-				}
-			}
-		} else {
-			for i := 0; i < len(lines) && i < visible; i++ {
-				lines[i] += " "
-			}
-		}
-		view = strings.Join(lines, "\n")
-	}
-
+	// The caller draws the scrollbar on its border just past the text
+	// (TotalDisplayLines, Height and YOffset give its geometry); clicks on
+	// that column reach handleMouseClick's scrollbar handling.
 	styles := m.activeStyle()
 	return styles.Base.Render(view)
 }

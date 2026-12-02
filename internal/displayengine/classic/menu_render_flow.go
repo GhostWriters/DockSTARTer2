@@ -213,33 +213,14 @@ func (m *MenuModel) renderFlowContent(maxWidth int) string {
 
 	// Apply 1-char side margins to match MenuItemDelegate.Render. maxWidth+2
 	// undoes renderFlow/viewSubMenu's own pre-subtraction (see this func's
-	// doc comment); reserve one more column for the scrollbar when scrolling.
-	lineW := maxWidth + 2
-	if scrolling {
-		lineW -= ScrollbarGutterWidth
-	}
-	lineStyle := lipgloss.NewStyle().Background(dialogBG).Padding(0, 1).Width(lineW)
+	// doc comment). The scrollbar goes on the border (see viewSubMenu).
+	lineStyle := lipgloss.NewStyle().Background(dialogBG).Padding(0, 1).Width(maxWidth + 2)
 	for i, line := range visible {
 		visible[i] = lineStyle.Render(line)
 	}
-
-	if !scrolling {
-		return lipgloss.JoinVertical(lipgloss.Left, visible...)
-	}
-
-	visibleRows := endRow - startRow
-	sbStr := m.Scroll.Render(visibleRows, rows, visibleRows, startRow, ctx.LineCharacters, ctx)
-	sbLines := strings.Split(sbStr, "\n")
-	blank := lipgloss.NewStyle().Background(dialogBG).Render(" ")
-	for len(sbLines) < visibleRows {
-		sbLines = append(sbLines, blank)
-	}
-	for i, line := range visible {
-		sb := blank
-		if i < len(sbLines) {
-			sb = sbLines[i]
-		}
-		visible[i] = line + sb
+	m.Scroll.Info = ScrollbarInfo{Height: endRow - startRow}
+	if scrolling {
+		m.Scroll.Info = ComputeScrollbarInfo(rows, endRow-startRow, startRow, endRow-startRow)
 	}
 	return lipgloss.JoinVertical(lipgloss.Left, visible...)
 }
@@ -396,37 +377,15 @@ func (m *MenuModel) renderColumnContent(maxWidth, numCols int) string {
 
 	// The lineStyle width must match maxWidth exactly (the outer border's content width).
 	// Padding(0,1) adds 1 char on each side, so inner content = maxWidth - 2.
-	// When scrolling, reserve 1 more char on the right for the scrollbar — inner = maxWidth - 3.
-	lineW := maxWidth
-	if scrolling {
-		lineW = maxWidth - ScrollbarGutterWidth
-	}
-
-	lineStyle := lipgloss.NewStyle().Background(dialogBG).Padding(0, 1).Width(lineW)
+	// The scrollbar goes on the border (see viewSubMenu).
+	lineStyle := lipgloss.NewStyle().Background(dialogBG).Padding(0, 1).Width(maxWidth)
 	for i, line := range lines {
 		lines[i] = lineStyle.Render(line)
 	}
-
-	if !scrolling {
-		return lipgloss.JoinVertical(lipgloss.Left, lines...)
+	m.Scroll.Info = ScrollbarInfo{Height: visibleRows}
+	if scrolling {
+		m.Scroll.Info = ComputeScrollbarInfo(rows, visibleRows, startRow, visibleRows)
 	}
-
-	// Render scrollbar column (1 char wide) and append to each content line.
-	sbStr := m.Scroll.Render(visibleRows, rows, visibleRows, startRow, ctx.LineCharacters, ctx)
-	sbLines := strings.Split(sbStr, "\n")
-	blank := neutralStyle.Render(" ")
-	for len(sbLines) < visibleRows {
-		sbLines = append(sbLines, blank)
-	}
-
-	for i, line := range lines {
-		sb := blank
-		if i < len(sbLines) {
-			sb = sbLines[i]
-		}
-		lines[i] = line + sb
-	}
-
 	return lipgloss.JoinVertical(lipgloss.Left, lines...)
 }
 

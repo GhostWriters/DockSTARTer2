@@ -338,6 +338,8 @@ func (m *TabbedVarsEditorModel) renderPane(idx int, focused bool) string {
 		lines[len(lines)-1] = displayengine.BuildDualLabelBottomBorderCtx(m.paneContentWidth[slot], modeLabel, scrollLabel, focused, ctx)
 		innerBox = strings.Join(lines, "\n")
 	}
+	innerBox = displayengine.ScrollbarOnBorder(nil, innerBox, true, true,
+		editor.TotalDisplayLines(), editor.Height(), editor.YOffset(), ctx.LineCharacters, ctx.Dialog.GetBackground())
 
 	return strings.TrimRight(innerBox, "\n")
 }

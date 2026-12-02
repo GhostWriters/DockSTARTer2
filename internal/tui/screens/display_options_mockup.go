@@ -550,12 +550,15 @@ func (s *DisplayOptionsScreen) buildPreviewSection() *displayengine.MenuModel {
 		console.ActivateTintKey(s.previewTintKey, func() { out = s.renderPreview(scrollSection, contentWidth) })
 		return out
 	}
+	// The Preview box draws this section's scrollbar on its right border,
+	// which this section reaches (see previewSectionWidth).
+	scrollSection.SetParentBorderScrollbar(&s.previewScroll, func() int { return s.previewViewport.YOffset() })
 	scrollSection.ExtraHitRegions = func(offsetX, offsetY, baseZ int) []displayengine.HitRegion {
 		if !s.previewScroll.Info.Needed {
 			return nil
 		}
-		sbX := offsetX + s.previewViewport.Width()
-		return s.previewScroll.HitRegions(sbX, offsetY, baseZ+20, "Preview") // no left border to offset past (SetBorderless)
+		sbX := offsetX + scrollSection.Width() + 1 // the Preview box's right border
+		return s.previewScroll.HitRegions(sbX, offsetY, baseZ+20, "Preview")
 	}
 	scrollSection.SetUpdateInterceptor(func(msg tea.Msg, _ *displayengine.MenuModel) (tea.Cmd, bool) {
 		if newOff, cmd, changed := s.previewScroll.Update(msg, s.previewViewport.YOffset(), s.previewViewport.TotalLineCount(), s.previewViewport.VisibleLineCount()); changed {
@@ -645,7 +648,6 @@ func (s *DisplayOptionsScreen) renderPreview(section *displayengine.MenuModel, c
 		}
 	}
 	content := lipgloss.JoinVertical(lipgloss.Left, parts...)
-	ctx := displayengine.GetActiveContext()
 	s.previewViewport.SetWidth(contentWidth)
 	s.previewViewport.SetHeight(h)
 	s.previewViewport.SetContent(content)
@@ -665,17 +667,21 @@ func (s *DisplayOptionsScreen) renderPreview(section *displayengine.MenuModel, c
 		}
 		viewportOutput = viewportOutput + "\n" + strings.Join(fillLines, "\n")
 	}
-	return displayengine.ApplyScrollbar(&s.previewScroll, viewportOutput,
-		s.previewViewport.TotalLineCount(), s.previewViewport.VisibleLineCount(),
-		s.previewViewport.YOffset(), ctx.LineCharacters, ctx)
+	// The scrollbar is drawn on the Preview box's border (see
+	// SetParentBorderScrollbar in buildPreviewSection).
+	s.previewScroll.Info = displayengine.ComputeScrollbarInfo(s.previewViewport.TotalLineCount(),
+		s.previewViewport.VisibleLineCount(), s.previewViewport.YOffset(), h)
+	return viewportOutput
 }
 
 // previewSectionWidth returns the outer width to assign the preview section
 // via SetSize so its inner content area works out to the fixed 44-column
 // mockup width every leaf section's ContentRenderer closure above assumes.
+// The mockup has a left margin only: it reaches the box's right border, which
+// carries its scrollbar.
 func previewSectionWidth() int {
 	layout := displayengine.GetLayout()
-	return layout.BorderWidth() + layout.ContentMarginWidth() + previewContentWidth
+	return layout.BorderWidth() + layout.SingleMargin() + previewContentWidth
 }
 
 // previewNaturalHeight measures mockupMenu's natural (unmaximized) height at

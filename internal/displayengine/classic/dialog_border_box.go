@@ -29,6 +29,27 @@ func GetBlockBorders(lineCharacters bool) BorderPair {
 	return BorderPair{Focused: block, Unfocused: block}
 }
 
+// TopBorderBoxBorder returns the border RenderTopBorderBoxCtx draws its top
+// line with, so a caller can draw matching sides.
+func TopBorderBoxBorder(focused bool, ctx StyleContext) lipgloss.Border {
+	switch {
+	case !ctx.DrawBorders:
+		return lipgloss.HiddenBorder()
+	case ctx.LineCharacters && focused:
+		return lipgloss.ThickBorder()
+	case ctx.LineCharacters:
+		return lipgloss.NormalBorder()
+	}
+	b := lipgloss.Border{
+		Top: "-", Bottom: "-", Left: "|", Right: "|",
+		TopLeft: "+", TopRight: "+", BottomLeft: "+", BottomRight: "+",
+	}
+	if focused {
+		b.Top, b.Bottom = "=", "="
+	}
+	return b
+}
+
 // RenderTopBorderBoxCtx renders only the top border line with a title (suitable for log panel).
 // rightTitle is wrapped in T-bar connectors (like the left title). rightSuffix is appended after
 // the T-bar section without additional styling (use it for pre-rendered icon strings).
@@ -51,40 +72,7 @@ func RenderTopBorderBoxCtx(title, rightTitle, rightSuffix, content string, conte
 		spinIndR = spinInd
 	}
 	borderStyle = ctx.BorderFlags.Apply(borderStyle)
-	var border lipgloss.Border
-	if !ctx.DrawBorders {
-		border = lipgloss.HiddenBorder()
-	} else if ctx.LineCharacters {
-		if focused {
-			border = lipgloss.ThickBorder()
-		} else {
-			border = lipgloss.NormalBorder()
-		}
-	} else {
-		if focused {
-			border = lipgloss.Border{
-				Top:         "=",
-				Bottom:      "=",
-				Left:        "|",
-				Right:       "|",
-				TopLeft:     "+",
-				TopRight:    "+",
-				BottomLeft:  "+",
-				BottomRight: "+",
-			}
-		} else {
-			border = lipgloss.Border{
-				Top:         "-",
-				Bottom:      "-",
-				Left:        "|",
-				Right:       "|",
-				TopLeft:     "+",
-				TopRight:    "+",
-				BottomLeft:  "+",
-				BottomRight: "+",
-			}
-		}
-	}
+	border := TopBorderBoxBorder(focused, ctx)
 
 	// Render titles
 	renderedTitle := RenderThemeText(title, titleStyle)

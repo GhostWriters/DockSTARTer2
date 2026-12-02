@@ -468,9 +468,6 @@ func NewTabbedVarsEditorScreen(onClose tea.Cmd, title string, specs []EnvTabSpec
 		// virtual (drawn) cursor is just styled text, so it always reflects
 		// the active theme regardless of frontend.
 		editor.SetVirtualCursor(true)
-		editor.ScrollbarFunc = func(content string, total, visible, offset int, lineChars bool) string {
-			return displayengine.ApplyScrollbarColumn(content, total, visible, offset, lineChars, displayengine.GetActiveContext())
-		}
 		tabs = append(tabs, envTab{spec: spec, editor: editor, open: true})
 	}
 
@@ -889,6 +886,17 @@ func (m *TabbedVarsEditorModel) editorRelCoords(idx, x, y int) (relX, relY int) 
 	relX = x - (m.dialogOffsetX + offX + layout.NestedLeftOffset())
 	relY = y - (m.dialogOffsetY + offY + layout.NestedTopOffset() + m.largeTitleOverhead + m.subtitleHeight)
 	return
+}
+
+// onPaneScrollbar reports whether editor-relative column relX is pane idx's
+// right border while it shows a scrollbar there (see renderPane); clicks on
+// it go to the editor's scrollbar handling, not the border's.
+func (m *TabbedVarsEditorModel) onPaneScrollbar(idx, relX, editorW int) bool {
+	if relX != editorW || !displayengine.IsScrollbarEnabled() {
+		return false
+	}
+	ed := &m.tabs[idx].editor
+	return ed.TotalDisplayLines() > ed.Height()
 }
 
 // focusPane switches the active tab to idx (if different), blurring the old

@@ -46,7 +46,6 @@ const (
 	LinkHitPrefix             = classic.LinkHitPrefix
 	LargeTitleBarOverhead     = classic.LargeTitleBarOverhead
 	MinDialogHeight           = classic.MinDialogHeight
-	ScrollbarGutterWidth      = classic.ScrollbarGutterWidth
 	DialogBodyPadH            = classic.DialogBodyPadH
 	ZDialog                   = classic.ZDialog
 	DialogTypeInfo            = classic.DialogTypeInfo
@@ -242,9 +241,6 @@ var (
 	ApplyInnerBorderCtx            = classic.ApplyInnerBorderCtx
 	ApplyRoundedBorder             = classic.ApplyRoundedBorder
 	ApplyRoundedBorderCtx          = classic.ApplyRoundedBorderCtx
-	ApplyScrollbar                 = classic.ApplyScrollbar
-	ApplyScrollbarColumn           = classic.ApplyScrollbarColumn
-	ApplyScrollbarColumnTracked    = classic.ApplyScrollbarColumnTracked
 	ApplySlantedBorder             = classic.ApplySlantedBorder
 	ApplySlantedBorderCtx          = classic.ApplySlantedBorderCtx
 	ApplyStraightBorder            = classic.ApplyStraightBorder
@@ -369,6 +365,7 @@ var (
 	HyperlinkPath                  = classic.HyperlinkPath
 	HyperlinkText                  = classic.HyperlinkText
 	ScrollbarHitRegions            = classic.ScrollbarHitRegions
+	ScrollbarOnBorder              = classic.ScrollbarOnBorder
 	SemanticRawStyle               = classic.SemanticRawStyle
 	SemanticRawStyleWithPrefix     = classic.SemanticRawStyleWithPrefix
 	SemanticStyle                  = classic.SemanticStyle

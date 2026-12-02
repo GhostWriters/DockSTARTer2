@@ -660,8 +660,9 @@ func (m *setValueDialogModel) ViewString() string {
 
 	// "Preset Values" section — titled bordered box, thick border when focused
 	listFocused := m.focus == setValueFocusList
-	// Always reserve one column for the scrollbar gutter so width is stable.
-	maxItemW := sInnerW - 2 // cursor(1) + space(1) + scrollbar appended by ApplyScrollbarColumnTracked(1)
+	// Rows are a column short of the box, a margin on each side; the
+	// scrollbar is on the box's border.
+	maxItemW := sInnerW - 2 // cursor(1) + space(1)
 
 	// Scroll metrics — each option is always 1 row.
 	totalRows := len(m.opts)
@@ -828,7 +829,7 @@ func (m *setValueDialogModel) GetHitRegions(offsetX, offsetY int) []displayengin
 		innerH = 1
 	}
 	m.sbAbsTopY = offsetY + listTop + 1
-	// Use the physical inner height for hit regions to match ApplyScrollbarColumnTracked padding.
+	// Use the physical inner height for hit regions to match RenderListInBorderedBox.
 	sbInfo := displayengine.ComputeScrollbarInfo(len(m.opts), innerH, m.offset, innerH)
 	m.lastSbInfo = sbInfo
 

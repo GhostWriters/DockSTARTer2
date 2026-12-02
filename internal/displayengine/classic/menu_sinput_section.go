@@ -62,7 +62,7 @@ func (m *MenuModel) inputControlPieces() ([]TitleControl, []string, int) {
 		return nil, nil, 0
 	}
 	controls := m.inputControls()
-	pieces := titleControlPiecesFor(controls, GetActiveContext(), false)
+	pieces := titleControlPiecesFor(controls, nil, GetActiveContext(), false)
 	width := 0
 	for _, p := range pieces {
 		width += 1 + WidthWithoutZones(p)

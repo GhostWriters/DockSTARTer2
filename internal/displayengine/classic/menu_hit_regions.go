@@ -421,19 +421,12 @@ func (m *MenuModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 
 	// 3b. Scrollbar hit regions (when scrollbar is active)
 	if ActiveAppearance().Scrollbar && m.Scroll.Info.Needed {
-		var sbX int
-		switch {
-		case m.FlowColumns >= 2 && m.MaxFlowRows > 0:
-			// Column mode: scrollbar is at the right edge of the content area.
-			sbX = offsetX + listX + (m.width - layout.BorderWidth() - ScrollbarGutterWidth)
-		case m.flowMode && m.FlowColumns < 2 && m.MaxFlowRows > 0:
-			// Wrap mode: scrollbar sits immediately after the padded content
-			// line -- must mirror renderFlowContent's lineW calc exactly
-			// (maxWidth+2, minus the scrollbar's own reserved column) or
-			// this hit region drifts from where the scrollbar is drawn.
-			sbX = offsetX + listX + (flowMaxWidth + 2 - ScrollbarGutterWidth)
-		default:
-			sbX = offsetX + listX + m.list.Width()
+		// The scrollbar is on the right border: a submenu's own box (lists and
+		// flow layouts alike, padded to its full width), or a full dialog's
+		// list box.
+		sbX := offsetX + listX + m.list.Width()
+		if m.subMenuMode {
+			sbX = offsetX + max(m.lastBoxWidth, m.width) - layout.SingleBorder()
 		}
 		regions = append(regions, m.Scroll.HitRegions(sbX, offsetY+listY, baseZ, m.title)...)
 	}

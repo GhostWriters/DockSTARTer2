@@ -39,7 +39,7 @@ func (m *PanelModel) SyncInputPrompt() {
 	}
 	m.Input.Prompt += m.inputSlots(outside, idle)[0]
 	// Matches the width ViewString draws the field at.
-	m.Input.SetWidth(max(m.width-2-m.Input.PromptWidth()-2, 1))
+	m.Input.SetWidth(max(m.width-panelSideWidth-2-m.Input.PromptWidth()-2, 1))
 }
 
 // inputSlots returns the columns either side of the input bar's field:
@@ -76,8 +76,8 @@ func (m PanelModel) ViewString() string {
 	if m.Sv.Height() != vpH {
 		m.Sv.SetSize(m.Sv.Width(), vpH)
 	}
-	if m.Sv.Width() != m.width-ScrollbarGutterWidth {
-		m.Sv.SetSize(m.width-ScrollbarGutterWidth, vpH)
+	if m.Sv.Width() != m.width-panelSideWidth {
+		m.Sv.SetSize(m.width-panelSideWidth, vpH)
 	}
 
 	// The content area uses the output tint; the borders and scrollbar keep
@@ -87,12 +87,20 @@ func (m PanelModel) ViewString() string {
 		Background(output.GetBackground()).
 		Foreground(output.GetForeground()))
 
-	vpView := MaintainBackground(m.Sv.View(), output)
-	vpView = ApplyScrollbarColumn(vpView, m.Sv.TotalLineCount(), vpH, m.Sv.YOffset(), ctx.LineCharacters, ctx)
+	// The log sits between the panel's side borders; the scrollbar goes on
+	// the right one once the title row is on top (see below).
+	focused := m.Focused || m.TitleBarFocused()
+	border := TopBorderBoxBorder(focused, ctx)
+	sideStyle := ctx.BorderFlags.Apply(panelBorderStyle)
+	left, right := sideStyle.Render(border.Left), sideStyle.Render(border.Right)
+	logRows := strings.Split(MaintainBackground(m.Sv.View(), output), "\n")
+	for i, row := range logRows {
+		logRows[i] = left + row + right
+	}
+	vpView := strings.Join(logRows, "\n")
 
-	// Input box — bordered with submenu styling.
-	// RenderTopBorderBoxCtx appends content without side borders, so full m.width is available.
-	inputBoxWidth := m.width
+	// Input box — a bordered submenu inside the panel's side borders.
+	inputBoxWidth := m.width - panelSideWidth
 	if m.SessionActive() {
 		m.Input.Placeholder = ""
 		st := m.Input.Styles()
@@ -157,12 +165,11 @@ func (m PanelModel) ViewString() string {
 	ibLines := strings.Split(inputBox, "\n")
 	if len(ibLines) > 0 {
 		ibLines[len(ibLines)-1] = BuildLabeledBottomBorderCtx(inputBoxWidth, modeLabel, m.InputFocused, ctx)
+		// The panel's sides run on past it; the panel has no bottom border.
+		for i, row := range ibLines {
+			ibLines[i] = left + row + "\x1b[m" + right
+		}
 		inputBox = strings.Join(ibLines, "\n")
-	}
-
-	combined := vpView
-	if hasInput {
-		combined += "\n" + inputBox
 	}
 
 	panelTitleStyle := SemanticRawStyle("PanelTitle")
@@ -201,7 +208,12 @@ func (m PanelModel) ViewString() string {
 	if isChanged {
 		changedFlag = "1"
 	}
-	return RenderTopBorderBoxCtx(title, rightTitle, rightSuffix, combined, m.width, m.Focused || m.TitleBarFocused(), panelTitleStyle, panelBorderStyle, ctx, spinIndL, changedFlag, spinIndR)
+	out := RenderTopBorderBoxCtx(title, rightTitle, rightSuffix, vpView, m.width, focused, panelTitleStyle, panelBorderStyle, ctx, spinIndL, changedFlag, spinIndR)
+	out = ScrollbarOnBorder(nil, out, true, false, m.Sv.TotalLineCount(), vpH, m.Sv.YOffset(), ctx.LineCharacters, sideStyle.GetBackground())
+	if hasInput {
+		out += "\n" + inputBox
+	}
+	return out
 }
 
 // Layers returns a single layer with the panel content for visual compositing.
@@ -215,3 +227,6 @@ func (m PanelModel) Layers() []*lipgloss.Layer {
 func (m PanelModel) View() tea.View {
 	return tea.NewView(m.ViewString())
 }
+
+// panelSideWidth is the columns the panel's side borders take from the log.
+const panelSideWidth = 2

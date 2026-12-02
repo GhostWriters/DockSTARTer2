@@ -2,10 +2,12 @@ package classic
 
 import (
 	"fmt"
+	"image/color"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"DockSTARTer2/internal/strutil"
 )
@@ -23,17 +25,14 @@ func DragDoneCmd(id string) tea.Cmd {
 	}
 }
 
-// ScrollbarGutterWidth is the number of columns reserved for the right scrollbar/padding column.
-// This slot is always reserved (space when scrollbar is off, track/thumb when on).
-const ScrollbarGutterWidth = 1
-
 // IsScrollbarEnabled reports whether the scrollbar is enabled in the current config.
 func IsScrollbarEnabled() bool { return ActiveAppearance().Scrollbar }
 
-// ScrollbarInfo describes the geometry of a rendered scrollbar column.
-// It is returned by applyScrollbarColumnTracked so callers can compute hit regions.
+// ScrollbarInfo describes the geometry of a scrollbar drawn on a border (see
+// ComputeScrollbarInfo and ScrollbarOnBorder), so callers can compute hit
+// regions.
 type ScrollbarInfo struct {
-	Needed     bool // true when total > visible and height >= 3
+	Needed     bool // true when total > visible and height >= 2 (2 rows: arrows only)
 	Height     int  // total column height (== number of lines in content)
 	ThumbStart int  // row index of thumb top (>= 1 because row 0 is the up arrow)
 	ThumbEnd   int  // exclusive row index of thumb bottom (<= Height-1 because last row is down arrow)
@@ -47,9 +46,20 @@ type ScrollbarInfo struct {
 }
 
 // ComputeScrollbarInfo computes scrollbar geometry without rendering anything.
+// Two rows hold just the up and down arrows, with no track or thumb.
 func ComputeScrollbarInfo(total, visible, offset, height int) ScrollbarInfo {
-	if total <= visible || height < 3 {
+	if total <= visible || height < 2 {
 		return ScrollbarInfo{Height: height}
+	}
+	if height == 2 {
+		return ScrollbarInfo{
+			Needed:       true,
+			Height:       height,
+			ThumbStart:   1,
+			ThumbEnd:     1,
+			TotalItems:   total,
+			VisibleItems: visible,
+		}
 	}
 	trackH := height - 2 // rows 1..height-2 are the track; row 0 and height-1 are arrows
 	thumbH := max(1, trackH*visible/total)
@@ -81,126 +91,76 @@ func ComputeScrollbarInfo(total, visible, offset, height int) ScrollbarInfo {
 	}
 }
 
-// ApplyScrollbar appends one scrollbar/gutter character to the right of every line
-// in content and updates the provided Scrollbar's geometry and info.
-func ApplyScrollbar(sb *Scrollbar, content string, total, visible, offset int, lineChars bool, ctx StyleContext) string {
-	if content == "" && visible <= 0 {
-		if sb != nil {
-			sb.Info = ScrollbarInfo{}
-		}
-		return content
+// ScrollbarOnBorder draws the scrollbar on the right border of rendered, a box
+// drawn with a border: arrows on its first and last content rows, the thumb
+// between, and the border line itself as the track. hasTop and hasBottom say
+// whether rendered includes those border rows; the rows between are the
+// content. borderBG is the border's background, used where the scrollbar
+// styles leave theirs unset. With nothing to scroll, or scrollbars off,
+// rendered comes back unchanged.
+func ScrollbarOnBorder(sb *Scrollbar, rendered string, hasTop, hasBottom bool, total, visible, offset int, lineChars bool, borderBG color.Color) string {
+	rows := strings.Count(strings.TrimSuffix(rendered, "\n"), "\n") + 1
+	first, last := 0, rows
+	if hasTop {
+		first++
 	}
-	// Trim trailing newline to avoid an extra blank line being treated as content.
-	content = strings.TrimSuffix(content, "\n")
-	lines := strings.Split(content, "\n")
-	if content == "" {
-		lines = nil
+	if hasBottom {
+		last--
 	}
-	contentH := len(lines)
+	return ScrollbarOnBorderAt(sb, rendered, first, max(0, last-first), total, visible, offset, lineChars, borderBG)
+}
 
-	// Ensure the gutter column spans the full visible height even if content is shorter.
-	sbHeight := contentH
-	if visible > contentH {
-		sbHeight = visible
+// ScrollbarOnBorderAt is ScrollbarOnBorder for a box whose scrolled content
+// takes only some of its rows: height rows starting at row first, counting
+// the top border as row 0. The rest of the right border is left alone.
+func ScrollbarOnBorderAt(sb *Scrollbar, rendered string, first, height, total, visible, offset int, lineChars bool, borderBG color.Color) string {
+	lines := strings.Split(strings.TrimSuffix(rendered, "\n"), "\n")
+	if first < 0 || first+height > len(lines) {
+		height = max(0, min(height, len(lines)-max(first, 0)))
+		first = max(first, 0)
 	}
-
-	info := ComputeScrollbarInfo(total, visible, offset, sbHeight)
+	info := ComputeScrollbarInfo(total, visible, offset, height)
 	if sb != nil {
 		sb.Info = info
 	}
-
-	if !IsScrollbarEnabled() {
-		info.Needed = false
+	if !info.Needed || !IsScrollbarEnabled() {
+		return rendered
 	}
 
-	sbLines := buildScrollbarColumn(info, lineChars, ctx)
-
-	// Append each scrollbar char to each content line
-	var linesOut []string
-	for i := 0; i < sbHeight; i++ {
-		row := ""
-		if i < contentH {
-			row = lines[i]
+	withBG := func(name string) lipgloss.Style {
+		s := SemanticRawStyle(name)
+		if _, noBG := s.GetBackground().(lipgloss.NoColor); noBG {
+			s = s.Background(borderBG)
 		}
-		linesOut = append(linesOut, row+sbLines[i])
+		return s
+	}
+	thumbStyle, arrowStyle := withBG("ScrollbarThumb"), withBG("ScrollbarArrows")
+	thumbChar, upArrow, downArrow := "▓", "▴", "▾"
+	if !lineChars {
+		thumbChar, upArrow, downArrow = "#", "^", "v"
 	}
 
-	return strings.Join(linesOut, "\n")
-}
-
-// ApplyScrollbarColumn is the non-tracking variant kept for callers that don't need geometry.
-func ApplyScrollbarColumn(content string, total, visible, offset int, lineChars bool, ctx StyleContext) string {
-	return ApplyScrollbar(nil, content, total, visible, offset, lineChars, ctx)
-}
-
-// ApplyScrollbarColumnTracked is a backward-compatibility shim for the new ApplyScrollbar helper.
-func ApplyScrollbarColumnTracked(content string, total, visible, offset int, lineChars bool, ctx StyleContext) (string, ScrollbarInfo) {
-	var sb Scrollbar
-	res := ApplyScrollbar(&sb, content, total, visible, offset, lineChars, ctx)
-	return res, sb.Info
-}
-
-// representing a vertical scrollbar column, given pre-computed geometry.
-//
-// When info.Needed is false the column is filled with blank styled spaces.
-func buildScrollbarColumn(info ScrollbarInfo, lineChars bool, ctx StyleContext) []string {
-	height := info.Height
-	col := make([]string, height)
-
-	bg := ctx.ContentBackground.GetBackground()
-
-	trackStyle := SemanticRawStyle("Scrollbar")
-	if _, noBG := trackStyle.GetBackground().(lipgloss.NoColor); noBG {
-		trackStyle = trackStyle.Background(bg)
-	}
-
-	thumbStyle := SemanticRawStyle("ScrollbarThumb")
-	if _, noBG := thumbStyle.GetBackground().(lipgloss.NoColor); noBG {
-		thumbStyle = thumbStyle.Background(bg)
-	}
-
-	arrowStyle := SemanticRawStyle("ScrollbarArrows")
-	if _, noBG := arrowStyle.GetBackground().(lipgloss.NoColor); noBG {
-		arrowStyle = arrowStyle.Background(bg)
-	}
-
-	// No scrollbar needed — fill with spaces to hold the gutter width.
-	if !info.Needed || height < 1 {
-		blank := trackStyle.Render(" ")
-		for i := range col {
-			col[i] = blank
-		}
-		return col
-	}
-
-	// Choose characters based on line-art mode.
-	var trackChar, thumbChar string
-	var upArrow, downArrow string
-	if lineChars {
-		trackChar = "┃"
-		thumbChar = "▓"
-		upArrow = "▴"
-		downArrow = "▾"
-	} else {
-		trackChar = "|"
-		thumbChar = "#"
-		upArrow = "^"
-		downArrow = "v"
-	}
-
-	for i := range col {
+	for i := 0; i < height; i++ {
+		var cell string
 		switch {
 		case i == 0:
-			col[i] = arrowStyle.Render(upArrow)
+			cell = arrowStyle.Render(upArrow)
 		case i == height-1:
-			col[i] = arrowStyle.Render(downArrow)
+			cell = arrowStyle.Render(downArrow)
 		case i >= info.ThumbStart && i < info.ThumbEnd:
-			col[i] = thumbStyle.Render(thumbChar)
+			cell = thumbStyle.Render(thumbChar)
 		default:
-			col[i] = trackStyle.Render(trackChar)
+			continue // the border line is the track
 		}
+		row := lines[first+i]
+		// ansi.Truncate keeps every escape sequence intact, hyperlinks
+		// included (links end before the border). The reset keeps the
+		// border's own attributes (see InjectBorderFlags) off the cell. No
+		// other sequences go in: an OSC 8 close added here made the composed
+		// screen rows come out 3 columns short per cell.
+		lines[first+i] = ansi.Truncate(row, lipgloss.Width(row)-1, "") + "\x1b[m" + cell
 	}
-	return col
+	return strings.Join(lines, "\n")
 }
 
 // BuildPlainBottomBorder constructs a plain bottom border line (no label) matching the inner box style.
@@ -730,13 +690,6 @@ func (s *Scrollbar) Update(msg tea.Msg, currentOffset, totalItems, visibleItems 
 	}
 
 	return currentOffset, nil, false
-}
-
-// Render returns the styled scrollbar column string after updating geometry.
-func (s *Scrollbar) Render(height, total, visible, offset int, lineChars bool, ctx StyleContext) string {
-	s.Info = ComputeScrollbarInfo(total, visible, offset, height)
-	lines := buildScrollbarColumn(s.Info, lineChars, ctx)
-	return strings.Join(lines, "\n")
 }
 
 // HitRegions returns the granular hit regions for the scrollbar.
