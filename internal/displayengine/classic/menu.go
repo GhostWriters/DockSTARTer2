@@ -470,7 +470,11 @@ type ButtonDef struct {
 	ZoneID string         // used for hit regions and processingBtnID tracking
 	Action func() tea.Msg // nil = no action (button is inert)
 	Locked bool           // show lock marker
-	Help   string         // helpline text
+	// Disabled, when it returns true, draws the button disabled (see
+	// ButtonSpec.Disabled); it can't be pressed (ButtonRow.SetProcessing)
+	// or focused. Checked each time, so it follows changes.
+	Disabled func() bool
+	Help     string // helpline text
 }
 
 // TitleBarFocusable is implemented by models whose title bar can receive keyboard focus.

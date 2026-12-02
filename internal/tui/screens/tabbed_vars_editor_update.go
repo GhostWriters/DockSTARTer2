@@ -163,6 +163,9 @@ func (m *TabbedVarsEditorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Button clicks
 		if displayengine.ButtonIDMatches(msg.ID, displayengine.IDSaveButton) {
 			if msg.Button == tea.MouseLeft {
+				if m.btnRow.IsDisabled(displayengine.IDSaveButton) {
+					return m, nil // nothing to save
+				}
 				m.focus = envFocusButtons
 				m.btnIdx = 0
 				if m.lockedByOthers {
@@ -666,15 +669,17 @@ func (m *TabbedVarsEditorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		if m.focus == envFocusButtons {
 			switch msg.String() {
-			case "left":
-				m.btnIdx--
-				if m.btnIdx < 0 {
-					m.btnIdx = len(m.buttons) - 1
+			case "left", "right":
+				// Step to the next enabled button, wrapping (see ButtonDef.Disabled).
+				step := 1
+				if msg.String() == "left" {
+					step = -1
 				}
-			case "right":
-				m.btnIdx++
-				if m.btnIdx >= len(m.buttons) {
-					m.btnIdx = 0
+				for range m.buttons {
+					m.btnIdx = (m.btnIdx + step + len(m.buttons)) % len(m.buttons)
+					if !m.btnRow.DisabledAt(m.btnIdx) {
+						break
+					}
 				}
 			case "enter":
 				if m.btnIdx >= 0 && m.btnIdx < len(m.buttons) {
@@ -682,6 +687,9 @@ func (m *TabbedVarsEditorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					btnName := m.buttons[m.btnIdx]
 					switch btnName {
 					case "Save":
+						if m.btnRow.IsDisabled(zoneByName[btnName]) {
+							return m, nil // nothing to save
+						}
 						if m.hasErrors() {
 							return m, func() tea.Msg {
 								return tui.ShowMessageDialogMsg{

@@ -236,7 +236,7 @@ func showHuesPicker(id, noun, verb string, kinds, colors []string, kind string, 
 			return tui.CloseDialogThen(func() tea.Msg { return picked(kind, colors) })()
 		}
 		menu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Done", ZoneID: "btn-select", Action: done, Help: "Confirm the marked choices."},
+			{Label: "Done", ZoneID: "btn-select", Action: done, Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked choices."},
 			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
 		})
 		menu.Select(sel)

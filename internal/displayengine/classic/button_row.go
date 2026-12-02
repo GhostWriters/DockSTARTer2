@@ -53,6 +53,22 @@ func (b *ButtonRow) SetButtons(buttons []ButtonDef) {
 	b.buttons = buttons
 }
 
+// IsDisabled reports whether the button with zoneID is disabled (see
+// ButtonDef.Disabled).
+func (b *ButtonRow) IsDisabled(zoneID string) bool {
+	for _, btn := range b.buttons {
+		if btn.ZoneID == zoneID {
+			return btn.Disabled != nil && btn.Disabled()
+		}
+	}
+	return false
+}
+
+// DisabledAt reports whether the button at idx is disabled.
+func (b *ButtonRow) DisabledAt(idx int) bool {
+	return idx >= 0 && idx < len(b.buttons) && b.buttons[idx].Disabled != nil && b.buttons[idx].Disabled()
+}
+
 // ZoneIDAt returns the ZoneID of the button at idx, or "" if out of range.
 func (b *ButtonRow) ZoneIDAt(idx int) string {
 	if idx < 0 || idx >= len(b.buttons) {
@@ -66,7 +82,13 @@ func (b *ButtonRow) ZoneIDAt(idx int) string {
 // the action runs. Use this instead of running action directly for any
 // action that is synchronous/blocking (e.g. opens a confirm dialog on the
 // same goroutine).
+//
+// A disabled button (ButtonDef.Disabled) isn't started: no spinner, no
+// action, whichever way it was pressed.
 func (b *ButtonRow) SetProcessing(zoneID string, action tea.Cmd) tea.Cmd {
+	if b.IsDisabled(zoneID) {
+		return nil
+	}
 	b.processingBtnID = zoneID
 	b.spinnerFrame = 0
 	id := b.instanceID
@@ -155,6 +177,7 @@ func (b *ButtonRow) Specs(focused bool, focusedIndex int) []ButtonSpec {
 			SpinnerFrame: b.spinnerFrame,
 			ZoneID:       btn.ZoneID,
 			Help:         btn.Help,
+			Disabled:     btn.Disabled != nil && btn.Disabled(),
 		}
 	}
 	return specs

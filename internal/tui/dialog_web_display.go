@@ -314,8 +314,8 @@ func NewWebDisplayDialog(current WebDisplaySettings) *WebDisplayDialog {
 	outer.SetShowButtons(true)
 	outer.SetEscAction(func() tea.Msg { return displayengine.CloseDialogMsg{} })
 	outer.SetButtons([]displayengine.ButtonDef{
-		{Label: "Apply", ZoneID: "btn-select", Action: func() tea.Msg { return applyWebDisplayMsg{} }, Help: "Apply settings to the browser terminal."},
-		{Label: "Reset", ZoneID: "btn-reset", Action: func() tea.Msg { return resetWebDisplayMsg{} }, Help: "Discard staged changes and revert to the last applied settings."},
+		{Label: "Apply", ZoneID: "btn-select", Action: func() tea.Msg { return applyWebDisplayMsg{} }, Disabled: func() bool { return !d.changedSinceApply() }, Help: "Apply settings to the browser terminal."},
+		{Label: "Reset", ZoneID: "btn-reset", Action: func() tea.Msg { return resetWebDisplayMsg{} }, Disabled: func() bool { return !d.changedSinceApply() }, Help: "Discard staged changes and revert to the last applied settings."},
 		{Label: "Back", ZoneID: "btn-back", Action: func() tea.Msg { return backWebDisplayMsg{} }, Help: "Close without reverting changes."},
 		{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return cancelWebDisplayMsg{} }, Help: "Revert to original settings and close."},
 	})
@@ -530,6 +530,17 @@ func (d *WebDisplayDialog) sendAndStore(s WebDisplaySettings) {
 		UseDefaultFont: s.UseDefaultFont,
 		RefreshRate:    s.RefreshRate,
 	})
+}
+
+// changedSinceApply reports whether the fields hold settings other than
+// those last applied, so Apply and Reset have something to do. Font family
+// and size only count while the browser's default font is off.
+func (d *WebDisplayDialog) changedSinceApply() bool {
+	s, a := d.collectSettings(), d.appliedFont
+	if s.RefreshRate != d.appliedRefresh || s.UseDefaultFont != a.UseDefaultFont {
+		return true
+	}
+	return !s.UseDefaultFont && (s.FontFamily != a.FontFamily || s.FontSize != a.FontSize)
 }
 
 func (d *WebDisplayDialog) collectSettings() WebDisplaySettings {
