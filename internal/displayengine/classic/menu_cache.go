@@ -72,7 +72,7 @@ func (m *MenuModel) viewStamp() (stamp string, ok bool) {
 		m.Scroll.Info.Needed, m.Scroll.Info.Height, m.Scroll.Info.ThumbStart, m.Scroll.Info.ThumbEnd,
 		m.Scroll.Info.TotalItems, m.Scroll.Info.VisibleItems, m.Scroll.Drag, m.Scroll.Pending,
 		m.tbFocused, m.tbWidget, m.tbPressed, len(m.tbWidgets),
-		m.title, m.subtitle, m.plainText, m.bottomBorderLabel, m.borderStyle, m.maximized, m.showButtons,
+		m.title, m.subtitle, m.plainText, m.bottomBorderLabel, m.bottomBorderRightLabel, m.borderStyle, m.maximized, m.showButtons,
 		m.externalLock, m.commandLock, m.loadingText, m.titleSpinner.active, m.titleSpinner.frame,
 		m.GetButtonSpecsForState(), m.lastHeaderView, m.frameTitleStamp(GetActiveContext()), m.footerBarStamp(), m.titleIconsStamp())
 	for k, v := range m.sectionLineBackgrounds {

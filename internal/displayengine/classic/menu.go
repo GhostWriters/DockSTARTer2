@@ -272,6 +272,10 @@ type MenuModel struct {
 	// sinput section) via BuildLabeledBottomBorderCtx. Set via
 	// SetBottomBorderLabel.
 	bottomBorderLabel string
+	// bottomBorderRightLabel is shown at the right end of the bottom border
+	// (it may carry its own styling), cut to fit beside bottomBorderLabel.
+	// Set via SetBottomBorderRightLabel.
+	bottomBorderRightLabel string
 
 	// borderStyle overrides the corner/edge shape of this section's outer
 	// bordered box independent of dialogType. Zero value (BorderStyleAuto)
@@ -1031,6 +1035,17 @@ func (m *MenuModel) SetBottomBorderLabel(label string) {
 		return
 	}
 	m.bottomBorderLabel = label
+	m.InvalidateCache()
+}
+
+// SetBottomBorderRightLabel shows label at the right end of the section's
+// bottom border (e.g. why an input's text isn't accepted); "" clears it.
+// It may carry its own styling.
+func (m *MenuModel) SetBottomBorderRightLabel(label string) {
+	if m.bottomBorderRightLabel == label {
+		return
+	}
+	m.bottomBorderRightLabel = label
 	m.InvalidateCache()
 }
 

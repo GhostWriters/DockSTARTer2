@@ -307,7 +307,8 @@ func TestAddVarEmptyStockBox(t *testing.T) {
 	if rowWith(viewRows(m), m.stock.empty) < 0 {
 		t.Errorf("empty stock box lacks its note %q", m.stock.empty)
 	}
-	// Tab passes over the empty box.
+	// Tab passes over the empty box (with a name typed, so Create is on).
+	m.input.SetValue("QBIT__FOO")
 	m.focus = addVarFocusTemplates
 	m.cycleFocus(+1)
 	if m.focus != addVarFocusCreate {

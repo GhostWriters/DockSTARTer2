@@ -287,19 +287,7 @@ func (m *Model) insertVariableAt(row int, key string, value string) {
 	}
 
 	if key != "" && m.ValidateFunc != nil {
-		vType := m.ValidationType
-		if vType == "APPNAME" {
-			vType = m.ValidationAppName
-		}
-		vKey := key
-		if !m.ValidationIsGlobal && vType != "" && vType != "_GLOBAL_" && vType != "_BARE_" {
-			if strings.HasSuffix(vType, ":") {
-				vKey = vType + key
-			} else {
-				vKey = vType + ":" + key
-			}
-		}
-		l.IsInvalid = !m.ValidateFunc(vKey, vType)
+		l.IsInvalid = !m.ValidVarName(key)
 	}
 
 	if key != "" {
@@ -1133,20 +1121,7 @@ func (m *Model) renderRunes(runes []rune, l int, startIdx int, baseStyle lipglos
 		}
 		if eqIdx > 0 {
 			key := strings.TrimSpace(string(lineRunes[:eqIdx]))
-			vType := m.ValidationType
-			if vType == "APPNAME" {
-				vType = m.ValidationAppName
-			}
-			// Internally prepend app prefix for validation if we're in an app-specific tab (bare names)
-			vKey := key
-			if !m.ValidationIsGlobal && vType != "" && vType != "_GLOBAL_" && vType != "_BARE_" {
-				if strings.HasSuffix(vType, ":") {
-					vKey = vType + key
-				} else {
-					vKey = vType + ":" + key
-				}
-			}
-			keyIsValid = m.ValidateFunc(vKey, vType)
+			keyIsValid = m.ValidVarName(key)
 
 			// Duplicate check using the pre-calculated map
 			if m.duplicateKeys != nil && m.duplicateKeys[key] > 1 {
@@ -1155,19 +1130,7 @@ func (m *Model) renderRunes(runes []rune, l int, startIdx int, baseStyle lipglos
 		} else if len(lineRunes) > 0 {
 			// Early validation: check if the partial key is valid in this context
 			key := strings.TrimSpace(string(lineRunes))
-			vType := m.ValidationType
-			if vType == "APPNAME" {
-				vType = m.ValidationAppName
-			}
-			vKey := key
-			if !m.ValidationIsGlobal && vType != "" && vType != "_GLOBAL_" && vType != "_BARE_" {
-				if strings.HasSuffix(vType, ":") {
-					vKey = vType + key
-				} else {
-					vKey = vType + ":" + key
-				}
-			}
-			keyIsValid = m.ValidateFunc(vKey, vType)
+			keyIsValid = m.ValidVarName(key)
 		}
 	}
 
@@ -1284,6 +1247,29 @@ func (m *Model) isBackspaceEditable() bool {
 	return m.col > m.lineMeta[m.row].EditableStartCol
 }
 
+// ValidVarName reports whether key is a valid variable name for this
+// editor's file (see ValidateFunc and ValidationType), true when nothing
+// validates. In an app's own file (.env.app.*) names are bare, so the app
+// is prepended (APP:KEY) before checking.
+func (m *Model) ValidVarName(key string) bool {
+	if m.ValidateFunc == nil {
+		return true
+	}
+	vType := m.ValidationType
+	if vType == "APPNAME" {
+		vType = m.ValidationAppName
+	}
+	vKey := key
+	if !m.ValidationIsGlobal && vType != "" && vType != "_GLOBAL_" && vType != "_BARE_" {
+		if strings.HasSuffix(vType, ":") {
+			vKey = vType + key
+		} else {
+			vKey = vType + ":" + key
+		}
+	}
+	return m.ValidateFunc(vKey, vType)
+}
+
 // HasValidationErrors returns true if any variable name in the editor is invalid
 // or if any user-defined line has content but no '=' separator.
 func (m *Model) HasValidationErrors() bool {
@@ -1326,20 +1312,7 @@ func (m *Model) HasValidationErrors() bool {
 			if eqIdx > 0 {
 				// Validate key
 				key := string(lineRunes[:eqIdx])
-				vType := m.ValidationType
-				if vType == "APPNAME" {
-					vType = m.ValidationAppName
-				}
-				// Internally prepend app prefix for validation if we're in an app-specific tab (bare names)
-				vKey := key
-				if !m.ValidationIsGlobal && vType != "" && vType != "_GLOBAL_" && vType != "_BARE_" {
-					if strings.HasSuffix(vType, ":") {
-						vKey = vType + key
-					} else {
-						vKey = vType + ":" + key
-					}
-				}
-				if !m.ValidateFunc(vKey, vType) {
+				if !m.ValidVarName(key) {
 					return true
 				}
 			}
@@ -1467,20 +1440,8 @@ func (m *Model) reclassifyCurrentLine() {
 		}
 
 		key := strings.TrimSpace(string(line[:eqIdx]))
-		vType := m.ValidationType
-		if vType == "APPNAME" {
-			vType = m.ValidationAppName
-		}
-		vKey := key
-		if !m.ValidationIsGlobal && vType != "" && vType != "_GLOBAL_" && vType != "_BARE_" {
-			if strings.HasSuffix(vType, ":") {
-				vKey = vType + key
-			} else {
-				vKey = vType + ":" + key
-			}
-		}
 		if m.ValidateFunc != nil {
-			meta.IsInvalid = !m.ValidateFunc(vKey, vType)
+			meta.IsInvalid = !m.ValidVarName(key)
 		}
 
 		// Resolve default for this user-defined key so value diffs work normally.

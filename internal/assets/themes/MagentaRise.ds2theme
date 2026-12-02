@@ -177,12 +177,14 @@ primary = "magenta"  # = "white"
 # RadioBracketsOnFocused  = "{{|CheckboxBracketsOnFocused|}}"
 
 ## Buttons
-  ButtonActive       = "{{|Dialog:::B|}}"          # = "{{[-:-:R]}}"
-  ButtonInactive     = "{{|Dialog|}}"              # = "{{[-:-:-]}}"
-  ButtonSpinner      = ""                          # = "{{|ButtonActive|}}"
-  LargeButtonSpinner = ""                          # = "{{|ButtonSpinner|}}"
-  ButtonKeyActive    = "{{|ButtonActive|}}"
-  ButtonKeyInactive  = "{{|ButtonInactive:::R|}}"  # = "{{|ButtonInactive|}}"
+  ButtonActive              = "{{|Dialog:::B|}}"              # = "{{[-:-:R]}}"
+  ButtonInactive            = "{{|Dialog|}}"                  # = "{{[-:-:-]}}"
+  ButtonSpinner             = ""                              # = "{{|ButtonActive|}}"
+  LargeButtonSpinner        = ""                              # = "{{|ButtonSpinner|}}"
+  ButtonKeyActive           = "{{|ButtonActive|}}"
+  ButtonKeyInactive         = "{{|ButtonInactive:::R|}}"      # = "{{|ButtonInactive|}}"
+# ButtonInactiveDisabled    = "{{|Dialog:::bD|}}"
+# ButtonKeyInactiveDisabled = "{{|ButtonInactiveDisabled|}}"
 
 ## Icons
   IconFocused                 = "{{|ButtonActive|}}"               # = "{{[-:-:R]}}"

@@ -495,10 +495,7 @@ func (m *MenuModel) renderTitledBox(content string, contentWidth int, targetHeig
 	// Use pre-computed layout decision; submenus always use small titlebar.
 	ctx.LargeTitleBars = m.Layout.LargeTitleBar
 	if m.disabled {
-		ctx.BorderColor = ctx.BorderDisabledColor
-		ctx.Border2Color = ctx.Border2DisabledColor
-		ctx.BorderFlags = ctx.BorderDisabledFlags
-		ctx.Border2Flags = ctx.Border2DisabledFlags
+		ctx = ctx.WithDisabledBorders()
 	}
 	tbs := m.State()
 	tbs.Show = m.title != "" && (!m.subMenuMode || m.submenuWidgets)
@@ -530,13 +527,28 @@ func (m *MenuModel) renderTitledBox(content string, contentWidth int, targetHeig
 		titleTag = "RAW"
 	}
 	rendered := renderBorderedBoxCtxImpl(rawTitle, content, contentWidth, targetHeight, focused || m.TitleBarFocused(), true, rounded, align, titleTag, ctx, lineBackgrounds, tbs)
-	if m.bottomBorderLabel != "" {
+	if m.bottomBorderLabel != "" || m.bottomBorderRightLabel != "" {
 		lines := strings.Split(rendered, "\n")
 		if n := len(lines); n > 0 {
-			// BuildLabeledBottomBorderCtx wants the box's full visual width
+			// BuildDualLabelBottomBorderCtx wants the box's full visual width
 			// (including the two side border columns), unlike
 			// RenderBorderedBoxCtx's contentWidth which is inner-only.
-			lines[n-1] = BuildLabeledBottomBorderCtx(contentWidth+GetLayout().BorderWidth(), m.bottomBorderLabel, focused || m.TitleBarFocused(), ctx)
+			totalW := contentWidth + GetLayout().BorderWidth()
+			right := m.bottomBorderRightLabel
+			if right != "" {
+				// Room after the left label and its tees, the right label's
+				// tees, and a border character at each end.
+				room := totalW - 2 - 4
+				if m.bottomBorderLabel != "" {
+					room -= lipgloss.Width(m.bottomBorderLabel) + 2
+				}
+				if room < 1 {
+					right = ""
+				} else if lipgloss.Width(right) > room {
+					right = TruncateRight(right, room)
+				}
+			}
+			lines[n-1] = BuildDualLabelBottomBorderCtx(totalW, m.bottomBorderLabel, right, focused || m.TitleBarFocused(), ctx)
 			rendered = strings.Join(lines, "\n")
 		}
 	}
