@@ -800,6 +800,11 @@ func (m *TabbedVarsEditorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case envAddVarMsg:
 		if len(m.tabs) > 0 {
 			tab := &m.tabs[m.activeTab]
+			// A name already in the file goes to its line instead of adding
+			// a second one (Add Variable shows "Go To" for it).
+			if tab.editor.GotoVariable(msg.key) {
+				return m, nil
+			}
 			defVal := ""
 			if tab.editor.DefaultValueFunc != nil {
 				defVal = tab.editor.DefaultValueFunc(msg.key)

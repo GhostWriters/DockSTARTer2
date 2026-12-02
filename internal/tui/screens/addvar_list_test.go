@@ -140,6 +140,36 @@ func TestAddVarEnabledAddAllRows(t *testing.T) {
 	}
 }
 
+func TestAddVarCreateReadsGoToForExistingName(t *testing.T) {
+	m := testAddVarDialog(true)
+	m.exists = func(name string) bool { return name == "QBIT__PORT_8080" }
+
+	m.input.SetValue("QBIT__NEW")
+	if got := m.createLabel(); got != "Create" {
+		t.Errorf("label %q for a new name; want Create", got)
+	}
+	m.input.SetValue(" QBIT__PORT_8080 ")
+	if got := m.createLabel(); got != "Go To" {
+		t.Errorf("label %q for a name in the file; want Go To", got)
+	}
+	rows := viewRows(m)
+	if rowWith(rows, "Go To") < 0 || rowWith(rows, "Create") >= 0 {
+		t.Error("the button row doesn't show Go To in place of Create")
+	}
+	found := false
+	for _, r := range m.GetHitRegions(0, 0) {
+		if strings.HasSuffix(r.ID, ".Create") {
+			found = true
+			if r.Help == nil || !strings.Contains(r.Help.ItemText+r.Help.PageText, "go to its line") {
+				t.Errorf("Go To button help %+v", r.Help)
+			}
+		}
+	}
+	if !found {
+		t.Error("no Create/Go To button region")
+	}
+}
+
 func TestAddVarTwoBoxes(t *testing.T) {
 	m := testAddVarDialog(true)
 	rows := viewRows(m)
