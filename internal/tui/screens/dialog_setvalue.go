@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"charm.land/bubbles/v2/key"
-	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
@@ -46,8 +45,10 @@ type setValueDialogModel struct {
 	docMarkdown string
 	docAppName  string
 
-	input        sinput.Model
-	inputScreenX int // abs screen X of text start; set in GetHitRegions
+	// input is the value field, owned by inputSection (an input section
+	// like every other text box; see NewSinputSection), which draws it.
+	input        *sinput.Model
+	inputSection *displayengine.MenuModel
 	inputRelY    int // row of input text within dialog (for hardware cursor)
 	sbAbsTopY    int // absolute screen Y of scrollbar top (up arrow); set in GetHitRegions
 	sbDrag       displayengine.ScrollbarDragState
@@ -73,38 +74,35 @@ func newSetValueDialog(
 	onSave func(string) tea.Cmd,
 	onCancel tea.Cmd,
 ) *setValueDialogModel {
-	ti := textinput.New()
-	ti.SetValue(origVal)
-	ti.CursorEnd()
-	ti.CharLimit = 512
-	ti.Focus()
-
-	styles := displayengine.GetStyles()
-	bg := styles.Dialog.GetBackground()
-	tiStyles := textinput.DefaultStyles(true)
-	tiStyles.Focused.Prompt = styles.ItemNormal.Background(bg)
-	tiStyles.Focused.Text = styles.ItemNormal.Background(bg)
-	tiStyles.Blurred.Prompt = styles.ItemNormal.Background(bg)
-	tiStyles.Blurred.Text = styles.ItemNormal.Background(bg)
-	tiStyles.Cursor.Color = displayengine.TextCursorColor()
-	ti.SetStyles(tiStyles)
+	section, inp := displayengine.NewSinputSection(setValueInputID, "Current Value", origVal)
+	section.SetInsOvrLabel(true)
+	inp.CharLimit = 512
 
 	m := &setValueDialogModel{
-		varName:     varName,
-		appName:     appName,
-		appDesc:     appDesc,
-		filePath:    filePath,
-		origVal:     origVal,
-		varHelp:     helpText,
-		docMarkdown: docMarkdown,
-		docAppName:  docAppName,
-		input:       sinput.New(ti),
-		opts:        opts,
-		focus:       setValueFocusInput,
-		maxVis:      8,
-		onSave:      onSave,
-		onCancel:    onCancel,
+		varName:      varName,
+		appName:      appName,
+		appDesc:      appDesc,
+		filePath:     filePath,
+		origVal:      origVal,
+		varHelp:      helpText,
+		docMarkdown:  docMarkdown,
+		docAppName:   docAppName,
+		input:        inp,
+		inputSection: section,
+		opts:         opts,
+		focus:        setValueFocusInput,
+		maxVis:       8,
+		onSave:       onSave,
+		onCancel:     onCancel,
 	}
+	section.SetInputHelp(&displayengine.HelpContext{
+		ScreenName:  m.setValueTitle(),
+		PageTitle:   "Editing",
+		PageText:    "Type to enter a custom value for " + varName + ".",
+		ItemText:    "Press Enter to save or Esc to cancel.",
+		DocMarkdown: docMarkdown,
+		DocAppName:  docAppName,
+	})
 	m.buttons = displayengine.NewButtonRow([]displayengine.ButtonDef{
 		{Label: "Done", ZoneID: "Save"},
 		{Label: "Cancel", ZoneID: "Cancel"},
@@ -168,9 +166,7 @@ func (m *setValueDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		case m.focus == setValueFocusInput && displayengine.IsTypedText(msg):
 			// "." and "," are typed, not focus shortcuts, in the input.
-			var cmd tea.Cmd
-			m.input, cmd = m.input.Update(msg)
-			return m, cmd
+			return m, m.updateInput(msg)
 
 		case key.Matches(msg, displayengine.Keys.Tab), key.Matches(msg, displayengine.Keys.CycleTab):
 			m.cycleFocus(+1)
@@ -281,32 +277,31 @@ func (m *setValueDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// the AppModel level.
 		if m.sbDrag.Dragging {
 			m.applySbDrag(msg.Y)
+			return m, nil
 		}
-		if m.input.IsSelecting() {
-			m.input.HandleDragTo(msg.X)
-		}
-		return m, nil
+		return m, m.updateSection(msg)
 
 	case tea.MouseReleaseMsg:
 		if m.sbDrag.Dragging {
 			m.sbDrag.StopDrag()
 			return m, nil
 		}
-		m.input.EndDrag()
-		return m, nil
+		return m, m.updateSection(msg)
 
 	case sinput.PasteMsg, sinput.CutMsg, sinput.SelectAllMsg:
-		var cmd tea.Cmd
-		m.input, cmd = m.input.Update(msg)
-		return m, cmd
+		return m, m.updateInput(msg)
 
 	case displayengine.LayerHitMsg:
 		if msg.Button == tea.MouseMiddle {
 			return m, nil
 		}
-		if msg.Button == tea.MouseLeft && strings.HasSuffix(msg.ID, "."+displayengine.IDInsOvr) {
-			m.input.ToggleOverwrite()
-			return m, nil
+		// The value box: clicks, drags, right-click and INS/OVR.
+		if strings.HasPrefix(msg.ID, setValueInputID+".") {
+			if msg.Button == tea.MouseLeft {
+				m.focus = setValueFocusInput
+				m.input.Focus()
+			}
+			return m, m.updateSection(msg)
 		}
 		if msg.Button == tea.MouseLeft && strings.HasSuffix(msg.ID, "."+displayengine.IDTitleWidgetClose) {
 			m.BlurTitleBar()
@@ -316,9 +311,6 @@ func (m *setValueDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.Button == tea.MouseLeft && strings.HasSuffix(msg.ID, "."+displayengine.IDTitleWidgetHelp) {
 			m.BlurTitleBar()
 			return m, func() tea.Msg { return displayengine.TriggerHelpMsg{ScreenLevelOnly: true} }
-		}
-		if msg.Button == tea.MouseRight && msg.ID == "setvalue_input" {
-			return m, displayengine.ShowInputContextMenu(m.input, msg.X, msg.Y, m.width, m.height)
 		}
 		// Hover focus from wheel routing: switch focus to list without selecting.
 		if msg.Button == displayengine.HoverButton && msg.ID == displayengine.IDListPanel {
@@ -338,12 +330,6 @@ func (m *setValueDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if strings.HasSuffix(msg.ID, ".Exit") {
 				m.focus = setValueFocusExit
 				return m, m.buttons.SetProcessing("Exit", m.confirmExit())
-			}
-			if msg.ID == "setvalue_input" {
-				m.focus = setValueFocusInput
-				m.input.Focus()
-				m.input.HandleClick(msg.X)
-				return m, nil
 			}
 			if msg.ID == "setvalue_list" {
 				m.focus = setValueFocusList
@@ -379,12 +365,31 @@ func (m *setValueDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	if m.focus == setValueFocusInput {
-		var cmd tea.Cmd
-		m.input, cmd = m.input.Update(msg)
-		return m, cmd
+		return m, m.updateInput(msg)
 	}
 
 	return m, nil
+}
+
+// setValueInputBoxHeight is the value box's height: a bordered row.
+const setValueInputBoxHeight = 3
+
+// setValueInputID is the value box's input section ID; its hit regions'
+// IDs start with it and a dot.
+const setValueInputID = "setvalue_input"
+
+// updateInput passes msg to the value field and keeps the result.
+func (m *setValueDialogModel) updateInput(msg tea.Msg) tea.Cmd {
+	inp, cmd := m.input.Update(msg)
+	*m.input = inp
+	return cmd
+}
+
+// updateSection passes msg to the value box's input section, which handles
+// its clicks, drags, right-click and INS/OVR label.
+func (m *setValueDialogModel) updateSection(msg tea.Msg) tea.Cmd {
+	_, cmd := m.inputSection.Update(msg)
+	return cmd
 }
 
 func (m *setValueDialogModel) cycleFocus(dir int) {
@@ -528,9 +533,7 @@ func (m *setValueDialogModel) recalc() {
 	headingStyle := ctx.Dialog.Padding(1, 2).Width(contentW).Border(lipgloss.Border{})
 	headingH := lipgloss.Height(headingStyle.Render(theme.ToANSI(headingRaw, "")))
 
-	// "Current Value" input section height
-	// Top border(1) + InputRow(1) + Bottom border(1) = 3
-	currentValueH := 3
+	currentValueH := setValueInputBoxHeight
 
 	// Buttons height
 	btnH := displayengine.ButtonRowHeight(contentW, 0, displayengine.ButtonSpec{Text: "Done"}, displayengine.ButtonSpec{Text: "Cancel"}, displayengine.ButtonSpec{Text: "Exit"})
@@ -601,7 +604,7 @@ func (m *setValueDialogModel) GetInputCursor() (relX, relY int, shape tea.Cursor
 	if m.focus != setValueFocusInput || !m.input.Focused() {
 		return 0, 0, tea.CursorBar, false
 	}
-	relX = 3 + m.input.CursorColumn()
+	relX = 1 + m.inputSection.InputCursorX() // inside the dialog's border
 	relY = m.inputRelY
 	if m.input.IsOverwrite() {
 		shape = tea.CursorBlock
@@ -631,32 +634,12 @@ func (m *setValueDialogModel) ViewString() string {
 	headingText := strings.TrimRight(
 		ctx.Dialog.Padding(1, 2).Width(contentW).Render(theme.ToANSI(headingRaw, "")), "\n")
 
-	// "Current Value" section — titled bordered box, thick border when focused
-	inputFocused := m.focus == setValueFocusInput
-	// The field's own style while typing into it (see
-	// displayengine.InputFieldStyle).
-	m.input.SetStyles(displayengine.InputTextStyles(inputFocused))
-	field := displayengine.InputFieldStyle(inputFocused)
-	inputContent := strings.TrimRight(ctx.Dialog.Padding(0, 1).Width(sInnerW).Render(
-		field.Width(max(sInnerW-2, 1)).Render(displayengine.MaintainBackground(m.input.View(), field))), "\n")
-	inputTitleTag := "TitleSubMenu"
-	if inputFocused {
-		inputTitleTag = "TitleSubMenuFocused"
-	}
-	currentValueSection := strings.TrimRight(displayengine.RenderBorderedBoxCtx(
-		"Current Value", inputContent, sInnerW, 0, inputFocused, true, true,
-		ctx.SubmenuTitleAlign, inputTitleTag, ctx,
-	), "\n")
-	// Inject INS/OVR label into the bottom-left of the Current Value section border.
-	modeLabel := "INS"
-	if m.input.IsOverwrite() {
-		modeLabel = "OVR"
-	}
-	cvLines := strings.Split(currentValueSection, "\n")
-	if len(cvLines) > 0 {
-		cvLines[len(cvLines)-1] = displayengine.BuildLabeledBottomBorderCtx(sInnerW+2, modeLabel, inputFocused, ctx)
-		currentValueSection = strings.Join(cvLines, "\n")
-	}
+	// "Current Value": an input section, focused while the focus is on it.
+	m.inputSection.SetSubFocused(m.focus == setValueFocusInput)
+	m.inputSection.SetSize(contentW, setValueInputBoxHeight)
+	// The field changes outside the section (presets, Focus/Blur).
+	m.inputSection.InvalidateCache()
+	currentValueSection := strings.TrimRight(m.inputSection.ViewString(), "\n")
 
 	// "Preset Values" section — titled bordered box, thick border when focused
 	listFocused := m.focus == setValueFocusList
@@ -759,7 +742,7 @@ func (m *setValueDialogModel) GetHitRegions(offsetX, offsetY int) []displayengin
 		VarName:  m.varName, OriginalValue: m.origVal, CurrentValue: m.input.Value(),
 	}, contentW)
 	headingH := lipgloss.Height(ctx.Dialog.Padding(1, 2).Width(contentW).Render(theme.ToANSI(headingRaw, "")))
-	currentValueH := 3
+	currentValueH := setValueInputBoxHeight
 	btnH := displayengine.ButtonRowHeight(contentW, 0, displayengine.ButtonSpec{Text: "Done"}, displayengine.ButtonSpec{Text: "Cancel"}, displayengine.ButtonSpec{Text: "Exit"})
 
 	// Matches ViewString's titleBudget2/DecideLargeTitleBar call exactly, so a
@@ -776,46 +759,12 @@ func (m *setValueDialogModel) GetHitRegions(offsetX, offsetY int) []displayengin
 	// outer border(1) + largeTitleOverhead + headingH + "Current Value" section(3)
 	listTop := 1 + largeTitleOverhead + headingH + currentValueH
 
-	// Cover the full preset content area (including blank rows) so clicking
-	// anywhere in the box focuses the list.
-	// Input hit region: outer_border(1) + largeTitleOverhead + headingH + section_top_border(1) = input row Y
-	// Text starts at: outer_border(1) + section_border(1) + padding(1) + promptW
-	inputY := 1 + largeTitleOverhead + headingH + 1
-	m.inputRelY = inputY
-	m.inputScreenX = offsetX + 1 + 1 + 1 + m.input.PromptWidth()
-	m.input.SetScreenTextX(m.inputScreenX)
-
-	var regions []displayengine.HitRegion
-	regions = append(regions, displayengine.HitRegion{
-		ID:     "setvalue_input",
-		X:      offsetX + 1,
-		Y:      offsetY + inputY,
-		Width:  contentW,
-		Height: 1,
-		ZOrder: displayengine.ZDialog + 10,
-		Label:  "Value Input",
-		Help: &displayengine.HelpContext{
-			ScreenName:  m.setValueTitle(),
-			PageTitle:   "Editing",
-			PageText:    "Type to enter a custom value for " + m.varName + ".",
-			ItemText:    "Press Enter to save or Esc to cancel.",
-			DocMarkdown: m.docMarkdown,
-			DocAppName:  m.docAppName,
-		},
-	})
-	// INS/OVR hit region — bottom-left of the "Current Value" section border.
-	// inputY = outer_border(1) + largeTitleOverhead + headingH + section_top_border(1); bottom border = inputY+1
-	insOvrY := 1 + largeTitleOverhead + headingH + 2
-	regions = append(regions, displayengine.HitRegion{
-		ID:     "setvalue_dialog." + displayengine.IDInsOvr,
-		X:      offsetX + 2, // outer border(1) + section border corner(1)
-		Y:      offsetY + insOvrY,
-		Width:  3,
-		Height: 1,
-		ZOrder: displayengine.ZDialog + 15,
-		Label:  "INS/OVR",
-		Help:   &displayengine.HelpContext{ScreenName: m.setValueTitle(), PageTitle: "Insert/Overwrite", PageText: "Toggle between insert and overwrite mode."},
-	})
+	// The value box (an input section) sits under the outer border, the
+	// large title bar's extra rows and the heading; its text row is below
+	// its top border.
+	inputTop := 1 + largeTitleOverhead + headingH
+	m.inputRelY = inputTop + 1
+	regions := m.inputSection.ExtraHitRegions(offsetX+1, offsetY+inputTop, displayengine.ZDialog)
 
 	// Use exactly the same layout math as ViewString()
 	presetTargetH := m.height - 2 - largeTitleOverhead - headingH - currentValueH - btnH

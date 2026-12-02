@@ -47,24 +47,7 @@ func newPromptDialogModel(title, question string, sensitive bool, onResult func(
 	m.inputSection = inputSection
 	m.input = inp
 
-	// Keep the INS/OVR bottom-border label live across every keystroke/click
-	// by wrapping the section's existing interceptor (already wired by
-	// displayengine.NewSinputSection for typing/click/drag/paste/context-menu) rather than
-	// replacing it.
-	prevInterceptor := inputSection.Interceptor
-	updateInsOvrLabel := func() {
-		label := "INS"
-		if (*inp).IsOverwrite() {
-			label = "OVR"
-		}
-		inputSection.SetBottomBorderLabel(label)
-	}
-	inputSection.SetUpdateInterceptor(func(msg tea.Msg, menu *displayengine.MenuModel) (tea.Cmd, bool) {
-		cmd, handled := prevInterceptor(msg, menu)
-		updateInsOvrLabel()
-		return cmd, handled
-	})
-	updateInsOvrLabel()
+	inputSection.SetInsOvrLabel(true)
 
 	outer := displayengine.NewMenuModel("prompt_dialog", title, "", nil)
 	outer.SetMaximized(false)
@@ -230,7 +213,7 @@ func (m *promptDialogModel) GetInputCursor() (relX, relY int, shape tea.CursorSh
 	}
 	relY += layout.SingleBorder()
 
-	relX = layout.SingleBorder() + layout.SingleMargin() + (*m.input).PromptWidth() + (*m.input).CursorColumn()
+	relX = layout.SingleBorder() + layout.SingleMargin() + m.inputSection.InputCursorX() // inside the dialog's border and margin
 	if (*m.input).IsOverwrite() {
 		shape = tea.CursorBlock
 	} else {

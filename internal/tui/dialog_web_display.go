@@ -304,6 +304,8 @@ func NewWebDisplayDialog(current WebDisplaySettings) *WebDisplayDialog {
 	d.sizeSection, d.sizeInput = displayengine.NewNumberSinputSection("web_display_size", "Font Size", strconv.Itoa(initialSize))
 	d.refreshSection, d.refreshInput = displayengine.NewNumberSinputSection("web_display_refresh", "Refresh Rate (ms)", strconv.Itoa(current.RefreshRate))
 	d.refreshSection.SectionHelp = refreshRateHelp()
+	d.sizeSection.SetInsOvrLabel(true)
+	d.refreshSection.SetInsOvrLabel(true)
 
 	outer := displayengine.NewMenuModel("web_display", "Browser Settings", "", nil)
 	outer.SetMaximized(false)
@@ -452,6 +454,8 @@ func (d *WebDisplayDialog) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		d.sizeSection, d.sizeInput = displayengine.NewNumberSinputSection("web_display_size", "Font Size", strconv.Itoa(reverted.FontSize))
 		d.refreshSection, d.refreshInput = displayengine.NewNumberSinputSection("web_display_refresh", "Refresh Rate (ms)", strconv.Itoa(reverted.RefreshRate))
 		d.refreshSection.SectionHelp = refreshRateHelp()
+		d.sizeSection.SetInsOvrLabel(true)
+		d.refreshSection.SetInsOvrLabel(true)
 		d.familyMenu.SetDisabled(reverted.UseDefaultFont)
 		d.sizeSection.SetDisabled(reverted.UseDefaultFont)
 		d.outer.ReplaceSections(d.defaultSection, d.familyMenu, displayengine.NewContentRow(d.sizeSection, d.refreshSection))
@@ -605,7 +609,7 @@ func (d *WebDisplayDialog) GetInputCursor() (relX, relY int, shape tea.CursorSha
 
 	switch row.SubFocusIndex() {
 	case 0:
-		relX = layout.SingleBorder() + layout.SingleMargin() + (*d.sizeInput).PromptWidth() + (*d.sizeInput).CursorColumn()
+		relX = layout.SingleBorder() + layout.SingleMargin() + d.sizeSection.InputCursorX() // inside the dialog's border and margin
 		if (*d.sizeInput).IsOverwrite() {
 			shape = tea.CursorBlock
 		} else {
@@ -614,7 +618,7 @@ func (d *WebDisplayDialog) GetInputCursor() (relX, relY int, shape tea.CursorSha
 	case 1:
 		// Refresh input starts at the size child's assigned width (the two
 		// children split the row's width evenly).
-		relX = row.ItemWidth(0) + layout.SingleBorder() + layout.SingleMargin() + (*d.refreshInput).PromptWidth() + (*d.refreshInput).CursorColumn()
+		relX = row.ItemWidth(0) + layout.SingleBorder() + layout.SingleMargin() + d.refreshSection.InputCursorX()
 		if (*d.refreshInput).IsOverwrite() {
 			shape = tea.CursorBlock
 		} else {

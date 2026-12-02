@@ -10,6 +10,7 @@ import (
 	"charm.land/lipgloss/v2"
 	semstyle "github.com/GhostWriters/semstyle/lg"
 
+	"DockSTARTer2/internal/strutil"
 	"DockSTARTer2/internal/tui/components/sinput"
 )
 
@@ -42,6 +43,68 @@ func (m *MenuModel) SetInsOvrLabel(on bool) {
 func (m *MenuModel) SetInputPrompt(prompt string) {
 	m.inputPrompt = prompt
 	m.InvalidateCache()
+}
+
+// SetInputPromptMarkup draws markup, with its own style tags, as an input
+// section's prompt instead of SetInputPrompt's text in the Prompt style;
+// "" goes back to that.
+func (m *MenuModel) SetInputPromptMarkup(markup string) {
+	if m.inputPromptMarkup != markup {
+		m.inputPromptMarkup = markup
+		m.InvalidateCache()
+	}
+}
+
+// SetInputTextColumn starts an input section's text at column col inside its
+// box, whatever the prompt's length: the prompt is right-aligned to end just
+// before it, a longer one using the box's left padding, so the text doesn't
+// move when the prompt changes. 0 goes back to the prompt after the padding.
+func (m *MenuModel) SetInputTextColumn(col int) {
+	if m.inputTextColumn != col {
+		m.inputTextColumn = col
+		m.InvalidateCache()
+	}
+}
+
+// SetInputPrompts lists the prompts (styled markup, as SetInputPromptMarkup
+// takes) an input section can show. With more than one, its text starts
+// after room for the widest and a space (see SetInputTextColumn), so it
+// doesn't move when the prompt changes; with one or none, the standard
+// layout. A prompt shown but not listed is still drawn, pushing the text.
+func (m *MenuModel) SetInputPrompts(prompts ...string) {
+	col := 0
+	if len(prompts) > 1 {
+		for _, p := range prompts {
+			col = max(col, lipgloss.Width(GetPlainText(p))+1)
+		}
+	}
+	m.SetInputTextColumn(col)
+}
+
+// InputPromptColumn returns the column inside an input section's box where
+// its prompt was last drawn, for placing the terminal cursor and clicks.
+func (m *MenuModel) InputPromptColumn() int { return m.inputPromptCol }
+
+// SetInputHelp sets the help for an input section's text region.
+func (m *MenuModel) SetInputHelp(help *HelpContext) { m.inputHelp = help }
+
+// InputCursorX returns the terminal cursor's column in an input section,
+// from its box's left edge: the border, the prompt's column, then the
+// field's cursor column, which counts the prompt.
+func (m *MenuModel) InputCursorX() int {
+	if m.inputField == nil {
+		return 0
+	}
+	return GetLayout().SingleBorder() + m.inputPromptCol + m.inputField.CursorColumn()
+}
+
+// InputTextX returns where an input section's text starts on screen, for a
+// box whose left edge is at offsetX.
+func (m *MenuModel) InputTextX(offsetX int) int {
+	if m.inputField == nil {
+		return offsetX
+	}
+	return offsetX + GetLayout().SingleBorder() + m.inputPromptCol + m.inputField.PromptWidth()
 }
 
 // SetInputControls draws controls at the right of an input section's row
@@ -103,6 +166,7 @@ func newSinputSectionWithEcho(id, title, initialValue string, echoMode textinput
 
 	m := NewMenuModel(id, title, "", nil)
 	m.textInput = true
+	m.inputField = inpPtr
 	m.SetSubMenuMode(true)
 	m.SetVariableHeight(false)
 	m.SetIsDialog(false)
@@ -144,14 +208,31 @@ func newSinputSectionWithEcho(id, title, initialValue string, echoMode textinput
 			left = RenderThemeText("{{[-]}}{{|TagBrackets|}}"+open+"{{[-]}}", outside)
 			right = RenderThemeText("{{[-]}}{{|TagBrackets|}}"+closeCh+"{{[-]}}", outside)
 		}
-		prefix := RenderThemeText("{{|Prompt|}}"+m.inputPrompt+"{{[-]}}", outside) + left
+		promptMarkup := "{{|Prompt|}}" + m.inputPrompt + "{{[-]}}"
+		if m.inputPromptMarkup != "" {
+			promptMarkup = m.inputPromptMarkup
+		}
+		prefix := RenderThemeText(promptMarkup, outside) + left
 		// Prompt stays set so PromptWidth places clicks; the field is drawn
 		// without it, so the area style stays off the prompt and brackets.
 		(*inpPtr).Prompt = prefix
 		prefixWidth := (*inpPtr).PromptWidth()
 		dialog := GetStyles().Dialog
 		_, pieces, controlsWidth := m.inputControlPieces()
-		inputWidth := max(contentWidth-2-controlsWidth, 2)
+		// The prompt starts after the left padding, or, with a text column
+		// set, wherever it ends just before that column.
+		m.inputPromptCol = 1
+		if m.inputTextColumn > 0 {
+			m.inputPromptCol = max(m.inputTextColumn-prefixWidth, 0)
+		}
+		lead := dialog.Render(strutil.Repeat(" ", m.inputPromptCol))
+		// Without controls the field runs to the right bracket's column, the
+		// last before the border; with them, the right padding follows them.
+		padRight := 0
+		if len(pieces) > 0 {
+			padRight = 1
+		}
+		inputWidth := max(contentWidth-m.inputPromptCol-padRight-controlsWidth, 2)
 		// The text scrolls within the field; the right column and the
 		// cursor take one each.
 		(*inpPtr).SetWidth(max(inputWidth-prefixWidth-2, 1))
@@ -160,12 +241,12 @@ func newSinputSectionWithEcho(id, title, initialValue string, echoMode textinput
 		view := MaintainBackground((*inpPtr).View(), area)
 		(*inpPtr).Prompt = prefix
 		fieldWidth := max(inputWidth-1-prefixWidth, 1)
-		row := prefix + area.Width(fieldWidth).MaxWidth(fieldWidth).Render(view) + right
+		row := lead + prefix + area.Width(fieldWidth).MaxWidth(fieldWidth).Render(view) + right
 		if len(pieces) == 0 {
-			return dialog.Width(contentWidth).Padding(0, 1).Render(row)
+			return dialog.Width(contentWidth).Render(row)
 		}
 		space := dialog.Render(" ")
-		return dialog.Width(contentWidth).Padding(0, 1).Render(row + space + strings.Join(pieces, space))
+		return dialog.Width(contentWidth).PaddingRight(1).Render(row + space + strings.Join(pieces, space))
 	}
 
 	// Register a hit region covering the input text line so click-to-position and
@@ -173,9 +254,7 @@ func newSinputSectionWithEcho(id, title, initialValue string, echoMode textinput
 	// Also sets screenTextX each frame so sinput can translate absolute X → char offset.
 	m.ExtraHitRegions = func(offsetX, offsetY, baseZ int) []HitRegion {
 		layout := GetLayout()
-		// section left border (1) + padding (1) = text starts at col 2 within section
-		textX := offsetX + layout.SingleBorder() + 1 + (*inpPtr).PromptWidth()
-		(*inpPtr).SetScreenTextX(textX)
+		(*inpPtr).SetScreenTextX(m.InputTextX(offsetX))
 		controls, pieces, controlsWidth := m.inputControlPieces()
 		regions := []HitRegion{{
 			ID:     id + ".sinput",
@@ -185,6 +264,7 @@ func newSinputSectionWithEcho(id, title, initialValue string, echoMode textinput
 			Height: 1,
 			ZOrder: baseZ + 15,
 			Label:  title,
+			Help:   m.inputHelp,
 		}}
 		// The controls end one column (the padding) before the right border.
 		x := offsetX + m.width - layout.SingleBorder() - 1 - controlsWidth
@@ -194,6 +274,13 @@ func newSinputSectionWithEcho(id, title, initialValue string, echoMode textinput
 			regions = append(regions, HitRegion{ID: m.InputControlID(i), X: x, Y: offsetY + layout.SingleBorder(),
 				Width: w, Height: 1, ZOrder: baseZ + 20, Label: controls[i].Help})
 			x += w
+		}
+		// The INS/OVR label, with its tees.
+		if m.bottomBorderLabel != "" {
+			lx, lw := LabeledBottomBorderSpan(m.bottomBorderLabel)
+			regions = append(regions, HitRegion{ID: id + "." + IDInsOvr, X: offsetX + lx, Y: offsetY + m.height - 1,
+				Width: lw, Height: 1, ZOrder: baseZ + 20, Label: "INS/OVR",
+				Help: &HelpContext{ItemTitle: "Insert/Overwrite", ItemText: "Toggle between insert and overwrite mode."}})
 		}
 		return regions
 	}
@@ -224,6 +311,13 @@ func newSinputSectionWithEcho(id, title, initialValue string, echoMode textinput
 			menu.InvalidateCache()
 			return cmd, true
 		case LayerHitMsg:
+			if msg.ID == id+"."+IDInsOvr {
+				if msg.Button == tea.MouseLeft {
+					(*inpPtr).ToggleOverwrite()
+					menu.InvalidateCache()
+				}
+				return nil, true
+			}
 			switch msg.Button {
 			case tea.MouseLeft:
 				menu.SetInputEditing(true)

@@ -190,13 +190,14 @@ const (
 
 // Global Layer IDs for hit testing
 const (
-	IDPanel         = "panel"
-	IDPanelToggle   = "panel_toggle"
-	IDPanelResize   = "panel_resize"
-	IDPanelViewport = "panel_viewport"
-	IDConsoleInput  = "console_input"
-	IDAppVersion    = "app_version"
-	IDTmplVersion   = "tmpl_version"
+	IDPanel           = "panel"
+	IDPanelToggle     = "panel_toggle"
+	IDPanelResize     = "panel_resize"
+	IDPanelViewport   = "panel_viewport"
+	IDConsoleInput    = "console_input"
+	IDConsoleInputBox = "console_input_box" // the console Command box's input section
+	IDAppVersion      = "app_version"
+	IDTmplVersion     = "tmpl_version"
 
 	// Status bar
 	IDStatusBar = "status_bar"

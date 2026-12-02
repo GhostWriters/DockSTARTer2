@@ -11,6 +11,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/atotto/clipboard"
+
+	"DockSTARTer2/internal/tui/components/sinput"
 )
 
 var menuInstanceCounter atomic.Uint64
@@ -346,9 +348,21 @@ type MenuModel struct {
 	// darkBorder draws every edge in the Border2 style (see SetDarkBorder).
 	darkBorder bool
 	// inputControls are drawn at the right of an input section's row (see
-	// SetInputControls); inputPrompt is its prompt (see SetInputPrompt).
-	inputControls func() []TitleControl
-	inputPrompt   string
+	// SetInputControls); inputPrompt is its prompt (see SetInputPrompt), or
+	// inputPromptMarkup its prompt as styled markup when set (see
+	// SetInputPromptMarkup).
+	inputControls     func() []TitleControl
+	inputPrompt       string
+	inputPromptMarkup string
+	// inputTextColumn, when set, is the column inside the box where an input
+	// section's text starts (see SetInputTextColumn); inputPromptCol is the
+	// column its prompt was last drawn at.
+	inputTextColumn int
+	inputPromptCol  int
+	// inputField is an input section's field (see NewSinputSection);
+	// inputHelp is its text region's help (see SetInputHelp).
+	inputField *sinput.Model
+	inputHelp  *HelpContext
 	// inputIdle marks an input section focused but not editing (see
 	// SetInputEditing); insOvrLabel draws its INS/OVR mode in its bottom
 	// border while editing (see SetInsOvrLabel).

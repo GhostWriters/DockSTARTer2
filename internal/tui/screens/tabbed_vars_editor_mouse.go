@@ -155,11 +155,12 @@ func (m *TabbedVarsEditorModel) GetHitRegions(offsetX, offsetY int) []displayeng
 		// (NestedTopOffset already accounts for outer border + inner top border/tab row)
 		if !m.splitMode {
 			insOvrY := m.lastOffsetY + layout.NestedTopOffset() + m.largeTitleOverhead + m.subtitleHeight + m.paneEditorHeight[activeSlot]
+			lx, lw := displayengine.LabeledBottomBorderSpan("INS")
 			regions = append(regions, displayengine.HitRegion{
 				ID:     "tabbed_vars." + displayengine.IDInsOvr,
-				X:      m.lastOffsetX + layout.NestedLeftOffset() + 1, // +1 to skip the corner char
+				X:      m.lastOffsetX + layout.NestedLeftOffset() - 1 + lx, // from the inner box's corner
 				Y:      insOvrY,
-				Width:  3,
+				Width:  lw,
 				Height: 1,
 				ZOrder: displayengine.ZDialog + 15,
 				Label:  "INS/OVR",
@@ -287,11 +288,12 @@ func (m *TabbedVarsEditorModel) GetHitRegions(offsetX, offsetY int) []displayeng
 			bodyHeight = m.paneOffsetYs[last] + m.paneEditorHeight[last] + layout.BorderHeight()
 		}
 		insOvrY := boxY + bodyHeight + layout.BorderHeight() - 1
+		lx, lw := displayengine.LabeledBottomBorderSpan("INS")
 		regions = append(regions, displayengine.HitRegion{
 			ID:     "tabbed_vars." + displayengine.IDInsOvr,
-			X:      boxX + 1, // +1 to skip the corner char
+			X:      boxX - 1 + lx, // from the middle box's corner, left of the panes
 			Y:      insOvrY,
-			Width:  3,
+			Width:  lw,
 			Height: 1,
 			ZOrder: displayengine.ZDialog + 15,
 			Label:  "INS/OVR",
