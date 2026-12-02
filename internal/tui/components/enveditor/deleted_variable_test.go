@@ -2,6 +2,27 @@ package enveditor
 
 import "testing"
 
+// TestGotoVariable checks GotoVariable lands on a variable's value, skips a
+// line staged for deletion, and reports a name that isn't there.
+func TestGotoVariable(t *testing.T) {
+	m := New()
+	m.ParseEnv("APP__HOSTNAME='Old'\nAPP__TAG='latest'\n", func(string) string { return "" }, nil)
+
+	if !m.GotoVariable("APP__TAG") {
+		t.Fatal("GotoVariable(APP__TAG) = false")
+	}
+	if got := m.rowVarName(m.row); got != "APP__TAG" || m.col != len("APP__TAG=") {
+		t.Errorf("cursor on %q col %d; want APP__TAG col %d", got, m.col, len("APP__TAG="))
+	}
+	m.DeleteVariableByName("APP__HOSTNAME")
+	if m.GotoVariable("APP__HOSTNAME") {
+		t.Error("GotoVariable went to a line staged for deletion")
+	}
+	if m.GotoVariable("APP__MISSING") {
+		t.Error("GotoVariable found a missing name")
+	}
+}
+
 // TestDeletedVariableQueries checks HasKeptVariable and DeletedVariableValue
 // before and after a variable is staged for deletion, and after it's
 // restored.

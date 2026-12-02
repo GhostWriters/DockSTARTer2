@@ -72,6 +72,10 @@ type addVarDialogModel struct {
 
 	// addAllDefaults holds the default of every variable an Add All row adds.
 	addAllDefaults map[string]string
+
+	// exists reports whether a name is already in the file (not staged for
+	// deletion); Create reads "Go To" for one. Nil: nothing is.
+	exists func(name string) bool
 }
 
 // newAddVarDialog constructs the Add Variable dialog.
@@ -531,6 +535,29 @@ func (m *addVarDialogModel) submit() tea.Cmd {
 	return m.closeWith(envAddVarMsg{key: val})
 }
 
+// goesTo reports whether the typed name is already in the file, so Create
+// goes to its line instead of adding it (see envAddVarMsg).
+func (m *addVarDialogModel) goesTo() bool {
+	return m.exists != nil && m.exists(strings.TrimSpace(m.input.Value()))
+}
+
+// createLabel is the Create button's label: "Go To" for a name already in
+// the file.
+func (m *addVarDialogModel) createLabel() string {
+	if m.goesTo() {
+		return "Go To"
+	}
+	return "Create"
+}
+
+// createHelp is the Create button's help line.
+func (m *addVarDialogModel) createHelp() string {
+	if m.goesTo() {
+		return "This variable is already in the file: go to its line in the editor."
+	}
+	return "Create the new variable with the entered name."
+}
+
 func (m *addVarDialogModel) confirmExit() tea.Cmd {
 	return func() tea.Msg { return tui.QuitMsg{} }
 }
@@ -603,7 +630,7 @@ func (m *addVarDialogModel) layout() addVarLayout {
 		AppDescription: m.appDesc,
 	}, contentW), "")), "\n")
 	headingH := lipgloss.Height(heading)
-	btnH := displayengine.ButtonRowHeight(contentW, 0, displayengine.ButtonSpec{Text: "Create"}, displayengine.ButtonSpec{Text: "Cancel"}, displayengine.ButtonSpec{Text: "Exit"})
+	btnH := displayengine.ButtonRowHeight(contentW, 0, displayengine.ButtonSpec{Text: m.createLabel()}, displayengine.ButtonSpec{Text: "Cancel"}, displayengine.ButtonSpec{Text: "Exit"})
 
 	// The outer border, heading, name box, the two list boxes' borders and
 	// the buttons; a large title bar needs 3 rows left after them.
@@ -697,7 +724,7 @@ func (m *addVarDialogModel) ViewString() string {
 	stockSection := m.stock.render(sInnerW, lay.stockH, m.focus == addVarFocusStock, ctx)
 
 	avBtnSpecs := m.buttons.ApplySpinner([]displayengine.ButtonSpec{
-		{Text: "Create", Active: m.focus == addVarFocusInput || m.focus == addVarFocusCreate || m.buttons.IsProcessingID("Create"), ZoneID: "Create"},
+		{Text: m.createLabel(), Active: m.focus == addVarFocusInput || m.focus == addVarFocusCreate || m.buttons.IsProcessingID("Create"), ZoneID: "Create"},
 		{Text: "Cancel", Active: m.focus == addVarFocusCancel || m.buttons.IsProcessingID("Cancel"), ZoneID: "Cancel"},
 		{Text: "Exit", Active: m.focus == addVarFocusExit || m.buttons.IsProcessingID("Exit"), ZoneID: "Exit"},
 	})
@@ -768,7 +795,7 @@ func (m *addVarDialogModel) GetHitRegions(offsetX, offsetY int) []displayengine.
 			PageText:   "Enter a name for the new environment variable.",
 		},
 		"addvar_dialog", offsetX+1, offsetY+buttonY, contentW, displayengine.ZDialog+20,
-		displayengine.ButtonSpec{Text: "Create", ZoneID: "Create", Help: "Create the new variable with the entered name."},
+		displayengine.ButtonSpec{Text: m.createLabel(), ZoneID: "Create", Help: m.createHelp()},
 		displayengine.ButtonSpec{Text: "Cancel", ZoneID: "Cancel", Help: "Cancel and return to the editor."},
 		displayengine.ButtonSpec{Text: "Exit", ZoneID: "Exit", Help: "Exit the application."},
 	)...)

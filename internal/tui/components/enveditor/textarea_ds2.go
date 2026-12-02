@@ -159,6 +159,20 @@ func (m *Model) GotoFirstEditable() {
 	m.repositionView()
 }
 
+// GotoVariable moves the cursor to the start of varName's value on its line
+// that isn't staged for deletion, reporting whether it has one.
+func (m *Model) GotoVariable(varName string) bool {
+	for row, meta := range m.lineMeta {
+		if meta.IsVariable && !meta.PendingDelete && m.rowVarName(row) == varName {
+			m.row = row
+			m.col = meta.EditableStartCol
+			m.repositionView()
+			return true
+		}
+	}
+	return false
+}
+
 // GetContent returns the reconstituted .env file content, excluding any lines
 // marked as PendingDelete (those will be removed when the file is saved).
 func (m *Model) GetContent() string {
