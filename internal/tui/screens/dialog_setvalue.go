@@ -707,9 +707,8 @@ func (m *setValueDialogModel) ViewString() string {
 		opt := m.opts[i]
 		focused := i == m.cursor && listFocused
 		listLines = append(listLines, RenderTwoColumnRow(
-			opt.Display, opt.Value,
-			i == m.cursor, focused,
-			maxLabelW, maxItemW, ctx,
+			opt.Display, opt.Value, focused,
+			maxLabelW, maxItemW, TwoColumnRowOpts{},
 		))
 	}
 

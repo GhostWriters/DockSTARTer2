@@ -14,18 +14,24 @@ import (
 // Templates, Stock Variables): its rows, the selected row, the first row
 // shown, and its scrollbar. A row is a name with an optional value in a
 // column beside it, wrapped within the column, or below the name when the
-// column would be narrower than displayengine.MinDescBesideWidth.
+// column would be narrower than displayengine.MinDescBesideWidth. Stock
+// Variables' rows (and its All row) have a checkbox before the name.
 type addVarList struct {
 	id    string // the rows' hit region ID; the box's is boxID()
 	title string
 	items []addVarItem
 	empty string // shown, not selectable, when there are no items
 
+	// disabled draws the rows dimmed, with no focused row; the dialog ignores
+	// keys and clicks for a disabled list.
+	disabled bool
+
 	cursor  int
 	offset  int // first item shown
 	visRows int // rows the box shows; set by setHeight
 
-	itemW  int // width of a row after the margin and cursor; set by setWidth
+	itemW  int // width of a row after the three blank columns and the checkbox; set by setWidth
+	leadW  int // width of the checkbox and its space, 0 without; set by setWidth
 	labelW int // width of the name column; set by setWidth
 	valueW int // width of the value column, before the notes; set by setWidth
 
@@ -49,42 +55,37 @@ func (it addVarItem) columns() (name, value string) {
 	return it.label, ""
 }
 
+// checkable reports whether an item's row has a checkbox.
+func (it addVarItem) checkable() bool {
+	return it.kind == addVarKindStock || it.kind == addVarKindAll
+}
+
 // cell returns what's drawn beside an item's name: its value, then its note
-// in the notes column after the widest value (see setWidth). An Add All row
-// has only its note, in the same column.
+// in the notes column after the widest value (see setWidth).
 func (l *addVarList) cell(it addVarItem) string {
 	_, value := it.columns()
-	switch {
-	case it.note == "":
+	if it.note == "" {
 		return value
-	case it.kind == addVarKindAddAll:
-		return it.note
 	}
 	return value + strutil.Repeat(" ", max(l.valueW-lipgloss.Width(value), 0)+2) + it.note
 }
 
-// nameWidth returns the width of an item's name column: the list's, lining
-// values up; for an Add All row with a note, up to the notes column.
-func (l *addVarList) nameWidth(it addVarItem) int {
-	if it.kind == addVarKindAddAll {
-		if it.note != "" {
-			return min(l.labelW+2+l.valueW, l.itemW)
-		}
-		name, _ := it.columns()
-		return min(lipgloss.Width(name), l.itemW)
-	}
-	return l.labelW
-}
-
 // setWidth sets the widths rows are drawn at, for a box sInnerW wide inside
-// its borders: the margin and cursor (see RenderTwoColumnRow), then the
-// widest name, then the widest value, then the notes; an Add All label with
-// a note moves the notes column past its end.
+// its borders: the three blank columns (see RenderTwoColumnRow), a checkbox
+// when the rows have them, then the widest name, then the widest value,
+// then the notes. The All row's label doesn't widen the name column.
 func (l *addVarList) setWidth(sInnerW int) {
-	l.itemW = max(sInnerW-3, 1)
+	l.leadW = 0
+	for _, it := range l.items {
+		if it.checkable() {
+			l.leadW = lipgloss.Width(displayengine.RenderCheckboxGlyph(false, false, false)) + 1
+			break
+		}
+	}
+	l.itemW = max(sInnerW-3-l.leadW, 1)
 	l.labelW, l.valueW = 0, 0
 	for _, it := range l.items {
-		if it.kind == addVarKindAddAll {
+		if it.kind == addVarKindAll {
 			continue
 		}
 		name, value := it.columns()
@@ -92,12 +93,6 @@ func (l *addVarList) setWidth(sInnerW int) {
 		l.valueW = max(l.valueW, lipgloss.Width(value))
 	}
 	l.labelW = min(l.labelW, l.itemW)
-	for _, it := range l.items {
-		if it.kind == addVarKindAddAll && it.note != "" {
-			name, _ := it.columns()
-			l.valueW = max(l.valueW, lipgloss.Width(name)-l.labelW-2)
-		}
-	}
 }
 
 // setHeight sets the rows a box boxH high (borders included) shows.
@@ -113,7 +108,7 @@ func (l *addVarList) valueLines(it addVarItem) (lines []string, below bool) {
 	if value == "" {
 		return nil, false
 	}
-	w := l.itemW - l.nameWidth(it) - 2
+	w := l.itemW - l.labelW - 2
 	if w < displayengine.MinDescBesideWidth {
 		below = true
 		w = max(l.itemW-2, 1)
@@ -231,38 +226,56 @@ func (l *addVarList) applySbDrag(mouseY int) bool {
 	return true
 }
 
-// valueLine draws a value line under the first: the margin and cursor
-// columns, indent columns, then the value, in the value column's style.
+// valueLine draws a value line under the first: the three blank columns
+// and the checkbox's, indent columns, then the value, in the value column's
+// style.
 func (l *addVarList) valueLine(value string, indent int, focused bool) string {
 	bg := displayengine.GetStyles().Dialog.GetBackground()
 	neutral := lipgloss.NewStyle().Background(bg)
 	valStyle := displayengine.GetStyles().ItemNormal.Background(bg)
-	if focused {
+	switch {
+	case l.disabled:
+		valStyle, _ = displayengine.ResolveDisabledStyle("Item")
+		valStyle = valStyle.Background(bg)
+	case focused:
 		valStyle = displayengine.GetStyles().ItemFocused
 	}
-	room := max(l.itemW-1-indent, 0) // a row is itemW+2 wide, 3 of them margin and cursor
+	// A row is itemW+leadW+2 wide: the three blank columns, then leadW.
+	room := max(l.itemW-1-indent, 0)
 	if lipgloss.Width(value) > room {
 		value = displayengine.TruncateRight(value, room)
 	}
 	trail := max(room-lipgloss.Width(value), 0)
-	return neutral.Render(strutil.Repeat(" ", 3+indent)) + valStyle.Render(value) + neutral.Render(strutil.Repeat(" ", trail))
+	return neutral.Render(strutil.Repeat(" ", 3+l.leadW+indent)) + valStyle.Render(value) + neutral.Render(strutil.Repeat(" ", trail))
 }
 
 // renderItem draws an item's rows.
-func (l *addVarList) renderItem(it addVarItem, cursor, focused bool, ctx displayengine.StyleContext) []string {
+func (l *addVarList) renderItem(it addVarItem, focused bool) []string {
 	name, _ := it.columns()
-	nameW := l.nameWidth(it)
+	opts := TwoColumnRowOpts{Disabled: l.disabled}
+	if l.leadW > 0 {
+		opts.Lead = strutil.Repeat(" ", l.leadW)
+		if it.checkable() {
+			bg := displayengine.GetStyles().Dialog.GetBackground()
+			glyph := displayengine.RenderCheckboxGlyph(it.checked, focused, l.disabled)
+			if it.some {
+				glyph = displayengine.RenderSomeCheckedGlyph(focused, l.disabled)
+			}
+			opts.Lead = glyph + lipgloss.NewStyle().Background(bg).Render(" ")
+		}
+	}
+	rowW := l.itemW + l.leadW // RenderTwoColumnRow takes the lead out
 	values, below := l.valueLines(it)
 	if len(values) == 0 || below {
-		rows := []string{RenderTwoColumnRow(name, "", cursor, focused, nameW, l.itemW, ctx)}
+		rows := []string{RenderTwoColumnRow(name, "", focused, l.labelW, rowW, opts)}
 		for _, v := range values {
 			rows = append(rows, l.valueLine(v, 2, focused))
 		}
 		return rows
 	}
-	rows := []string{RenderTwoColumnRow(name, values[0], cursor, focused, nameW, l.itemW, ctx)}
+	rows := []string{RenderTwoColumnRow(name, values[0], focused, l.labelW, rowW, opts)}
 	for _, v := range values[1:] {
-		rows = append(rows, l.valueLine(v, nameW+2, focused))
+		rows = append(rows, l.valueLine(v, l.labelW+2, focused))
 	}
 	return rows
 }
@@ -276,7 +289,7 @@ func (l *addVarList) render(sInnerW, boxH int, focused bool, ctx displayengine.S
 	}
 	budget := l.visRows
 	for i := l.offset; i < len(l.items) && budget > 0; i++ {
-		rows := l.renderItem(l.items[i], i == l.cursor, i == l.cursor && focused, ctx)
+		rows := l.renderItem(l.items[i], i == l.cursor && focused && !l.disabled)
 		if len(rows) > budget {
 			if i > l.offset {
 				break

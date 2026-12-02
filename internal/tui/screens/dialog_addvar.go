@@ -1,6 +1,8 @@
 package screens
 
 import (
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,19 +21,24 @@ type addVarItemKind int
 
 const (
 	addVarKindTemplate addVarItemKind = iota // prefix template — fills input on select
-	addVarKindAddAll                         // "Add All Stock Variables" action
-	addVarKindStock                          // individual stock variable
+	addVarKindAll                            // "All (n of m)": checks or unchecks the stock variables in it
+	addVarKindStock                          // individual stock variable, checked to add
 )
 
 type addVarItem struct {
 	kind     addVarItemKind
-	name     string   // full var name or prefix
-	label    string   // display text: a template's prefix, a stock variable's name, an Add All row's label
-	tag      string   // a template's category (e.g. "Port", "Volume"), shown as its name
-	subLabel string   // default value for stock, shown beside the name
-	note     string   // shown after the value, e.g. "(deleted)" for a line staged for deletion
-	addVars  []string // the variables an Add All row adds
-	help     string
+	name     string // full var name or prefix
+	label    string // display text: a template's prefix, a stock variable's name, the All row's label
+	tag      string // a template's category (e.g. "Port", "Volume"), shown as its name
+	subLabel string // default value for stock, shown beside the name
+	note     string // shown after the value, e.g. "(deleted)" for a line staged for deletion
+	checked  bool   // a stock row's checkbox; the All row's while every stock variable in it is checked
+	inAll    bool   // a stock variable the All row checks (all but APP__ENABLED)
+	some     bool   // the All row: some, not all, of its variables checked
+	// inTemplate marks a stock variable the app's template has; checking a
+	// Management row (APP__ENABLED) checks those.
+	inTemplate bool
+	help       string
 }
 
 type addVarFocus int
@@ -39,6 +46,7 @@ type addVarFocus int
 const (
 	addVarFocusInput addVarFocus = iota
 	addVarFocusTemplates
+	addVarFocusManage
 	addVarFocusStock
 	addVarFocusCreate
 	addVarFocusCancel
@@ -67,11 +75,9 @@ type addVarDialogModel struct {
 	inputRelY    int // row of input text within dialog (for hardware cursor)
 	templates    addVarList
 	stock        addVarList
+	manage       addVarList // Management: stock variables the All row leaves out (APP__ENABLED)
 
 	focus addVarFocus
-
-	// addAllDefaults holds the default of every variable an Add All row adds.
-	addAllDefaults map[string]string
 
 	// exists reports whether a name is already in the file (not staged for
 	// deletion); Create reads "Go To" for one. Nil: nothing is.
@@ -84,7 +90,6 @@ func newAddVarDialog(
 	templates []struct{ prefix, label, tag, help string },
 	stockItems []addVarItem,
 	addAllVars []string,
-	addAllDefaults map[string]string,
 ) *addVarDialogModel {
 	prefix := ""
 	if len(appName) > 0 {
@@ -111,37 +116,26 @@ func newAddVarDialog(
 			help:  t.help,
 		})
 	}
-	// Stock items left out of Add All (APP__ENABLED) get an Add All row of
-	// their own that adds them with the rest, in place of their own row;
-	// with nothing else to add they keep their row.
-	var stock, listed []addVarItem
-	defaults := make(map[string]string, len(addAllDefaults))
-	for k, v := range addAllDefaults {
-		defaults[k] = v
+	// The All row checks every stock variable in addAllVars; the others
+	// (APP__ENABLED, which makes DS2 manage the app) go in the Management
+	// box. The All row shows with two or more to check.
+	inAll := make(map[string]bool, len(addAllVars))
+	for _, v := range addAllVars {
+		inAll[v] = true
 	}
-	if len(addAllVars) > 0 {
-		stock = append(stock, addVarItem{
-			kind:    addVarKindAddAll,
-			label:   "Add All Stock Variables",
-			help:    "Add all stock variables listed below with their default values.",
-			addVars: addAllVars,
-		})
-	}
+	var stock, manage []addVarItem
 	for _, it := range stockItems {
-		if _, inAll := addAllDefaults[it.name]; inAll || len(addAllVars) == 0 {
-			listed = append(listed, it)
-			continue
+		if inAll[it.name] {
+			it.inAll = true
+			stock = append(stock, it)
+		} else {
+			it.help += " Checking it also checks the stock variables below that the app's template has."
+			manage = append(manage, it)
 		}
-		defaults[it.name] = it.subLabel
-		stock = append(stock, addVarItem{
-			kind:    addVarKindAddAll,
-			label:   "Add All Stock Variables + " + it.name,
-			note:    it.note,
-			help:    "Add all stock variables listed below and " + it.name + " with their default values. " + it.help,
-			addVars: append(append([]string(nil), addAllVars...), it.name),
-		})
 	}
-	stock = append(stock, listed...)
+	if len(stock) > 1 {
+		stock = append([]addVarItem{{kind: addVarKindAll, help: "Check or uncheck all the stock variables below."}}, stock...)
+	}
 
 	m := &addVarDialogModel{
 		appName:      appName,
@@ -151,9 +145,10 @@ func newAddVarDialog(
 		templates:    addVarList{id: "addvar_templates", title: "Variable Templates", items: tplItems},
 		stock: addVarList{id: "addvar_stock", title: "Stock Variables", items: stock,
 			empty: "All stock variables are already in the file."},
-		focus:          addVarFocusInput,
-		addAllDefaults: defaults,
+		manage: addVarList{id: "addvar_manage", title: "Management", items: manage},
+		focus:  addVarFocusInput,
 	}
+	m.syncChecks() // the All row's label
 	m.buttons = displayengine.NewButtonRow([]displayengine.ButtonDef{
 		{Label: "Create", ZoneID: "Create"},
 		{Label: "Cancel", ZoneID: "Cancel"},
@@ -207,20 +202,16 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 
 		case key.Matches(msg, displayengine.Keys.Up):
-			// Up from the first stock variable steps into the templates.
-			if l := m.focusedList(); l != nil && !l.moveCursor(-1) && l == &m.stock && len(m.templates.items) > 0 {
-				m.focus = addVarFocusTemplates
-				m.templates.cursor = len(m.templates.items) - 1
-				m.templates.clampScroll()
+			// Up from a box's first row steps into the box above.
+			if l := m.focusedList(); l != nil && !l.moveCursor(-1) {
+				m.stepList(l, -1)
 			}
 			return m, nil
 
 		case key.Matches(msg, displayengine.Keys.Down):
-			// Down from the last template steps into the stock variables.
-			if l := m.focusedList(); l != nil && !l.moveCursor(+1) && l == &m.templates && len(m.stock.items) > 0 {
-				m.focus = addVarFocusStock
-				m.stock.cursor = 0
-				m.stock.clampScroll()
+			// Down from a box's last row steps into the box below.
+			if l := m.focusedList(); l != nil && !l.moveCursor(+1) {
+				m.stepList(l, +1)
 			}
 			return m, nil
 
@@ -239,7 +230,8 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// When focus is on input, fall through to input routing below
 
 		case msg.String() == "space" && m.focusedList() != nil:
-			// Space copies the selected name into the input and switches focus.
+			// Space checks a stock variable, or copies a template into the
+			// input and switches focus.
 			l := m.focusedList()
 			return m, m.selectItem(l, l.cursor)
 
@@ -248,7 +240,13 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case addVarFocusInput:
 				m.focus = addVarFocusCreate
 				return m, m.buttons.SetProcessing("Create", m.submit())
-			case addVarFocusTemplates, addVarFocusStock:
+			case addVarFocusStock, addVarFocusManage:
+				// Enter in a checkbox list adds the checked variables.
+				if m.checkedCount() > 0 {
+					return m, m.buttons.SetProcessing("Create", m.submit())
+				}
+				return m, nil
+			case addVarFocusTemplates:
 				return m, nil
 			case addVarFocusCreate:
 				return m, m.buttons.SetProcessing("Create", m.submit())
@@ -289,7 +287,7 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case displayengine.LayerWheelMsg:
 		// Semantic wheel from IDListPanel path — scroll the list under the
 		// mouse without focus snap.
-		if l := m.listForHit(msg.Hit); l != nil {
+		if l := m.listForHit(msg.Hit); l != nil && !l.disabled {
 			wheelList(l, msg.Button)
 		}
 		return m, nil
@@ -318,8 +316,12 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.Button == tea.MouseMiddle {
 			return m, nil
 		}
-		// The name box: clicks, drags, right-click and INS/OVR.
+		// The name box: clicks, drags, right-click and INS/OVR; nothing
+		// while it's disabled.
 		if strings.HasPrefix(msg.ID, addVarInputID+".") {
+			if m.checkedCount() > 0 {
+				return m, nil
+			}
 			if msg.Button == tea.MouseLeft {
 				m.focus = addVarFocusInput
 				m.input.Focus()
@@ -338,7 +340,7 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Hover focus from wheel routing: focus the list under the mouse
 		// without selecting.
 		if msg.Button == displayengine.HoverButton && msg.ID == displayengine.IDListPanel {
-			if l := m.listForHit(msg.Hit); l != nil {
+			if l := m.listForHit(msg.Hit); l != nil && !l.disabled {
 				m.focusList(l)
 			}
 			return m, nil
@@ -359,6 +361,9 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			for _, l := range m.lists() {
 				if !l.matchesHit(msg.ID) {
 					continue
+				}
+				if l.disabled {
+					return m, nil
 				}
 				switch {
 				case msg.ID == l.id:
@@ -416,7 +421,27 @@ func (m *addVarDialogModel) updateSection(msg tea.Msg) tea.Cmd {
 
 // lists returns the dialog's list boxes, top to bottom.
 func (m *addVarDialogModel) lists() []*addVarList {
-	return []*addVarList{&m.templates, &m.stock}
+	return []*addVarList{&m.templates, &m.manage, &m.stock}
+}
+
+// stepList moves the focus from list l to the next list in dir (+1 down,
+// -1 up) that has rows and isn't disabled, onto its nearest row.
+func (m *addVarDialogModel) stepList(l *addVarList, dir int) {
+	lists := m.lists()
+	i := slices.Index(lists, l)
+	for i += dir; i >= 0 && i < len(lists); i += dir {
+		next := lists[i]
+		if len(next.items) == 0 || next.disabled {
+			continue
+		}
+		m.focusList(next)
+		next.cursor = 0
+		if dir < 0 {
+			next.cursor = len(next.items) - 1
+		}
+		next.clampScroll()
+		return
+	}
 }
 
 // focusedList returns the list box with the focus, or nil.
@@ -426,15 +451,21 @@ func (m *addVarDialogModel) focusedList() *addVarList {
 		return &m.templates
 	case addVarFocusStock:
 		return &m.stock
+	case addVarFocusManage:
+		return &m.manage
 	}
 	return nil
 }
 
 // focusList moves the focus to list box l.
 func (m *addVarDialogModel) focusList(l *addVarList) {
-	m.focus = addVarFocusTemplates
-	if l == &m.stock {
+	switch l {
+	case &m.stock:
 		m.focus = addVarFocusStock
+	case &m.manage:
+		m.focus = addVarFocusManage
+	default:
+		m.focus = addVarFocusTemplates
 	}
 	m.input.Blur()
 }
@@ -474,7 +505,7 @@ func wheelList(l *addVarList, button tea.MouseButton) {
 }
 
 func (m *addVarDialogModel) cycleFocus(dir int) {
-	order := []addVarFocus{addVarFocusInput, addVarFocusTemplates, addVarFocusStock, addVarFocusCreate, addVarFocusCancel, addVarFocusExit}
+	order := []addVarFocus{addVarFocusInput, addVarFocusTemplates, addVarFocusManage, addVarFocusStock, addVarFocusCreate, addVarFocusCancel, addVarFocusExit}
 	cur := 0
 	for i, f := range order {
 		if f == m.focus {
@@ -482,12 +513,20 @@ func (m *addVarDialogModel) cycleFocus(dir int) {
 			break
 		}
 	}
-	// Skip a list box with nothing to pick.
+	// Skip a list box with nothing to pick, and the name box and templates
+	// while stock variables are checked.
 	next := cur
 	for {
 		next = ((next + dir) + len(order)) % len(order)
+		switch order[next] {
+		case addVarFocusInput, addVarFocusTemplates:
+			if m.checkedCount() > 0 {
+				continue
+			}
+		}
 		if (order[next] != addVarFocusTemplates || len(m.templates.items) > 0) &&
-			(order[next] != addVarFocusStock || len(m.stock.items) > 0) {
+			(order[next] != addVarFocusStock || len(m.stock.items) > 0) &&
+			(order[next] != addVarFocusManage || len(m.manage.items) > 0) {
 			break
 		}
 	}
@@ -528,6 +567,9 @@ func (m *addVarDialogModel) EscapeAction() tea.Cmd {
 }
 
 func (m *addVarDialogModel) submit() tea.Cmd {
+	if vars, defaults := m.checkedVars(); len(vars) > 0 {
+		return m.closeWith(envAddStockVarsMsg{vars: vars, defaults: defaults})
+	}
 	val := strings.TrimSpace(m.input.Value())
 	if val == "" {
 		return nil
@@ -541,10 +583,15 @@ func (m *addVarDialogModel) goesTo() bool {
 	return m.exists != nil && m.exists(strings.TrimSpace(m.input.Value()))
 }
 
-// createLabel is the Create button's label: "Go To" for a name already in
-// the file.
+// createLabel is the Create button's label: "Add N Variables" while stock
+// variables are checked, "Go To" for a name already in the file.
 func (m *addVarDialogModel) createLabel() string {
-	if m.goesTo() {
+	switch n := m.checkedCount(); {
+	case n == 1:
+		return "Add 1 Variable"
+	case n > 1:
+		return "Add " + strconv.Itoa(n) + " Variables"
+	case m.goesTo():
 		return "Go To"
 	}
 	return "Create"
@@ -552,6 +599,9 @@ func (m *addVarDialogModel) createLabel() string {
 
 // createHelp is the Create button's help line.
 func (m *addVarDialogModel) createHelp() string {
+	if m.checkedCount() > 0 {
+		return "Add the checked stock variables with their default values."
+	}
 	if m.goesTo() {
 		return "This variable is already in the file: go to its line in the editor."
 	}
@@ -566,17 +616,113 @@ func (m *addVarDialogModel) selectItem(l *addVarList, idx int) tea.Cmd {
 	if idx < 0 || idx >= len(l.items) {
 		return nil
 	}
-	item := l.items[idx]
-	switch item.kind {
-	case addVarKindTemplate, addVarKindStock:
-		m.input.SetValue(item.name)
+	switch l.items[idx].kind {
+	case addVarKindTemplate:
+		if l.disabled {
+			return nil
+		}
+		m.input.SetValue(l.items[idx].name)
 		m.input.CursorEnd()
 		m.focus = addVarFocusInput
 		m.input.Focus()
-	case addVarKindAddAll:
-		return m.closeWith(envAddAllStockMsg{vars: item.addVars, defaults: m.addAllDefaults})
+	case addVarKindStock, addVarKindAll:
+		m.toggle(l, idx)
 	}
 	return nil
+}
+
+// toggle flips row idx's checkbox in checkbox list l; on the All row, it
+// checks every stock variable in it, or unchecks them when they're all
+// checked. Checking a Management row (APP__ENABLED) also checks the stock
+// variables the app's template has; unchecking it leaves them.
+func (m *addVarDialogModel) toggle(l *addVarList, idx int) {
+	items := l.items
+	if idx < 0 || idx >= len(items) {
+		return
+	}
+	switch items[idx].kind {
+	case addVarKindAll:
+		on := !items[idx].checked
+		for i := range items {
+			if items[i].inAll {
+				items[i].checked = on
+			}
+		}
+	default:
+		items[idx].checked = !items[idx].checked
+		if l == &m.manage && items[idx].checked {
+			for i := range m.stock.items {
+				if m.stock.items[i].inTemplate {
+					m.stock.items[i].checked = true
+				}
+			}
+		}
+	}
+	m.syncChecks()
+}
+
+// syncChecks keeps the All row's checkbox and label, and the name box and
+// templates, in step with the checked stock variables: while any is
+// checked, Create adds them, so the name box and templates are disabled.
+func (m *addVarDialogModel) syncChecks() {
+	checked, total := 0, 0
+	for _, it := range m.stock.items {
+		if it.kind == addVarKindStock && it.inAll {
+			total++
+			if it.checked {
+				checked++
+			}
+		}
+	}
+	for i := range m.stock.items {
+		if it := &m.stock.items[i]; it.kind == addVarKindAll {
+			it.checked = total > 0 && checked == total
+			it.some = checked > 0 && checked < total
+			it.label = "All (" + strconv.Itoa(checked) + " of " + strconv.Itoa(total) + ")"
+		}
+	}
+	disabled := m.checkedCount() > 0
+	m.templates.disabled = disabled
+	m.inputSection.SetDisabled(disabled)
+	title := "Variable Name"
+	if disabled {
+		title += " (uncheck the stock variables to type a name)"
+		m.input.Blur()
+		if m.focus == addVarFocusInput || m.focus == addVarFocusTemplates {
+			m.focus = addVarFocusStock
+			if len(m.stock.items) == 0 {
+				m.focus = addVarFocusManage
+			}
+		}
+	}
+	m.inputSection.SetTitle(title)
+}
+
+// checkedItems returns the checked stock variables, in both checkbox lists.
+func (m *addVarDialogModel) checkedItems() []addVarItem {
+	var out []addVarItem
+	for _, l := range []*addVarList{&m.manage, &m.stock} {
+		for _, it := range l.items {
+			if it.kind == addVarKindStock && it.checked {
+				out = append(out, it)
+			}
+		}
+	}
+	return out
+}
+
+// checkedCount returns how many stock variables are checked.
+func (m *addVarDialogModel) checkedCount() int { return len(m.checkedItems()) }
+
+// checkedVars returns the checked stock variables and their defaults.
+func (m *addVarDialogModel) checkedVars() ([]string, map[string]string) {
+	var vars []string
+	defaults := map[string]string{}
+	for _, it := range m.checkedItems() {
+		vars = append(vars, it.name)
+		defaults[it.name] = it.subLabel
+	}
+	return vars, defaults
 }
 
 func (m *addVarDialogModel) HelpText() string {
@@ -608,19 +754,22 @@ func (m *addVarDialogModel) recalc() {
 
 // addVarLayout is where the dialog's parts go, in rows from its top.
 type addVarLayout struct {
-	useLarge bool // a large title bar
-	heading  string
-	btnH     int
-	inputTop int // the name box
-	tplTop   int // the Variable Templates box
-	tplH     int
-	stockTop int // the Stock Variables box
-	stockH   int
+	useLarge  bool // a large title bar
+	heading   string
+	btnH      int
+	inputTop  int // the name box
+	tplTop    int // the Variable Templates box
+	tplH      int
+	manageTop int // the Management box; manageH is 0 when it isn't shown
+	manageH   int
+	stockTop  int // the Stock Variables box
+	stockH    int
 }
 
 // layout works out where the dialog's parts go and sizes the list boxes to
-// fit: the templates box takes its rows, the stock box the rest, and when
-// the stock box would drop below one row, the templates box shrinks too.
+// fit: the templates and Management boxes take their rows (Management only
+// when it has any), the stock box the rest, and when the stock box would
+// drop below one row, the others shrink too.
 func (m *addVarDialogModel) layout() addVarLayout {
 	ctx := displayengine.GetActiveContext()
 	contentW := m.innerWidth()
@@ -643,27 +792,41 @@ func (m *addVarDialogModel) layout() addVarLayout {
 
 	m.templates.setWidth(sInnerW)
 	m.stock.setWidth(sInnerW)
+	m.manage.setWidth(sInnerW)
 	avail := m.height - 2 - largeOverhead - headingH - addVarInputBoxHeight - btnH
 	tplH := max(m.templates.totalRows(), 1) + 2
-	stockH := avail - tplH
+	manageH := 0
+	if len(m.manage.items) > 0 {
+		manageH = m.manage.totalRows() + 2
+	}
+	stockH := avail - tplH - manageH
 	if stockH < 3 {
 		stockH = 3
-		tplH = max(avail-stockH, 3)
+		rest := avail - stockH
+		if manageH > 0 {
+			manageH = min(manageH, max(rest-3, 3))
+		}
+		tplH = max(rest-manageH, 3)
 	}
 	m.templates.setHeight(tplH)
 	m.stock.setHeight(stockH)
+	if manageH > 0 {
+		m.manage.setHeight(manageH)
+	}
 
 	inputTop := 1 + largeOverhead + headingH
 	tplTop := inputTop + addVarInputBoxHeight
 	return addVarLayout{
-		useLarge: useLarge,
-		heading:  heading,
-		btnH:     btnH,
-		inputTop: inputTop,
-		tplTop:   tplTop,
-		tplH:     tplH,
-		stockTop: tplTop + tplH,
-		stockH:   stockH,
+		useLarge:  useLarge,
+		heading:   heading,
+		btnH:      btnH,
+		inputTop:  inputTop,
+		tplTop:    tplTop,
+		tplH:      tplH,
+		manageTop: tplTop + tplH,
+		manageH:   manageH,
+		stockTop:  tplTop + tplH + manageH,
+		stockH:    stockH,
 	}
 }
 
@@ -721,7 +884,11 @@ func (m *addVarDialogModel) ViewString() string {
 	varNameSection := strings.TrimRight(m.inputSection.ViewString(), "\n")
 
 	templatesSection := m.templates.render(sInnerW, lay.tplH, m.focus == addVarFocusTemplates, ctx)
-	stockSection := m.stock.render(sInnerW, lay.stockH, m.focus == addVarFocusStock, ctx)
+	boxes := []string{templatesSection}
+	if lay.manageH > 0 {
+		boxes = append(boxes, m.manage.render(sInnerW, lay.manageH, m.focus == addVarFocusManage, ctx))
+	}
+	boxes = append(boxes, m.stock.render(sInnerW, lay.stockH, m.focus == addVarFocusStock, ctx))
 
 	avBtnSpecs := m.buttons.ApplySpinner([]displayengine.ButtonSpec{
 		{Text: m.createLabel(), Active: m.focus == addVarFocusInput || m.focus == addVarFocusCreate || m.buttons.IsProcessingID("Create"), ZoneID: "Create"},
@@ -730,7 +897,7 @@ func (m *addVarDialogModel) ViewString() string {
 	})
 	buttonRow := strings.TrimRight(displayengine.RenderCenteredButtonsCtx(contentW, ctx, avBtnSpecs...), "\n")
 
-	parts := []string{lay.heading, varNameSection, templatesSection, stockSection, buttonRow}
+	parts := append(append([]string{lay.heading, varNameSection}, boxes...), buttonRow)
 	return displayengine.RenderDialogWithTypeAndWidgets("Add Variable", lipgloss.JoinVertical(lipgloss.Left, parts...), m.focused || m.TitleBarFocused(), m.height, displayengine.DialogTypeInfo, m.State())
 }
 
@@ -755,6 +922,9 @@ func (m *addVarDialogModel) GetHitRegions(offsetX, offsetY int) []displayengine.
 	regions := m.inputSection.ExtraHitRegions(offsetX+1, offsetY+lay.inputTop, displayengine.ZDialog)
 	regions = append(regions, m.templates.hitRegions(offsetX+1, offsetY+lay.tplTop, contentW, displayengine.ZDialog+5)...)
 	regions = append(regions, m.stock.hitRegions(offsetX+1, offsetY+lay.stockTop, contentW, displayengine.ZDialog+5)...)
+	if lay.manageH > 0 {
+		regions = append(regions, m.manage.hitRegions(offsetX+1, offsetY+lay.manageTop, contentW, displayengine.ZDialog+5)...)
+	}
 
 	// Dialog background
 	regions = append(regions, displayengine.HitRegion{

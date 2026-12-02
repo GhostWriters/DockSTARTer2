@@ -18,6 +18,12 @@ const (
 	CheckOnBare  = " ✓ "
 	CheckOffBare = "   "
 
+	// CheckSome/CheckSomeBare mark a checkbox standing for several others
+	// when only some of them are checked (e.g. a list's "All" row). The
+	// same in line and ASCII modes.
+	CheckSome     = "[-]"
+	CheckSomeBare = " - "
+
 	// RadioOnBare/RadioOffBare are the same idea as CheckOnBare/CheckOffBare
 	// but for radio buttons -- the bullet still shows on the checked item
 	// regardless of cursor position, but the parens themselves only appear on

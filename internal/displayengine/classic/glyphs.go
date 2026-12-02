@@ -10,6 +10,8 @@ const (
 	checkOff                = glyphs.CheckOff
 	checkOnBare             = glyphs.CheckOnBare
 	checkOffBare            = glyphs.CheckOffBare
+	checkSome               = glyphs.CheckSome
+	checkSomeBare           = glyphs.CheckSomeBare
 	checkOnBareAscii        = glyphs.CheckOnBareAscii
 	checkOffBareAscii       = glyphs.CheckOffBareAscii
 	radioOnBare             = glyphs.RadioOnBare

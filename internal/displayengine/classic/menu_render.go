@@ -61,6 +61,29 @@ func checkboxStylePair(isRadio, on, focused, disabled bool) (content, bracket li
 	return content, bracket
 }
 
+// RenderCheckboxGlyph draws a list row's checkbox the way menu lists do: the
+// user's checkbox brackets setting, line or ASCII glyphs, and the theme's
+// Checkbox styles (dimmed when disabled). focused is the row's keyboard
+// focus.
+func RenderCheckboxGlyph(checked, focused, disabled bool) string {
+	ctx := GetActiveContext()
+	content, bracket := checkboxStylePair(false, checked, focused, disabled)
+	return renderCheckbox(false, checked, ctx.LineCharacters, focused, ctx.CheckboxBrackets, content, bracket)
+}
+
+// RenderSomeCheckedGlyph is RenderCheckboxGlyph's "some checked" form (see
+// glyphs.CheckSome), for a checkbox standing for several: styled and
+// bracketed as a checked one.
+func RenderSomeCheckedGlyph(focused, disabled bool) string {
+	ctx := GetActiveContext()
+	content, bracket := checkboxStylePair(false, true, focused, disabled)
+	cb := checkSomeBare
+	if focused || ctx.CheckboxBrackets == "always" || ctx.CheckboxBrackets == "selected" {
+		cb = checkSome
+	}
+	return renderCheckboxGlyphSplit(cb, content, bracket)
+}
+
 // renderCheckbox selects the correct glyph for a checkbox or radio button and renders it.
 //
 // focused is the row's actual keyboard-focus state; brackets/parens always

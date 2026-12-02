@@ -374,7 +374,9 @@ type envAddVarTemplateMsg struct {
 	prefix string
 }
 
-type envAddAllStockMsg struct {
+// envAddStockVarsMsg adds stock variables with their defaults (Add
+// Variable's checked rows).
+type envAddStockVarsMsg struct {
 	vars     []string
 	defaults map[string]string
 }
