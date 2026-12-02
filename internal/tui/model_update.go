@@ -188,6 +188,14 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if sa, ok := m.dialog.(SpinnerAdvancer); ok && sa.AdvanceSpinners(msg.time) {
 			advanced = true
 		}
+		// Dialogs under the top one are drawn too, and a button there spins
+		// while the dialog its action opened is up (e.g. Exit under its
+		// prompt).
+		for _, d := range m.dialogStack {
+			if sa, ok := d.(SpinnerAdvancer); ok && sa.AdvanceSpinners(msg.time) {
+				advanced = true
+			}
+		}
 		if sa, ok := m.activeScreen.(SpinnerAdvancer); ok && sa.AdvanceSpinners(msg.time) {
 			advanced = true
 		}
@@ -570,21 +578,6 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// Never push context menus to the stack; they should always be discarded when a new dialog opens.
 			if _, ok := m.dialog.(*displayengine.ContextMenuModel); !ok {
 				m.dialogStack = append(m.dialogStack, m.dialog)
-			}
-			// Clear its spinner before it's hidden behind the new dialog --
-			// same reasoning as the screen-push/pop cases below, just never
-			// applied to dialog-over-dialog/dialog-over-screen before: a
-			// deferred item action (e.g. an Options dropdown) marks its
-			// owning dialog/screen's button row processing while it resolves,
-			// and without this it stays stuck spinning whenever what it
-			// resolves to is opening another dialog rather than finishing
-			// within the same one.
-			if cp, ok := m.dialog.(interface{ ClearProcessingState() }); ok {
-				cp.ClearProcessingState()
-			}
-		} else if m.activeScreen != nil {
-			if cp, ok := m.activeScreen.(interface{ ClearProcessingState() }); ok {
-				cp.ClearProcessingState()
 			}
 		}
 
@@ -1033,6 +1026,7 @@ func (m *AppModel) handleCloseDialog(msg displayengine.CloseDialogMsg) (tea.Mode
 			// Result targets the active screen (e.g. ApplyVarValueMsg from a context
 			// submenu): drain the entire stack so all menus close, then forward.
 			m.dialogStack = nil
+			m.stopScreenSpinner()
 			m.updateComponentFocus()
 			if m.activeScreen != nil {
 				fwd := msg.Result
@@ -1057,6 +1051,13 @@ func (m *AppModel) handleCloseDialog(msg displayengine.CloseDialogMsg) (tea.Mode
 			// Blur the title bar of the restored dialog so widgets don't stay focused.
 			if tb, ok := m.dialog.(displayengine.TitleBarFocusable); ok {
 				tb.BlurTitleBar()
+			}
+			// The dialog on top has resolved, so stop the spinner of the
+			// button whose action opened it (e.g. Exit, answered No), as
+			// returning to the screen does below. It spins while that
+			// dialog is open.
+			if cp, ok := m.dialog.(interface{ ClearProcessingState() }); ok {
+				cp.ClearProcessingState()
 			}
 		}
 
@@ -1083,13 +1084,10 @@ func (m *AppModel) handleCloseDialog(msg displayengine.CloseDialogMsg) (tea.Mode
 	// Exception: context menu opened from a header widget — preserve focus so ESC
 	// closes the menu first; a second ESC then unfocuses the widget.
 	// Blur any title bar that may have been focused before the dialog opened.
+	// The dialog has resolved, so the screen's spinner stops -- a context
+	// menu too (a dropdown opened by a list action spins it while open).
+	m.stopScreenSpinner()
 	if !closingContextMenu {
-		// Clear any in-flight spinner on the screen — the dialog has resolved.
-		if m.activeScreen != nil {
-			if cp, ok := m.activeScreen.(interface{ ClearProcessingState() }); ok {
-				cp.ClearProcessingState()
-			}
-		}
 		m.setHeaderFocus(displayengine.HeaderFocusNone)
 		if m.activeScreen != nil {
 			if tb, ok := m.activeScreen.(displayengine.TitleBarFocusable); ok {
@@ -1295,6 +1293,14 @@ func (m *AppModel) updateExitLockedState(locked bool) {
 	}
 	if screen, ok := m.activeScreen.(interface{ SetExitAction(func() tea.Cmd) }); ok {
 		screen.SetExitAction(m.exitOrWarn)
+	}
+}
+
+// stopScreenSpinner stops the active screen's button spinner, run when a
+// dialog it opened (directly or through others) closes back to it.
+func (m *AppModel) stopScreenSpinner() {
+	if cp, ok := m.activeScreen.(interface{ ClearProcessingState() }); ok {
+		cp.ClearProcessingState()
 	}
 }
 

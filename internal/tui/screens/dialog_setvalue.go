@@ -61,6 +61,10 @@ type setValueDialogModel struct {
 	focus    setValueFocus
 	onSave   func(string) tea.Cmd // non-nil in standalone mode: write value directly
 	onCancel tea.Cmd              // non-nil in standalone mode: quit instead of CloseDialogMsg{}
+
+	// exitAction is Exit's confirmation: the editor's, which mentions unsaved
+	// changes. Nil: the standard one. Exit always asks.
+	exitAction func() tea.Cmd
 }
 
 // newSetValueDialog constructs the Set Value dialog.
@@ -486,6 +490,10 @@ func (m *setValueDialogModel) HelpContext(maxWidth int) displayengine.HelpContex
 }
 
 func (m *setValueDialogModel) SetFocused(f bool) { m.focused = f }
+
+// ClearProcessingState stops the button spinner; AppModel calls it when a
+// dialog this one opened closes (e.g. Exit's prompt, answered No).
+func (m *setValueDialogModel) ClearProcessingState() { m.buttons.Clear() }
 
 // IsDragging reports a drag in progress: the presets' scrollbar
 // thumb, or a text selection in the value box.
@@ -927,7 +935,12 @@ func (m *setValueDialogModel) cancelOrConfirm() tea.Cmd {
 	}
 }
 
+// confirmExit asks before quitting: the editor's question when opened
+// from it (see exitAction), else the standard one.
 func (m *setValueDialogModel) confirmExit() tea.Cmd {
+	if m.exitAction != nil {
+		return m.exitAction()
+	}
 	return tui.ConfirmExitAction()
 }
 
