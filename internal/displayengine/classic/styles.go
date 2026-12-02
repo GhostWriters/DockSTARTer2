@@ -430,6 +430,16 @@ func GetStyles() Styles {
 	return s
 }
 
+// WithDisabledBorders returns c with its borders in the disabled colors
+// and flags, as a disabled section or button draws them.
+func (c StyleContext) WithDisabledBorders() StyleContext {
+	c.BorderColor = c.BorderDisabledColor
+	c.Border2Color = c.Border2DisabledColor
+	c.BorderFlags = c.BorderDisabledFlags
+	c.Border2Flags = c.Border2DisabledFlags
+	return c
+}
+
 // GetActiveContext returns the active scope's styles (see GetStyles) as a StyleContext
 func GetActiveContext() StyleContext {
 	cs := GetStyles()

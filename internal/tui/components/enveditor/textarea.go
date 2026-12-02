@@ -726,20 +726,7 @@ func (m *Model) insertRunes(runes []rune, literal bool) {
 					if r == '=' {
 						// Validate the key before allowing "="
 						key := string(m.value[m.row][:m.col])
-						vType := m.ValidationType
-						if vType == "APPNAME" {
-							vType = m.ValidationAppName
-						}
-						// Internally prepend app prefix for validation if we're in an app-specific tab (bare names)
-						vKey := key
-						if !m.ValidationIsGlobal && vType != "" && vType != "_GLOBAL_" && vType != "_BARE_" {
-							if strings.HasSuffix(vType, ":") {
-								vKey = vType + key
-							} else {
-								vKey = vType + ":" + key
-							}
-						}
-						if m.ValidateFunc != nil && !m.ValidateFunc(vKey, vType) {
+						if !m.ValidVarName(key) {
 							// Block "=" if key is invalid
 							continue
 						}

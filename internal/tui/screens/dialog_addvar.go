@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"DockSTARTer2/internal/appenv"
 	"DockSTARTer2/internal/displayengine"
 	"DockSTARTer2/internal/theme"
 	"DockSTARTer2/internal/tui"
@@ -86,6 +87,13 @@ type addVarDialogModel struct {
 	// exitAction is Exit's confirmation: the editor's, which mentions unsaved
 	// changes. Nil: the standard one. Exit always asks.
 	exitAction func() tea.Cmd
+
+	// prefix starts every name typed here (APPNAME__); the name box keeps
+	// it (see keepPrefix).
+	prefix string
+	// validName reports whether a name is valid for the file: the editor's
+	// own check (enveditor ValidVarName). Nil: every name is.
+	validName func(name string) bool
 }
 
 // newAddVarDialog constructs the Add Variable dialog.
@@ -151,6 +159,7 @@ func newAddVarDialog(
 			empty: "All stock variables are already in the file."},
 		manage: addVarList{id: "addvar_manage", title: "Management", items: manage},
 		focus:  addVarFocusInput,
+		prefix: prefix,
 	}
 	m.syncChecks() // the All row's label
 	m.buttons = displayengine.NewButtonRow([]displayengine.ButtonDef{
@@ -229,6 +238,9 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			case addVarFocusExit:
 				m.focus = addVarFocusCreate
+				if m.createDisabled() {
+					m.focus = addVarFocusCancel
+				}
 				return m, nil
 			}
 			// When focus is on input, fall through to input routing below
@@ -242,6 +254,9 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case key.Matches(msg, displayengine.Keys.Enter):
 			switch m.focus {
 			case addVarFocusInput:
+				if m.createDisabled() {
+					return m, nil
+				}
 				m.focus = addVarFocusCreate
 				return m, m.buttons.SetProcessing("Create", m.submit())
 			case addVarFocusStock, addVarFocusManage:
@@ -253,6 +268,9 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case addVarFocusTemplates:
 				return m, nil
 			case addVarFocusCreate:
+				if m.createDisabled() {
+					return m, nil
+				}
 				return m, m.buttons.SetProcessing("Create", m.submit())
 			case addVarFocusCancel:
 				return m, m.buttons.SetProcessing("Cancel", m.cancelOrConfirm())
@@ -351,6 +369,9 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if msg.Button == tea.MouseLeft {
 			if strings.HasSuffix(msg.ID, ".Create") {
+				if m.createDisabled() {
+					return m, nil
+				}
 				m.focus = addVarFocusCreate
 				return m, m.buttons.SetProcessing("Create", m.submit())
 			}
@@ -409,18 +430,64 @@ const addVarInputBoxHeight = 3
 // start with it and a dot.
 const addVarInputID = "addvar_input"
 
-// updateInput passes msg to the name field and keeps the result.
+// updateInput passes msg to the name field and keeps the result, and the
+// prefix (see keepPrefix).
 func (m *addVarDialogModel) updateInput(msg tea.Msg) tea.Cmd {
+	old, oldPos := m.input.Value(), m.input.Position()
 	inp, cmd := m.input.Update(msg)
 	*m.input = inp
+	m.keepPrefix(old, oldPos)
 	return cmd
 }
 
 // updateSection passes msg to the name box's input section, which handles
-// its clicks, drags, right-click and INS/OVR label.
+// its clicks, drags, right-click and INS/OVR label, and keeps the prefix.
 func (m *addVarDialogModel) updateSection(msg tea.Msg) tea.Cmd {
+	old, oldPos := m.input.Value(), m.input.Position()
 	_, cmd := m.inputSection.Update(msg)
+	m.keepPrefix(old, oldPos)
 	return cmd
+}
+
+// keepPrefix keeps the name box's text starting with the prefix after an
+// edit: an edit that would remove any of it is undone (old, oldPos), a full
+// name pasted after it drops its own copy, and the cursor stays after it.
+func (m *addVarDialogModel) keepPrefix(old string, oldPos int) {
+	p := m.prefix
+	if p == "" {
+		return
+	}
+	v := m.input.Value()
+	switch {
+	case !strings.HasPrefix(v, p):
+		m.input.SetValue(old)
+		m.input.SetCursor(oldPos)
+	case strings.HasPrefix(v, p+p):
+		pos := m.input.Position()
+		m.input.SetValue(v[len(p):])
+		m.input.SetCursor(pos - len(p))
+	}
+	if m.input.Position() < len([]rune(p)) {
+		m.input.SetCursor(len([]rune(p)))
+	}
+}
+
+// nameProblem returns why the typed name can't be created, or "": not a
+// valid name, or another app's or a global variable (the editor's check,
+// see validName). Nothing typed after the prefix isn't a problem to show;
+// Create is just disabled (see createDisabled).
+func (m *addVarDialogModel) nameProblem() string {
+	val := strings.TrimSpace(m.input.Value())
+	if val == "" || val == m.prefix || m.validName == nil || m.validName(val) {
+		return ""
+	}
+	if !appenv.VarNameIsValid(val, "_BARE_") {
+		return "not a valid name"
+	}
+	if app := appenv.VarNameToAppName(val); app != "" {
+		return "would belong to " + strings.ToLower(app)
+	}
+	return "would be a global variable"
 }
 
 // lists returns the dialog's list boxes, top to bottom.
@@ -517,14 +584,18 @@ func (m *addVarDialogModel) cycleFocus(dir int) {
 			break
 		}
 	}
-	// Skip a list box with nothing to pick, and the name box and templates
-	// while stock variables are checked.
+	// Skip a list box with nothing to pick, the name box and templates
+	// while stock variables are checked, and Create while it's disabled.
 	next := cur
 	for {
 		next = ((next + dir) + len(order)) % len(order)
 		switch order[next] {
 		case addVarFocusInput, addVarFocusTemplates:
 			if m.checkedCount() > 0 {
+				continue
+			}
+		case addVarFocusCreate:
+			if m.createDisabled() {
 				continue
 			}
 		}
@@ -570,15 +641,25 @@ func (m *addVarDialogModel) EscapeAction() tea.Cmd {
 	return m.cancelOrConfirm()
 }
 
+// createDisabled reports whether Create would do nothing: no stock
+// variable checked, and the name is invalid (see nameProblem) or nothing is
+// typed after the prefix.
+func (m *addVarDialogModel) createDisabled() bool {
+	if m.checkedCount() > 0 {
+		return false
+	}
+	val := strings.TrimSpace(m.input.Value())
+	return val == "" || val == m.prefix || m.nameProblem() != ""
+}
+
 func (m *addVarDialogModel) submit() tea.Cmd {
 	if vars, defaults := m.checkedVars(); len(vars) > 0 {
 		return m.closeWith(envAddStockVarsMsg{vars: vars, defaults: defaults})
 	}
-	val := strings.TrimSpace(m.input.Value())
-	if val == "" {
+	if m.createDisabled() {
 		return nil
 	}
-	return m.closeWith(envAddVarMsg{key: val})
+	return m.closeWith(envAddVarMsg{key: strings.TrimSpace(m.input.Value())})
 }
 
 // goesTo reports whether the typed name is already in the file, so Create
@@ -894,6 +975,12 @@ func (m *addVarDialogModel) ViewString() string {
 	m.inputSection.SetSize(contentW, addVarInputBoxHeight)
 	// The field changes outside the section (templates, Focus/Blur).
 	m.inputSection.InvalidateCache()
+	// Why the typed name can't be created, at the bottom border's right.
+	problem := ""
+	if p := m.nameProblem(); p != "" && m.checkedCount() == 0 {
+		problem = displayengine.SemanticRawStyle("EnvInvalid").Render(p)
+	}
+	m.inputSection.SetBottomBorderRightLabel(problem)
 	varNameSection := strings.TrimRight(m.inputSection.ViewString(), "\n")
 
 	templatesSection := m.templates.render(sInnerW, lay.tplH, m.focus == addVarFocusTemplates, ctx)
@@ -904,7 +991,7 @@ func (m *addVarDialogModel) ViewString() string {
 	boxes = append(boxes, m.stock.render(sInnerW, lay.stockH, m.focus == addVarFocusStock, ctx))
 
 	avBtnSpecs := m.buttons.ApplySpinner([]displayengine.ButtonSpec{
-		{Text: m.createLabel(), Active: m.focus == addVarFocusInput || m.focus == addVarFocusCreate || m.buttons.IsProcessingID("Create"), ZoneID: "Create"},
+		{Text: m.createLabel(), Active: m.focus == addVarFocusInput || m.focus == addVarFocusCreate || m.buttons.IsProcessingID("Create"), ZoneID: "Create", Disabled: m.createDisabled()},
 		{Text: "Cancel", Active: m.focus == addVarFocusCancel || m.buttons.IsProcessingID("Cancel"), ZoneID: "Cancel"},
 		{Text: "Exit", Active: m.focus == addVarFocusExit || m.buttons.IsProcessingID("Exit"), ZoneID: "Exit"},
 	})

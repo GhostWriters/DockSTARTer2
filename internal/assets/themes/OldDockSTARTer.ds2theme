@@ -176,12 +176,14 @@ accent = "red"
 # RadioBracketsOnFocused  = "{{|CheckboxBracketsOnFocused|}}"
 
 ## Buttons
-  ButtonActive       = "{{[white:red:-B]}}"            # = "{{[-:-:R]}}"
-  ButtonInactive     = "{{[black:blue:-]}}"            # = "{{[-:-:-]}}"
-  ButtonSpinner      = ""                              # = "{{|ButtonActive|}}"
-  LargeButtonSpinner = ""                              # = "{{|ButtonSpinner|}}"
-  ButtonKeyActive    = "{{|ButtonActive|}}"
-  ButtonKeyInactive  = "{{|ButtonInactive:$accent|}}"  # = "{{|ButtonInactive|}}"
+  ButtonActive              = "{{[white:red:-B]}}"            # = "{{[-:-:R]}}"
+  ButtonInactive            = "{{[black:blue:-]}}"            # = "{{[-:-:-]}}"
+  ButtonSpinner             = ""                              # = "{{|ButtonActive|}}"
+  LargeButtonSpinner        = ""                              # = "{{|ButtonSpinner|}}"
+  ButtonKeyActive           = "{{|ButtonActive|}}"
+  ButtonKeyInactive         = "{{|ButtonInactive:$accent|}}"  # = "{{|ButtonInactive|}}"
+# ButtonInactiveDisabled    = "{{|Dialog:::bD|}}"
+# ButtonKeyInactiveDisabled = "{{|ButtonInactiveDisabled|}}"
 
 ## Icons
   IconFocused                 = "{{|ButtonActive|}}"               # = "{{[-:-:R]}}"

@@ -42,6 +42,10 @@ type ButtonSpec struct {
 	SpinnerFrame int    // Current spinner frame index (used when Spinning is true)
 	ZoneID       string // Optional zone ID for mouse support (empty = no zone marking)
 	Help         string // Help text for right-click context
+	// Disabled draws the button never active, in ButtonInactiveDisabled and
+	// ButtonKeyInactiveDisabled (see ResolveDisabledStyle) with a disabled
+	// section's border (see WithDisabledBorders); the caller ignores it.
+	Disabled bool
 }
 
 // GetButtonHitRegions returns hit regions for a horizontal row of buttons.
@@ -260,16 +264,26 @@ func renderCenteredButtonsImpl(contentWidth int, useBorders bool, ctx StyleConte
 
 	var renderedButtons []string
 	for _, btn := range buttons {
+		active := btn.Active && !btn.Disabled
+		// A disabled button's border is a disabled section's (see
+		// WithDisabledBorders).
+		bctx := ctx
+		if btn.Disabled {
+			bctx = ctx.WithDisabledBorders()
+		}
 		var buttonStyle lipgloss.Style
-		if btn.Active {
+		switch {
+		case btn.Disabled:
+			buttonStyle, _ = ResolveDisabledStyle("ButtonInactive")
+		case active:
 			buttonStyle = ctx.ButtonActive
-		} else {
+		default:
 			buttonStyle = ctx.ButtonInactive
 		}
 
 		buttonStyle = buttonStyle.Width(buttonContentWidth).Align(lipgloss.Center)
 		if layout.UseBorders {
-			buttonStyle = ApplyInnerBorderCtx(buttonStyle, btn.Active, ctx)
+			buttonStyle = ApplyInnerBorderCtx(buttonStyle, active, bctx)
 		}
 
 		markerChar := ""
@@ -285,7 +299,10 @@ func renderCenteredButtonsImpl(contentWidth int, useBorders bool, ctx StyleConte
 			}
 		}
 
-		renderedLabel := RenderHotkeyLabelCtx(btn.Text, btn.Active, ctx)
+		renderedLabel := RenderHotkeyLabelCtx(btn.Text, active, ctx)
+		if btn.Disabled {
+			renderedLabel = renderDisabledButtonLabel(btn.Text)
+		}
 
 		edgeCharL := markerChar
 		edgeCharR := markerChar
@@ -315,10 +332,10 @@ func renderCenteredButtonsImpl(contentWidth int, useBorders bool, ctx StyleConte
 		var rendered string
 		if layout.UseBorders {
 			if edgeCharL == "" {
-				rendered = InjectBorderFlags(buttonStyle.Render(renderedLabel), ctx.BorderFlags, ctx.Border2Flags, true)
+				rendered = InjectBorderFlags(buttonStyle.Render(renderedLabel), bctx.BorderFlags, bctx.Border2Flags, true)
 			} else {
 				rendered = replaceFirstLastCharLR(buttonStyle.Render(renderedLabel), edgeCharL, edgeCharR, renderedEdgeL, renderedEdgeR)
-				rendered = InjectBorderFlags(rendered, ctx.BorderFlags, ctx.Border2Flags, true)
+				rendered = InjectBorderFlags(rendered, bctx.BorderFlags, bctx.Border2Flags, true)
 			}
 		} else {
 			bracketStyle := lipgloss.NewStyle().
@@ -371,6 +388,19 @@ func replaceFirstLastCharLR(rendered, _, _ string, leftRendered, rightRendered s
 	line = line[:first] + leftRendered + line[first+1:last] + rightRendered + line[last+1:]
 	lines[1] = line
 	return strings.Join(lines, "\n")
+}
+
+// renderDisabledButtonLabel draws a disabled button's label in the disabled
+// forms of ButtonKeyInactive (first letter) and ButtonInactive.
+func renderDisabledButtonLabel(label string) string {
+	keyStyle, _ := ResolveDisabledStyle("ButtonKeyInactive")
+	restStyle, _ := ResolveDisabledStyle("ButtonInactive")
+	lead := len(label) - len(strings.TrimLeft(label, " "))
+	r := []rune(label[lead:])
+	if len(r) == 0 {
+		return label
+	}
+	return label[:lead] + keyStyle.Render(string(r[0])) + restStyle.Render(string(r[1:]))
 }
 
 // RenderHotkeyLabelCtx styles the first letter of a label with the theme's hotkey color using a context

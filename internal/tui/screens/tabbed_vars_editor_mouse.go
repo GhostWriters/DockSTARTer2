@@ -671,6 +671,7 @@ func (m *TabbedVarsEditorModel) showAddVarDialog() tea.Cmd {
 
 	dlg := newAddVarDialog(tab.niceName, tab.description, templates, stockItems, addAllVars)
 	dlg.exists = editor.HasKeptVariable // the editor can't change while the dialog is open
+	dlg.validName = editor.ValidVarName
 	dlg.exitAction = m.confirmExitAction
 	return func() tea.Msg {
 		return displayengine.ShowDialogMsg{Dialog: dlg}

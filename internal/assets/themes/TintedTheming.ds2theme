@@ -207,12 +207,14 @@ focus_border    = "base05" # "Focus elements" borders: the focus indicators
 # RadioBracketsOnFocused  = "{{|CheckboxBracketsOnFocused|}}"
 
 ## Buttons
-  ButtonActive       = "{{[$secondary:$focus_highlight:B]}}"  # = "{{[-:-:R]}}"
-  ButtonInactive     = "{{|Dialog|}}"                         # = "{{[-:-:-]}}"
-  ButtonSpinner      = ""                                     # = "{{|ButtonActive|}}"
-  LargeButtonSpinner = ""                                     # = "{{|ButtonSpinner|}}"
-  ButtonKeyActive    = "{{|ButtonActive|}}"
-  ButtonKeyInactive  = "{{[$muted::-]}}"                      # = "{{|ButtonInactive|}}"
+  ButtonActive              = "{{[$secondary:$focus_highlight:B]}}"  # = "{{[-:-:R]}}"
+  ButtonInactive            = "{{|Dialog|}}"                         # = "{{[-:-:-]}}"
+  ButtonSpinner             = ""                                     # = "{{|ButtonActive|}}"
+  LargeButtonSpinner        = ""                                     # = "{{|ButtonSpinner|}}"
+  ButtonKeyActive           = "{{|ButtonActive|}}"
+  ButtonKeyInactive         = "{{[$muted::-]}}"                      # = "{{|ButtonInactive|}}"
+# ButtonInactiveDisabled    = "{{|Dialog:::bD|}}"
+# ButtonKeyInactiveDisabled = "{{|ButtonInactiveDisabled|}}"
 
 ## Icons
   IconFocused                 = "{{|ButtonActive|}}"               # = "{{[-:-:R]}}"

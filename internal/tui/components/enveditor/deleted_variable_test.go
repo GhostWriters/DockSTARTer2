@@ -2,6 +2,28 @@ package enveditor
 
 import "testing"
 
+// TestValidVarName checks ValidVarName's mapping to ValidateFunc: an app's
+// variables in the global .env as they are, bare names in an app's own
+// file with the app prepended, and true with nothing to validate.
+func TestValidVarName(t *testing.T) {
+	m := New()
+	if !m.ValidVarName("anything") {
+		t.Error("ValidVarName = false with no ValidateFunc")
+	}
+	var gotKey, gotType string
+	m.ValidateFunc = func(k, typ string) bool { gotKey, gotType = k, typ; return true }
+	m.ValidationType, m.ValidationAppName, m.ValidationIsGlobal = "APPNAME", "QBIT", true
+	m.ValidVarName("QBIT__FOO")
+	if gotKey != "QBIT__FOO" || gotType != "QBIT" {
+		t.Errorf("global .env: ValidateFunc(%q, %q)", gotKey, gotType)
+	}
+	m.ValidationIsGlobal = false
+	m.ValidVarName("FOO")
+	if gotKey != "QBIT:FOO" || gotType != "QBIT" {
+		t.Errorf("app file: ValidateFunc(%q, %q); want QBIT:FOO", gotKey, gotType)
+	}
+}
+
 // TestGotoVariable checks GotoVariable lands on a variable's value, skips a
 // line staged for deletion, and reports a name that isn't there.
 func TestGotoVariable(t *testing.T) {

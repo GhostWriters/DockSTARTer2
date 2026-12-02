@@ -173,12 +173,14 @@ direct_suffix   = "]}}"
 # RadioBracketsOnFocused  = "{{|CheckboxBracketsOnFocused|}}"
 
 ## Buttons
-  ButtonActive       = "{{[white:blue:B]}}"  # = "{{[-:-:R]}}"
-  ButtonInactive     = "{{|Dialog|}}"        # = "{{[-:-:-]}}"
-  ButtonSpinner      = ""                    # = "{{|ButtonActive|}}"
-  LargeButtonSpinner = ""                    # = "{{|ButtonSpinner|}}"
-  ButtonKeyActive    = "{{|ButtonActive|}}"
-  ButtonKeyInactive  = "{{[red:white]}}"     # = "{{|ButtonInactive|}}"
+  ButtonActive              = "{{[white:blue:B]}}"            # = "{{[-:-:R]}}"
+  ButtonInactive            = "{{|Dialog|}}"                  # = "{{[-:-:-]}}"
+  ButtonSpinner             = ""                              # = "{{|ButtonActive|}}"
+  LargeButtonSpinner        = ""                              # = "{{|ButtonSpinner|}}"
+  ButtonKeyActive           = "{{|ButtonActive|}}"
+  ButtonKeyInactive         = "{{[red:white]}}"               # = "{{|ButtonInactive|}}"
+# ButtonInactiveDisabled    = "{{|Dialog:::bD|}}"
+# ButtonKeyInactiveDisabled = "{{|ButtonInactiveDisabled|}}"
 
 ## Icons
   IconFocused                 = "{{|ButtonActive|}}"               # = "{{[-:-:R]}}"

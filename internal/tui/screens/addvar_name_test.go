@@ -1,0 +1,94 @@
+package screens
+
+import (
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+
+	"DockSTARTer2/internal/appenv"
+	"DockSTARTer2/internal/displayengine"
+	"DockSTARTer2/internal/tui/components/sinput"
+)
+
+// nameDialog returns an Add Variable dialog for app QBIT checking names as
+// the editor does for that app's variables in the global .env.
+func nameDialog() *addVarDialogModel {
+	m := testAddVarDialog(false)
+	m.validName = func(name string) bool { return appenv.VarNameIsValid(name, "QBIT") }
+	m.focus = addVarFocusInput
+	m.input.Focus()
+	return m
+}
+
+func TestAddVarKeepsThePrefix(t *testing.T) {
+	m := nameDialog()
+	m.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	if got := m.input.Value(); got != "QBIT__" {
+		t.Errorf("Backspace into the prefix left %q", got)
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyHome})
+	m.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
+	if got := m.input.Value(); got != "QBIT__x" {
+		t.Errorf("typing after Home gave %q; want the text after the prefix", got)
+	}
+	m.input.SetValue("QBIT__")
+	m.input.CursorEnd()
+	m.Update(sinput.PasteMsg{Text: "QBIT__FOO"})
+	if got := m.input.Value(); got != "QBIT__FOO" {
+		t.Errorf("pasting a full name gave %q; want one prefix", got)
+	}
+}
+
+func TestAddVarNameProblems(t *testing.T) {
+	m := nameDialog()
+	for _, tt := range []struct{ name, want string }{
+		{"QBIT__", ""}, // nothing typed yet
+		{"QBIT__FOO", ""},
+		{"QBIT__a-b", "not a valid name"},
+		{"QBIT__4K__PORT", "would belong to qbit__4k"},
+	} {
+		m.input.SetValue(tt.name)
+		if got := m.nameProblem(); got != tt.want {
+			t.Errorf("%s: problem %q; want %q", tt.name, got, tt.want)
+		}
+		if tt.want != "" && m.submit() != nil {
+			t.Errorf("%s: Create went ahead with an invalid name", tt.name)
+		}
+	}
+	m.input.SetValue("QBIT__")
+	if m.submit() != nil {
+		t.Error("Create went ahead with only the prefix")
+	}
+	m.input.SetValue("QBIT__a-b")
+	if rowWith(viewRows(m), "not a valid name") < 0 {
+		t.Error("the reason isn't drawn in the name box's border")
+	}
+}
+
+func TestAddVarCreateDisabledWhileInvalid(t *testing.T) {
+	m := nameDialog()
+	m.input.SetValue("QBIT__a-b")
+	if !m.createDisabled() {
+		t.Fatal("Create isn't disabled for an invalid name")
+	}
+	// Enter in the name box and a click on Create do nothing, with no
+	// spinner; Tab skips it.
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.buttons.IsProcessing() || m.focus != addVarFocusInput {
+		t.Errorf("Enter on an invalid name: processing %v, focus %d", m.buttons.IsProcessing(), m.focus)
+	}
+	m.GetHitRegions(0, 0)
+	m.Update(displayengine.LayerHitMsg{ID: "addvar_dialog.Create", Button: tea.MouseLeft})
+	if m.buttons.IsProcessing() {
+		t.Error("a click on the disabled Create started its spinner")
+	}
+	m.focus = addVarFocusStock
+	m.cycleFocus(+1)
+	if m.focus == addVarFocusCreate {
+		t.Error("Tab landed on the disabled Create")
+	}
+	m.input.SetValue("QBIT__FOO")
+	if m.createDisabled() {
+		t.Error("Create stays disabled for a valid name")
+	}
+}

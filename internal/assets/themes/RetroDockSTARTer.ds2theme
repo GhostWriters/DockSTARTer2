@@ -179,12 +179,14 @@ accent    = "$screen_bg"
 # RadioBracketsOnFocused  = "{{|CheckboxBracketsOnFocused|}}"
 
 ## Buttons
-  ButtonActive       = "{{[white:red:B]}}"         # = "{{[-:-:R]}}"
-  ButtonInactive     = "{{|Dialog|}}"              # = "{{[-:-:-]}}"
-  ButtonSpinner      = ""                          # = "{{|ButtonActive|}}"
-  LargeButtonSpinner = ""                          # = "{{|ButtonSpinner|}}"
-  ButtonKeyActive    = "{{|ButtonActive|}}"
-  ButtonKeyInactive  = "{{|ButtonInactive:red|}}"  # = "{{|ButtonInactive|}}"
+  ButtonActive              = "{{[white:red:B]}}"             # = "{{[-:-:R]}}"
+  ButtonInactive            = "{{|Dialog|}}"                  # = "{{[-:-:-]}}"
+  ButtonSpinner             = ""                              # = "{{|ButtonActive|}}"
+  LargeButtonSpinner        = ""                              # = "{{|ButtonSpinner|}}"
+  ButtonKeyActive           = "{{|ButtonActive|}}"
+  ButtonKeyInactive         = "{{|ButtonInactive:red|}}"      # = "{{|ButtonInactive|}}"
+# ButtonInactiveDisabled    = "{{|Dialog:::bD|}}"
+# ButtonKeyInactiveDisabled = "{{|ButtonInactiveDisabled|}}"
 
 ## Icons
   IconFocused                 = "{{|ButtonActive|}}"               # = "{{[-:-:R]}}"
