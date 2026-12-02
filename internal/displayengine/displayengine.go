@@ -45,6 +45,7 @@ const (
 	HoverButton               = classic.HoverButton
 	LinkHitPrefix             = classic.LinkHitPrefix
 	LargeTitleBarOverhead     = classic.LargeTitleBarOverhead
+	MinDescBesideWidth        = classic.MinDescBesideWidth
 	MinDialogHeight           = classic.MinDialogHeight
 	DialogBodyPadH            = classic.DialogBodyPadH
 	ZDialog                   = classic.ZDialog

@@ -13,10 +13,11 @@ import (
 // Build these with RenderTwoColumnRow, then pass the slice to RenderListInBorderedBox.
 type TwoColumnRow = string
 
-// RenderTwoColumnRow builds one row with a cursor indicator, a label column (with
+// RenderTwoColumnRow builds one row with a margin column (lining the cursor up
+// with an input box's prompt), a cursor indicator, a label column (with
 // hotkey on the first character), and an optional value column.
 // maxLabelW is the pre-computed max width of all label strings (for alignment).
-// maxItemW is the total usable content width (excluding cursor+space and scrollbar gutter).
+// maxItemW is the total usable content width (excluding the margin, cursor and space).
 func RenderTwoColumnRow(label, value string, cursor, focused bool, maxLabelW, maxItemW int, ctx displayengine.StyleContext) string {
 	bgStyle := displayengine.GetStyles().Dialog
 	neutralStyle := lipgloss.NewStyle().Background(bgStyle.GetBackground())
@@ -29,7 +30,7 @@ func RenderTwoColumnRow(label, value string, cursor, focused bool, maxLabelW, ma
 	if cursor {
 		cursorStr = ">"
 	}
-	cursorRendered := neutralStyle.Render(cursorStr + " ")
+	cursorRendered := neutralStyle.Render(" " + cursorStr + " ")
 
 	if value == "" {
 		// Label-only row (no tag column, e.g. a stock variable name or the

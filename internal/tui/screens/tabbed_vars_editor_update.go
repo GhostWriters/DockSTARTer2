@@ -804,7 +804,7 @@ func (m *TabbedVarsEditorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if tab.editor.DefaultValueFunc != nil {
 				defVal = tab.editor.DefaultValueFunc(msg.key)
 			}
-			tab.editor.AddVariable(msg.key, defVal)
+			return m, m.addVariable(msg.key, defVal)
 		}
 		return m, nil
 	case envAddVarTemplateMsg:
@@ -822,9 +822,11 @@ func (m *TabbedVarsEditorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case envAddAllStockMsg:
 		if len(m.tabs) > 0 {
+			var cmds []tea.Cmd
 			for _, key := range msg.vars {
-				m.tabs[m.activeTab].editor.AddVariable(key, msg.defaults[key])
+				cmds = append(cmds, m.addVariable(key, msg.defaults[key]))
 			}
+			return m, tea.Batch(cmds...)
 		}
 		return m, nil
 	case ApplyVarValueMsg:

@@ -9,7 +9,6 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"DockSTARTer2/internal/displayengine"
-	"DockSTARTer2/internal/strutil"
 	"DockSTARTer2/internal/theme"
 	"DockSTARTer2/internal/tui"
 	"DockSTARTer2/internal/tui/components/sinput"
@@ -19,18 +18,19 @@ import (
 type addVarItemKind int
 
 const (
-	addVarKindTemplate  addVarItemKind = iota // prefix template — fills input on select
-	addVarKindSeparator                       // non-selectable divider
-	addVarKindAddAll                          // "Add All Stock Variables" action
-	addVarKindStock                           // individual stock variable
+	addVarKindTemplate addVarItemKind = iota // prefix template — fills input on select
+	addVarKindAddAll                         // "Add All Stock Variables" action
+	addVarKindStock                          // individual stock variable
 )
 
 type addVarItem struct {
 	kind     addVarItemKind
-	name     string // full var name or prefix (no "…")
-	label    string // display text (includes "…" for templates)
-	tag      string // short category tag shown on the right (e.g. "Port", "Volume")
-	subLabel string // shown below label (default value for stock)
+	name     string   // full var name or prefix
+	label    string   // display text: a template's prefix, a stock variable's name, an Add All row's label
+	tag      string   // a template's category (e.g. "Port", "Volume"), shown as its name
+	subLabel string   // default value for stock, shown beside the name
+	note     string   // shown after the value, e.g. "(deleted)" for a line staged for deletion
+	addVars  []string // the variables an Add All row adds
 	help     string
 }
 
@@ -38,7 +38,8 @@ type addVarFocus int
 
 const (
 	addVarFocusInput addVarFocus = iota
-	addVarFocusList
+	addVarFocusTemplates
+	addVarFocusStock
 	addVarFocusCreate
 	addVarFocusCancel
 	addVarFocusExit
@@ -46,7 +47,8 @@ const (
 
 // addVarDialogModel is the "Add Variable" dialog that mimics bash menu_add_var.sh.
 // It shows a FormatMenuHeading block, an editable text input for the new variable
-// name, and a scrollable list of template prefixes and stock variables.
+// name, and two list boxes: name templates, and the stock variables not yet in
+// the file.
 type addVarDialogModel struct {
 	width   int
 	height  int
@@ -63,18 +65,12 @@ type addVarDialogModel struct {
 	input        *sinput.Model
 	inputSection *displayengine.MenuModel
 	inputRelY    int // row of input text within dialog (for hardware cursor)
-	items        []addVarItem
-	cursor       int
-	offset       int
-	maxVis       int
+	templates    addVarList
+	stock        addVarList
 
 	focus addVarFocus
 
-	sbAbsTopY  int // absolute screen Y of scrollbar top (up arrow); set in GetHitRegions
-	sbDrag     displayengine.ScrollbarDragState
-	lastSbInfo displayengine.ScrollbarInfo
-
-	addAllVars     []string
+	// addAllDefaults holds the default of every variable an Add All row adds.
 	addAllDefaults map[string]string
 }
 
@@ -101,9 +97,9 @@ func newAddVarDialog(
 	inp.Placeholder = prefix
 	inp.CharLimit = 256
 
-	var items []addVarItem
+	var tplItems []addVarItem
 	for _, t := range templates {
-		items = append(items, addVarItem{
+		tplItems = append(tplItems, addVarItem{
 			kind:  addVarKindTemplate,
 			name:  t.prefix,
 			label: t.label,
@@ -111,28 +107,48 @@ func newAddVarDialog(
 			help:  t.help,
 		})
 	}
-	if len(stockItems) > 0 {
-		items = append(items, addVarItem{kind: addVarKindSeparator})
-		if len(addAllVars) > 0 {
-			items = append(items, addVarItem{
-				kind:  addVarKindAddAll,
-				label: "Add All Stock Variables",
-				help:  "Add all stock variables listed below with their default values.",
-			})
-		}
-		items = append(items, stockItems...)
+	// Stock items left out of Add All (APP__ENABLED) get an Add All row of
+	// their own that adds them with the rest, in place of their own row;
+	// with nothing else to add they keep their row.
+	var stock, listed []addVarItem
+	defaults := make(map[string]string, len(addAllDefaults))
+	for k, v := range addAllDefaults {
+		defaults[k] = v
 	}
+	if len(addAllVars) > 0 {
+		stock = append(stock, addVarItem{
+			kind:    addVarKindAddAll,
+			label:   "Add All Stock Variables",
+			help:    "Add all stock variables listed below with their default values.",
+			addVars: addAllVars,
+		})
+	}
+	for _, it := range stockItems {
+		if _, inAll := addAllDefaults[it.name]; inAll || len(addAllVars) == 0 {
+			listed = append(listed, it)
+			continue
+		}
+		defaults[it.name] = it.subLabel
+		stock = append(stock, addVarItem{
+			kind:    addVarKindAddAll,
+			label:   "Add All Stock Variables + " + it.name,
+			note:    it.note,
+			help:    "Add all stock variables listed below and " + it.name + " with their default values. " + it.help,
+			addVars: append(append([]string(nil), addAllVars...), it.name),
+		})
+	}
+	stock = append(stock, listed...)
 
 	m := &addVarDialogModel{
-		appName:        appName,
-		appDesc:        appDesc,
-		input:          inp,
-		inputSection:   section,
-		items:          items,
+		appName:      appName,
+		appDesc:      appDesc,
+		input:        inp,
+		inputSection: section,
+		templates:    addVarList{id: "addvar_templates", title: "Variable Templates", items: tplItems},
+		stock: addVarList{id: "addvar_stock", title: "Stock Variables", items: stock,
+			empty: "All stock variables are already in the file."},
 		focus:          addVarFocusInput,
-		addAllVars:     addAllVars,
-		addAllDefaults: addAllDefaults,
-		maxVis:         8,
+		addAllDefaults: defaults,
 	}
 	m.buttons = displayengine.NewButtonRow([]displayengine.ButtonDef{
 		{Label: "Create", ZoneID: "Create"},
@@ -187,14 +203,20 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 
 		case key.Matches(msg, displayengine.Keys.Up):
-			if m.focus == addVarFocusList {
-				m.moveCursor(-1)
+			// Up from the first stock variable steps into the templates.
+			if l := m.focusedList(); l != nil && !l.moveCursor(-1) && l == &m.stock && len(m.templates.items) > 0 {
+				m.focus = addVarFocusTemplates
+				m.templates.cursor = len(m.templates.items) - 1
+				m.templates.clampScroll()
 			}
 			return m, nil
 
 		case key.Matches(msg, displayengine.Keys.Down):
-			if m.focus == addVarFocusList {
-				m.moveCursor(+1)
+			// Down from the last template steps into the stock variables.
+			if l := m.focusedList(); l != nil && !l.moveCursor(+1) && l == &m.templates && len(m.stock.items) > 0 {
+				m.focus = addVarFocusStock
+				m.stock.cursor = 0
+				m.stock.clampScroll()
 			}
 			return m, nil
 
@@ -212,17 +234,17 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			// When focus is on input, fall through to input routing below
 
-		case msg.String() == "space" && m.focus == addVarFocusList:
-			// Space copies the selected template into the input and switches focus.
-			m.selectItem(m.cursor)
-			return m, nil
+		case msg.String() == "space" && m.focusedList() != nil:
+			// Space copies the selected name into the input and switches focus.
+			l := m.focusedList()
+			return m, m.selectItem(l, l.cursor)
 
 		case key.Matches(msg, displayengine.Keys.Enter):
 			switch m.focus {
 			case addVarFocusInput:
 				m.focus = addVarFocusCreate
 				return m, m.buttons.SetProcessing("Create", m.submit())
-			case addVarFocusList:
+			case addVarFocusTemplates, addVarFocusStock:
 				return m, nil
 			case addVarFocusCreate:
 				return m, m.buttons.SetProcessing("Create", m.submit())
@@ -235,38 +257,36 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case displayengine.DragDoneMsg:
-		if m.sbDrag.Dragging && msg.ID == "addvar_list_box" {
-			m.sbDrag.DragPending = false
+		for _, l := range m.lists() {
+			if !l.sbDrag.Dragging || msg.ID != l.boxID() {
+				continue
+			}
+			l.sbDrag.DragPending = false
 			// Catch up to any position skipped while the render was in-flight.
-			if m.sbDrag.PendingDragY != m.sbDrag.LastDragY {
-				lastY := m.sbDrag.PendingDragY
-				if m.applySbDrag(lastY) {
-					m.sbDrag.LastDragY = lastY
-					m.sbDrag.DragPending = true
-					return m, displayengine.DragDoneCmd("addvar_list_box")
+			if l.sbDrag.PendingDragY != l.sbDrag.LastDragY {
+				lastY := l.sbDrag.PendingDragY
+				if l.applySbDrag(lastY) {
+					l.sbDrag.LastDragY = lastY
+					l.sbDrag.DragPending = true
+					return m, displayengine.DragDoneCmd(l.boxID())
 				}
-				m.sbDrag.LastDragY = lastY
+				l.sbDrag.LastDragY = lastY
 			}
 		}
 		return m, nil
 
 	case tea.MouseWheelMsg:
-		// Fallback: raw wheel scrolls the list.
-		switch msg.Button {
-		case tea.MouseWheelDown:
-			m.moveCursor(+1)
-		case tea.MouseWheelUp:
-			m.moveCursor(-1)
+		// Fallback: raw wheel scrolls the focused list.
+		if l := m.focusedList(); l != nil {
+			wheelList(l, msg.Button)
 		}
 		return m, nil
 
 	case displayengine.LayerWheelMsg:
-		// Semantic wheel from IDListPanel path — scroll without focus snap.
-		switch msg.Button {
-		case tea.MouseWheelDown:
-			m.moveCursor(+1)
-		case tea.MouseWheelUp:
-			m.moveCursor(-1)
+		// Semantic wheel from IDListPanel path — scroll the list under the
+		// mouse without focus snap.
+		if l := m.listForHit(msg.Hit); l != nil {
+			wheelList(l, msg.Button)
 		}
 		return m, nil
 
@@ -274,15 +294,15 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Applied unconditionally on every event -- the render itself (not
 		// this state update) is what gets coalesced during a fast drag, at
 		// the AppModel level.
-		if m.sbDrag.Dragging {
-			m.applySbDrag(msg.Y)
+		if l := m.draggingList(); l != nil {
+			l.applySbDrag(msg.Y)
 			return m, nil
 		}
 		return m, m.updateSection(msg)
 
 	case tea.MouseReleaseMsg:
-		if m.sbDrag.Dragging {
-			m.sbDrag.StopDrag()
+		if l := m.draggingList(); l != nil {
+			l.sbDrag.StopDrag()
 			return m, nil
 		}
 		return m, m.updateSection(msg)
@@ -311,10 +331,12 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.BlurTitleBar()
 			return m, func() tea.Msg { return displayengine.TriggerHelpMsg{ScreenLevelOnly: true} }
 		}
-		// Hover focus from wheel routing: switch focus to list without selecting.
+		// Hover focus from wheel routing: focus the list under the mouse
+		// without selecting.
 		if msg.Button == displayengine.HoverButton && msg.ID == displayengine.IDListPanel {
-			m.focus = addVarFocusList
-			m.input.Blur()
+			if l := m.listForHit(msg.Hit); l != nil {
+				m.focusList(l)
+			}
 			return m, nil
 		}
 		if msg.Button == tea.MouseLeft {
@@ -330,37 +352,31 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.focus = addVarFocusExit
 				return m, m.buttons.SetProcessing("Exit", m.confirmExit())
 			}
-			if msg.ID == "addvar_list" {
-				// Focus the list AND trigger selection on an actual item row.
-				m.focus = addVarFocusList
-				m.input.Blur()
-				idx := m.itemIndexAt(msg.Y)
-				if idx >= 0 {
-					m.selectItem(idx)
-					m.cursor = idx
+			for _, l := range m.lists() {
+				if !l.matchesHit(msg.ID) {
+					continue
 				}
-				return m, nil
-			}
-			if msg.ID == "addvar_list_box" {
-				// Clicks on the border that are NOT on the scrollbar: focus only.
-				m.focus = addVarFocusList
-				m.input.Blur()
-				return m, nil
-			}
-
-			// Granular scrollbar interaction:
-			newOff, changed := displayengine.HandleScrollbarLayerHit("addvar_list_box", msg, m.offset, len(m.items), m.maxVis)
-			if changed {
-				m.focus = addVarFocusList
-				m.input.Blur()
-				m.offset = newOff
-				m.clampScroll()
-				return m, nil
-			}
-			if strings.HasSuffix(msg.ID, ".sb.thumb") && strings.HasPrefix(msg.ID, "addvar_list_box") {
-				m.focus = addVarFocusList
-				m.input.Blur()
-				m.sbDrag.StartDrag(msg.Y, m.sbAbsTopY, m.lastSbInfo)
+				switch {
+				case msg.ID == l.id:
+					// A row: focus the list and pick the row's item.
+					m.focusList(l)
+					if idx := l.indexAt(msg.Y); idx >= 0 {
+						l.cursor = idx
+						return m, m.selectItem(l, idx)
+					}
+				case msg.ID == l.boxID():
+					// The border, not the scrollbar: focus only.
+					m.focusList(l)
+				case strings.HasSuffix(msg.ID, ".sb.thumb"):
+					m.focusList(l)
+					l.sbDrag.StartDrag(msg.Y, l.sbAbsTopY, l.lastSbInfo)
+				default:
+					if newOff, changed := displayengine.HandleScrollbarLayerHit(l.boxID(), msg, l.offset, len(l.items), l.visRows); changed {
+						m.focusList(l)
+						l.offset = newOff
+						l.clampScroll()
+					}
+				}
 				return m, nil
 			}
 		}
@@ -394,8 +410,67 @@ func (m *addVarDialogModel) updateSection(msg tea.Msg) tea.Cmd {
 	return cmd
 }
 
+// lists returns the dialog's list boxes, top to bottom.
+func (m *addVarDialogModel) lists() []*addVarList {
+	return []*addVarList{&m.templates, &m.stock}
+}
+
+// focusedList returns the list box with the focus, or nil.
+func (m *addVarDialogModel) focusedList() *addVarList {
+	switch m.focus {
+	case addVarFocusTemplates:
+		return &m.templates
+	case addVarFocusStock:
+		return &m.stock
+	}
+	return nil
+}
+
+// focusList moves the focus to list box l.
+func (m *addVarDialogModel) focusList(l *addVarList) {
+	m.focus = addVarFocusTemplates
+	if l == &m.stock {
+		m.focus = addVarFocusStock
+	}
+	m.input.Blur()
+}
+
+// listForHit returns the list box a hit region belongs to, or the focused
+// one when the hit is none of them.
+func (m *addVarDialogModel) listForHit(hit *displayengine.HitRegion) *addVarList {
+	if hit != nil {
+		for _, l := range m.lists() {
+			if l.matchesHit(hit.ID) {
+				return l
+			}
+		}
+	}
+	return m.focusedList()
+}
+
+// draggingList returns the list box whose scrollbar thumb is being dragged,
+// or nil.
+func (m *addVarDialogModel) draggingList() *addVarList {
+	for _, l := range m.lists() {
+		if l.sbDrag.Dragging {
+			return l
+		}
+	}
+	return nil
+}
+
+// wheelList moves list l's cursor a row for a wheel turn.
+func wheelList(l *addVarList, button tea.MouseButton) {
+	switch button {
+	case tea.MouseWheelDown:
+		l.moveCursor(+1)
+	case tea.MouseWheelUp:
+		l.moveCursor(-1)
+	}
+}
+
 func (m *addVarDialogModel) cycleFocus(dir int) {
-	order := []addVarFocus{addVarFocusInput, addVarFocusList, addVarFocusCreate, addVarFocusCancel, addVarFocusExit}
+	order := []addVarFocus{addVarFocusInput, addVarFocusTemplates, addVarFocusStock, addVarFocusCreate, addVarFocusCancel, addVarFocusExit}
 	cur := 0
 	for i, f := range order {
 		if f == m.focus {
@@ -403,82 +478,20 @@ func (m *addVarDialogModel) cycleFocus(dir int) {
 			break
 		}
 	}
-	next := ((cur + dir) + len(order)) % len(order)
-	if order[next] == addVarFocusList && len(m.selectableItems()) == 0 {
+	// Skip a list box with nothing to pick.
+	next := cur
+	for {
 		next = ((next + dir) + len(order)) % len(order)
+		if (order[next] != addVarFocusTemplates || len(m.templates.items) > 0) &&
+			(order[next] != addVarFocusStock || len(m.stock.items) > 0) {
+			break
+		}
 	}
 	m.focus = order[next]
 	if m.focus == addVarFocusInput {
 		m.input.Focus()
 	} else {
 		m.input.Blur()
-	}
-}
-
-func (m *addVarDialogModel) selectableItems() []addVarItem {
-	var out []addVarItem
-	for _, item := range m.items {
-		if item.kind != addVarKindSeparator {
-			out = append(out, item)
-		}
-	}
-	return out
-}
-
-func (m *addVarDialogModel) moveCursor(delta int) {
-	// Move cursor, skipping separators.
-	for {
-		m.cursor += delta
-		if m.cursor < 0 {
-			m.cursor = 0
-			break
-		}
-		if m.cursor >= len(m.items) {
-			m.cursor = len(m.items) - 1
-			break
-		}
-		if m.items[m.cursor].kind != addVarKindSeparator {
-			break
-		}
-	}
-	m.clampScroll()
-}
-
-func (m *addVarDialogModel) clampScroll() {
-	if m.cursor < m.offset {
-		m.offset = m.cursor
-	}
-	// Scroll down: check if cursor is beyond the visible row budget from offset.
-	rows := 0
-	lastVisible := m.offset
-	for i := m.offset; i < len(m.items); i++ {
-		r := 1
-		if m.items[i].subLabel != "" {
-			r = 2
-		}
-		if rows+r > m.maxVis {
-			break
-		}
-		rows += r
-		lastVisible = i
-	}
-	if m.cursor > lastVisible {
-		for m.cursor > lastVisible && m.offset < m.cursor {
-			m.offset++
-			rows = 0
-			lastVisible = m.offset
-			for i := m.offset; i < len(m.items); i++ {
-				r := 1
-				if m.items[i].subLabel != "" {
-					r = 2
-				}
-				if rows+r > m.maxVis {
-					break
-				}
-				rows += r
-				lastVisible = i
-			}
-		}
 	}
 }
 
@@ -522,11 +535,11 @@ func (m *addVarDialogModel) confirmExit() tea.Cmd {
 	return func() tea.Msg { return tui.QuitMsg{} }
 }
 
-func (m *addVarDialogModel) selectItem(idx int) tea.Cmd {
-	if idx < 0 || idx >= len(m.items) {
+func (m *addVarDialogModel) selectItem(l *addVarList, idx int) tea.Cmd {
+	if idx < 0 || idx >= len(l.items) {
 		return nil
 	}
-	item := m.items[idx]
+	item := l.items[idx]
 	switch item.kind {
 	case addVarKindTemplate, addVarKindStock:
 		m.input.SetValue(item.name)
@@ -534,14 +547,14 @@ func (m *addVarDialogModel) selectItem(idx int) tea.Cmd {
 		m.focus = addVarFocusInput
 		m.input.Focus()
 	case addVarKindAddAll:
-		return m.closeWith(envAddAllStockMsg{vars: m.addAllVars, defaults: m.addAllDefaults})
+		return m.closeWith(envAddAllStockMsg{vars: item.addVars, defaults: m.addAllDefaults})
 	}
 	return nil
 }
 
 func (m *addVarDialogModel) HelpText() string {
-	if m.focus == addVarFocusList && m.cursor >= 0 && m.cursor < len(m.items) {
-		return m.items[m.cursor].help
+	if l := m.focusedList(); l != nil && l.cursor < len(l.items) {
+		return l.items[l.cursor].help
 	}
 	return ""
 }
@@ -550,77 +563,7 @@ func (m *addVarDialogModel) SetFocused(f bool) { m.focused = f }
 
 func (m *addVarDialogModel) Title() string { return "Add Variable" }
 
-func (m *addVarDialogModel) IsScrollbarDragging() bool { return m.sbDrag.Dragging }
-
-func (m *addVarDialogModel) applySbDrag(mouseY int) bool {
-	totalRows := 0
-	for _, item := range m.items {
-		totalRows++
-		if item.subLabel != "" {
-			totalRows++
-		}
-	}
-	if totalRows <= m.maxVis {
-		return false
-	}
-	maxOffRows := totalRows - m.maxVis
-
-	newOffRows, _ := m.sbDrag.ScrollOffset(mouseY, m.sbAbsTopY, maxOffRows, m.lastSbInfo)
-
-	// Map newOffRows back to item index (offset)
-	rows := 0
-	newIdx := 0
-	for i := range m.items {
-		if rows >= newOffRows {
-			newIdx = i
-			break
-		}
-		rows++
-		if m.items[i].subLabel != "" {
-			rows++
-		}
-	}
-
-	if newIdx == m.offset {
-		return false
-	}
-
-	m.offset = newIdx
-	// Sync selection (cursor) to stay within the new visible range
-	maxIdx := len(m.items) - 1
-	if m.cursor < m.offset {
-		m.cursor = m.offset
-		// Skip separators (moving down)
-		for m.cursor < maxIdx && m.items[m.cursor].kind == addVarKindSeparator {
-			m.cursor++
-		}
-	} else {
-		// Calculate last visible item index
-		lastVisibleIdx := m.offset
-		r := 0
-		for i := m.offset; i < len(m.items); i++ {
-			h := 1
-			if m.items[i].subLabel != "" {
-				h = 2
-			}
-			if r+h > m.maxVis {
-				break
-			}
-			r += h
-			lastVisibleIdx = i
-		}
-		if m.cursor > lastVisibleIdx {
-			m.cursor = lastVisibleIdx
-			// Skip separators (moving up)
-			for m.cursor > 0 && m.items[m.cursor].kind == addVarKindSeparator {
-				m.cursor--
-			}
-		}
-	}
-
-	m.clampScroll()
-	return true
-}
+func (m *addVarDialogModel) IsScrollbarDragging() bool { return m.draggingList() != nil }
 
 func (m *addVarDialogModel) SetSize(w, h int) {
 	m.width = w
@@ -629,56 +572,77 @@ func (m *addVarDialogModel) SetSize(w, h int) {
 }
 
 func (m *addVarDialogModel) recalc() {
+	m.layout()
+}
+
+// addVarLayout is where the dialog's parts go, in rows from its top.
+type addVarLayout struct {
+	useLarge bool // a large title bar
+	heading  string
+	btnH     int
+	inputTop int // the name box
+	tplTop   int // the Variable Templates box
+	tplH     int
+	stockTop int // the Stock Variables box
+	stockH   int
+}
+
+// layout works out where the dialog's parts go and sizes the list boxes to
+// fit: the templates box takes its rows, the stock box the rest, and when
+// the stock box would drop below one row, the templates box shrinks too.
+func (m *addVarDialogModel) layout() addVarLayout {
 	ctx := displayengine.GetActiveContext()
 	contentW := m.innerWidth()
-
-	// Robust layout calculation: Render components at the current width to get their true heights.
-	headingRaw := FormatMenuHeading(MenuHeadingParams{
+	sInnerW := contentW - 2
+	heading := strings.TrimRight(ctx.Dialog.Padding(1, 2).Width(contentW).Render(theme.ToANSI(FormatMenuHeading(MenuHeadingParams{
 		AppName:        m.appName,
 		AppDescription: m.appDesc,
-	}, contentW)
-	headingStyle := ctx.Dialog.Padding(1, 2).Width(contentW).Border(lipgloss.Border{})
-	headingH := lipgloss.Height(headingStyle.Render(theme.ToANSI(headingRaw, "")))
-
-	varNameH := addVarInputBoxHeight
-
-	// Buttons height
+	}, contentW), "")), "\n")
+	headingH := lipgloss.Height(heading)
 	btnH := displayengine.ButtonRowHeight(contentW, 0, displayengine.ButtonSpec{Text: "Create"}, displayengine.ButtonSpec{Text: "Cancel"}, displayengine.ButtonSpec{Text: "Exit"})
 
-	// Total overhead:
-	// - outer dialog border top + bottom: 2
-	// - large titlebar extra rows (when enabled): LargeTitleBarOverhead
-	// - rendered heading: headingH
-	// - "Variable Name" input section: varNameH
-	// - "Available Variables" list box borders: 2
-	// - spacing/margin: 1
-	// - buttons: btnH
-	titleBudget := m.height - 2 - headingH - varNameH - 2 - btnH
+	// The outer border, heading, name box, the two list boxes' borders and
+	// the buttons; a large title bar needs 3 rows left after them.
+	titleBudget := m.height - 2 - headingH - addVarInputBoxHeight - 4 - btnH
 	useLarge, _ := displayengine.DecideLargeTitleBar(ctx.LargeTitleBars, titleBudget, 3)
-	largeTitleOverhead := 0
+	largeOverhead := 0
 	if useLarge {
-		largeTitleOverhead = displayengine.LargeTitleBarOverhead
-	}
-	overhead := 2 + largeTitleOverhead + headingH + varNameH + 2 + btnH
-	m.maxVis = m.height - overhead
-	if m.maxVis < 2 {
-		m.maxVis = 2
+		largeOverhead = displayengine.LargeTitleBarOverhead
 	}
 
-	// Re-validate cursor/offset against the new row budget so the scrollbar
-	// thumb is correct immediately after a terminal resize.
-	if len(m.items) > 0 {
-		m.clampScroll()
+	m.templates.setWidth(sInnerW)
+	m.stock.setWidth(sInnerW)
+	avail := m.height - 2 - largeOverhead - headingH - addVarInputBoxHeight - btnH
+	tplH := max(m.templates.totalRows(), 1) + 2
+	stockH := avail - tplH
+	if stockH < 3 {
+		stockH = 3
+		tplH = max(avail-stockH, 3)
+	}
+	m.templates.setHeight(tplH)
+	m.stock.setHeight(stockH)
+
+	inputTop := 1 + largeOverhead + headingH
+	tplTop := inputTop + addVarInputBoxHeight
+	return addVarLayout{
+		useLarge: useLarge,
+		heading:  heading,
+		btnH:     btnH,
+		inputTop: inputTop,
+		tplTop:   tplTop,
+		tplH:     tplH,
+		stockTop: tplTop + tplH,
+		stockH:   stockH,
 	}
 }
 
 func (m *addVarDialogModel) IsMaximized() bool { return true }
 
 // MinHeight returns the minimum content-area height for the Add Variable dialog.
-// Breakdown: outer border(2) + heading min(3) + varName box(3) + list min(5: border+3 items+border) + flat buttons(1) = 14.
+// Breakdown: outer border(2) + heading min(3) + varName box(3) + two list boxes min(3 each) + flat buttons(1) = 15.
 // Increases by LargeTitleBarOverhead when large titlebars are enabled.
 func (m *addVarDialogModel) MinHeight() int {
-	base := 14
+	base := 15
 	if displayengine.GetActiveContext().LargeTitleBars {
 		base += displayengine.LargeTitleBarOverhead
 	}
@@ -691,37 +655,6 @@ func (m *addVarDialogModel) innerWidth() int {
 		w = 20
 	}
 	return w
-}
-
-func (m *addVarDialogModel) itemIndexAt(screenY int) int {
-	// m.sbAbsTopY is set by GetHitRegions each frame to the absolute screen Y
-	// of the first visible list item. Use it directly so click coordinates match.
-	rowY := m.sbAbsTopY
-	rowBudget := m.maxVis
-	for i := m.offset; i < len(m.items) && rowBudget > 0; i++ {
-		item := m.items[i]
-		if item.kind == addVarKindSeparator {
-			if rowBudget < 1 {
-				break
-			}
-			rowBudget--
-			rowY++
-			continue
-		}
-		h := 1
-		if item.subLabel != "" {
-			h = 2
-		}
-		if h > rowBudget {
-			break
-		}
-		rowBudget -= h
-		if screenY >= rowY && screenY < rowY+h {
-			return i
-		}
-		rowY += h
-	}
-	return -1
 }
 
 // GetInputCursor returns the hardware cursor position relative to the dialog's
@@ -747,22 +680,7 @@ func (m *addVarDialogModel) ViewString() string {
 	ctx := displayengine.GetActiveContext()
 	contentW := m.innerWidth()
 	sInnerW := contentW - 2 // inner width of each bordered section
-
-	bgStyle := theme.ThemeSemanticStyle("{{|Dialog|}}")
-	selectedStyle := theme.ThemeSemanticStyle("{{|ItemFocused|}}")
-	subLabelStyle := theme.ThemeSemanticStyle("{{|HelpItem|}}")
-	sepChar := "─"
-	if !ctx.LineCharacters {
-		sepChar = "-"
-	}
-
-	// Heading
-	headingRaw := FormatMenuHeading(MenuHeadingParams{
-		AppName:        m.appName,
-		AppDescription: m.appDesc,
-	}, contentW)
-	headingText := strings.TrimRight(
-		ctx.Dialog.Padding(1, 2).Width(contentW).Render(theme.ToANSI(headingRaw, "")), "\n")
+	lay := m.layout()
 
 	// "Variable Name": an input section, focused while the focus is on it.
 	m.inputSection.SetSubFocused(m.focus == addVarFocusInput)
@@ -771,40 +689,9 @@ func (m *addVarDialogModel) ViewString() string {
 	m.inputSection.InvalidateCache()
 	varNameSection := strings.TrimRight(m.inputSection.ViewString(), "\n")
 
-	// "Available Variables" section — titled bordered box, thick border when focused
-	listFocused := m.focus == addVarFocusList
-	// Rows are a column short of the box, a margin on each side; the
-	// scrollbar is on the box's border.
-	maxItemW := sInnerW - 2 // cursor(1) + space(1)
+	templatesSection := m.templates.render(sInnerW, lay.tplH, m.focus == addVarFocusTemplates, ctx)
+	stockSection := m.stock.render(sInnerW, lay.stockH, m.focus == addVarFocusStock, ctx)
 
-	// Compute max tag width for column alignment (tagged items only).
-	maxLabelW := 0
-	for _, item := range m.items {
-		if item.tag != "" {
-			if w := lipgloss.Width(item.tag); w > maxLabelW {
-				maxLabelW = w
-			}
-		}
-	}
-	if maxLabelW > maxItemW-4 {
-		maxLabelW = maxItemW - 4
-	}
-
-	// Compute scroll metrics for the scrollbar / scroll indicator.
-	totalRows := 0
-	offsetRows := 0
-	for i, item := range m.items {
-		r := 1
-		if item.subLabel != "" {
-			r = 2
-		}
-		if i < m.offset {
-			offsetRows += r
-		}
-		totalRows += r
-	}
-
-	// Button row rendered first so we can derive the available section height budget.
 	avBtnSpecs := m.buttons.ApplySpinner([]displayengine.ButtonSpec{
 		{Text: "Create", Active: m.focus == addVarFocusInput || m.focus == addVarFocusCreate || m.buttons.IsProcessingID("Create"), ZoneID: "Create"},
 		{Text: "Cancel", Active: m.focus == addVarFocusCancel || m.buttons.IsProcessingID("Cancel"), ZoneID: "Cancel"},
@@ -812,89 +699,7 @@ func (m *addVarDialogModel) ViewString() string {
 	})
 	buttonRow := strings.TrimRight(displayengine.RenderCenteredButtonsCtx(contentW, ctx, avBtnSpecs...), "\n")
 
-	// Size the available section to fill all remaining space above the buttons.
-	buttonRowH := lipgloss.Height(buttonRow)
-	headingH := lipgloss.Height(headingText)
-	varNameH := lipgloss.Height(varNameSection)
-	titleBudget2 := m.height - 2 - headingH - varNameH - buttonRowH - 2
-	useLarge2, _ := displayengine.DecideLargeTitleBar(ctx.LargeTitleBars, titleBudget2, 3)
-	largeTitleOverhead := 0
-	if useLarge2 {
-		largeTitleOverhead = displayengine.LargeTitleBarOverhead
-	}
-	// Sync with recalc() logic:
-	// availableTargetH is the total physical height of the "Available Variables" box.
-	// We subtract outer borders (2), large titlebar extra rows, heading, var name box, and buttons.
-	availableTargetH := m.height - 2 - largeTitleOverhead - headingH - varNameH - buttonRowH
-	if availableTargetH < 3 {
-		availableTargetH = 3
-	}
-	// The logical item budget (m.maxVis) should always be exactly inner physical height.
-	m.maxVis = availableTargetH - 2
-	if m.maxVis < 1 {
-		m.maxVis = 1
-	}
-
-	var listLines []string
-	rowBudget := m.maxVis
-	for i := m.offset; i < len(m.items) && rowBudget > 0; i++ {
-		item := m.items[i]
-		if item.kind == addVarKindSeparator {
-			rowBudget--
-			sepW := sInnerW - 3 // the spaces either side, and the right margin
-			if sepW < 0 {
-				sepW = 0
-			}
-			listLines = append(listLines, bgStyle.Render(" "+strutil.Repeat(sepChar, sepW)+" "))
-			continue
-		}
-		itemRows := 1
-		if item.subLabel != "" {
-			itemRows = 2
-		}
-		if itemRows > rowBudget {
-			break
-		}
-		rowBudget -= itemRows
-
-		focused := i == m.cursor && listFocused
-		// tag as label column, item.label as value column; fall back to label-only when no tag.
-		label, value := item.tag, item.label
-		if item.tag == "" {
-			label, value = item.label, ""
-		}
-		listLines = append(listLines, RenderTwoColumnRow(
-			label, value,
-			i == m.cursor, focused,
-			maxLabelW, maxItemW, ctx,
-		))
-		if item.subLabel != "" {
-			sl := item.subLabel
-			if lipgloss.Width(sl) > maxItemW {
-				sl = displayengine.TruncateRight(sl, maxItemW)
-			}
-			slPad := maxItemW - lipgloss.Width(sl)
-			if slPad < 0 {
-				slPad = 0
-			}
-			slLine := "  " + sl + strutil.Repeat(" ", slPad) + " "
-			if focused {
-				listLines = append(listLines, displayengine.MaintainBackground(selectedStyle.Render(slLine), selectedStyle))
-			} else {
-				listLines = append(listLines, displayengine.MaintainBackground(subLabelStyle.Background(bgStyle.GetBackground()).Render(slLine), bgStyle))
-			}
-		}
-	}
-
-	var sbInfo displayengine.ScrollbarInfo
-	availableSection, sbInfo := RenderListInBorderedBox(
-		"Available Variables", listLines,
-		totalRows, m.maxVis, offsetRows,
-		sInnerW, availableTargetH, listFocused, ctx,
-	)
-	m.lastSbInfo = sbInfo
-
-	parts := []string{headingText, varNameSection, availableSection, buttonRow}
+	parts := []string{lay.heading, varNameSection, templatesSection, stockSection, buttonRow}
 	return displayengine.RenderDialogWithTypeAndWidgets("Add Variable", lipgloss.JoinVertical(lipgloss.Left, parts...), m.focused || m.TitleBarFocused(), m.height, displayengine.DialogTypeInfo, m.State())
 }
 
@@ -911,85 +716,14 @@ func (m *addVarDialogModel) Layers() []*lipgloss.Layer {
 func (m *addVarDialogModel) GetHitRegions(offsetX, offsetY int) []displayengine.HitRegion {
 	ctx := displayengine.GetActiveContext()
 	contentW := m.innerWidth()
+	lay := m.layout()
+	useLarge := lay.useLarge
 
-	headingRaw := FormatMenuHeading(MenuHeadingParams{AppName: m.appName, AppDescription: m.appDesc}, contentW)
-	headingH := lipgloss.Height(ctx.Dialog.Padding(1, 2).Width(contentW).Render(theme.ToANSI(headingRaw, "")))
-	varNameH := addVarInputBoxHeight
-	buttonRowH := displayengine.ButtonRowHeight(contentW, 0, displayengine.ButtonSpec{Text: "Create"}, displayengine.ButtonSpec{Text: "Cancel"}, displayengine.ButtonSpec{Text: "Exit"})
-
-	// Matches ViewString's titleBudget2/DecideLargeTitleBar call exactly, so a
-	// budget too tight to afford a large title bar downgrades identically
-	// here instead of assuming the large title bar always matches the raw
-	// config flag regardless of available space.
-	titleBudget := m.height - 2 - headingH - varNameH - buttonRowH - 2
-	useLarge, _ := displayengine.DecideLargeTitleBar(ctx.LargeTitleBars, titleBudget, 3)
-	largeTitleOverhead := 0
-	if useLarge {
-		largeTitleOverhead = displayengine.LargeTitleBarOverhead
-	}
-
-	// list starts at: outer border(1) + largeTitleOverhead + headingH + "Variable Name" section(3)
-	listTop := 1 + largeTitleOverhead + headingH + varNameH
-
-	listH := 0
-	rowBudget := m.maxVis
-	offsetRows := 0
-	for i, item := range m.items {
-		h := 1
-		if item.subLabel != "" {
-			h = 2
-		}
-		if i < m.offset {
-			offsetRows += h
-		}
-		if h > rowBudget {
-			break
-		}
-		rowBudget -= h
-		listH += h
-	}
-
-	// The name box (an input section) sits under the outer border, the
-	// large title bar's extra rows and the heading; its text row is below
-	// its top border.
-	inputTop := 1 + largeTitleOverhead + headingH
-	m.inputRelY = inputTop + 1
-
-	// Re-compute scrollbar info for hit regions so it matches exactly what was rendered.
-	totalRows := 0
-	for _, item := range m.items {
-		totalRows++
-		if item.subLabel != "" {
-			totalRows++
-		}
-	}
-	// Use exactly the same layout math as ViewString()
-	availableTargetH := m.height - 2 - largeTitleOverhead - headingH - varNameH - buttonRowH
-	if availableTargetH < 3 {
-		availableTargetH = 3
-	}
-
-	// Physical inner height: availableTargetH - 2 (borders)
-	innerH := availableTargetH - 2
-	if innerH < 1 {
-		innerH = 1
-	}
-	m.sbAbsTopY = offsetY + listTop + 1
-	// Use the physical inner height for hit regions to match RenderListInBorderedBox.
-	sbInfo := displayengine.ComputeScrollbarInfo(totalRows, innerH, offsetRows, innerH)
-	m.lastSbInfo = sbInfo
-
-	regions := m.inputSection.ExtraHitRegions(offsetX+1, offsetY+inputTop, displayengine.ZDialog)
-
-	regions = append(regions, ListBoxHitRegions(
-		"addvar_list_box", "addvar_list",
-		offsetX+1, offsetY+listTop,
-		contentW, innerH,
-		displayengine.ZDialog+5,
-		"Available Variables",
-		sbInfo,
-		nil,
-	)...)
+	// The name box's text row is below its top border.
+	m.inputRelY = lay.inputTop + 1
+	regions := m.inputSection.ExtraHitRegions(offsetX+1, offsetY+lay.inputTop, displayengine.ZDialog)
+	regions = append(regions, m.templates.hitRegions(offsetX+1, offsetY+lay.tplTop, contentW, displayengine.ZDialog+5)...)
+	regions = append(regions, m.stock.hitRegions(offsetX+1, offsetY+lay.stockTop, contentW, displayengine.ZDialog+5)...)
 
 	// Dialog background
 	regions = append(regions, displayengine.HitRegion{
@@ -1007,7 +741,7 @@ func (m *addVarDialogModel) GetHitRegions(offsetX, offsetY int) []displayengine.
 		},
 	})
 
-	btnH := displayengine.ButtonRowHeight(contentW, 0, displayengine.ButtonSpec{Text: "Create"}, displayengine.ButtonSpec{Text: "Cancel"}, displayengine.ButtonSpec{Text: "Exit"})
+	btnH := lay.btnH
 	buttonY := m.height - 1 - btnH
 	regions = append(regions, displayengine.HitRegion{
 		ID:     "addvar_buttons",

@@ -535,7 +535,7 @@ func (m *MenuModel) renderVariableHeightList() string {
 		// Too narrow a column beside the tag (a narrow side-by-side pane)
 		// would wrap the description a letter or two per line: it goes on
 		// its own lines below the tag instead, at the width under the tag.
-		stacked := m.variableHeight && item.Desc != "" && availableWidth < minDescBesideWidth
+		stacked := m.variableHeight && item.Desc != "" && availableWidth < MinDescBesideWidth
 		descWidth := availableWidth
 		if stacked {
 			descWidth = max(listContentWidth-totalGutterWidth-menuPrefixWidth, 1)
@@ -1280,6 +1280,6 @@ func focusedItemDesc(desc string) (focused string, ok bool) {
 	return "", false
 }
 
-// minDescBesideWidth is the narrowest description column a variable-height
-// list puts beside its tags; narrower, descriptions go below them.
-const minDescBesideWidth = 12
+// MinDescBesideWidth is the narrowest description column a list
+// puts beside its tags or names; narrower, descriptions go below them.
+const MinDescBesideWidth = 12

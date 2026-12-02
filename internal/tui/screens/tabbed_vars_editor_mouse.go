@@ -601,31 +601,59 @@ func (m *TabbedVarsEditorModel) showAddVarDialog() tea.Cmd {
 	type stockDef struct {
 		name string
 		help string
+		// alone: left out of Add All, with this note.
+		alone string
 	}
 	allStock := []stockDef{
-		{appUpper + "__CONTAINER_NAME", "Used in the container_name: section of your override."},
-		{appUpper + "__HOSTNAME", "Used in the hostname: section of your override."},
-		{appUpper + "__NETWORK_MODE", "Used in the network_mode: section of your override."},
-		{appUpper + "__RESTART", "Used in the restart: section of your override."},
-		{appUpper + "__TAG", "Used in the image: tag section of your override."},
+		{appUpper + "__CONTAINER_NAME", "Used in the container_name: section of your override.", ""},
+		{appUpper + "__HOSTNAME", "Used in the hostname: section of your override.", ""},
+		{appUpper + "__NETWORK_MODE", "Used in the network_mode: section of your override.", ""},
+		{appUpper + "__RESTART", "Used in the restart: section of your override.", ""},
+		{appUpper + "__TAG", "Used in the image: tag section of your override.", ""},
 	}
-	if appenv.IsAppBuiltIn(appUpper) && !editor.HasVariable(appUpper+"__ENABLED") {
-		allStock = append([]stockDef{{appUpper + "__ENABLED", "Creating this variable causes " + version.ApplicationName + " to manage this app with no override needed."}}, allStock...)
+	// ENABLED turns a user-defined app with a template into one DS2
+	// manages, so it's left out of Add All; the dialog offers a second Add
+	// All row with it (see newAddVarDialog).
+	if appenv.IsAppBuiltIn(appUpper) {
+		allStock = append(allStock, stockDef{appUpper + "__ENABLED",
+			"Creating this variable causes " + version.ApplicationName + " to manage this app with no override needed.",
+			"makes " + version.ApplicationName + " manage this app"})
 	}
 
 	var stockItems []addVarItem
 	addAllVars := make([]string, 0)
 	addAllDefaults := make(map[string]string)
+	// A stock variable staged for deletion is listed too; adding it brings
+	// its line back with the default (see envAddVarMsg).
 	for _, s := range allStock {
-		if !editor.HasVariable(s.name) {
-			defVal := tab.defaultVal(s.name)
-			stockItems = append(stockItems, addVarItem{
-				kind:     addVarKindStock,
-				name:     s.name,
-				label:    s.name,
-				subLabel: defVal,
-				help:     s.help,
-			})
+		if editor.HasKeptVariable(s.name) {
+			continue
+		}
+		defVal := tab.defaultVal(s.name)
+		var notes []string
+		if old, deleted := editor.DeletedVariableValue(s.name); deleted {
+			if old != defVal {
+				notes = append(notes, "deleted, was "+old)
+			} else {
+				notes = append(notes, "deleted")
+			}
+		}
+		if s.alone != "" {
+			notes = append(notes, s.alone)
+		}
+		note := ""
+		if len(notes) > 0 {
+			note = "(" + strings.Join(notes, ", ") + ")"
+		}
+		stockItems = append(stockItems, addVarItem{
+			kind:     addVarKindStock,
+			name:     s.name,
+			label:    s.name,
+			subLabel: defVal,
+			note:     note,
+			help:     s.help,
+		})
+		if s.alone == "" {
 			addAllVars = append(addAllVars, s.name)
 			addAllDefaults[s.name] = defVal
 		}
