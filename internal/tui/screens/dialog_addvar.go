@@ -82,6 +82,10 @@ type addVarDialogModel struct {
 	// exists reports whether a name is already in the file (not staged for
 	// deletion); Create reads "Go To" for one. Nil: nothing is.
 	exists func(name string) bool
+
+	// exitAction is Exit's confirmation: the editor's, which mentions unsaved
+	// changes. Nil: the standard one. Exit always asks.
+	exitAction func() tea.Cmd
 }
 
 // newAddVarDialog constructs the Add Variable dialog.
@@ -608,8 +612,13 @@ func (m *addVarDialogModel) createHelp() string {
 	return "Create the new variable with the entered name."
 }
 
+// confirmExit asks before quitting: the editor's question when opened
+// from it (see exitAction), else the standard one.
 func (m *addVarDialogModel) confirmExit() tea.Cmd {
-	return func() tea.Msg { return tui.QuitMsg{} }
+	if m.exitAction != nil {
+		return m.exitAction()
+	}
+	return tui.ConfirmExitAction()
 }
 
 func (m *addVarDialogModel) selectItem(l *addVarList, idx int) tea.Cmd {
@@ -733,6 +742,10 @@ func (m *addVarDialogModel) HelpText() string {
 }
 
 func (m *addVarDialogModel) SetFocused(f bool) { m.focused = f }
+
+// ClearProcessingState stops the button spinner; AppModel calls it when a
+// dialog this one opened closes (e.g. Exit's prompt, answered No).
+func (m *addVarDialogModel) ClearProcessingState() { m.buttons.Clear() }
 
 func (m *addVarDialogModel) Title() string { return "Add Variable" }
 
