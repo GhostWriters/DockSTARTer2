@@ -933,8 +933,8 @@ func (m *MenuModel) calculateLayout() {
 		maxListWidth = minWidth
 	}
 
-	// Always reserve one column for the scrollbar gutter (space when off, track/thumb when on).
-	// Maximized fills the maximum width; non-maximized is clamped between min and max.
+	// Maximized fills the maximum width; non-maximized is clamped between min
+	// and max. The scrollbar sits on the list's border, not beside it.
 	if m.maximized {
 		listWidth = maxListWidth
 	} else {
@@ -945,7 +945,6 @@ func (m *MenuModel) calculateLayout() {
 			listWidth = maxListWidth
 		}
 	}
-	listWidth -= ScrollbarGutterWidth
 	if listWidth < 1 {
 		listWidth = 1
 	}

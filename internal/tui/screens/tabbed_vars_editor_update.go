@@ -304,7 +304,8 @@ func (m *TabbedVarsEditorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					relX, relY := m.editorRelCoords(idx, msg.X, msg.Y)
 					slot, _ := m.paneSlotFor(idx)
 					editorW := m.paneContentWidth[slot] - layout.BorderWidth()
-					if relX < 0 || relY < 0 || relY >= m.paneEditorHeight[slot] || relX >= editorW {
+					onScrollbar := m.onPaneScrollbar(idx, relX, editorW)
+					if relX < 0 || relY < 0 || relY >= m.paneEditorHeight[slot] || (relX >= editorW && !onScrollbar) {
 						// Double-click on a pane's own border (not its
 						// content, which has its own double-click meaning --
 						// select word) is a shortcut for its Maximize
@@ -350,7 +351,7 @@ func (m *TabbedVarsEditorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			relX, relY := m.editorRelCoords(idx, msg.X, msg.Y)
 			slot, _ := m.paneSlotFor(idx)
 			editorW := m.paneContentWidth[slot] - layout.BorderWidth()
-			if relX >= 0 && relY >= 0 && relY < m.paneEditorHeight[slot] && relX < editorW {
+			if relX >= 0 && relY >= 0 && relY < m.paneEditorHeight[slot] && (relX < editorW || m.onPaneScrollbar(idx, relX, editorW)) {
 				m.editorIdle = false
 				var cmd tea.Cmd
 				m.tabs[idx].editor, cmd = m.tabs[idx].editor.Update(tea.MouseClickMsg{
@@ -988,9 +989,6 @@ func (m *TabbedVarsEditorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				loadCmds = append(loadCmds, m.tabs[i].editor.Focus())
 			} else {
 				m.tabs[i].editor.Blur()
-			}
-			m.tabs[i].editor.ScrollbarFunc = func(content string, total, visible, offset int, lineChars bool) string {
-				return displayengine.ApplyScrollbarColumn(content, total, visible, offset, lineChars, displayengine.GetActiveContext())
 			}
 			applyEditorTheme(&m.tabs[i].editor)
 			// Update tab metadata used by saveEnv and heading display

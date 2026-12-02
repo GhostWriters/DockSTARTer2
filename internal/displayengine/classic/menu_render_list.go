@@ -232,11 +232,17 @@ func (m *MenuModel) renderVariableHeightList() string {
 					sepChar = "━"
 				}
 			}
-			line := lineStyle.Render(strutil.Repeat(sepChar, listContentWidth))
+			// Flush with the left border (no left margin), the line runs to
+			// the right border too; otherwise it leaves a matching gap.
+			sepWidth := listContentWidth
+			if m.noLeftMargin {
+				sepWidth = maxWidth
+			}
+			line := lineStyle.Render(strutil.Repeat(sepChar, sepWidth))
 			if item.Tag != "" {
 				label := GetPlainText(item.Tag)
-				lead := min(2, listContentWidth)
-				fill := max(listContentWidth-lead-2-lipgloss.Width(label), 0)
+				lead := min(2, sepWidth)
+				fill := max(sepWidth-lead-2-lipgloss.Width(label), 0)
 				line = lineStyle.Render(strutil.Repeat(sepChar, lead) + " " + label + " " + strutil.Repeat(sepChar, fill))
 			}
 			renderedItems = append(renderedItems, line)
@@ -526,10 +532,21 @@ func (m *MenuModel) renderVariableHeightList() string {
 		} else {
 			descStr = RenderThemeText(item.Desc, dStyle)
 		}
-		wrapped := lipgloss.NewStyle().Width(availableWidth).Render(descStr)
+		// Too narrow a column beside the tag (a narrow side-by-side pane)
+		// would wrap the description a letter or two per line: it goes on
+		// its own lines below the tag instead, at the width under the tag.
+		stacked := m.variableHeight && item.Desc != "" && availableWidth < minDescBesideWidth
+		descWidth := availableWidth
+		if stacked {
+			descWidth = max(listContentWidth-totalGutterWidth-menuPrefixWidth, 1)
+		}
+		wrapped := lipgloss.NewStyle().Width(descWidth).Render(descStr)
 		lines := strings.Split(strings.TrimSuffix(wrapped, "\n"), "\n")
 		for k, l := range lines {
 			lines[k] = strings.TrimRight(l, " ")
+		}
+		if stacked {
+			lines = append([]string{""}, lines...)
 		}
 
 		// When VariableHeight is false (Uniform mode), strictly enforce 1-line per item.
@@ -616,7 +633,11 @@ func (m *MenuModel) renderVariableHeightList() string {
 		}
 
 		firstLine := prefixPadding + tagStr + nameClose + padding + lines[0]
-		indent := neutralStyle.Render(strutil.Repeat(" ", menuPrefixWidth+maxTagLen+minGap))
+		indentWidth := menuPrefixWidth + maxTagLen + minGap
+		if stacked {
+			indentWidth = menuPrefixWidth // under the tag
+		}
+		indent := neutralStyle.Render(strutil.Repeat(" ", indentWidth))
 		renderedItemLines := []string{firstLine}
 		for j := 1; j < len(lines); j++ {
 			renderedItemLines = append(renderedItemLines, indent+lines[j])
@@ -1258,3 +1279,7 @@ func focusedItemDesc(desc string) (focused string, ok bool) {
 	}
 	return "", false
 }
+
+// minDescBesideWidth is the narrowest description column a variable-height
+// list puts beside its tags; narrower, descriptions go below them.
+const minDescBesideWidth = 12

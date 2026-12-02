@@ -790,8 +790,9 @@ func (m *addVarDialogModel) ViewString() string {
 
 	// "Available Variables" section — titled bordered box, thick border when focused
 	listFocused := m.focus == addVarFocusList
-	// Always reserve one column for the scrollbar gutter so width is stable.
-	maxItemW := sInnerW - 2 // cursor(1) + space(1) + scrollbar appended by ApplyScrollbarColumnTracked(1)
+	// Rows are a column short of the box, a margin on each side; the
+	// scrollbar is on the box's border.
+	maxItemW := sInnerW - 2 // cursor(1) + space(1)
 
 	// Compute max tag width for column alignment (tagged items only).
 	maxLabelW := 0
@@ -857,7 +858,7 @@ func (m *addVarDialogModel) ViewString() string {
 		item := m.items[i]
 		if item.kind == addVarKindSeparator {
 			rowBudget--
-			sepW := sInnerW - displayengine.ScrollbarGutterWidth - 2
+			sepW := sInnerW - 3 // the spaces either side, and the right margin
 			if sepW < 0 {
 				sepW = 0
 			}
@@ -991,7 +992,7 @@ func (m *addVarDialogModel) GetHitRegions(offsetX, offsetY int) []displayengine.
 		innerH = 1
 	}
 	m.sbAbsTopY = offsetY + listTop + 1
-	// Use the physical inner height for hit regions to match ApplyScrollbarColumnTracked padding.
+	// Use the physical inner height for hit regions to match RenderListInBorderedBox.
 	sbInfo := displayengine.ComputeScrollbarInfo(totalRows, innerH, offsetRows, innerH)
 	m.lastSbInfo = sbInfo
 

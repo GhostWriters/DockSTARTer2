@@ -401,7 +401,7 @@ func (m *HelpDialogModel) ViewString() string {
 		if m.contextInfo.DocAppName != "" {
 			boxTitle = m.contextInfo.DocAppName + " Documentation"
 		}
-		docTextW := targetWidth - 1
+		docTextW := targetWidth
 		docLines := m.getDocLines(docTextW)
 		boxTotalLines = len(docLines)
 		boxTargetW = targetWidth
@@ -498,16 +498,6 @@ func (m *HelpDialogModel) ViewString() string {
 			scrollCtx.ContentBackground = displayengine.OutputConsoleStyle()
 		}
 
-		boxContent = displayengine.ApplyScrollbar(
-			&m.Scroll,
-			boxContent,
-			boxTotalLines,
-			boxTargetH-2,
-			boxOffset,
-			ctx.LineCharacters,
-			scrollCtx,
-		)
-
 		scrollBox = displayengine.RenderBorderedBoxCtx(
 			boxTitle,
 			boxContent,
@@ -520,6 +510,8 @@ func (m *HelpDialogModel) ViewString() string {
 			"TitleSubMenuFocused",
 			scrollCtx,
 		)
+		scrollBox = displayengine.ScrollbarOnBorder(&m.Scroll, scrollBox, true, true,
+			boxTotalLines, boxTargetH-2, boxOffset, ctx.LineCharacters, ctx.Dialog.GetBackground())
 
 		if m.Scroll.Info.Needed {
 			scrollPct := 0.0
@@ -703,9 +695,8 @@ func (m *HelpDialogModel) GetHitRegions(offsetX, offsetY int) []displayengine.Hi
 	})
 	// 3. displayengine.Scrollbar hit regions
 	if m.Scroll.Info.Needed && displayengine.IsScrollbarEnabled() {
-		// The scrollbar column is the last column of the doc box content area.
-		// If docBoxX is the left border, scrollbar is at docBoxX + width - 2.
-		regions = append(regions, m.Scroll.HitRegions(docBoxX+m.lastDocBoxW-2, docBoxY, displayengine.ZScreen+10, "Doc")...)
+		// The scrollbar is on the doc box's right border, its last column.
+		regions = append(regions, m.Scroll.HitRegions(docBoxX+m.lastDocBoxW-1, docBoxY, displayengine.ZScreen+10, "Doc")...)
 	}
 
 	// 4. Hyperlink hit regions

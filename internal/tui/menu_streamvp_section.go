@@ -54,9 +54,7 @@ func newStreamOutputSection(id string, box *ProgramBoxModel) *displayengine.Menu
 	m.ContentRenderer = func(contentWidth int) string {
 		ctx := displayengine.GetActiveContext()
 		// The content area uses the output tint; the border and scrollbar
-		// keep the session's own. With no scrollbar shown, its empty column
-		// takes the output's background so the content stays flush with
-		// the border.
+		// keep the session's own. The scrollbar sits on the right border.
 		output := displayengine.OutputConsoleStyle()
 		m.SetSectionOwnBackground(output)
 		outputBG := lipgloss.NewStyle().
@@ -64,13 +62,7 @@ func newStreamOutputSection(id string, box *ProgramBoxModel) *displayengine.Menu
 			Foreground(output.GetForeground())
 		box.sv.SetStyle(outputBG)
 
-		scrollCtx := ctx
-		sbInfo := displayengine.ComputeScrollbarInfo(box.sv.TotalLineCount(), box.sv.Height(), box.sv.YOffset(), box.sv.Height())
-		if !sbInfo.Needed || !displayengine.IsScrollbarEnabled() {
-			scrollCtx.ContentBackground = outputBG
-		}
 		viewportContent := displayengine.MaintainBackground(box.sv.View(), output)
-		viewportContent = displayengine.ApplyScrollbar(&box.Scroll, viewportContent, box.sv.TotalLineCount(), box.sv.Height(), box.sv.YOffset(), ctx.LineCharacters, scrollCtx)
 
 		viewportStyle := output.Padding(0, 0)
 		viewportStyle = displayengine.ApplyInnerBorderCtx(viewportStyle, box.focused, ctx)
@@ -79,8 +71,10 @@ func newStreamOutputSection(id string, box *ProgramBoxModel) *displayengine.Menu
 		borderedViewport := displayengine.InjectBorderFlags(
 			viewportStyle.Height(box.sv.Height()).Render(viewportContent),
 			ctx.BorderFlags, ctx.Border2Flags, false)
+		borderedViewport = displayengine.ScrollbarOnBorder(&box.Scroll, borderedViewport, true, false,
+			box.sv.TotalLineCount(), box.sv.Height(), box.sv.YOffset(), ctx.LineCharacters, viewportStyle.GetBorderRightBackground())
 
-		totalWidth := box.sv.Width() + displayengine.ScrollbarGutterWidth + 2
+		totalWidth := box.sv.Width() + 2
 		borderedViewport = strings.TrimSuffix(borderedViewport, "\n")
 		if box.Scroll.Info.Needed {
 			borderedViewport = borderedViewport + "\n" + displayengine.BuildScrollPercentBottomBorder(totalWidth, box.sv.ScrollPercent(), box.focused, ctx)
@@ -111,6 +105,7 @@ func newStreamOutputSection(id string, box *ProgramBoxModel) *displayengine.Menu
 		})
 
 		if displayengine.ActiveAppearance().Scrollbar && box.Scroll.Info.Needed {
+			// The right border column.
 			sbX := offsetX + layout.SingleBorder() + box.sv.Width()
 			sbTopY := offsetY + layout.SingleBorder()
 			regions = append(regions, box.Scroll.HitRegions(sbX, sbTopY, baseZ+20, "Output")...)
@@ -150,7 +145,7 @@ func newStreamOutputSection(id string, box *ProgramBoxModel) *displayengine.Menu
 	})
 
 	m.OnResize = func(width, height int) {
-		innerW := width - displayengine.ScrollbarGutterWidth - displayengine.GetLayout().BorderWidth()
+		innerW := width - displayengine.GetLayout().BorderWidth()
 		innerH := height - displayengine.GetLayout().BorderHeight()
 		box.sv.SetSize(innerW, innerH)
 		displayengine.SetActiveOutputWidth(innerW)

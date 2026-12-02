@@ -544,7 +544,7 @@ func (m *PanelModel) SetSize(width, totalTermHeight int) {
 	m.width = width
 	m.totalHeight = totalTermHeight
 
-	svWidth := width - ScrollbarGutterWidth
+	svWidth := width - panelSideWidth
 	SetActiveOutputWidth(svWidth) // publish width so compose bars reflow on resize
 	if oldWidth != width && width > 0 {
 		m.Sv.SetSize(svWidth, m.Sv.Height())
@@ -607,7 +607,7 @@ func (m PanelModel) GetInputCursor() (relX, relY int, shape tea.CursorShape, ok 
 	}
 	vpH := m.PanelHeight - 4
 	relY = vpH + 2
-	relX = 1 + m.Input.CursorColumn()
+	relX = panelSideWidth/2 + 1 + m.Input.CursorColumn() // panel side, input box border
 	if m.Input.IsOverwrite() {
 		shape = tea.CursorBlock
 	} else {

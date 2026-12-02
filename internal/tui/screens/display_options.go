@@ -268,7 +268,7 @@ func (s *DisplayOptionsScreen) initMenus() {
 	// suggested options.
 	s.themeMenu.SetTitleControls([]displayengine.TitleControl{
 		{Label: "Find", Key: 'f', Checked: func() bool { return s.themeFindShown }, Help: "Show or hide the theme search box"},
-		{Label: "Load Defaults", Key: 'd', Checked: func() bool { return s.loadThemeDefaults }, Help: "Turn Load Defaults on or off"},
+		{Label: "Load Defaults", Short: "Defaults", Key: 'd', Checked: func() bool { return s.loadThemeDefaults }, Help: "Turn Load Defaults on or off"},
 	})
 	s.themeMenu.SetFooterBar(&displayengine.FooterBar{
 		Status: func() (string, string) { return foundStatus(s.themeFound) },

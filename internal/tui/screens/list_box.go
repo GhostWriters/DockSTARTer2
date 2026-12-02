@@ -93,17 +93,13 @@ func RenderListInBorderedBox(
 	focused bool,
 	ctx displayengine.StyleContext,
 ) (string, displayengine.ScrollbarInfo) {
-	// Use the actual physical inner height (targetH - 2) for scrollbar geometry
-	// and padding, ensuring the gutter column always spans the full box.
+	// Scrollbar geometry uses the actual physical inner height (targetH - 2);
+	// the scrollbar is drawn on the box's right border.
 	innerH := targetH - 2
 	if innerH < 1 {
 		innerH = 1
 	}
-	listContent, sbInfo := displayengine.ApplyScrollbarColumnTracked(
-		strings.Join(listLines, "\n"),
-		totalRows, innerH, offsetRows,
-		ctx.LineCharacters, ctx,
-	)
+	listContent := strings.Join(listLines, "\n")
 
 	titleTag := "TitleSubMenu"
 	if focused {
@@ -114,6 +110,9 @@ func RenderListInBorderedBox(
 		title, listContent, sInnerW, targetH, focused, true, true,
 		ctx.SubmenuTitleAlign, titleTag, ctx,
 	), "\n")
+	var sb displayengine.Scrollbar
+	section = displayengine.ScrollbarOnBorder(&sb, section, true, true, totalRows, innerH, offsetRows, ctx.LineCharacters, ctx.Dialog.GetBackground())
+	sbInfo := sb.Info
 
 	if sbInfo.Needed {
 		scrollPct := 0.0
@@ -172,13 +171,12 @@ func ListBoxHitRegions(
 		return regions
 	}
 
-	// Inner content rows (excluding left border and scrollbar column).
-	// contentW = boxW - 2. Scrollbar is the last column of content.
+	// Inner content rows (between the borders; the scrollbar is on the right one).
 	regions = append(regions, displayengine.HitRegion{
 		ID:     contentID,
 		X:      boxX + 1,
 		Y:      boxY + 1,
-		Width:  boxW - 3, // excludes borders and the 1-char scrollbar
+		Width:  boxW - 2, // excludes the borders
 		Height: contentH,
 		ZOrder: baseZ + 5,
 		Label:  label,
@@ -187,13 +185,13 @@ func ListBoxHitRegions(
 
 	// Scrollbar hits (detailed targets for up/down/track/thumb)
 	if info.Needed {
-		sbX := boxX + boxW - 2 // column inside the right border
+		sbX := boxX + boxW - 1 // the right border
 		regions = append(regions, displayengine.ScrollbarHitRegions(boxID, sbX, boxY+1, info, baseZ, label)...)
 	} else {
 		// Generic fallback if scrollbar is not needed or not yet computed
 		regions = append(regions, displayengine.HitRegion{
 			ID:     boxID,
-			X:      boxX + boxW - 2,
+			X:      boxX + boxW - 1,
 			Y:      boxY + 1,
 			Width:  1,
 			Height: contentH,

@@ -245,7 +245,8 @@ func (m *MenuModel) renderView() string {
 	listStyle = ApplyInnerBorder(listStyle, m.focused, ctx.LineCharacters)
 	listStyle = listStyle.BorderBottom(false)
 	borderedList := InjectBorderFlags(listStyle.Render(listView), styles.BorderFlags, styles.Border2Flags, false)
-	totalWidth := m.list.Width() + ScrollbarGutterWidth + 2
+	borderedList = ScrollbarOnBorder(&m.Scroll, borderedList, true, false, m.Scroll.Info.TotalItems, m.Layout.ViewportHeight, m.ViewStartY, ctx.LineCharacters, listStyle.GetBorderRightBackground())
+	totalWidth := m.list.Width() + 2
 	borderedList = strings.TrimSuffix(borderedList, "\n")
 
 	// 3. Add bottom border (AE or Scroll Percent)
@@ -382,7 +383,60 @@ func (m *MenuModel) MinHeight() int {
 	return base
 }
 
+// renderBorderWithTitle draws content in this menu's titled box at
+// contentWidth. A title too wide for that would grow the box past it, over
+// whatever sits beside it: the title controls' labels are shortened, the
+// widest first and a step at a time (see titleControlStep), until it fits.
 func (m *MenuModel) renderBorderWithTitle(content string, contentWidth int, targetHeight int, focused bool, rounded bool, titleTag string) string {
+	m.titleControlStep = nil
+	out := m.renderTitledBox(content, contentWidth, targetHeight, focused, rounded, titleTag)
+	if len(m.titleControls) == 0 {
+		return out
+	}
+	m.titleControlStep = make([]int, len(m.titleControls))
+	ctx := GetActiveContext()
+	for boxTopWidth(out) > contentWidth+GetLayout().BorderWidth() {
+		widest, widestW := -1, 0
+		for i, c := range m.titleControls {
+			if nextTitleControlStep(c, m.titleControlStep[i]) < 0 {
+				continue
+			}
+			if w := WidthWithoutZones(titleControlLabel(c, m.titleControlStep[i], ctx, false)); w > widestW {
+				widest, widestW = i, w
+			}
+		}
+		if widest < 0 {
+			break // nothing left to shorten
+		}
+		m.titleControlStep[widest] = nextTitleControlStep(m.titleControls[widest], m.titleControlStep[widest])
+		out = m.renderTitledBox(content, contentWidth, targetHeight, focused, rounded, titleTag)
+	}
+	return out
+}
+
+// nextTitleControlStep returns the shortening step after step for c, or -1
+// when it can't shorten further. A control without a Short label goes
+// straight to its key letter.
+func nextTitleControlStep(c TitleControl, step int) int {
+	switch {
+	case step == titleControlFull && c.Short != "":
+		return titleControlShort
+	case step < titleControlKey:
+		return titleControlKey
+	}
+	return -1
+}
+
+// boxTopWidth returns the drawn width of box's first row.
+func boxTopWidth(box string) int {
+	if nl := strings.IndexByte(box, '\n'); nl >= 0 {
+		box = box[:nl]
+	}
+	return WidthWithoutZones(box)
+}
+
+// renderTitledBox is renderBorderWithTitle at the current titleControlStep.
+func (m *MenuModel) renderTitledBox(content string, contentWidth int, targetHeight int, focused bool, rounded bool, titleTag string) string {
 	align := GetActiveContext().DialogTitleAlign
 	if m.subMenuMode {
 		align = GetActiveContext().SubmenuTitleAlign
@@ -490,7 +544,24 @@ func (m *MenuModel) viewSubMenu() string {
 		innerParts = append(innerParts, m.header.ViewString())
 	}
 
-	// Render core list with scrollbar (or flow layout if flowMode is set)
+	// The list or flow content starts below what's already stacked; its
+	// scrollbar goes on the right border beside just those rows (see below).
+	scrollRow := -1
+	if len(m.contentSections) == 0 && m.ContentRenderer == nil {
+		scrollRow = layout.SingleBorder()
+		if len(innerParts) > 0 {
+			scrollRow += lipgloss.Height(lipgloss.JoinVertical(lipgloss.Left, innerParts...))
+		}
+	}
+
+	// Borderless sections that hand their scrollbar to this box's border.
+	type handedScrollbar struct {
+		row   int
+		child *MenuModel
+	}
+	var handed []handedScrollbar
+
+	// Render core list (or flow layout if flowMode is set)
 	if len(m.contentSections) > 0 {
 		// A submenu that's itself sectioned (e.g. the Appearance Settings
 		// preview, composed of header/backdrop/help/strip leaf sections) --
@@ -499,8 +570,17 @@ func (m *MenuModel) viewSubMenu() string {
 		// joins each already-sized child's own rendering, same as
 		// viewWithSections does for the non-submenu dialog case.
 		var parts []string
+		row := layout.SingleBorder()
+		if len(innerParts) > 0 {
+			row += lipgloss.Height(lipgloss.JoinVertical(lipgloss.Left, innerParts...))
+		}
 		for _, sec := range m.contentSections {
-			parts = append(parts, sec.ViewString())
+			view := sec.ViewString()
+			if child, ok := sec.(*MenuModel); ok && child.borderScroll != nil {
+				handed = append(handed, handedScrollbar{row: row, child: child})
+			}
+			parts = append(parts, view)
+			row += lipgloss.Height(view)
 		}
 		content := lipgloss.JoinVertical(lipgloss.Left, parts...)
 		leftPad := layout.ContentSideMargin
@@ -561,6 +641,17 @@ func (m *MenuModel) viewSubMenu() string {
 		targetHeight = maxHeight
 	}
 	result := m.renderBorderWithTitle(combined, contentWidth, targetHeight, m.focusedSub || m.frameFocused, true, "Title")
+	m.lastBoxWidth = boxTopWidth(result)
+	if scrollRow >= 0 && m.Scroll.Info.Needed {
+		info := m.Scroll.Info
+		offset := min(max(m.ViewStartY, 0), max(info.TotalItems-info.VisibleItems, 0)) // as the renderers clamp it
+		result = ScrollbarOnBorderAt(&m.Scroll, result, scrollRow, info.Height, info.TotalItems, info.VisibleItems, offset, ctx.LineCharacters, ctx.Dialog.GetBackground())
+	}
+	for _, h := range handed {
+		if info := h.child.borderScroll.Info; info.Needed {
+			result = ScrollbarOnBorderAt(h.child.borderScroll, result, h.row, info.Height, info.TotalItems, info.VisibleItems, h.child.borderScrollOffset(), ctx.LineCharacters, ctx.Dialog.GetBackground())
+		}
+	}
 	// 3. The scroll percent on the list's bottom edge: the footer's top edge
 	// when there is one, else the bottom border, which also carries the
 	// footer bar.
@@ -652,8 +743,10 @@ func (m *MenuModel) renderPlainText(width int) string {
 	return rendered
 }
 
-// renderVerticalListBlock renders the core list content and applies the scrollbar.
-// This is the single source of truth for list viewport rendering.
+// renderVerticalListBlock renders the core list content and records the
+// scrollbar's geometry (m.Scroll.Info); the caller draws the scrollbar on the
+// list's right border (see ScrollbarOnBorder). This is the single source of
+// truth for list viewport rendering.
 func (m *MenuModel) renderVerticalListBlock(ctx StyleContext) string {
 	if m.loadingText != "" {
 		styles := GetStyles()
@@ -669,13 +762,14 @@ func (m *MenuModel) renderVerticalListBlock(ctx StyleContext) string {
 			Height(h).
 			Align(lipgloss.Center, lipgloss.Center).
 			Render(m.loadingText)
-		return ApplyScrollbar(&m.Scroll, centered, 0, h, 0, ctx.LineCharacters, ctx)
+		m.Scroll.Info = ScrollbarInfo{Height: h}
+		return centered
 	}
 
 	content := m.renderVariableHeightList()
 
-	// Ensure content is exactly ViewportHeight lines before applying the scrollbar,
-	// so the gutter column spans the full border box.
+	// Ensure content is exactly ViewportHeight lines, so the box (and the
+	// scrollbar on its border) spans the full viewport.
 	content = strings.TrimSuffix(content, "\n")
 	h := strings.Count(content, "\n") + 1
 	if h < m.Layout.ViewportHeight {
@@ -686,7 +780,8 @@ func (m *MenuModel) renderVerticalListBlock(ctx StyleContext) string {
 	if m.variableHeight {
 		total = m.lastScrollTotal
 	}
-	return ApplyScrollbar(&m.Scroll, content, total, m.Layout.ViewportHeight, m.ViewStartY, ctx.LineCharacters, ctx)
+	m.Scroll.Info = ComputeScrollbarInfo(total, m.Layout.ViewportHeight, m.ViewStartY, max(h, m.Layout.ViewportHeight))
+	return content
 }
 
 // RightMarginSuppressor is implemented by a content section that wants its

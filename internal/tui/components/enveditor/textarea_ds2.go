@@ -668,7 +668,8 @@ func (m *Model) handleMouseClick(msg tea.MouseClickMsg) {
 
 	// Check if click is on the scrollbar (last column of the viewport area)
 	if total > visible && msg.X >= scrollbarX {
-		if visible >= 3 {
+		// Two rows hold just the arrows; three or more add the track.
+		if visible >= 2 {
 			// Check up arrow
 			if msg.Y == 0 {
 				m.viewport.ScrollUp(1)

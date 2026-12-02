@@ -176,7 +176,7 @@ func helpHaloColor() color.Color {
 
 // docTextWidth is the column width the doc page's markdown is wrapped at,
 // exactly matching ViewString: the doc page fills the full usable width
-// (ViewString's targetWidth), less one column for the scrollbar.
+// (ViewString's targetWidth); its scrollbar is on the border.
 func (m *HelpDialogModel) docTextWidth() int {
 	availW, _ := displayengine.GetAvailableDialogSize(m.width, m.height, true)
 	if availW < 30 {
@@ -186,7 +186,7 @@ func (m *HelpDialogModel) docTextWidth() int {
 	if targetWidth < 20 {
 		targetWidth = 20
 	}
-	return targetWidth - 1
+	return targetWidth
 }
 
 func (m *HelpDialogModel) docInfo() (total int, visible int) {

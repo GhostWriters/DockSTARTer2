@@ -127,7 +127,7 @@ func (m *MenuModel) footerBarLine(width int, bottom, focused bool, pct string, c
 	// joinFooter).
 	reserved := max(tailW, WidthWithoutZones(style.Render("┤100%├"+strutil.Repeat(h, 2)+right)))
 	bar := m.footerBarControls()
-	pieces := titleControlPiecesFor(bar, ctx, false)
+	pieces := titleControlPiecesFor(bar, nil, ctx, false)
 	group, n := 0, 0
 	for _, p := range pieces {
 		w := WidthWithoutZones(p)
