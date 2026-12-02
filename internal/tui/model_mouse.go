@@ -103,7 +103,7 @@ func hitIDToPanelID(hitID string) string {
 
 	// 4b. Scrollable list regions in dialogs: map to displayengine.IDListPanel so wheel uses
 	// hover+displayengine.LayerWheelMsg routing instead of the focus-snap generic path.
-	if effectiveID == "setvalue_list" || effectiveID == "addvar_templates" || effectiveID == "addvar_stock" {
+	if effectiveID == "setvalue_list" || effectiveID == "addvar_templates" || effectiveID == "addvar_stock" || effectiveID == "addvar_manage" {
 		return displayengine.IDListPanel
 	}
 

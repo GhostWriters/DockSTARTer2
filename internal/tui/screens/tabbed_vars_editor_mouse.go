@@ -9,6 +9,7 @@ import (
 	"github.com/atotto/clipboard"
 
 	"DockSTARTer2/internal/appenv"
+	"DockSTARTer2/internal/constants"
 	"DockSTARTer2/internal/displayengine"
 	"DockSTARTer2/internal/tui"
 	"DockSTARTer2/internal/version"
@@ -601,7 +602,7 @@ func (m *TabbedVarsEditorModel) showAddVarDialog() tea.Cmd {
 	type stockDef struct {
 		name string
 		help string
-		// alone: left out of Add All, with this note.
+		// alone: left out of the All row, with this note.
 		alone string
 	}
 	allStock := []stockDef{
@@ -612,17 +613,24 @@ func (m *TabbedVarsEditorModel) showAddVarDialog() tea.Cmd {
 		{appUpper + "__TAG", "Used in the image: tag section of your override.", ""},
 	}
 	// ENABLED turns a user-defined app with a template into one DS2
-	// manages, so it's left out of Add All; the dialog offers a second Add
-	// All row with it (see newAddVarDialog).
+	// manages, so the All row leaves it out (see newAddVarDialog).
 	if appenv.IsAppBuiltIn(appUpper) {
 		allStock = append(allStock, stockDef{appUpper + "__ENABLED",
 			"Creating this variable causes " + version.ApplicationName + " to manage this app with no override needed.",
 			"makes " + version.ApplicationName + " manage this app"})
 	}
 
+	// The variables the app's template has: checking ENABLED checks those
+	// stock variables, as saving a managed app would add them anyway.
+	templateVars := map[string]string{}
+	if defFile, err := appenv.AppInstanceFile(context.Background(), tab.spec.App, constants.EnvFileName); err == nil && defFile != "" {
+		if vars, err := appenv.ListVars(defFile); err == nil {
+			templateVars = vars
+		}
+	}
+
 	var stockItems []addVarItem
 	addAllVars := make([]string, 0)
-	addAllDefaults := make(map[string]string)
 	// A stock variable staged for deletion is listed too; adding it brings
 	// its line back with the default (see envAddVarMsg).
 	for _, s := range allStock {
@@ -645,21 +653,22 @@ func (m *TabbedVarsEditorModel) showAddVarDialog() tea.Cmd {
 		if len(notes) > 0 {
 			note = "(" + strings.Join(notes, ", ") + ")"
 		}
+		_, inTemplate := templateVars[s.name]
 		stockItems = append(stockItems, addVarItem{
-			kind:     addVarKindStock,
-			name:     s.name,
-			label:    s.name,
-			subLabel: defVal,
-			note:     note,
-			help:     s.help,
+			kind:       addVarKindStock,
+			name:       s.name,
+			label:      s.name,
+			subLabel:   defVal,
+			note:       note,
+			help:       s.help,
+			inTemplate: inTemplate,
 		})
 		if s.alone == "" {
 			addAllVars = append(addAllVars, s.name)
-			addAllDefaults[s.name] = defVal
 		}
 	}
 
-	dlg := newAddVarDialog(tab.niceName, tab.description, templates, stockItems, addAllVars, addAllDefaults)
+	dlg := newAddVarDialog(tab.niceName, tab.description, templates, stockItems, addAllVars)
 	dlg.exists = editor.HasKeptVariable // the editor can't change while the dialog is open
 	return func() tea.Msg {
 		return displayengine.ShowDialogMsg{Dialog: dlg}

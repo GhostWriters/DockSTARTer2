@@ -825,7 +825,7 @@ func (m *TabbedVarsEditorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return nil
 		}
-	case envAddAllStockMsg:
+	case envAddStockVarsMsg:
 		if len(m.tabs) > 0 {
 			var cmds []tea.Cmd
 			for _, key := range msg.vars {

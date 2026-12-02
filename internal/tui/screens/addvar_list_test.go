@@ -11,8 +11,11 @@ import (
 	"DockSTARTer2/internal/displayengine"
 )
 
+// testStock is testAddVarDialog's stock variables and their defaults.
+var testStock = [][2]string{{"QBIT__CONTAINER_NAME", "'qbit'"}, {"QBIT__RESTART", "'unless-stopped'"}, {"QBIT__TAG", "'latest'"}}
+
 // testAddVarDialog returns an Add Variable dialog 100x40 with two templates
-// and, when withStock, three stock variables.
+// and, when withStock, the three testStock variables (an All row first).
 func testAddVarDialog(withStock bool) *addVarDialogModel {
 	tpls := []struct{ prefix, label, tag, help string }{
 		{"QBIT__", "QBIT__", "Generic", ""},
@@ -20,15 +23,13 @@ func testAddVarDialog(withStock bool) *addVarDialogModel {
 	}
 	var items []addVarItem
 	var all []string
-	defs := map[string]string{}
 	if withStock {
-		for _, s := range [][2]string{{"QBIT__CONTAINER_NAME", "'qbit'"}, {"QBIT__RESTART", "'unless-stopped'"}, {"QBIT__TAG", "'latest'"}} {
+		for _, s := range testStock {
 			items = append(items, addVarItem{kind: addVarKindStock, name: s[0], label: s[0], subLabel: s[1]})
 			all = append(all, s[0])
-			defs[s[0]] = s[1]
 		}
 	}
-	m := newAddVarDialog("Qbit", "A test app", tpls, items, all, defs)
+	m := newAddVarDialog("Qbit", "A test app", tpls, items, all)
 	m.SetSize(100, 40)
 	m.SetFocused(true)
 	return m
@@ -49,16 +50,28 @@ func rowWith(rows []string, s string) int {
 	return -1
 }
 
+// stockIndex returns the stock list index of the variable named name.
+func stockIndex(t *testing.T, m *addVarDialogModel, name string) int {
+	t.Helper()
+	for i, it := range m.stock.items {
+		if it.name == name {
+			return i
+		}
+	}
+	t.Fatalf("no stock row %s", name)
+	return -1
+}
+
 func TestAddVarStockValueBesideName(t *testing.T) {
 	m := testAddVarDialog(true)
 	rows := viewRows(m)
-	for _, name := range []string{"QBIT__CONTAINER_NAME", "QBIT__RESTART", "QBIT__TAG"} {
-		i := rowWith(rows, name)
+	for _, s := range testStock {
+		i := rowWith(rows, s[0])
 		if i < 0 {
-			t.Fatalf("%s not drawn", name)
+			t.Fatalf("%s not drawn", s[0])
 		}
-		if !strings.Contains(rows[i], m.addAllDefaults[name]) {
-			t.Errorf("%s row %q lacks its value %s", name, rows[i], m.addAllDefaults[name])
+		if !strings.Contains(rows[i], s[1]) {
+			t.Errorf("%s row %q lacks its value %s", s[0], rows[i], s[1])
 		}
 	}
 	// The values line up after the widest name.
@@ -72,71 +85,146 @@ func TestAddVarStockValueBesideName(t *testing.T) {
 func TestAddVarDeletedNote(t *testing.T) {
 	m := newAddVarDialog("Qbit", "A test app", nil, []addVarItem{
 		{kind: addVarKindStock, name: "QBIT__HOSTNAME", label: "QBIT__HOSTNAME", subLabel: "'qbit'", note: "(deleted, was 'Old')"},
-	}, []string{"QBIT__HOSTNAME"}, map[string]string{"QBIT__HOSTNAME": "'qbit'"})
+	}, []string{"QBIT__HOSTNAME"})
 	m.SetSize(100, 40)
 	rows := viewRows(m)
 	i := rowWith(rows, "QBIT__HOSTNAME")
 	if i < 0 || !strings.Contains(rows[i], "'qbit'  (deleted, was 'Old')") {
 		t.Errorf("row %q lacks the value and its note", rows[max(i, 0)])
 	}
-	// Add All still adds the default, not the note.
-	if got := m.addAllDefaults["QBIT__HOSTNAME"]; got != "'qbit'" {
-		t.Errorf("Add All default %q", got)
+}
+
+func TestAddVarAllRowAndManagementBox(t *testing.T) {
+	// HOSTNAME is in the app's template; TAG isn't.
+	host := addVarItem{kind: addVarKindStock, name: "QBIT__HOSTNAME", label: "QBIT__HOSTNAME", subLabel: "'qbit'", note: "(deleted)", inTemplate: true}
+	tag := addVarItem{kind: addVarKindStock, name: "QBIT__TAG", label: "QBIT__TAG", subLabel: "'latest'"}
+	enabled := addVarItem{kind: addVarKindStock, name: "QBIT__ENABLED", label: "QBIT__ENABLED", subLabel: "'true'", note: "(makes DS2 manage this app)"}
+
+	m := newAddVarDialog("Qbit", "", nil, []addVarItem{host, tag, enabled}, []string{"QBIT__HOSTNAME", "QBIT__TAG"})
+	m.SetSize(120, 40)
+	// ENABLED is in the Management box, not the stock list.
+	if len(m.manage.items) != 1 || m.manage.items[0].name != "QBIT__ENABLED" {
+		t.Fatalf("Management items %+v; want ENABLED", m.manage.items)
+	}
+	all := &m.stock.items[0]
+	if all.kind != addVarKindAll || all.label != "All (0 of 2)" || all.checked || all.some {
+		t.Fatalf("first stock row %+v; want an unchecked All (0 of 2)", *all)
+	}
+	m.toggle(&m.stock, 0)
+	if vars, _ := m.checkedVars(); strings.Join(vars, ",") != "QBIT__HOSTNAME,QBIT__TAG" {
+		t.Errorf("All checked %v; want HOSTNAME and TAG", vars)
+	}
+	if !all.checked || all.some || all.label != "All (2 of 2)" {
+		t.Errorf("All row %+v; want checked, All (2 of 2)", *all)
+	}
+	m.toggle(&m.stock, stockIndex(t, m, "QBIT__TAG"))
+	if all.checked || !all.some || all.label != "All (1 of 2)" {
+		t.Errorf("All row %+v; want some checked, All (1 of 2)", *all)
+	}
+	if rows := viewRows(m); rowWith(rows, "[-] All (1 of 2)") < 0 && rowWith(rows, " - All (1 of 2)") < 0 {
+		t.Error("the All row doesn't show the some-checked mark")
+	}
+	m.toggle(&m.stock, 0) // checks the rest again
+	m.toggle(&m.stock, 0) // and unchecks them all
+	if m.checkedCount() != 0 {
+		t.Errorf("%d checked after unchecking All", m.checkedCount())
+	}
+
+	// Checking ENABLED also checks the stock variables the template has
+	// (HOSTNAME, not TAG), and disables the name box; unchecking it leaves
+	// them checked.
+	m.toggle(&m.manage, 0)
+	if vars, _ := m.checkedVars(); strings.Join(vars, ",") != "QBIT__ENABLED,QBIT__HOSTNAME" {
+		t.Errorf("checking ENABLED checked %v; want ENABLED and HOSTNAME", vars)
+	}
+	if got := m.createLabel(); got != "Add 2 Variables" || !m.templates.disabled {
+		t.Errorf("after checking ENABLED: label %q, templates disabled %v", got, m.templates.disabled)
+	}
+	rows := viewRows(m)
+	if man, stk := rowWith(rows, "Management"), rowWith(rows, "Stock Variables"); man < 0 || man > stk {
+		t.Errorf("Management at row %d, Stock Variables at %d; want Management above", man, stk)
+	}
+	m.toggle(&m.manage, 0)
+	if vars, _ := m.checkedVars(); strings.Join(vars, ",") != "QBIT__HOSTNAME" {
+		t.Errorf("unchecking ENABLED left %v; want HOSTNAME still checked", vars)
+	}
+	m.toggle(&m.stock, stockIndex(t, m, "QBIT__HOSTNAME"))
+
+	// Down from the Management box steps into the stock list, and Up steps
+	// back.
+	m.focus, m.manage.cursor = addVarFocusManage, 0
+	m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	if m.focus != addVarFocusStock || m.stock.cursor != 0 {
+		t.Fatalf("Down from Management: focus %d cursor %d; want the first stock row", m.focus, m.stock.cursor)
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+	if m.focus != addVarFocusManage {
+		t.Errorf("Up from the first stock row went to %d; want Management", m.focus)
+	}
+
+	// No All row for a single variable it would check, and no Management
+	// box without ENABLED.
+	m = newAddVarDialog("Qbit", "", nil, []addVarItem{tag}, []string{"QBIT__TAG"})
+	if len(m.stock.items) != 1 || m.stock.items[0].kind != addVarKindStock || len(m.manage.items) != 0 {
+		t.Errorf("stock %+v, Management %+v; want TAG alone, no Management", m.stock.items, m.manage.items)
+	}
+	m.SetSize(100, 30)
+	if rowWith(viewRows(m), "Management") >= 0 {
+		t.Error("an empty Management box is drawn")
 	}
 }
 
-func TestAddVarEnabledAddAllRows(t *testing.T) {
-	enabled := addVarItem{kind: addVarKindStock, name: "QBIT__ENABLED", label: "QBIT__ENABLED", subLabel: "'true'", note: "(makes DS2 manage this app)"}
-	tag := addVarItem{kind: addVarKindStock, name: "QBIT__TAG", label: "QBIT__TAG", subLabel: "'latest'"}
-
-	m := newAddVarDialog("Qbit", "", nil, []addVarItem{tag, enabled}, []string{"QBIT__TAG"}, map[string]string{"QBIT__TAG": "'latest'"})
-	// Add All, Add All + ENABLED, then TAG; no ENABLED row of its own.
-	if len(m.stock.items) != 3 || m.stock.items[1].kind != addVarKindAddAll || m.stock.items[2].name != "QBIT__TAG" {
-		t.Fatalf("stock items %+v; want Add All, Add All + ENABLED, TAG", m.stock.items)
-	}
-	added := func(idx int) []string {
-		cmd := m.selectItem(&m.stock, idx)
-		if cmd == nil {
-			t.Fatalf("row %d returned no command", idx)
-		}
-		msg, _ := cmd().(displayengine.CloseDialogMsg)
-		res, _ := msg.Result.(envAddAllStockMsg)
-		for _, v := range res.vars {
-			if _, ok := res.defaults[v]; !ok {
-				t.Errorf("no default for %s", v)
-			}
-		}
-		return res.vars
-	}
-	if got := added(0); strings.Join(got, ",") != "QBIT__TAG" {
-		t.Errorf("Add All added %v; want only QBIT__TAG", got)
-	}
-	if got := added(1); strings.Join(got, ",") != "QBIT__TAG,QBIT__ENABLED" {
-		t.Errorf("Add All + ENABLED added %v", got)
-	}
-	m.SetSize(100, 40)
-	if i := rowWith(viewRows(m), "Add All Stock Variables + QBIT__ENABLED"); i < 0 || !strings.Contains(viewRows(m)[i], enabled.note) {
-		t.Error("the Add All + ENABLED row lacks its note")
-	}
-
-	// The notes start in one column: the Add All row's and a deleted
-	// variable's.
-	m = newAddVarDialog("Qbit", "", nil, []addVarItem{
-		{kind: addVarKindStock, name: "QBIT__HOSTNAME", label: "QBIT__HOSTNAME", subLabel: "'qbit'", note: "(deleted)"},
-		tag, enabled,
-	}, []string{"QBIT__HOSTNAME", "QBIT__TAG"}, map[string]string{"QBIT__HOSTNAME": "'qbit'", "QBIT__TAG": "'latest'"})
-	m.SetSize(120, 40)
+func TestAddVarCheckingDisablesNameAndTemplates(t *testing.T) {
+	m := testAddVarDialog(true)
 	rows := viewRows(m)
-	a := strings.Index(rows[rowWith(rows, "+ QBIT__ENABLED")], "(")
-	b := strings.Index(rows[rowWith(rows, "QBIT__HOSTNAME")], "(")
-	if a < 0 || a != b {
-		t.Errorf("notes start at columns %d and %d; want one column", a, b)
+	m.GetHitRegions(0, 0)
+	m.Update(displayengine.LayerHitMsg{ID: m.stock.id, Button: tea.MouseLeft, X: 10, Y: rowWith(rows, "QBIT__RESTART")})
+
+	if vars, defaults := m.checkedVars(); strings.Join(vars, ",") != "QBIT__RESTART" || defaults["QBIT__RESTART"] != "'unless-stopped'" {
+		t.Fatalf("checked %v %v; want RESTART with its default", vars, defaults)
+	}
+	if got := m.input.Value(); got != "QBIT__" {
+		t.Errorf("checking changed the name to %q", got)
+	}
+	if !m.templates.disabled || m.focus != addVarFocusStock {
+		t.Errorf("templates disabled %v, focus %d; want disabled, the stock box", m.templates.disabled, m.focus)
+	}
+	if rows = viewRows(m); rowWith(rows, "uncheck the stock variables") < 0 || rowWith(rows, "Add 1 Variable") < 0 {
+		t.Error("the name box's note or the Add 1 Variable button isn't drawn")
 	}
 
-	// With only ENABLED missing, there's no Add All row.
-	m = newAddVarDialog("Qbit", "", nil, []addVarItem{enabled}, []string{}, map[string]string{})
-	if len(m.stock.items) != 1 || m.stock.items[0].kind != addVarKindStock {
-		t.Errorf("stock items %+v; want just the ENABLED row", m.stock.items)
+	// Tab, Up and clicks pass over the name box and templates.
+	for _, dir := range []int{+1, -1} {
+		m.focus = addVarFocusStock
+		m.cycleFocus(dir)
+		if m.focus == addVarFocusInput || m.focus == addVarFocusTemplates {
+			t.Errorf("Tab %+d went to %d", dir, m.focus)
+		}
+	}
+	m.focus, m.stock.cursor = addVarFocusStock, 0
+	m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+	if m.focus != addVarFocusStock {
+		t.Errorf("Up from the first stock row went to %d", m.focus)
+	}
+	m.Update(displayengine.LayerHitMsg{ID: addVarInputID + ".sinput", Button: tea.MouseLeft, X: 10, Y: 1})
+	if m.focus != addVarFocusStock {
+		t.Errorf("a click on the disabled name box moved the focus to %d", m.focus)
+	}
+
+	// Create adds the checked variables.
+	cmd := m.submit()
+	if cmd == nil {
+		t.Fatal("submit returned no command")
+	}
+	msg, _ := cmd().(displayengine.CloseDialogMsg)
+	if res, ok := msg.Result.(envAddStockVarsMsg); !ok || strings.Join(res.vars, ",") != "QBIT__RESTART" {
+		t.Errorf("submit result %+v; want RESTART added", msg.Result)
+	}
+
+	// Unchecking brings the name box and templates back.
+	m.toggle(&m.stock, stockIndex(t, m, "QBIT__RESTART"))
+	if m.templates.disabled || m.createLabel() != "Create" || rowWith(viewRows(m), "uncheck the stock variables") >= 0 {
+		t.Error("unchecking the last variable didn't bring the name box and templates back")
 	}
 }
 
@@ -191,7 +279,7 @@ func TestAddVarTwoBoxes(t *testing.T) {
 }
 
 func TestAddVarValueWrapsInItsColumn(t *testing.T) {
-	l := addVarList{items: []addVarItem{{kind: addVarKindStock, label: "N", subLabel: "aaaa bbbb cccc dddd eeee ffff"}}}
+	l := addVarList{items: []addVarItem{{kind: addVarKindTemplate, tag: "N", label: "aaaa bbbb cccc dddd eeee ffff"}}}
 	l.setWidth(22) // value column 22-3-1-2 = 16
 	lines, below := l.valueLines(l.items[0])
 	if below || len(lines) != 2 {
@@ -204,7 +292,7 @@ func TestAddVarValueWrapsInItsColumn(t *testing.T) {
 
 func TestAddVarValueBelowWhenNarrow(t *testing.T) {
 	l := addVarList{items: []addVarItem{{kind: addVarKindStock, label: "QBIT__CONTAINER_NAME", subLabel: "'qbit'"}}}
-	l.setWidth(30) // value column 30-3-20-2 = 5, under MinDescBesideWidth
+	l.setWidth(34) // value column 34-3-4-20-2 = 5 (after the checkbox), under MinDescBesideWidth
 	lines, below := l.valueLines(l.items[0])
 	if !below || len(lines) != 1 {
 		t.Fatalf("value lines %q below=%v; want 1 below", lines, below)
@@ -248,14 +336,13 @@ func TestAddVarArrowsCrossBoxes(t *testing.T) {
 	}
 }
 
-func TestAddVarRowClickPicksItsItem(t *testing.T) {
+func TestAddVarTemplateClickFillsTheName(t *testing.T) {
 	m := testAddVarDialog(true)
 	rows := viewRows(m)
 	m.GetHitRegions(0, 0)
-	y := rowWith(rows, "QBIT__RESTART")
-	m.Update(displayengine.LayerHitMsg{ID: m.stock.id, Button: tea.MouseLeft, X: 10, Y: y})
-	if got := m.input.Value(); got != "QBIT__RESTART" {
-		t.Errorf("click on the RESTART row set the name to %q", got)
+	m.Update(displayengine.LayerHitMsg{ID: m.templates.id, Button: tea.MouseLeft, X: 10, Y: rowWith(rows, "QBIT__PORT_")})
+	if got := m.input.Value(); got != "QBIT__PORT_" {
+		t.Errorf("click on the Port template set the name to %q", got)
 	}
 	if m.focus != addVarFocusInput {
 		t.Errorf("focus %d after picking; want the name box", m.focus)

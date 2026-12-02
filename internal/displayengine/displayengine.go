@@ -260,6 +260,9 @@ var (
 	BuildScrollPercentBottomBorder = classic.BuildScrollPercentBottomBorder
 	ButtonIDMatches                = classic.ButtonIDMatches
 	ButtonRowHeight                = classic.ButtonRowHeight
+	RenderCheckboxGlyph            = classic.RenderCheckboxGlyph
+	RenderSomeCheckedGlyph         = classic.RenderSomeCheckedGlyph
+	ResolveDisabledStyle           = classic.ResolveDisabledStyle
 	CenterText                     = classic.CenterText
 	CheckButtonHotkeys             = classic.CheckButtonHotkeys
 	ClearSemanticCache             = classic.ClearSemanticCache

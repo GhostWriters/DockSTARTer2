@@ -7,40 +7,74 @@ import (
 
 	"DockSTARTer2/internal/displayengine"
 	"DockSTARTer2/internal/strutil"
+	"DockSTARTer2/internal/theme"
 )
 
 // TwoColumnRow is one pre-built display row for a two-column list.
 // Build these with RenderTwoColumnRow, then pass the slice to RenderListInBorderedBox.
 type TwoColumnRow = string
 
-// RenderTwoColumnRow builds one row with a margin column (lining the cursor up
-// with an input box's prompt), a cursor indicator, a label column (with
-// hotkey on the first character), and an optional value column.
-// maxLabelW is the pre-computed max width of all label strings (for alignment).
-// maxItemW is the total usable content width (excluding the margin, cursor and space).
-func RenderTwoColumnRow(label, value string, cursor, focused bool, maxLabelW, maxItemW int, ctx displayengine.StyleContext) string {
-	bgStyle := displayengine.GetStyles().Dialog
-	neutralStyle := lipgloss.NewStyle().Background(bgStyle.GetBackground())
-	valStyle := displayengine.GetStyles().ItemNormal.Background(bgStyle.GetBackground())
-	if focused {
-		valStyle = displayengine.GetStyles().ItemFocused
-	}
+// TwoColumnRowOpts are a RenderTwoColumnRow row's optional parts.
+type TwoColumnRowOpts struct {
+	// Lead is drawn before the label (e.g. a checkbox); its width comes
+	// out of maxItemW.
+	Lead string
+	// Disabled draws the label and value in their disabled styles.
+	Disabled bool
+}
 
-	cursorStr := " "
-	if cursor {
-		cursorStr = ">"
+// listRowStyle returns a menu list's style for tag (e.g. "Tag", "TagKey",
+// "Item"): its Focused variant on the focused row, its disabled form (see
+// displayengine.ResolveDisabledStyle) on a disabled one, on the dialog's
+// background unless focused.
+func listRowStyle(tag string, focused, disabled bool) lipgloss.Style {
+	if focused {
+		tag += "Focused"
 	}
-	cursorRendered := neutralStyle.Render(" " + cursorStr + " ")
+	var st lipgloss.Style
+	if disabled {
+		st, _ = displayengine.ResolveDisabledStyle(tag)
+	} else {
+		st = theme.ThemeSemanticStyle("{{|" + tag + "|}}")
+	}
+	if !focused {
+		st = st.Background(displayengine.GetStyles().Dialog.GetBackground())
+	}
+	return st
+}
+
+// RenderTwoColumnRow builds one row of a dialog list in the menu lists'
+// styles: three blank columns (lining it up with an input box's text), a
+// label column (Tag, with TagKey on the first character), and an optional
+// value column (Item). The focused row uses the Focused styles; menu lists
+// show no cursor mark.
+// maxLabelW is the pre-computed max width of all label strings (for alignment).
+// maxItemW is the total usable content width (excluding the three columns).
+func RenderTwoColumnRow(label, value string, focused bool, maxLabelW, maxItemW int, opts TwoColumnRowOpts) string {
+	neutralStyle := lipgloss.NewStyle().Background(displayengine.GetStyles().Dialog.GetBackground())
+	valStyle := listRowStyle("Item", focused, opts.Disabled)
+	keyStyle := listRowStyle("TagKey", focused, opts.Disabled)
+	tagStyle := listRowStyle("Tag", focused, opts.Disabled)
+	renderLabel := func(label string) string {
+		r := []rune(label)
+		if len(r) == 0 {
+			return ""
+		}
+		return keyStyle.Render(string(r[0])) + tagStyle.Render(string(r[1:]))
+	}
+	maxItemW = max(maxItemW-lipgloss.Width(opts.Lead), 0)
+	maxLabelW = min(maxLabelW, maxItemW)
+
+	cursorRendered := neutralStyle.Render("   ") + opts.Lead
 
 	if value == "" {
-		// Label-only row (no tag column, e.g. a stock variable name or the
-		// "Add All Stock Variables" button): use the full item width, not
-		// maxLabelW, which only reflects tagged rows' narrower tag column.
+		// Label-only row (no value, e.g. the All row): use the full item
+		// width, not maxLabelW, which only reflects the label column.
 		if lipgloss.Width(label) > maxItemW {
 			label = displayengine.TruncateRight(label, maxItemW)
 		}
 		labelW := lipgloss.Width(label)
-		labelStr := displayengine.RenderHotkeyLabelCtx(label, focused, ctx)
+		labelStr := renderLabel(label)
 		trailW := maxItemW + 1 - 2 - labelW
 		if trailW < 0 {
 			trailW = 0
@@ -53,7 +87,7 @@ func RenderTwoColumnRow(label, value string, cursor, focused bool, maxLabelW, ma
 		label = displayengine.TruncateRight(label, maxLabelW)
 	}
 	labelW := lipgloss.Width(label)
-	labelStr := displayengine.RenderHotkeyLabelCtx(label, focused, ctx)
+	labelStr := renderLabel(label)
 	pad := maxLabelW - labelW
 	paddingStr := neutralStyle.Render(strutil.Repeat(" ", pad+2)) // align + 2-space gap
 
