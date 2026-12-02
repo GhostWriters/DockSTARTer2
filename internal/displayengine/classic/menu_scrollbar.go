@@ -186,130 +186,59 @@ func BuildPlainBottomBorder(totalWidth int, focused bool, ctx StyleContext) stri
 	return borderStyle.Render(border.BottomLeft + inner + border.BottomRight)
 }
 
-// BuildLabeledBottomBorderCtx constructs a bottom border line with a short label
-// on the LEFT side (e.g. "INS" or "OVR"), styled to match the box border.
-// totalWidth is the full visual width of the bordered box including side border chars.
-// The function selects border characters based on ctx.Type and ctx.LineCharacters.
+// LabeledBottomBorderSpan returns the columns, from the box's left edge, of
+// the left label BuildDualLabelBottomBorderCtx draws with its tees: after the
+// corner and one border character, the label's width plus a tee on each side.
+func LabeledBottomBorderSpan(label string) (x, width int) {
+	return 2, lipgloss.Width(label) + 2
+}
+
+// BuildLabeledBottomBorderCtx is BuildDualLabelBottomBorderCtx with only the
+// left label (e.g. "INS" or "OVR").
 func BuildLabeledBottomBorderCtx(totalWidth int, label string, focused bool, ctx StyleContext) string {
-	var border lipgloss.Border
-	var leftT, rightT string
+	return BuildDualLabelBottomBorderCtx(totalWidth, label, "", focused, ctx)
+}
 
+// labeledBottomBorderGlyphs returns the border and the tees around a bottom
+// border label: slanted for confirm dialogs and angled borders, otherwise
+// rounded; thick while focused.
+func labeledBottomBorderGlyphs(focused bool, ctx StyleContext) (border lipgloss.Border, leftT, rightT string) {
 	if !ctx.SquareBorder && (ctx.Type == DialogTypeConfirm || ctx.AngledBorder) {
-		// Slanted border variant used by the prompt dialog input box
-		if ctx.LineCharacters {
-			if focused {
-				border = SlantedThickBorder
-			} else {
-				border = SlantedBorder
-			}
-		} else {
-			if focused {
-				border = SlantedThickAsciiBorder
-			} else {
-				border = SlantedAsciiBorder
-			}
+		switch {
+		case ctx.LineCharacters && focused:
+			border = SlantedThickBorder
+		case ctx.LineCharacters:
+			border = SlantedBorder
+		case focused:
+			border = SlantedThickAsciiBorder
+		default:
+			border = SlantedAsciiBorder
 		}
 		if ctx.LineCharacters {
-			leftT = "┤"
-			rightT = "├"
-		} else {
-			leftT = "|"
-			rightT = "|"
+			return border, "┤", "├"
 		}
-	} else {
-		// Rounded border variant used by set-value / add-var input sections
-		if ctx.LineCharacters {
-			if focused {
-				border = ThickRoundedBorder
-			} else {
-				border = lipgloss.RoundedBorder()
-			}
-		} else {
-			if focused {
-				border = RoundedThickAsciiBorder
-			} else {
-				border = RoundedAsciiBorder
-			}
-		}
-		if ctx.LineCharacters {
-			if focused {
-				leftT = "┫"
-				rightT = "┣"
-			} else {
-				leftT = "┤"
-				rightT = "├"
-			}
-		} else {
-			if focused {
-				leftT = "H"
-				rightT = "H"
-			} else {
-				leftT = "+"
-				rightT = "+"
-			}
-		}
+		return border, "|", "|"
 	}
-
-	borderStyle := ctx.Border2Flags.Apply(lipgloss.NewStyle()).
-		Foreground(ctx.Border2Color).
-		Background(ctx.Dialog.GetBackground())
-	labelStyle := ctx.TagKey.Bold(true)
-
-	labelWidth := lipgloss.Width(label)
-	leftPadCnt := 1 // one border char before label connector
-	totalLabelWidth := 1 + labelWidth + 1
-	rightPadCnt := totalWidth - 2 - totalLabelWidth - leftPadCnt
-	if rightPadCnt < 0 {
-		rightPadCnt = 0
+	switch {
+	case ctx.LineCharacters && focused:
+		return ThickRoundedBorder, "┫", "┣"
+	case ctx.LineCharacters:
+		return lipgloss.RoundedBorder(), "┤", "├"
+	case focused:
+		return RoundedThickAsciiBorder, "H", "H"
+	default:
+		return RoundedAsciiBorder, "+", "+"
 	}
-
-	leftPart := borderStyle.Render(border.BottomLeft + strutil.Repeat(border.Bottom, max(0, leftPadCnt)))
-	leftConnector := borderStyle.Render(leftT)
-	rightConnector := borderStyle.Render(rightT)
-	rightPart := borderStyle.Render(strutil.Repeat(border.Bottom, max(0, rightPadCnt)) + border.BottomRight)
-	return lipgloss.JoinHorizontal(lipgloss.Bottom, leftPart, leftConnector, labelStyle.Render(label), rightConnector, rightPart)
 }
 
 // BuildDualLabelBottomBorderCtx constructs a bottom border line with an
-// optional label on the LEFT (e.g. "INS"/"OVR") and an optional label on the
-// RIGHT (e.g. "42%"). Pass an empty string for either one when that side
-// isn't needed -- e.g. a tiled pane's own bottom border carries only the
-// scroll % (leftLabel "") once INS/OVR moves to the shared middle box.
-// Uses rounded borders (for editor inner boxes, not confirm-style slanted borders).
+// optional label on the LEFT (e.g. "INS"/"OVR", see LabeledBottomBorderSpan)
+// and an optional label on the RIGHT (e.g. "42%"). Pass an empty string for
+// either one when that side isn't needed -- e.g. a tiled pane's own bottom
+// border carries only the scroll % once INS/OVR moves to the shared middle
+// box. totalWidth is the box's full width including its side borders.
 func BuildDualLabelBottomBorderCtx(totalWidth int, leftLabel, rightLabel string, focused bool, ctx StyleContext) string {
-	var border lipgloss.Border
-	if ctx.LineCharacters {
-		if focused {
-			border = ThickRoundedBorder
-		} else {
-			border = lipgloss.RoundedBorder()
-		}
-	} else {
-		if focused {
-			border = RoundedThickAsciiBorder
-		} else {
-			border = RoundedAsciiBorder
-		}
-	}
-
-	var leftT, rightT string
-	if ctx.LineCharacters {
-		if focused {
-			leftT = "┫"
-			rightT = "┣"
-		} else {
-			leftT = "┤"
-			rightT = "├"
-		}
-	} else {
-		if focused {
-			leftT = "H"
-			rightT = "H"
-		} else {
-			leftT = "|"
-			rightT = "|"
-		}
-	}
+	border, leftT, rightT := labeledBottomBorderGlyphs(focused, ctx)
 
 	borderStyle := ctx.Border2Flags.Apply(lipgloss.NewStyle()).
 		Foreground(ctx.Border2Color).

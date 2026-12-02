@@ -10,50 +10,48 @@ import (
 
 // ─── View ─────────────────────────────────────────────────────────────────────
 
-// SyncInputPrompt recomputes and persists the console input's Prompt string
-// (see the switch in ViewString, which this duplicates -- same
-// hit-region/render duplication tradeoff already accepted elsewhere in this
-// package). Needs a pointer receiver: ViewString/GetInputCursor are both
-// value-receiver methods, so a mutation made inside either only affects its
-// own throwaway copy, never AppModel.panel itself -- GetInputCursor's cursor
-// math then reads a stale Prompt that doesn't match what's actually
-// rendered. Call this (via a real *PanelModel, i.e. &AppModel.panel) once
-// per frame before either of those run.
+// SyncInputPrompt brings the Command box's input section up to date with the
+// panel: its focus, editing or idle state, whether a session locks it, its
+// title, and its prompt, which follows what's typed (!, !!) in the System
+// Console. Needs a pointer receiver and must run once per frame before
+// ViewString or GetInputCursor, both value-receiver methods (call it via
+// &AppModel.panel).
 func (m *PanelModel) SyncInputPrompt() {
-	// Resolved each frame, so the input follows the active theme.
-	m.applyInputStyles()
-	if m.SessionActive() {
-		return
+	sec := m.inputSection
+	sec.SetSubFocused(m.Focused && m.InputFocused)
+	sec.SetInputEditing(!m.inputIdle)
+	sec.SetDisabled(m.SessionActive())
+	title := "Command"
+	if m.PanelMode == "system" {
+		title = "Command (! = System command, !! = Elevated system command)"
 	}
-	// The prompt sits outside the field, which has a column each side:
-	// plain, or the focused-row brackets while focused but not editing.
-	outside, _, idle := m.inputStyles()
+	sec.SetTitle(title)
+	// In the System Console the prompt follows what's typed (! or !!); the
+	// section keeps the text still across them. The Console only shows >.
+	if m.PanelMode == "system" {
+		sec.SetInputPrompts(panelPrompt, panelShellPrompt, panelSudoPrompt)
+	} else {
+		sec.SetInputPrompts(panelPrompt)
+	}
 	typed := strings.TrimSpace(m.Input.Value())
+	var prompt string
 	switch {
-	case m.PanelMode == "system" && strings.HasPrefix(typed, "!!"):
-		m.Input.Prompt = RenderThemeText("{{|PromptSudo|}}!!>{{[-]}}", outside)
-	case m.PanelMode == "system" && strings.HasPrefix(typed, "!"):
-		m.Input.Prompt = RenderThemeText("{{|PromptShell|}} !>{{[-]}}", outside)
-	default:
-		m.Input.Prompt = RenderThemeText("{{|Prompt|}}  >{{[-]}}", outside)
-	}
-	m.Input.Prompt += m.inputSlots(outside, idle)[0]
-	// Matches the width ViewString draws the field at.
-	m.Input.SetWidth(max(m.width-panelSideWidth-2-m.Input.PromptWidth()-2, 1))
-}
-
-// inputSlots returns the columns either side of the input bar's field:
-// plain, or the focused-row brackets while focused but not editing.
-func (m PanelModel) inputSlots(outside lipgloss.Style, idle bool) [2]string {
-	ctx := GetActiveContext()
-	if idle && ctx.MenuBrackets {
-		open, closeCh := bracketGlyphs(ctx)
-		return [2]string{
-			RenderThemeText("{{[-]}}{{|TagBrackets|}}"+open+"{{[-]}}", outside),
-			RenderThemeText("{{[-]}}{{|TagBrackets|}}"+closeCh+"{{[-]}}", outside),
+	case m.SessionActive():
+		marker := lockedMarker
+		if !GetActiveContext().LineCharacters {
+			marker = lockedMarkerAscii
 		}
+		prompt = "{{|MarkerLocked|}}" + marker + " Session active — input locked{{[-]}}"
+	case m.PanelMode == "system" && strings.HasPrefix(typed, "!!"):
+		prompt = panelSudoPrompt
+	case m.PanelMode == "system" && strings.HasPrefix(typed, "!"):
+		prompt = panelShellPrompt
+	default:
+		prompt = panelPrompt
 	}
-	return [2]string{outside.Render(" "), outside.Render(" ")}
+	sec.SetInputPromptMarkup(prompt)
+	// The field's text changes outside the section (see updateInput).
+	sec.InvalidateCache()
 }
 
 func (m PanelModel) ViewString() string {
@@ -99,77 +97,16 @@ func (m PanelModel) ViewString() string {
 	}
 	vpView := strings.Join(logRows, "\n")
 
-	// Input box — a bordered submenu inside the panel's side borders.
-	inputBoxWidth := m.width - panelSideWidth
-	if m.SessionActive() {
-		m.Input.Placeholder = ""
-		st := m.Input.Styles()
-		st.Focused.Placeholder = SemanticRawStyle("MarkerLocked")
-		st.Blurred.Placeholder = SemanticRawStyle("MarkerLocked")
-		m.Input.SetStyles(st)
-		marker := lockedMarker
-		if !ctx.LineCharacters {
-			marker = lockedMarkerAscii
+	// The Command box: an input section (see SyncInputPrompt) between the
+	// panel's side borders, which run on past it; the panel has no bottom
+	// border.
+	var inputBox string
+	if hasInput {
+		rows := strings.Split(strings.TrimSuffix(m.inputSection.ViewString(), "\n"), "\n")
+		for i, row := range rows {
+			rows[i] = left + row + "\x1b[m" + right
 		}
-		// Consolidated lock marker and message into the Prompt for reliable styling
-		m.Input.Prompt = RenderThemeText("{{|MarkerLocked|}}"+marker+" Session active — input locked{{[-]}} ", inputFieldStyle(false, m.InputFocused && !m.SessionActive()))
-	} else {
-		m.Input.Placeholder = ""
-		st := m.Input.Styles()
-		st.Focused.Placeholder = lipgloss.NewStyle()
-		st.Blurred.Placeholder = lipgloss.NewStyle()
-		m.Input.SetStyles(st)
-		// Prompt is already set by SyncInputPrompt, called once per frame
-		// before ViewString (see its doc comment for why it can't be set
-		// here instead).
-	}
-	inputTitleTag := "TitleSubMenu"
-	if m.InputFocused {
-		inputTitleTag = "TitleSubMenuFocused"
-	}
-	inputTitle := "Command"
-	if m.PanelMode == "system" {
-		inputTitle = "Command (! = System command, !! = Elevated system command)"
-	}
-	// The field is drawn without the prompt, so its style stays off the
-	// prompt and the columns either side. The text scrolls within the
-	// field; the right column and the cursor take one each.
-	outside, field, idle := m.inputStyles()
-	prefix := m.Input.Prompt
-	prefixWidth := m.Input.PromptWidth()
-	m.Input.SetWidth(max(inputBoxWidth-2-prefixWidth-2, 1))
-	m.Input.Prompt = ""
-	// The cell under the terminal cursor has no style of its own.
-	view := MaintainBackground(m.Input.View(), field)
-	m.Input.Prompt = prefix
-	fieldWidth := max(inputBoxWidth-2-prefixWidth-1, 1)
-	inputContent := prefix + field.Width(fieldWidth).MaxWidth(fieldWidth).Render(view) + m.inputSlots(outside, idle)[1]
-	inputBox := RenderBorderedBoxCtx(
-		"{{|"+inputTitleTag+"|}}"+inputTitle+"{{[-]}}",
-		inputContent,
-		inputBoxWidth-2,
-		3,
-		m.InputFocused,
-		true,
-		true,
-		ctx.SubmenuTitleAlign,
-		inputTitleTag,
-		ctx,
-	)
-
-	// Inject INS/OVR label into the bottom-left of the Command section border.
-	modeLabel := "INS"
-	if m.Input.IsOverwrite() {
-		modeLabel = "OVR"
-	}
-	ibLines := strings.Split(inputBox, "\n")
-	if len(ibLines) > 0 {
-		ibLines[len(ibLines)-1] = BuildLabeledBottomBorderCtx(inputBoxWidth, modeLabel, m.InputFocused, ctx)
-		// The panel's sides run on past it; the panel has no bottom border.
-		for i, row := range ibLines {
-			ibLines[i] = left + row + "\x1b[m" + right
-		}
-		inputBox = strings.Join(ibLines, "\n")
+		inputBox = strings.Join(rows, "\n")
 	}
 
 	panelTitleStyle := SemanticRawStyle("PanelTitle")
@@ -230,3 +167,14 @@ func (m PanelModel) View() tea.View {
 
 // panelSideWidth is the columns the panel's side borders take from the log.
 const panelSideWidth = 2
+
+// panelInputBoxHeight is the Command box's height: a bordered row.
+const panelInputBoxHeight = 3
+
+// The Command box's prompts: the usual one, and the System Console's while
+// ! (a shell command) or !! (a sudo one) is typed (see SyncInputPrompt).
+const (
+	panelPrompt      = "{{|Prompt|}}>{{[-]}}"
+	panelShellPrompt = "{{|PromptShell|}}!>{{[-]}}"
+	panelSudoPrompt  = "{{|PromptSudo|}}!!>{{[-]}}"
+)

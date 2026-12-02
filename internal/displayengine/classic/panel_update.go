@@ -576,9 +576,7 @@ func (m PanelModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case sinput.PasteMsg, sinput.CutMsg, sinput.SelectAllMsg:
 		if m.InputEditing() {
-			var cmd tea.Cmd
-			m.Input, cmd = m.Input.Update(msg)
-			return m, cmd
+			return m, m.updateInput(msg)
 		}
 		return m, nil
 
@@ -591,7 +589,6 @@ func (m PanelModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.Expanded = false
 		}
 		m.SetSize(m.width, m.totalHeight)
-		m.applyInputStyles()
 		return m, nil
 
 	case PanelLinesMsg:
@@ -690,7 +687,7 @@ func (m PanelModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if msg.ID == IDConsoleInput && msg.Button == tea.MouseRight {
-			return m, ShowInputContextMenu(m.Input, msg.X, msg.Y, m.width, m.totalHeight)
+			return m, ShowInputContextMenu(*m.Input, msg.X, msg.Y, m.width, m.totalHeight)
 		}
 		if msg.ID == panelZoneID {
 			return m, func() tea.Msg { return TogglePanelMsg{} }
@@ -839,7 +836,12 @@ func (m PanelModel) updateInputFocused(msg tea.KeyPressMsg) (tea.Model, tea.Cmd)
 		return m, m.submitConsoleCommand(cmdStr)
 	}
 
-	var cmd tea.Cmd
-	m.Input, cmd = m.Input.Update(msg)
-	return m, cmd
+	return m, m.updateInput(msg)
+}
+
+// updateInput passes msg to the Command box's field and keeps the result.
+func (m *PanelModel) updateInput(msg tea.Msg) tea.Cmd {
+	inp, cmd := m.Input.Update(msg)
+	*m.Input = inp
+	return cmd
 }

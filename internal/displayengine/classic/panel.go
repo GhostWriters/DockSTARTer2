@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
@@ -90,8 +89,12 @@ type PanelModel struct {
 	InputFocused bool
 	// inputIdle marks the input bar focused but not editing (see
 	// InputEditing).
-	inputIdle    bool
-	Input        sinput.Model
+	inputIdle bool
+	// Input is the Command box's field, owned by inputSection (an input
+	// section like every other text box; see NewSinputSection), which
+	// draws it. A pointer, so every copy of the panel shares it.
+	Input        *sinput.Model
+	inputSection *MenuModel
 	history      []string // in-session command history, oldest first
 	historyIdx   int      // -1 = new command; >=0 = navigating history
 	historyDraft string   // saved in-progress text when navigating up
@@ -212,39 +215,18 @@ func panelRenderFn() func(string) string {
 // EditInput or Enter edits again, and Esc again leaves it.
 func (m PanelModel) InputEditing() bool { return m.InputFocused && !m.inputIdle }
 
-// inputStyles returns the input bar's styles: outside for the prompt and the
-// columns either side of the field, field for the field, and whether it's
-// focused but not editing, when the field is in the InputFieldFocused style.
-func (m PanelModel) inputStyles() (outside, field lipgloss.Style, idle bool) {
-	idle = m.Focused && m.InputFocused && m.inputIdle && !m.SessionActive()
-	outside = inputFieldStyle(false, false)
-	field = inputFieldStyle(false, m.Focused && m.InputEditing() && !m.SessionActive())
-	if idle {
-		field = inputFieldFocusedStyle()
-	}
-	return outside, field, idle
-}
-
-// applyInputStyles updates the sinput colours from the current theme.
-func (m *PanelModel) applyInputStyles() {
-	outside, field, _ := m.inputStyles()
-	tiStyles := textinput.DefaultStyles(true)
-	tiStyles.Focused.Prompt, tiStyles.Focused.Text = outside, field
-	tiStyles.Blurred.Prompt, tiStyles.Blurred.Text = outside, field
-	tiStyles.Cursor.Color = TextCursorColor()
-	m.Input.SetStyles(tiStyles)
-}
-
 // NewPanelModel creates a new console panel in the requested state.
 func NewPanelModel(panelMode string, connType string, clientIP string, sessionKey string) PanelModel {
-	ti := textinput.New()
-	ti.Prompt = "> "
-	inp := sinput.New(ti)
+	section, inp := NewSinputSection(IDConsoleInputBox, "Command", "")
+	section.SetInsOvrLabel(true)
+	inp.CharLimit = 0 // commands can be long
+	inp.Blur()
 
 	logSub, logUnsub := logger.SubscribeLogLines()
 	m := PanelModel{
 		Sv:                 streamvp.New(),
 		Input:              inp,
+		inputSection:       section,
 		historyIdx:         -1,
 		PanelMode:          panelMode,
 		connType:           connType,
@@ -256,7 +238,6 @@ func NewPanelModel(panelMode string, connType string, clientIP string, sessionKe
 		Expanded:           false,
 		replaceHeaderCount: -1,
 	}
-	m.applyInputStyles()
 	return m
 }
 
@@ -553,7 +534,8 @@ func (m *PanelModel) SetSize(width, totalTermHeight int) {
 		m.Sv.SetSize(svWidth, m.Sv.Height())
 	}
 
-	m.Input.SetWidth(width - 4)
+	// The Command box sits between the panel's side borders.
+	m.inputSection.SetSize(width-panelSideWidth, panelInputBoxHeight)
 
 	if m.Expanded {
 		if m.PanelHeight == 0 {
@@ -607,7 +589,7 @@ func (m PanelModel) GetInputCursor() (relX, relY int, shape tea.CursorShape, ok 
 	}
 	vpH := m.PanelHeight - 4
 	relY = vpH + 2
-	relX = panelSideWidth/2 + 1 + m.Input.CursorColumn() // panel side, input box border
+	relX = panelSideWidth/2 + m.inputSection.InputCursorX() // the box sits inside the panel's side
 	if m.Input.IsOverwrite() {
 		shape = tea.CursorBlock
 	} else {

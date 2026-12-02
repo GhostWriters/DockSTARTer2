@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"charm.land/bubbles/v2/key"
-	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
@@ -59,8 +58,10 @@ type addVarDialogModel struct {
 	appName string
 	appDesc string
 
-	input        sinput.Model
-	inputScreenX int
+	// input is the name field, owned by inputSection (an input section
+	// like every other text box; see NewSinputSection), which draws it.
+	input        *sinput.Model
+	inputSection *displayengine.MenuModel
 	inputRelY    int // row of input text within dialog (for hardware cursor)
 	items        []addVarItem
 	cursor       int
@@ -85,24 +86,20 @@ func newAddVarDialog(
 	addAllVars []string,
 	addAllDefaults map[string]string,
 ) *addVarDialogModel {
-	ti := textinput.New()
+	prefix := ""
 	if len(appName) > 0 {
-		prefix := strings.ToUpper(appName) + "__"
-		ti.Placeholder = prefix
-		ti.SetValue(prefix)
-		ti.CursorEnd()
+		prefix = strings.ToUpper(appName) + "__"
 	}
-	ti.CharLimit = 256
-	ti.Focus()
-
-	styles := displayengine.GetStyles()
-	bg := styles.Dialog.GetBackground()
-	tiStyles := textinput.DefaultStyles(true)
-	tiStyles.Focused.Prompt = styles.ItemNormal.Background(bg)
-	tiStyles.Focused.Text = styles.ItemNormal.Background(bg)
-	tiStyles.Blurred.Prompt = styles.ItemNormal.Background(bg)
-	tiStyles.Blurred.Text = styles.ItemNormal.Background(bg)
-	ti.SetStyles(tiStyles)
+	section, inp := displayengine.NewSinputSection(addVarInputID, "Variable Name", prefix)
+	section.SetInsOvrLabel(true)
+	section.SetInputHelp(&displayengine.HelpContext{
+		ScreenName: "Add Variable",
+		PageTitle:  "Editing",
+		PageText:   "Enter a name for the new environment variable.",
+		ItemText:   "Type the name and press Enter to create, or Esc to cancel.",
+	})
+	inp.Placeholder = prefix
+	inp.CharLimit = 256
 
 	var items []addVarItem
 	for _, t := range templates {
@@ -129,7 +126,8 @@ func newAddVarDialog(
 	m := &addVarDialogModel{
 		appName:        appName,
 		appDesc:        appDesc,
-		input:          sinput.New(ti),
+		input:          inp,
+		inputSection:   section,
 		items:          items,
 		focus:          addVarFocusInput,
 		addAllVars:     addAllVars,
@@ -178,9 +176,7 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		case m.focus == addVarFocusInput && displayengine.IsTypedText(msg):
 			// "." and "," are typed, not focus shortcuts, in the input.
-			var cmd tea.Cmd
-			m.input, cmd = m.input.Update(msg)
-			return m, cmd
+			return m, m.updateInput(msg)
 
 		case key.Matches(msg, displayengine.Keys.Tab), key.Matches(msg, displayengine.Keys.CycleTab):
 			m.cycleFocus(+1)
@@ -280,32 +276,31 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// the AppModel level.
 		if m.sbDrag.Dragging {
 			m.applySbDrag(msg.Y)
+			return m, nil
 		}
-		if m.input.IsSelecting() {
-			m.input.HandleDragTo(msg.X)
-		}
-		return m, nil
+		return m, m.updateSection(msg)
 
 	case tea.MouseReleaseMsg:
 		if m.sbDrag.Dragging {
 			m.sbDrag.StopDrag()
 			return m, nil
 		}
-		m.input.EndDrag()
-		return m, nil
+		return m, m.updateSection(msg)
 
 	case sinput.PasteMsg, sinput.CutMsg, sinput.SelectAllMsg:
-		var cmd tea.Cmd
-		m.input, cmd = m.input.Update(msg)
-		return m, cmd
+		return m, m.updateInput(msg)
 
 	case displayengine.LayerHitMsg:
 		if msg.Button == tea.MouseMiddle {
 			return m, nil
 		}
-		if msg.Button == tea.MouseLeft && strings.HasSuffix(msg.ID, "."+displayengine.IDInsOvr) {
-			m.input.ToggleOverwrite()
-			return m, nil
+		// The name box: clicks, drags, right-click and INS/OVR.
+		if strings.HasPrefix(msg.ID, addVarInputID+".") {
+			if msg.Button == tea.MouseLeft {
+				m.focus = addVarFocusInput
+				m.input.Focus()
+			}
+			return m, m.updateSection(msg)
 		}
 		if msg.Button == tea.MouseLeft && strings.HasSuffix(msg.ID, "."+displayengine.IDTitleWidgetClose) {
 			m.BlurTitleBar()
@@ -315,9 +310,6 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.Button == tea.MouseLeft && strings.HasSuffix(msg.ID, "."+displayengine.IDTitleWidgetHelp) {
 			m.BlurTitleBar()
 			return m, func() tea.Msg { return displayengine.TriggerHelpMsg{ScreenLevelOnly: true} }
-		}
-		if msg.Button == tea.MouseRight && msg.ID == "addvar_input" {
-			return m, displayengine.ShowInputContextMenu(m.input, msg.X, msg.Y, m.width, m.height)
 		}
 		// Hover focus from wheel routing: switch focus to list without selecting.
 		if msg.Button == displayengine.HoverButton && msg.ID == displayengine.IDListPanel {
@@ -337,12 +329,6 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if strings.HasSuffix(msg.ID, ".Exit") {
 				m.focus = addVarFocusExit
 				return m, m.buttons.SetProcessing("Exit", m.confirmExit())
-			}
-			if msg.ID == "addvar_input" {
-				m.focus = addVarFocusInput
-				m.input.Focus()
-				m.input.HandleClick(msg.X)
-				return m, nil
 			}
 			if msg.ID == "addvar_list" {
 				// Focus the list AND trigger selection on an actual item row.
@@ -381,12 +367,31 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	if m.focus == addVarFocusInput {
-		var cmd tea.Cmd
-		m.input, cmd = m.input.Update(msg)
-		return m, cmd
+		return m, m.updateInput(msg)
 	}
 
 	return m, nil
+}
+
+// addVarInputBoxHeight is the name box's height: a bordered row.
+const addVarInputBoxHeight = 3
+
+// addVarInputID is the name box's input section ID; its hit regions' IDs
+// start with it and a dot.
+const addVarInputID = "addvar_input"
+
+// updateInput passes msg to the name field and keeps the result.
+func (m *addVarDialogModel) updateInput(msg tea.Msg) tea.Cmd {
+	inp, cmd := m.input.Update(msg)
+	*m.input = inp
+	return cmd
+}
+
+// updateSection passes msg to the name box's input section, which handles
+// its clicks, drags, right-click and INS/OVR label.
+func (m *addVarDialogModel) updateSection(msg tea.Msg) tea.Cmd {
+	_, cmd := m.inputSection.Update(msg)
+	return cmd
 }
 
 func (m *addVarDialogModel) cycleFocus(dir int) {
@@ -635,9 +640,7 @@ func (m *addVarDialogModel) recalc() {
 	headingStyle := ctx.Dialog.Padding(1, 2).Width(contentW).Border(lipgloss.Border{})
 	headingH := lipgloss.Height(headingStyle.Render(theme.ToANSI(headingRaw, "")))
 
-	// "Variable Name" section height (Bordered box with title and labeled bottom border)
-	// Top border(1) + InputRow(1) + Bottom border(1) = 3
-	varNameH := 3
+	varNameH := addVarInputBoxHeight
 
 	// Buttons height
 	btnH := displayengine.ButtonRowHeight(contentW, 0, displayengine.ButtonSpec{Text: "Create"}, displayengine.ButtonSpec{Text: "Cancel"}, displayengine.ButtonSpec{Text: "Exit"})
@@ -727,7 +730,7 @@ func (m *addVarDialogModel) GetInputCursor() (relX, relY int, shape tea.CursorSh
 	if m.focus != addVarFocusInput || !m.input.Focused() {
 		return 0, 0, tea.CursorBar, false
 	}
-	relX = 3 + m.input.CursorColumn()
+	relX = 1 + m.inputSection.InputCursorX() // inside the dialog's border
 	relY = m.inputRelY
 	if m.input.IsOverwrite() {
 		shape = tea.CursorBlock
@@ -761,32 +764,12 @@ func (m *addVarDialogModel) ViewString() string {
 	headingText := strings.TrimRight(
 		ctx.Dialog.Padding(1, 2).Width(contentW).Render(theme.ToANSI(headingRaw, "")), "\n")
 
-	// "Variable Name" section — titled bordered box, thick border when focused
-	inputFocused := m.focus == addVarFocusInput
-	// The field's own style while typing into it (see
-	// displayengine.InputFieldStyle).
-	m.input.SetStyles(displayengine.InputTextStyles(inputFocused))
-	field := displayengine.InputFieldStyle(inputFocused)
-	inputContent := strings.TrimRight(ctx.Dialog.Padding(0, 1).Width(sInnerW).Render(
-		field.Width(max(sInnerW-2, 1)).Render(displayengine.MaintainBackground(m.input.View(), field))), "\n")
-	inputTitleTag := "TitleSubMenu"
-	if inputFocused {
-		inputTitleTag = "TitleSubMenuFocused"
-	}
-	varNameSection := strings.TrimRight(displayengine.RenderBorderedBoxCtx(
-		"Variable Name", inputContent, sInnerW, 0, inputFocused, true, true,
-		ctx.SubmenuTitleAlign, inputTitleTag, ctx,
-	), "\n")
-	// Inject INS/OVR label into the bottom-left of the Variable Name section border.
-	modeLabel := "INS"
-	if m.input.IsOverwrite() {
-		modeLabel = "OVR"
-	}
-	vnLines := strings.Split(varNameSection, "\n")
-	if len(vnLines) > 0 {
-		vnLines[len(vnLines)-1] = displayengine.BuildLabeledBottomBorderCtx(sInnerW+2, modeLabel, inputFocused, ctx)
-		varNameSection = strings.Join(vnLines, "\n")
-	}
+	// "Variable Name": an input section, focused while the focus is on it.
+	m.inputSection.SetSubFocused(m.focus == addVarFocusInput)
+	m.inputSection.SetSize(contentW, addVarInputBoxHeight)
+	// The field changes outside the section (templates, Focus/Blur).
+	m.inputSection.InvalidateCache()
+	varNameSection := strings.TrimRight(m.inputSection.ViewString(), "\n")
 
 	// "Available Variables" section — titled bordered box, thick border when focused
 	listFocused := m.focus == addVarFocusList
@@ -931,7 +914,7 @@ func (m *addVarDialogModel) GetHitRegions(offsetX, offsetY int) []displayengine.
 
 	headingRaw := FormatMenuHeading(MenuHeadingParams{AppName: m.appName, AppDescription: m.appDesc}, contentW)
 	headingH := lipgloss.Height(ctx.Dialog.Padding(1, 2).Width(contentW).Render(theme.ToANSI(headingRaw, "")))
-	varNameH := 3
+	varNameH := addVarInputBoxHeight
 	buttonRowH := displayengine.ButtonRowHeight(contentW, 0, displayengine.ButtonSpec{Text: "Create"}, displayengine.ButtonSpec{Text: "Cancel"}, displayengine.ButtonSpec{Text: "Exit"})
 
 	// Matches ViewString's titleBudget2/DecideLargeTitleBar call exactly, so a
@@ -966,11 +949,11 @@ func (m *addVarDialogModel) GetHitRegions(offsetX, offsetY int) []displayengine.
 		listH += h
 	}
 
-	// Input hit region: outer_border(1) + largeTitleOverhead + headingH + section_top_border(1)
-	inputY := 1 + largeTitleOverhead + headingH + 1
-	m.inputRelY = inputY
-	m.inputScreenX = offsetX + 1 + 1 + 1 + m.input.PromptWidth()
-	m.input.SetScreenTextX(m.inputScreenX)
+	// The name box (an input section) sits under the outer border, the
+	// large title bar's extra rows and the heading; its text row is below
+	// its top border.
+	inputTop := 1 + largeTitleOverhead + headingH
+	m.inputRelY = inputTop + 1
 
 	// Re-compute scrollbar info for hit regions so it matches exactly what was rendered.
 	totalRows := 0
@@ -996,35 +979,7 @@ func (m *addVarDialogModel) GetHitRegions(offsetX, offsetY int) []displayengine.
 	sbInfo := displayengine.ComputeScrollbarInfo(totalRows, innerH, offsetRows, innerH)
 	m.lastSbInfo = sbInfo
 
-	var regions []displayengine.HitRegion
-	regions = append(regions, displayengine.HitRegion{
-		ID:     "addvar_input",
-		X:      offsetX + 1,
-		Y:      offsetY + inputY,
-		Width:  contentW,
-		Height: 1,
-		ZOrder: displayengine.ZDialog + 10,
-		Label:  "Variable Name",
-		Help: &displayengine.HelpContext{
-			ScreenName: "Add Variable",
-			PageTitle:  "Editing",
-			PageText:   "Enter a name for the new environment variable.",
-			ItemText:   "Type the name and press Enter to create, or Esc to cancel.",
-		},
-	})
-	// INS/OVR hit region — bottom-left of the "Variable Name" section border.
-	// inputY = outer_border(1) + largeTitleOverhead + headingH + section_top_border(1); bottom border = inputY+1
-	insOvrY := 1 + largeTitleOverhead + headingH + 2
-	regions = append(regions, displayengine.HitRegion{
-		ID:     "addvar_dialog." + displayengine.IDInsOvr,
-		X:      offsetX + 2, // outer border(1) + section border corner(1)
-		Y:      offsetY + insOvrY,
-		Width:  3,
-		Height: 1,
-		ZOrder: displayengine.ZDialog + 15,
-		Label:  "INS/OVR",
-		Help:   &displayengine.HelpContext{ScreenName: "Add Variable", PageTitle: "Insert/Overwrite", PageText: "Toggle between insert and overwrite mode."},
-	})
+	regions := m.inputSection.ExtraHitRegions(offsetX+1, offsetY+inputTop, displayengine.ZDialog)
 
 	regions = append(regions, ListBoxHitRegions(
 		"addvar_list_box", "addvar_list",

@@ -108,8 +108,8 @@ func (m PanelModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 
 		if m.HasInputBox() {
 			// Input bar region (3 rows: top border + content + bottom border)
-			// Text X: panel side + input box left border + promptWidth
-			m.Input.SetScreenTextX(offsetX + panelSideWidth/2 + 1 + m.Input.PromptWidth())
+			// The box sits inside the panel's side.
+			m.Input.SetScreenTextX(m.inputSection.InputTextX(offsetX + panelSideWidth/2))
 			regions = append(regions, HitRegion{
 				ID:     IDConsoleInput,
 				X:      offsetX,
@@ -120,12 +120,14 @@ func (m PanelModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 				Label:  "Console Input",
 				Help:   inputHelp,
 			})
-			// INS/OVR hit region — bottom border of the input box.
+			// INS/OVR hit region — the label and its tees in the box's bottom
+			// border, inside the panel's side.
+			lx, lw := LabeledBottomBorderSpan("INS")
 			regions = append(regions, HitRegion{
 				ID:     IDPanel + "." + IDInsOvr,
-				X:      offsetX + panelSideWidth/2 + 1, // after the panel side and the box corner
+				X:      offsetX + panelSideWidth/2 + lx,
 				Y:      offsetY + 1 + vpH + 2,
-				Width:  3,
+				Width:  lw,
 				Height: 1,
 				ZOrder: ZPanel + 2,
 				Label:  "INS/OVR",

@@ -192,8 +192,9 @@ func (m *MenuModel) footerLabelRegion(offsetX, offsetY, zOrder int) []HitRegion 
 	if label == "" {
 		return nil
 	}
-	return []HitRegion{{ID: m.header.ID() + "." + IDInsOvr, X: offsetX + 2, Y: offsetY + m.footerBottomY,
-		Width: WidthWithoutZones(label), Height: 1, ZOrder: zOrder, Label: "Insert/Overwrite"}}
+	lx, lw := LabeledBottomBorderSpan(label)
+	return []HitRegion{{ID: m.header.ID() + "." + IDInsOvr, X: offsetX + lx, Y: offsetY + m.footerBottomY,
+		Width: lw, Height: 1, ZOrder: zOrder, Label: "Insert/Overwrite"}}
 }
 
 // footerBarHitRegions returns the last drawn footer bar's hit regions for a

@@ -254,6 +254,7 @@ var (
 	BuildInactiveTitleWidgets      = classic.BuildInactiveTitleWidgets
 	BuildInactiveTitleWidgetsFor   = classic.BuildInactiveTitleWidgetsFor
 	BuildLabeledBottomBorderCtx    = classic.BuildLabeledBottomBorderCtx
+	LabeledBottomBorderSpan        = classic.LabeledBottomBorderSpan
 	BuildPlainBottomBorder         = classic.BuildPlainBottomBorder
 	BuildScrollPercentBottomBorder = classic.BuildScrollPercentBottomBorder
 	ButtonIDMatches                = classic.ButtonIDMatches
