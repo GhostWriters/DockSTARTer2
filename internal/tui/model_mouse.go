@@ -37,8 +37,8 @@ func (m *AppModel) panelInteractionActive() bool {
 // specifically when this is true -- mouse activity elsewhere must not
 // affect it.
 func (m *AppModel) dialogInteractionActive() bool {
-	type sbDragger interface{ IsScrollbarDragging() bool }
-	if d, ok := m.dialog.(sbDragger); ok && d.IsScrollbarDragging() {
+	type dragger interface{ IsDragging() bool }
+	if d, ok := m.dialog.(dragger); ok && d.IsDragging() {
 		return true
 	}
 	return time.Since(m.lastDialogInteraction) < m.interactionWindow()
@@ -165,11 +165,23 @@ func (m *AppModel) handleMouseMsg(msg tea.MouseMsg) (tea.Model, tea.Cmd, bool) {
 		return m, nil, true
 	}
 
-	// 2. SCROLLBAR DRAG PRIORITY: If the active screen or dialog is dragging a scrollbar thumb
-	// it intercepts all mouse events (motion, release) until the drag ends.
-	type sbDragger interface{ IsScrollbarDragging() bool }
+	// 1c. CONSOLE INPUT TEXT DRAG: while a drag selects the Command box's
+	// text, its motion and release go to the panel, wherever the mouse is.
+	if m.panel.Input.IsSelecting() {
+		switch msg.(type) {
+		case tea.MouseMotionMsg, tea.MouseReleaseMsg:
+			updated, cmd := m.panel.Update(msg)
+			m.panel = updated.(displayengine.PanelModel)
+			return m, cmd, true
+		}
+	}
+
+	// 2. DRAG PRIORITY: If the active screen or dialog is dragging (a scrollbar
+	// thumb, a text selection, an editor line or gutter) it intercepts all
+	// mouse events (motion, release) until the drag ends.
+	type dragger interface{ IsDragging() bool }
 	if m.activeScreen != nil {
-		if d, ok := m.activeScreen.(sbDragger); ok && d.IsScrollbarDragging() {
+		if d, ok := m.activeScreen.(dragger); ok && d.IsDragging() {
 			updated, cmd := m.activeScreen.Update(msg)
 			if s, ok := updated.(ScreenModel); ok {
 				m.activeScreen = s
@@ -178,7 +190,7 @@ func (m *AppModel) handleMouseMsg(msg tea.MouseMsg) (tea.Model, tea.Cmd, bool) {
 		}
 	}
 	if m.dialog != nil {
-		if d, ok := m.dialog.(sbDragger); ok && d.IsScrollbarDragging() {
+		if d, ok := m.dialog.(dragger); ok && d.IsDragging() {
 			updated, cmd := m.dialog.Update(msg)
 			m.dialog = updated
 			return m, cmd, true

@@ -323,10 +323,11 @@ func (r *ContentRow) IsProcessing() bool {
 	return false
 }
 
-// IsScrollbarDragging reports true if any child is dragging its scrollbar.
-func (r *ContentRow) IsScrollbarDragging() bool {
+// IsDragging reports true if any child is dragging: a scrollbar thumb or
+// a text selection.
+func (r *ContentRow) IsDragging() bool {
 	for _, item := range r.items {
-		if d, ok := item.(interface{ IsScrollbarDragging() bool }); ok && d.IsScrollbarDragging() {
+		if d, ok := item.(interface{ IsDragging() bool }); ok && d.IsDragging() {
 			return true
 		}
 	}

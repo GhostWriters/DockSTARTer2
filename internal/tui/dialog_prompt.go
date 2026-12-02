@@ -169,9 +169,9 @@ func (m *promptDialogModel) GetHitRegions(offsetX, offsetY int) []displayengine.
 	return m.outer.GetHitRegions(offsetX, offsetY)
 }
 
-// IsScrollbarDragging contributes to the sbDragger interface for mouse motion forwarding
-func (m *promptDialogModel) IsScrollbarDragging() bool {
-	return m.outer.IsScrollbarDragging()
+// IsDragging contributes to the dragger interface for mouse motion forwarding
+func (m *promptDialogModel) IsDragging() bool {
+	return m.outer.IsDragging()
 }
 
 // HelpText returns help info

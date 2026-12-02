@@ -138,7 +138,7 @@ func (f *tabFrameSection) MatchesID(msgID string) bool {
 	return f.inner.MatchesID(msgID) || (f.top && f.frame.strip.OwnsID(msgID))
 }
 
-// ClearProcessingState, IsScrollbarDragging and HelpText pass through the
+// ClearProcessingState, IsDragging and HelpText pass through the
 // optional interfaces ContentColumn/ContentRow probe their items for.
 func (f *tabFrameSection) ClearProcessingState() {
 	if cp, ok := f.inner.(interface{ ClearProcessingState() }); ok {
@@ -146,9 +146,9 @@ func (f *tabFrameSection) ClearProcessingState() {
 	}
 }
 
-func (f *tabFrameSection) IsScrollbarDragging() bool {
-	d, ok := f.inner.(interface{ IsScrollbarDragging() bool })
-	return ok && d.IsScrollbarDragging()
+func (f *tabFrameSection) IsDragging() bool {
+	d, ok := f.inner.(interface{ IsDragging() bool })
+	return ok && d.IsDragging()
 }
 
 func (f *tabFrameSection) HelpText() string {

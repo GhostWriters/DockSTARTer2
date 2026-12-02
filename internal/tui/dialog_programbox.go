@@ -332,13 +332,14 @@ func (m *ProgramBoxModel) SetFocused(focused bool) {
 
 func (m *ProgramBoxModel) IsFocused() bool { return m.focused }
 
-// IsScrollbarDragging reports whether the viewport scrollbar thumb is being
-// dragged. m.Scroll is owned directly by ProgramBoxModel (shared via
-// closures with the viewport content section, see newStreamOutputSection),
-// not by any section's own Scroll field, so m.outer.IsScrollbarDragging()
-// -- which only recurses into sections' own Scroll -- can never see it.
-func (m *ProgramBoxModel) IsScrollbarDragging() bool {
-	return m.Scroll.Drag.Dragging || m.outer.IsScrollbarDragging()
+// IsDragging reports whether the viewport scrollbar thumb, or anything in
+// the outer menu, is being dragged. m.Scroll is owned directly by
+// ProgramBoxModel (shared via closures with the viewport content section,
+// see newStreamOutputSection), not by any section's own Scroll field, so
+// m.outer.IsDragging() -- which only recurses into sections -- can never
+// see it.
+func (m *ProgramBoxModel) IsDragging() bool {
+	return m.Scroll.Drag.Dragging || m.outer.IsDragging()
 }
 
 // FocusTitleBar, BlurTitleBar, TitleBarFocused implement displayengine.TitleBarFocusable

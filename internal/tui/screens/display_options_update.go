@@ -47,10 +47,12 @@ func (s *DisplayOptionsScreen) scrollableMenus() []**displayengine.MenuModel {
 	return []**displayengine.MenuModel{&s.themeMenu, &s.tintMenu, &s.overrideMenu, &s.optionsMenu}
 }
 
-// IsScrollbarDragging reports whether any sub-menu, or the preview panel's
-// own scrollbar, is currently dragging a scrollbar thumb.
-func (s *DisplayOptionsScreen) IsScrollbarDragging() bool {
-	return s.themeMenu.IsScrollbarDragging() || s.optionsMenu.IsScrollbarDragging() || s.tintMenu.IsScrollbarDragging() || s.previewScroll.Drag.Dragging
+// IsDragging reports whether any sub-menu, or the preview panel's
+// own scrollbar, is currently dragging a scrollbar thumb, or a Find box's
+// text is being drag-selected.
+func (s *DisplayOptionsScreen) IsDragging() bool {
+	return s.themeMenu.IsDragging() || s.optionsMenu.IsDragging() || s.tintMenu.IsDragging() || s.previewScroll.Drag.Dragging ||
+		s.selectingFindBox() != nil
 }
 
 // delegateToOuterMenu forwards msg to outerMenu generically (Tab-cycling,
@@ -140,7 +142,15 @@ func (s *DisplayOptionsScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// routes events via section-2 priority. Preview's scrollbar lives on the
 	// screen itself (previewScroll/previewViewport), not a MenuModel, so it's
 	// driven directly rather than through target.Update.
-	if s.IsScrollbarDragging() {
+	if box := s.selectingFindBox(); box != nil {
+		// A Find box's text drag: its motion and release go to the box.
+		switch msg.(type) {
+		case tea.MouseMotionMsg, tea.MouseReleaseMsg:
+			_, cmd := box.Update(msg)
+			return s, cmd
+		}
+	}
+	if s.IsDragging() {
 		if s.previewScroll.Drag.Dragging {
 			switch msg.(type) {
 			case tea.MouseMotionMsg, tea.MouseReleaseMsg:
@@ -153,7 +163,7 @@ func (s *DisplayOptionsScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else {
 			target := &s.themeMenu
 			for _, t := range s.scrollableMenus() {
-				if (*t).IsScrollbarDragging() {
+				if (*t).IsDragging() {
 					target = t
 					break
 				}

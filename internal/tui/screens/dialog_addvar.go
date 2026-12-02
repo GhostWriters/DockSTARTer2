@@ -563,7 +563,11 @@ func (m *addVarDialogModel) SetFocused(f bool) { m.focused = f }
 
 func (m *addVarDialogModel) Title() string { return "Add Variable" }
 
-func (m *addVarDialogModel) IsScrollbarDragging() bool { return m.draggingList() != nil }
+// IsDragging reports a drag in progress: a list's scrollbar thumb,
+// or a text selection in the name box.
+func (m *addVarDialogModel) IsDragging() bool {
+	return m.draggingList() != nil || m.input.IsSelecting()
+}
 
 func (m *addVarDialogModel) SetSize(w, h int) {
 	m.width = w

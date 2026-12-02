@@ -554,10 +554,11 @@ func (c *ContentColumn) IsProcessing() bool {
 	return false
 }
 
-// IsScrollbarDragging reports true if any child is dragging its scrollbar.
-func (c *ContentColumn) IsScrollbarDragging() bool {
+// IsDragging reports true if any child is dragging: a scrollbar thumb or
+// a text selection.
+func (c *ContentColumn) IsDragging() bool {
 	for _, item := range c.items {
-		if d, ok := item.(interface{ IsScrollbarDragging() bool }); ok && d.IsScrollbarDragging() {
+		if d, ok := item.(interface{ IsDragging() bool }); ok && d.IsDragging() {
 			return true
 		}
 	}

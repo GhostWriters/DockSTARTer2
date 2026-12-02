@@ -564,18 +564,19 @@ func (m *MenuModel) MarkScrollPending() tea.Cmd {
 	return scrollDoneCmd(m.id)
 }
 
-// IsScrollbarDragging reports whether the menu is currently processing a
-// scrollbar thumb drag. AppModel uses this to give the active screen drag
-// priority (model_mouse.go) -- mouse motion/release during a drag would
-// otherwise never reach Update(). Recurses into content sections: a plain
-// *MenuModel container has no scrollbar of its own, so the drag is
-// happening on a nested section's Scroll instead.
-func (m *MenuModel) IsScrollbarDragging() bool {
-	if m.Scroll.Drag.Dragging {
+// IsDragging reports whether the menu is currently processing a
+// drag: a scrollbar thumb, or an input section's text selection. AppModel
+// uses this to give the active screen drag priority (model_mouse.go) --
+// mouse motion/release during a drag would otherwise never reach Update().
+// Recurses into content sections: a plain *MenuModel container has no
+// scrollbar or input of its own, so the drag is happening in a nested
+// section instead.
+func (m *MenuModel) IsDragging() bool {
+	if m.Scroll.Drag.Dragging || (m.inputField != nil && m.inputField.IsSelecting()) {
 		return true
 	}
 	for _, sec := range m.contentSections {
-		if d, ok := sec.(interface{ IsScrollbarDragging() bool }); ok && d.IsScrollbarDragging() {
+		if d, ok := sec.(interface{ IsDragging() bool }); ok && d.IsDragging() {
 			return true
 		}
 	}

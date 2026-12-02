@@ -592,8 +592,8 @@ func (s *ServerOptionsScreen) TitleBarFocused() bool {
 	return s.outerMenu != nil && s.outerMenu.TitleBarFocused()
 }
 
-func (s *ServerOptionsScreen) IsScrollbarDragging() bool {
-	return s.settingsMenu.IsScrollbarDragging() || s.statusMenu.IsScrollbarDragging()
+func (s *ServerOptionsScreen) IsDragging() bool {
+	return s.settingsMenu.IsDragging() || s.statusMenu.IsDragging()
 }
 
 func (s *ServerOptionsScreen) HelpContext(maxWidth int) displayengine.HelpContext {

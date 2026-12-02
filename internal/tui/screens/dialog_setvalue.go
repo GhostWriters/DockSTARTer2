@@ -487,7 +487,11 @@ func (m *setValueDialogModel) HelpContext(maxWidth int) displayengine.HelpContex
 
 func (m *setValueDialogModel) SetFocused(f bool) { m.focused = f }
 
-func (m *setValueDialogModel) IsScrollbarDragging() bool { return m.sbDrag.Dragging }
+// IsDragging reports a drag in progress: the presets' scrollbar
+// thumb, or a text selection in the value box.
+func (m *setValueDialogModel) IsDragging() bool {
+	return m.sbDrag.Dragging || m.input.IsSelecting()
+}
 
 func (m *setValueDialogModel) applySbDrag(mouseY int) bool {
 	total := len(m.opts)
