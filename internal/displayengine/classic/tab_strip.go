@@ -23,6 +23,10 @@ type TabStrip struct {
 	// ActiveFocus, if set, limits the active tab's focus indicators to
 	// while it reports true -- for a strip that is its own Tab stop.
 	ActiveFocus func() bool
+	// ActiveStyled, if set, limits the active tab's focused title style to
+	// while it reports true -- for a strip standing in for a pane's title,
+	// focused only with its pane. Unset, the active tab is always styled.
+	ActiveStyled func() bool
 
 	scroll int // index of the leftmost visible tab
 }
@@ -38,7 +42,7 @@ func (t *TabStrip) marker(i int, ctx StyleContext) string {
 
 // styleTag returns tab i's title style tag.
 func (t *TabStrip) styleTag(i int) string {
-	if i == t.Active {
+	if i == t.Active && (t.ActiveStyled == nil || t.ActiveStyled()) {
 		return "TitleSubMenuFocused"
 	}
 	return "TitleSubMenu"

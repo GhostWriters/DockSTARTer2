@@ -96,11 +96,17 @@ func NewTabbedPanes(id string, labels []string, panes []*ContentColumn, layout s
 		}
 	}
 	t.Strip.Changed = t.paneChanged
-	t.Strip.ActiveFocus = func() bool { return !t.tiled() || t.stripFocused }
+	// Tiled, the strip's active tab follows the focused pane: it's marked
+	// while focus is anywhere in the panes, and each pane's own title is
+	// marked and styled focused only while focus is in that pane (as the
+	// tabbed vars editor draws its panes).
+	t.Strip.ActiveFocus = func() bool { return !t.tiled() || t.focused }
 	for i, label := range labels {
 		pane := i
+		focused := func() bool { return t.paneFocused(pane) && !t.stripFocused }
 		t.labels = append(t.labels, &TabStrip{ID: t.paneID(i), Labels: []string{label},
-			Changed: func(int) bool { return t.paneChanged(pane) }})
+			Changed:     func(int) bool { return t.paneChanged(pane) },
+			ActiveFocus: focused, ActiveStyled: focused})
 	}
 	t.effective = t.layout
 	for i := range t.panes {
