@@ -229,6 +229,10 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	var cmd tea.Cmd
 
 	switch msg := msg.(type) {
+	case tea.MouseMotionMsg:
+		m.HandleDragTo(msg.X) // only while a click started a drag
+		return m, nil
+
 	case tea.MouseReleaseMsg:
 		m.isSelecting = false
 		return m, nil

@@ -168,11 +168,11 @@ func (s *AppSelectionScreen) IsLoading() bool             { return !s.ready }
 func (s *AppSelectionScreen) GetHitRegions(x, y int) []displayengine.HitRegion {
 	return s.menu.GetHitRegions(x, y)
 }
-func (s *AppSelectionScreen) IsScrollbarDragging() bool { return s.menu.IsScrollbarDragging() }
-func (s *AppSelectionScreen) FocusTitleBar()            { s.menu.FocusTitleBar() }
-func (s *AppSelectionScreen) BlurTitleBar()             { s.menu.BlurTitleBar() }
-func (s *AppSelectionScreen) TitleBarFocused() bool     { return s.menu.TitleBarFocused() }
-func (s *AppSelectionScreen) EscapeAction() tea.Cmd     { return s.menu.EscapeAction() }
+func (s *AppSelectionScreen) IsDragging() bool      { return s.menu.IsDragging() }
+func (s *AppSelectionScreen) FocusTitleBar()        { s.menu.FocusTitleBar() }
+func (s *AppSelectionScreen) BlurTitleBar()         { s.menu.BlurTitleBar() }
+func (s *AppSelectionScreen) TitleBarFocused() bool { return s.menu.TitleBarFocused() }
+func (s *AppSelectionScreen) EscapeAction() tea.Cmd { return s.menu.EscapeAction() }
 
 // GetInputCursor implements tui.InputCursorProvider so the real hardware
 // cursor tracks the rename/add-instance text field, instead of a hand-drawn

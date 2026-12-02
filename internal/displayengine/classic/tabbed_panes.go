@@ -899,9 +899,10 @@ func (t *TabbedPanes) ClearProcessingState() {
 	}
 }
 
-func (t *TabbedPanes) IsScrollbarDragging() bool {
+// IsDragging reports whether any pane is dragging (see MenuModel.IsDragging).
+func (t *TabbedPanes) IsDragging() bool {
 	for _, p := range t.panes {
-		if p.IsScrollbarDragging() {
+		if p.IsDragging() {
 			return true
 		}
 	}

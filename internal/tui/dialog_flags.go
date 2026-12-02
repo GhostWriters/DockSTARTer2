@@ -271,9 +271,9 @@ func (d *FlagsToggleDialog) GetHitRegions(offsetX, offsetY int) []displayengine.
 	return d.outer.GetHitRegions(offsetX, offsetY)
 }
 
-// IsScrollbarDragging contributes to the sbDragger interface for mouse motion forwarding
-func (d *FlagsToggleDialog) IsScrollbarDragging() bool {
-	return d.outer.IsScrollbarDragging()
+// IsDragging contributes to the dragger interface for mouse motion forwarding
+func (d *FlagsToggleDialog) IsDragging() bool {
+	return d.outer.IsDragging()
 }
 
 // HelpText returns help info

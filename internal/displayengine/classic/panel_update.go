@@ -724,6 +724,11 @@ func (m PanelModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.SetSize(m.width, m.totalHeight)
 			return m, nil
 		}
+		if m.Input.IsSelecting() {
+			// The Command box's text drag ends.
+			_, cmd := m.inputSection.Update(msg)
+			return m, cmd
+		}
 
 	case tea.MouseMotionMsg:
 		// Applied unconditionally on every event -- the render itself (not
@@ -732,6 +737,11 @@ func (m PanelModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.ResizeDrag.Dragging {
 			m.applyDragY(msg.Y)
 			return m, nil
+		}
+		if m.Input.IsSelecting() {
+			// The Command box's text drag extends the selection.
+			_, cmd := m.inputSection.Update(msg)
+			return m, cmd
 		}
 
 	case tea.MouseWheelMsg:

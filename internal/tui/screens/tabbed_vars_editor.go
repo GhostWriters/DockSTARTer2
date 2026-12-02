@@ -1199,13 +1199,13 @@ func (m *TabbedVarsEditorModel) GetInputCursor() (relX, relY int, shape tea.Curs
 	return relX, relY, shape, true
 }
 
-// IsScrollbarDragging returns true if the current editor is dragging a line
-// or a scrollbar, or the split gutter is being dragged. AppModel's mouse
+// IsDragging returns true if the current editor is dragging a line, a
+// scrollbar or a text selection, or the split gutter is being dragged. AppModel's mouse
 // router (model_mouse.go) only forwards MouseMotionMsg/MouseReleaseMsg to
 // the active screen while this is true -- without gutterDrag included here,
 // a gutter drag would start on click but never receive another motion
 // event, since those get dropped before reaching Update at all.
-func (m *TabbedVarsEditorModel) IsScrollbarDragging() bool {
+func (m *TabbedVarsEditorModel) IsDragging() bool {
 	if m.gutterDrag.Dragging {
 		return true
 	}

@@ -35,13 +35,21 @@ func newFindBox(id, query, help string, partial *bool, changed func()) (*display
 	return box, input
 }
 
+// findBox is a list's Find box and its field.
+type findBox struct {
+	box   *displayengine.MenuModel
+	input *sinput.Model
+}
+
+// findBoxes returns the Tint and Theme lists' Find boxes.
+func (s *DisplayOptionsScreen) findBoxes() []findBox {
+	return []findBox{{s.tintSearchMenu, s.tintSearchInput}, {s.themeFindMenu, s.themeFindInput}}
+}
+
 // findInsOvrHit toggles insert/overwrite for the Find box whose INS/OVR
 // label id belongs to.
 func (s *DisplayOptionsScreen) findInsOvrHit(id string) bool {
-	for _, f := range []struct {
-		box   *displayengine.MenuModel
-		input *sinput.Model
-	}{{s.tintSearchMenu, s.tintSearchInput}, {s.themeFindMenu, s.themeFindInput}} {
+	for _, f := range s.findBoxes() {
 		if f.box != nil && id == f.box.ID()+"."+displayengine.IDInsOvr {
 			f.input.ToggleOverwrite()
 			f.box.InvalidateCache()
@@ -49,6 +57,17 @@ func (s *DisplayOptionsScreen) findInsOvrHit(id string) bool {
 		}
 	}
 	return false
+}
+
+// selectingFindBox returns the Find box whose text a mouse drag is
+// selecting, or nil.
+func (s *DisplayOptionsScreen) selectingFindBox() *displayengine.MenuModel {
+	for _, f := range s.findBoxes() {
+		if f.box != nil && f.input != nil && f.input.IsSelecting() {
+			return f.box
+		}
+	}
+	return nil
 }
 
 // wordControl is a Find box's Word option: whole words, or part of a word

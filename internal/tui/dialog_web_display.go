@@ -575,7 +575,7 @@ func (d *WebDisplayDialog) SetFocused(f bool) {
 	d.outer.ApplySectionFocus()
 }
 func (d *WebDisplayDialog) HelpText() string          { return d.outer.HelpText() }
-func (d *WebDisplayDialog) IsScrollbarDragging() bool { return d.outer.IsScrollbarDragging() }
+func (d *WebDisplayDialog) IsDragging() bool          { return d.outer.IsDragging() }
 func (d *WebDisplayDialog) Layers() []*lipgloss.Layer { return d.outer.Layers() }
 func (d *WebDisplayDialog) GetHitRegions(offsetX, offsetY int) []displayengine.HitRegion {
 	return d.outer.GetHitRegions(offsetX, offsetY)
