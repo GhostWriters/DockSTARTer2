@@ -9,6 +9,7 @@ import (
 	"github.com/atotto/clipboard"
 
 	"DockSTARTer2/internal/appenv"
+	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/constants"
 	"DockSTARTer2/internal/displayengine"
 	"DockSTARTer2/internal/tui"
@@ -583,7 +584,7 @@ func (m *TabbedVarsEditorModel) showAddVarDialog() tea.Cmd {
 	// Non-app tabs: free-form name prompt.
 	if tab.spec.App == "" || !tab.spec.IsGlobal {
 		return func() tea.Msg {
-			keyName, err := tui.PromptText("Add Variable", "Enter new variable name:", false)
+			keyName, err := tui.PromptText("Add Variable", "Enter new variable name:", false, console.PromptValue{})
 			if err == nil && keyName != "" {
 				return envAddVarMsg{key: strings.TrimSpace(keyName)}
 			}

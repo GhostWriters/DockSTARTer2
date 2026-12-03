@@ -263,6 +263,8 @@ var (
 	RenderCheckboxGlyph            = classic.RenderCheckboxGlyph
 	RenderSomeCheckedGlyph         = classic.RenderSomeCheckedGlyph
 	ResetIconFor                   = classic.ResetIconFor
+	ResetIconPressing              = classic.ResetIconPressing
+	RenderChangedMarkers           = classic.RenderChangedMarkers
 	ResolveDisabledStyle           = classic.ResolveDisabledStyle
 	CenterText                     = classic.CenterText
 	CheckButtonHotkeys             = classic.CheckButtonHotkeys

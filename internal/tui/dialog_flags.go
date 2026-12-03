@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
@@ -26,6 +27,9 @@ type FlagsToggleDialog struct {
 const flagsLevelsID = "flags_level_panel"
 
 type TriggerApplyFlagsMsg struct{}
+
+// resetFlagsMsg puts the live flags back in the dialog (see reset).
+type resetFlagsMsg struct{}
 
 // setVerbosityMsg carries the level picked in the VERBOSE dropdown back to the dialog.
 type setVerbosityMsg struct{ level int }
@@ -119,8 +123,11 @@ func NewFlagsToggleDialog() *FlagsToggleDialog {
 	outer.SetShowButtons(true)
 	outer.SetButtons([]displayengine.ButtonDef{
 		{Label: "Done", ZoneID: "btn-select", Action: func() tea.Msg { return TriggerApplyFlagsMsg{} }, Disabled: func() bool { return !d.flagsChanged() }, Help: "Apply flag changes and close."},
+		{Label: "Reset", ZoneID: displayengine.IDResetButton, Action: d.reset, Disabled: func() bool { return !d.flagsChanged() }, Help: "Put the live flags back."},
 		{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Close without applying."},
 	})
+	outer.ConfigureWidgets(displayengine.ResetIconPressing(outer, displayengine.IDResetButton, d.reset), displayengine.WidgetHelp, displayengine.WidgetClose)
+	outer.SetDisabledEnterFallback("btn-cancel")
 	outer.SetEscAction(CloseDialog())
 	outer.AddContentSection(displayengine.NewPlainTextSection("global_flags_subtitle", "Toggle runtime flags"))
 	outer.AddContentSection(levels)
@@ -137,23 +144,40 @@ func (d *FlagsToggleDialog) flagsChanged() bool {
 		return true
 	}
 	for _, it := range d.list.GetItems() {
-		live := false
-		switch it.Tag {
-		case "DEBUG":
-			live = console.Debug()
-		case "FORCE":
-			live = console.Force()
-		case "YES":
-			live = console.AssumeYes()
-		default:
-			continue
-		}
-		if it.Selected != live {
+		if live, ok := liveFlag(it.Tag); ok && it.Selected != live {
 			return true
 		}
 	}
 	return false
 }
+
+// liveFlag returns the live setting of the flag named tag; ok is false for
+// any other tag.
+func liveFlag(tag string) (live, ok bool) {
+	switch tag {
+	case "DEBUG":
+		return console.Debug(), true
+	case "FORCE":
+		return console.Force(), true
+	case "YES":
+		return console.AssumeYes(), true
+	}
+	return false, false
+}
+
+// markChanged marks each flag whose box differs from the live setting.
+func (d *FlagsToggleDialog) markChanged() {
+	for i, it := range d.list.GetItems() {
+		live, ok := liveFlag(it.Tag)
+		if changed := ok && it.Selected != live; changed != it.Changed {
+			it.Changed = changed
+			d.list.SetItem(i, it)
+		}
+	}
+}
+
+// reset puts the live flags back in the dialog.
+func (d *FlagsToggleDialog) reset() tea.Msg { return resetFlagsMsg{} }
 
 // verbosityItem returns the VERBOSE row: the level picked as a dropdown value, opening
 // the level list when selected.
@@ -161,8 +185,10 @@ func (d *FlagsToggleDialog) verbosityItem() displayengine.MenuItem {
 	return displayengine.MenuItem{
 		Tag:        "VERBOSE",
 		Desc:       displayengine.DropdownValueMarkup(verbosityName(d.verbosity)),
-		Help:       "Shows more detailed output (Select/Enter for list)",
+		Help:       "Shows more detailed output (Space for list)",
+		SpaceOnly:  true,
 		Selectable: true,
+		Changed:    d.verbosity != console.VerboseLevel(),
 		Action:     d.showVerbosityDropdown(),
 	}
 }
@@ -182,6 +208,7 @@ func (d *FlagsToggleDialog) showVerbosityDropdown() tea.Cmd {
 		}
 		menu := displayengine.NewMenuModel("verbosity_dropdown", "Verbose", "Select the verbosity level", items)
 		menu.SetUpdateInterceptor(RadioGroupInterceptor("verbosity_dropdown"))
+		menu.SetSavedRadio(min(console.VerboseLevel(), len(verbosityLevels)-1))
 		menu.SetButtons([]displayengine.ButtonDef{
 			{Label: "Done", ZoneID: "btn-select", Help: "Confirm the marked level.", Disabled: menu.ChecksUnchanged(), Action: func() tea.Msg {
 				for i, it := range menu.GetItems() {
@@ -193,6 +220,8 @@ func (d *FlagsToggleDialog) showVerbosityDropdown() tea.Cmd {
 			}},
 			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
 		})
+		menu.SetDisabledEnterFallback("btn-cancel")
+		menu.AddSavedReset()
 		menu.Select(min(d.verbosity, len(verbosityLevels)-1))
 		return displayengine.ShowDialogMsg{Dialog: menu}
 	}
@@ -210,6 +239,24 @@ func (d *FlagsToggleDialog) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		d.verbosity = msg.level
 		d.levels.SetItems([]displayengine.MenuItem{d.verbosityItem()})
 		return d, nil
+	case resetFlagsMsg:
+		for i, it := range d.list.GetItems() {
+			if live, ok := liveFlag(it.Tag); ok {
+				it.Selected, it.Checked = live, live
+				d.list.SetItem(i, it)
+			}
+		}
+		d.verbosity = console.VerboseLevel()
+		d.levels.SetItems([]displayengine.MenuItem{d.verbosityItem()})
+		d.markChanged()
+		d.outer.ClearProcessingState()
+		d.outer.InvalidateCache()
+		return d, nil
+	case tea.KeyPressMsg:
+		// Alt+R and Alt+Shift+R reset, as in Appearance and App Select.
+		if key.Matches(msg, displayengine.Keys.ResetSection) || key.Matches(msg, displayengine.Keys.ResetAll) {
+			return d, d.outer.SetProcessingBtnDeferred(displayengine.IDResetButton, d.reset)
+		}
 	case TriggerApplyFlagsMsg:
 		for _, it := range d.list.GetItems() {
 			switch it.Tag {
@@ -247,6 +294,7 @@ func (d *FlagsToggleDialog) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 	}
+	d.markChanged()
 
 	return d, cmd
 }

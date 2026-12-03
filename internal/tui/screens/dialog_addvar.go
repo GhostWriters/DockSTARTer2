@@ -50,6 +50,7 @@ const (
 	addVarFocusManage
 	addVarFocusStock
 	addVarFocusCreate
+	addVarFocusReset
 	addVarFocusCancel
 	addVarFocusExit
 )
@@ -78,7 +79,8 @@ type addVarDialogModel struct {
 	stock        addVarList
 	manage       addVarList // Management: stock variables the All row leaves out (APP__ENABLED)
 
-	focus addVarFocus
+	focus        addVarFocus
+	focusSwapped bool // Focus is on Cancel and Create was disabled when it got there (see settleFocus)
 
 	// exists reports whether a name is already in the file (not staged for
 	// deletion); Create reads "Go To" for one. Nil: nothing is.
@@ -163,11 +165,130 @@ func newAddVarDialog(
 	}
 	m.syncChecks() // the All row's label
 	m.buttons = displayengine.NewButtonRow([]displayengine.ButtonDef{
-		{Label: "Create", ZoneID: "Create"},
+		{Label: "Create", ZoneID: "Create", Disabled: func() bool { return m.createDisabled() }},
+		{Label: "Reset", ZoneID: "Reset", Disabled: func() bool { return !m.hasEntries() }},
 		{Label: "Cancel", ZoneID: "Cancel"},
 		{Label: "Exit", ZoneID: "Exit"},
 	})
+	reset := displayengine.WidgetRefresh
+	reset.Label = "Reset"
+	reset.HelpText = "Clear the name and checked variables (same as Reset)."
+	reset.DisabledWhen = func() bool { return !m.hasEntries() }
+	reset.Action = func() tea.Cmd { return m.pressReset() }
+	m.ConfigureWidgets(reset, displayengine.WidgetHelp, displayengine.WidgetClose)
 	return m
+}
+
+// resetAddVarMsg clears the name and checked variables (see pressReset).
+type resetAddVarMsg struct{}
+
+// pressReset presses Reset, which clears the name back to the prefix and
+// unchecks every stock variable.
+func (m *addVarDialogModel) pressReset() tea.Cmd {
+	if !m.hasEntries() {
+		return nil
+	}
+	m.focus = addVarFocusReset
+	m.input.Blur()
+	return m.buttons.SetProcessing("Reset", func() tea.Msg { return resetAddVarMsg{} })
+}
+
+// reset clears the name back to the prefix and unchecks every stock
+// variable, then focuses the name box.
+func (m *addVarDialogModel) reset() {
+	m.input.SetValue(m.prefix)
+	m.input.CursorEnd()
+	for _, l := range []*addVarList{&m.stock, &m.manage} {
+		for i := range l.items {
+			l.items[i].checked = false
+		}
+	}
+	m.syncChecks()
+	m.buttons.Clear()
+	m.focus = addVarFocusInput
+	m.input.Focus()
+}
+
+// hasEntries reports whether anything is entered: a name past the prefix,
+// or a checked stock variable.
+func (m *addVarDialogModel) hasEntries() bool {
+	return m.nameTyped() || m.checkedCount() > 0
+}
+
+// nameTyped reports whether a name is typed past the prefix.
+func (m *addVarDialogModel) nameTyped() bool {
+	val := strings.TrimSpace(m.input.Value())
+	return val != "" && val != m.prefix
+}
+
+// settleFocus keeps focus off a disabled button, swapping only between
+// Create and Cancel: focus on Create moves to Cancel while Create is
+// disabled, and focus on Cancel moves to Create once it's enabled, as long
+// as Create was disabled when focus got there. Reset disabling moves focus
+// to whichever of the two Enter would press.
+func (m *addVarDialogModel) settleFocus() {
+	create := !m.createDisabled()
+	switch {
+	case m.focus == addVarFocusCancel:
+		if !create {
+			m.focusSwapped = true
+		} else if m.focusSwapped {
+			m.focus = addVarFocusCreate
+			m.focusSwapped = false
+		}
+		return
+	case m.focus == addVarFocusCreate && !create:
+		m.focus = addVarFocusCancel
+		m.focusSwapped = true
+		return
+	case m.focus == addVarFocusReset && !m.hasEntries():
+		m.focus = addVarFocusCancel
+		if create {
+			m.focus = addVarFocusCreate
+		}
+	}
+	m.focusSwapped = false
+}
+
+// stepButtonFocus moves the focus dir buttons along the row, wrapping and
+// skipping disabled buttons.
+func (m *addVarDialogModel) stepButtonFocus(dir int) {
+	row := []addVarFocus{addVarFocusCreate, addVarFocusReset, addVarFocusCancel, addVarFocusExit}
+	cur := slices.Index(row, m.focus)
+	for range row {
+		cur = (cur + dir + len(row)) % len(row)
+		if (row[cur] != addVarFocusCreate || !m.createDisabled()) && (row[cur] != addVarFocusReset || m.hasEntries()) {
+			break
+		}
+	}
+	m.focus = row[cur]
+}
+
+// pressDefault presses the button Enter stands for outside the buttons:
+// Create, or Cancel while Create is disabled.
+func (m *addVarDialogModel) pressDefault() tea.Cmd {
+	m.input.Blur()
+	if m.createDisabled() {
+		m.focus = addVarFocusCancel
+		return m.buttons.SetProcessing("Cancel", m.cancelOrConfirm())
+	}
+	m.focus = addVarFocusCreate
+	return m.buttons.SetProcessing("Create", m.submit())
+}
+
+// buttonSpecs returns the button row: Create, Reset, Cancel and Exit. While
+// the name box or a list has focus, the button Enter presses is drawn as
+// the default.
+func (m *addVarDialogModel) buttonSpecs() []displayengine.ButtonSpec {
+	m.settleFocus()
+	def := m.focus != addVarFocusCreate && m.focus != addVarFocusReset && m.focus != addVarFocusCancel && m.focus != addVarFocusExit
+	createOff := m.createDisabled()
+	return m.buttons.ApplySpinner([]displayengine.ButtonSpec{
+		{Text: m.createLabel(), Active: def && !createOff || m.focus == addVarFocusCreate || m.buttons.IsProcessingID("Create"), ZoneID: "Create", Disabled: createOff, Help: m.createHelp()},
+		{Text: "Reset", Active: m.focus == addVarFocusReset || m.buttons.IsProcessingID("Reset"), ZoneID: "Reset", Disabled: !m.hasEntries(), Help: "Clear the name and checked variables."},
+		{Text: "Cancel", Active: def && createOff || m.focus == addVarFocusCancel || m.buttons.IsProcessingID("Cancel"), ZoneID: "Cancel", Help: "Cancel and return to the editor."},
+		{Text: "Exit", Active: m.focus == addVarFocusExit || m.buttons.IsProcessingID("Exit"), ZoneID: "Exit", Help: "Exit the application."},
+	})
 }
 
 func (m *addVarDialogModel) Init() tea.Cmd {
@@ -175,6 +296,7 @@ func (m *addVarDialogModel) Init() tea.Cmd {
 }
 
 func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	m.settleFocus()
 	if tickCmd, ok := m.buttons.Update(msg); ok {
 		return m, tickCmd
 	}
@@ -190,12 +312,26 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.recalc()
 		return m, nil
 
+	case resetAddVarMsg:
+		m.reset()
+		return m, nil
+
 	case tea.KeyPressMsg:
+		// Only Close, pressed, cancels; the title bar's other keys move or
+		// press its icons.
+		closing := m.ActiveWidget() == displayengine.IDTitleWidgetClose &&
+			(key.Matches(msg, displayengine.Keys.Enter) || key.Matches(msg, displayengine.Keys.Space))
 		if handled, cmd := m.HandleTitleBarKey(msg, nil); handled {
-			m.focus = addVarFocusCancel
-			return m, tea.Batch(cmd, m.buttons.SetProcessing("Cancel", m.cancelOrConfirm()))
+			if closing {
+				m.focus = addVarFocusCancel
+				cmd = tea.Batch(cmd, m.buttons.SetProcessing("Cancel", m.cancelOrConfirm()))
+			}
+			return m, cmd
 		}
 		switch {
+		case key.Matches(msg, displayengine.Keys.ResetSection), key.Matches(msg, displayengine.Keys.ResetAll):
+			// Alt+R and Alt+Shift+R reset, as in Appearance and App Select.
+			return m, m.pressReset()
 		case key.Matches(msg, displayengine.Keys.Esc):
 			m.focus = addVarFocusCancel
 			return m, m.buttons.SetProcessing("Cancel", m.cancelOrConfirm())
@@ -230,17 +366,12 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		case key.Matches(msg, displayengine.Keys.Left), key.Matches(msg, displayengine.Keys.Right):
 			switch m.focus {
-			case addVarFocusCreate:
-				m.focus = addVarFocusCancel
-				return m, nil
-			case addVarFocusCancel:
-				m.focus = addVarFocusExit
-				return m, nil
-			case addVarFocusExit:
-				m.focus = addVarFocusCreate
-				if m.createDisabled() {
-					m.focus = addVarFocusCancel
+			case addVarFocusCreate, addVarFocusReset, addVarFocusCancel, addVarFocusExit:
+				dir := +1
+				if key.Matches(msg, displayengine.Keys.Left) {
+					dir = -1
 				}
+				m.stepButtonFocus(dir)
 				return m, nil
 			}
 			// When focus is on input, fall through to input routing below
@@ -253,20 +384,12 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		case key.Matches(msg, displayengine.Keys.Enter):
 			switch m.focus {
-			case addVarFocusInput:
-				if m.createDisabled() {
-					return m, nil
-				}
-				m.focus = addVarFocusCreate
-				return m, m.buttons.SetProcessing("Create", m.submit())
-			case addVarFocusStock, addVarFocusManage:
-				// Enter in a checkbox list adds the checked variables.
-				if m.checkedCount() > 0 {
-					return m, m.buttons.SetProcessing("Create", m.submit())
-				}
-				return m, nil
-			case addVarFocusTemplates:
-				return m, nil
+			case addVarFocusInput, addVarFocusTemplates, addVarFocusStock, addVarFocusManage:
+				// Create (adding any checked variables), or with nothing to
+				// create, Cancel.
+				return m, m.pressDefault()
+			case addVarFocusReset:
+				return m, m.pressReset()
 			case addVarFocusCreate:
 				if m.createDisabled() {
 					return m, nil
@@ -359,6 +482,10 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.BlurTitleBar()
 			return m, func() tea.Msg { return displayengine.TriggerHelpMsg{ScreenLevelOnly: true} }
 		}
+		if msg.Button == tea.MouseLeft && strings.HasSuffix(msg.ID, "."+displayengine.IDTitleWidgetRefresh) {
+			m.BlurTitleBar()
+			return m, m.pressReset()
+		}
 		// Hover focus from wheel routing: focus the list under the mouse
 		// without selecting.
 		if msg.Button == displayengine.HoverButton && msg.ID == displayengine.IDListPanel {
@@ -374,6 +501,9 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				m.focus = addVarFocusCreate
 				return m, m.buttons.SetProcessing("Create", m.submit())
+			}
+			if strings.HasSuffix(msg.ID, ".Reset") {
+				return m, m.pressReset()
 			}
 			if strings.HasSuffix(msg.ID, ".Cancel") {
 				m.focus = addVarFocusCancel
@@ -576,7 +706,7 @@ func wheelList(l *addVarList, button tea.MouseButton) {
 }
 
 func (m *addVarDialogModel) cycleFocus(dir int) {
-	order := []addVarFocus{addVarFocusInput, addVarFocusTemplates, addVarFocusManage, addVarFocusStock, addVarFocusCreate, addVarFocusCancel, addVarFocusExit}
+	order := []addVarFocus{addVarFocusInput, addVarFocusTemplates, addVarFocusManage, addVarFocusStock, addVarFocusCreate, addVarFocusReset, addVarFocusCancel, addVarFocusExit}
 	cur := 0
 	for i, f := range order {
 		if f == m.focus {
@@ -585,7 +715,8 @@ func (m *addVarDialogModel) cycleFocus(dir int) {
 		}
 	}
 	// Skip a list box with nothing to pick, the name box and templates
-	// while stock variables are checked, and Create while it's disabled.
+	// while stock variables are checked, and Create and Reset while
+	// disabled.
 	next := cur
 	for {
 		next = ((next + dir) + len(order)) % len(order)
@@ -596,6 +727,10 @@ func (m *addVarDialogModel) cycleFocus(dir int) {
 			}
 		case addVarFocusCreate:
 			if m.createDisabled() {
+				continue
+			}
+		case addVarFocusReset:
+			if !m.hasEntries() {
 				continue
 			}
 		}
@@ -619,12 +754,18 @@ func (m *addVarDialogModel) closeWith(result any) tea.Cmd {
 
 func (m *addVarDialogModel) cancelOrConfirm() tea.Cmd {
 	return func() tea.Msg {
-		if m.input.Value() == "" {
+		question := "Discard the variable name you entered?"
+		switch {
+		case !m.hasEntries():
 			return displayengine.CloseDialogMsg{}
+		case m.checkedCount() > 0 && m.nameTyped():
+			question = "Discard the variable name and the checked variables?"
+		case m.checkedCount() > 0:
+			question = "Discard the checked variables?"
 		}
 		return tui.ShowConfirmDialogMsg{
 			Title:      "Discard Input",
-			Question:   "Discard the variable name you entered?",
+			Question:   question,
 			DefaultYes: false,
 			OnResult: func(confirmed bool) tea.Cmd {
 				if !confirmed {
@@ -990,12 +1131,7 @@ func (m *addVarDialogModel) ViewString() string {
 	}
 	boxes = append(boxes, m.stock.render(sInnerW, lay.stockH, m.focus == addVarFocusStock, ctx))
 
-	avBtnSpecs := m.buttons.ApplySpinner([]displayengine.ButtonSpec{
-		{Text: m.createLabel(), Active: m.focus == addVarFocusInput || m.focus == addVarFocusCreate || m.buttons.IsProcessingID("Create"), ZoneID: "Create", Disabled: m.createDisabled()},
-		{Text: "Cancel", Active: m.focus == addVarFocusCancel || m.buttons.IsProcessingID("Cancel"), ZoneID: "Cancel"},
-		{Text: "Exit", Active: m.focus == addVarFocusExit || m.buttons.IsProcessingID("Exit"), ZoneID: "Exit"},
-	})
-	buttonRow := strings.TrimRight(displayengine.RenderCenteredButtonsCtx(contentW, ctx, avBtnSpecs...), "\n")
+	buttonRow := strings.TrimRight(displayengine.RenderCenteredButtonsCtx(contentW, ctx, m.buttonSpecs()...), "\n")
 
 	parts := append(append([]string{lay.heading, varNameSection}, boxes...), buttonRow)
 	return displayengine.RenderDialogWithTypeAndWidgets("Add Variable", lipgloss.JoinVertical(lipgloss.Left, parts...), m.focused || m.TitleBarFocused(), m.height, displayengine.DialogTypeInfo, m.State())
@@ -1065,9 +1201,7 @@ func (m *addVarDialogModel) GetHitRegions(offsetX, offsetY int) []displayengine.
 			PageText:   "Enter a name for the new environment variable.",
 		},
 		"addvar_dialog", offsetX+1, offsetY+buttonY, contentW, displayengine.ZDialog+20,
-		displayengine.ButtonSpec{Text: m.createLabel(), ZoneID: "Create", Help: m.createHelp()},
-		displayengine.ButtonSpec{Text: "Cancel", ZoneID: "Cancel", Help: "Cancel and return to the editor."},
-		displayengine.ButtonSpec{Text: "Exit", ZoneID: "Exit", Help: "Exit the application."},
+		m.buttonSpecs()...,
 	)...)
 
 	// Title widget regions

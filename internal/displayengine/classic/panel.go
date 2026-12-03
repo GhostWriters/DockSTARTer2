@@ -111,16 +111,16 @@ type PanelModel struct {
 	// sessionLockers tracks active locks by ID. Input is locked when non-empty.
 	sessionLockers map[string]struct{}
 
-	PanelMode          string                                                                               // "log", "console", "system", or "none"
-	connType           string                                                                               // "local", "ssh", or "web"
-	graphicsSupported  bool                                                                                 // whether the terminal shows Kitty placeholder images -- see AppModel.kittyImages; kept in sync via SetGraphicsSupported
-	clientIP           string                                                                               // the owning session's real client IP/address, for edit-lock terminal attribution (see sessionlocks.SessionManager.AcquireEditLock)
-	sessionKey         string                                                                               // identifies the owning TUI session for edit-lock re-entry (see sessionlocks.SessionManager.localSessionKey)
-	logSub             <-chan []logger.LogLine                                                              // this panel's own subscription to logger.SubscribeLogLines -- see UnsubscribeLog
-	logUnsub           func()                                                                               // releases logSub; call once when this panel's session ends (see UnsubscribeLog)
-	confirmFunc        func(title, question string, defaultYes bool) bool                                   // this session's own confirm callback, set via SetConfirmFunc; attached to console commands' ctx so their prompts reach this session, not whichever session's Program is currently the global tui.program
-	promptFunc         func(title, question string, sensitive bool, initialValue ...string) (string, error) // this session's own text-prompt callback, set via SetPromptFunc; same purpose as confirmFunc but for TextPrompt (e.g. the sudo password prompt)
-	sendFunc           func(tea.Msg)                                                                        // this session's own message-delivery callback, set via SetSendFunc; same purpose as confirmFunc but for a bare tea.Msg (e.g. TUIBridge navigation, RunCommand's dialog)
+	PanelMode          string                                             // "log", "console", "system", or "none"
+	connType           string                                             // "local", "ssh", or "web"
+	graphicsSupported  bool                                               // whether the terminal shows Kitty placeholder images -- see AppModel.kittyImages; kept in sync via SetGraphicsSupported
+	clientIP           string                                             // the owning session's real client IP/address, for edit-lock terminal attribution (see sessionlocks.SessionManager.AcquireEditLock)
+	sessionKey         string                                             // identifies the owning TUI session for edit-lock re-entry (see sessionlocks.SessionManager.localSessionKey)
+	logSub             <-chan []logger.LogLine                            // this panel's own subscription to logger.SubscribeLogLines -- see UnsubscribeLog
+	logUnsub           func()                                             // releases logSub; call once when this panel's session ends (see UnsubscribeLog)
+	confirmFunc        func(title, question string, defaultYes bool) bool // this session's own confirm callback, set via SetConfirmFunc; attached to console commands' ctx so their prompts reach this session, not whichever session's Program is currently the global tui.program
+	promptFunc         console.PromptFunc                                 // this session's own text-prompt callback, set via SetPromptFunc; same purpose as confirmFunc but for TextPrompt (e.g. the sudo password prompt)
+	sendFunc           func(tea.Msg)                                      // this session's own message-delivery callback, set via SetSendFunc; same purpose as confirmFunc but for a bare tea.Msg (e.g. TUIBridge navigation, RunCommand's dialog)
 	titleSpinner       TitleSpinner
 	lastLineTime       time.Time // when the last log line arrived; spinner runs until idle for spinnerIdleTimeout
 	panelChanged       bool      // new content arrived while collapsed; cleared on expand
@@ -268,13 +268,13 @@ func (m *PanelModel) ConfirmFunc() func(title, question string, defaultYes bool)
 
 // SetPromptFunc sets this panel's session-scoped text-prompt callback (see
 // promptFunc). Called alongside SetConfirmFunc for the same reason.
-func (m *PanelModel) SetPromptFunc(fn func(title, question string, sensitive bool, initialValue ...string) (string, error)) {
+func (m *PanelModel) SetPromptFunc(fn console.PromptFunc) {
 	m.promptFunc = fn
 }
 
 // PromptFunc returns this panel's session-scoped text-prompt callback, or
 // nil if SetPromptFunc was never called.
-func (m *PanelModel) PromptFunc() func(title, question string, sensitive bool, initialValue ...string) (string, error) {
+func (m *PanelModel) PromptFunc() console.PromptFunc {
 	return m.promptFunc
 }
 

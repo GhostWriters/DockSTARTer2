@@ -51,6 +51,7 @@ type MenuItem struct {
 	IsEditing         bool   // Inline text-input row for new instance name entry
 	IsNew             bool   // Newly added this session (not yet saved; used to allow rename)
 	Changed           bool   // Has an unapplied change: drawn between changed markers, which take the spaces around its label or value
+	SpaceOnly         bool   // A row editing its own value (a list or prompt): its Action runs on Space or a click, never Enter, which goes to the buttons
 	IsReferenced      bool   // Has env vars / compose reference but no __ENABLED; locked from rename
 	WasAdded          bool   // Whether this item was added (present in .env) when the screen loaded (for gutter diff)
 	ShowEnabledGutter bool   // Whether to show the Enabled (E/D) gutter column
@@ -330,6 +331,15 @@ type MenuModel struct {
 	// savedRadio is the saved radio row's index plus one, 0 for none (see
 	// SetSavedRadio).
 	savedRadio int
+	// savedReset gives the picker a Reset checking the saved row (see
+	// AddSavedReset).
+	savedReset bool
+	// disabledEnterFallback is the button Enter presses while the Select
+	// button is disabled (see SetDisabledEnterFallback); "" for none.
+	disabledEnterFallback string
+	// onFallbackForSelect is set while button focus sits on the fallback
+	// with the Select button disabled (see settleButtonFocus).
+	onFallbackForSelect bool
 
 	// titleChanged, when set, reports whether the title should carry the
 	// changed marker (see SetTitleChanged).

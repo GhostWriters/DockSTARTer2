@@ -1,11 +1,14 @@
 package tui
 
 import (
+	"slices"
 	"time"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/displayengine"
 	"DockSTARTer2/internal/tui/components/sinput"
 )
@@ -22,6 +25,9 @@ type promptDialogModel struct {
 	result          string
 	confirmed       bool
 	onResult        func(string, bool) tea.Msg
+	// saved is the setting's saved value, shown on the box's bottom border
+	// (see savedLabel); "" for none.
+	saved string
 }
 
 type promptResultMsg struct {
@@ -29,13 +35,12 @@ type promptResultMsg struct {
 	confirmed bool
 }
 
-func newPromptDialogModel(title, question string, sensitive bool, onResult func(string, bool) tea.Msg, initialValue ...string) *promptDialogModel {
-	initial := ""
-	if len(initialValue) > 0 {
-		initial = initialValue[0]
-	}
-
+func newPromptDialogModel(title, question string, sensitive bool, onResult func(string, bool) tea.Msg, value console.PromptValue) *promptDialogModel {
+	initial := value.Initial
 	m := &promptDialogModel{onResult: onResult}
+	if !sensitive {
+		m.saved = value.Saved
+	}
 
 	var inputSection *displayengine.MenuModel
 	var inp *sinput.Model
@@ -54,16 +59,29 @@ func newPromptDialogModel(title, question string, sensitive bool, onResult func(
 	outer.SetIsDialog(true)
 	outer.SetDialogType(displayengine.DialogTypeConfirm)
 	outer.SetShowButtons(true)
-	outer.SetButtons([]displayengine.ButtonDef{
+	buttons := []displayengine.ButtonDef{
 		{Label: "OK", ZoneID: "btn-select", Action: func() tea.Msg {
 			m.result = (*inp).Value()
 			m.confirmed = true
 			return m.onResult(m.result, true)
-		}, Help: "Confirm."},
+		}, Help: "Confirm.",
+			// A prefilled value left as it is changes nothing; an empty
+			// prompt's answer can be empty.
+			Disabled: func() bool { return initial != "" && (*inp).Value() == initial }},
 		{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg {
 			return m.onResult("", false)
 		}, Help: "Cancel."},
-	})
+	}
+	if m.saved != "" {
+		// Reset, its title icon and Alt+R put the saved value back.
+		buttons = slices.Insert(buttons, 1, displayengine.ButtonDef{
+			Label: "Reset", ZoneID: displayengine.IDResetButton, Action: m.reset,
+			Disabled: func() bool { return (*inp).Value() == m.saved }, Help: "Put the saved value back.",
+		})
+		outer.ConfigureWidgets(displayengine.ResetIconPressing(outer, displayengine.IDResetButton, m.reset), displayengine.WidgetHelp, displayengine.WidgetClose)
+	}
+	outer.SetButtons(buttons)
+	outer.SetDisabledEnterFallback("btn-cancel")
 
 	questionSection := displayengine.NewPlainTextSection("prompt_dialog_question", question)
 	questionSection.SetPlainTextStyle("", 1)
@@ -81,10 +99,26 @@ func newPromptDialogModel(title, question string, sensitive bool, onResult func(
 }
 
 // newPromptDialog creates a new text input dialog
-func newPromptDialog(title, question string, sensitive bool, initialValue ...string) *promptDialogModel {
+func newPromptDialog(title, question string, sensitive bool, value console.PromptValue) *promptDialogModel {
 	return newPromptDialogModel(title, question, sensitive, func(res string, confirmed bool) tea.Msg {
 		return displayengine.CloseDialogMsg{Result: promptResultMsg{result: res, confirmed: confirmed}}
-	}, initialValue...)
+	}, value)
+}
+
+// savedLabel returns the box's bottom border label for the saved value:
+// between the changed markers while the typed text differs, else between
+// spaces, so it doesn't move.
+func (m *promptDialogModel) savedLabel() string {
+	if m.saved == "" {
+		return ""
+	}
+	ctx := displayengine.GetActiveContext()
+	text := ctx.TagKey.Bold(true).Render("Saved: " + m.saved)
+	if (*m.input).Value() == m.saved {
+		return " " + text + " "
+	}
+	l, r := displayengine.RenderChangedMarkers(ctx)
+	return l + text + r
 }
 
 // Init implements tea.Model
@@ -92,8 +126,26 @@ func (m *promptDialogModel) Init() tea.Cmd {
 	return tea.Batch(m.outer.Init(), sinput.Blink)
 }
 
+// promptResetMsg puts the saved value back in the box (see reset).
+type promptResetMsg struct{}
+
+// reset puts the saved value back in the box.
+func (m *promptDialogModel) reset() tea.Msg { return promptResetMsg{} }
+
 // Update implements tea.Model
 func (m *promptDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case promptResetMsg:
+		(*m.input).SetValue(m.saved)
+		(*m.input).CursorEnd()
+		m.inputSection.InvalidateCache()
+		m.outer.ClearProcessingState()
+		return m, nil
+	case tea.KeyPressMsg:
+		if m.saved != "" && (key.Matches(msg, displayengine.Keys.ResetSection) || key.Matches(msg, displayengine.Keys.ResetAll)) {
+			return m, m.outer.SetProcessingBtnDeferred(displayengine.IDResetButton, m.reset)
+		}
+	}
 	newOuter, cmd := m.outer.Update(msg)
 	if outer, ok := newOuter.(*displayengine.MenuModel); ok {
 		m.outer = outer
@@ -108,6 +160,7 @@ func (m *promptDialogModel) View() tea.View {
 
 // ViewString implements ViewStringer for overlay compositing
 func (m *promptDialogModel) ViewString() string {
+	m.inputSection.SetBottomBorderRightLabel(m.savedLabel())
 	return m.outer.ViewString()
 }
 
@@ -223,9 +276,9 @@ func (m *promptDialogModel) GetInputCursor() (relX, relY int, shape tea.CursorSh
 }
 
 // ShowPromptDialog displays a prompt dialog and returns the text and confirmed bool.
-func ShowPromptDialog(title, question string, sensitive bool, initialValue ...string) (string, bool) {
+func ShowPromptDialog(title, question string, sensitive bool, value console.PromptValue) (string, bool) {
 	helpText := "Type to input | Tab to switch | Enter to confirm | Esc to cancel"
-	dialog := newPromptDialog(title, question, sensitive, initialValue...)
+	dialog := newPromptDialog(title, question, sensitive, value)
 
 	header := displayengine.NewHeaderModel()
 	header.SetWidth(80)

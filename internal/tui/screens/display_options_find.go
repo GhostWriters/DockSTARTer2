@@ -239,6 +239,7 @@ func showHuesPicker(id, noun, verb string, kinds, colors []string, kind string, 
 			{Label: "Done", ZoneID: "btn-select", Action: done, Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked choices."},
 			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
 		})
+		menu.SetDisabledEnterFallback("btn-cancel")
 		menu.Select(sel)
 		return displayengine.ShowDialogMsg{Dialog: menu}
 	}

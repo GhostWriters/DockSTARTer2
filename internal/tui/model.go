@@ -12,6 +12,7 @@ import (
 
 	"DockSTARTer2/internal/appenv"
 	"DockSTARTer2/internal/config"
+	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/displayengine"
 	"DockSTARTer2/internal/graphics"
 	"DockSTARTer2/internal/logger"
@@ -154,11 +155,11 @@ type (
 
 	// ShowPromptDialogMsg shows a text prompt dialog with a result channel
 	ShowPromptDialogMsg struct {
-		Title        string
-		Question     string
-		Sensitive    bool
-		InitialValue string
-		ResultChan   chan promptResultMsg
+		Title      string
+		Question   string
+		Sensitive  bool
+		Value      console.PromptValue
+		ResultChan chan promptResultMsg
 	}
 
 	// SubDialogMsg signals a request to show a sub-dialog and blocks the task
@@ -213,13 +214,13 @@ type (
 	// UniversalPromptMsg is a generic message for triggering a prompt
 	// that can be routing to either a global dialog or a sub-dialog.
 	UniversalPromptMsg struct {
-		Title        string
-		Question     string
-		DefaultYes   bool   // For Confirm
-		Sensitive    bool   // For Prompt
-		InitialValue string // For Text prompts: pre-filled value
-		ResultChan   any    // chan bool or chan promptResultMsg
-		Type         UniversalPromptType
+		Title      string
+		Question   string
+		DefaultYes bool                // For Confirm
+		Sensitive  bool                // For Prompt
+		Value      console.PromptValue // For Text prompts: pre-filled and saved values
+		ResultChan any                 // chan bool or chan promptResultMsg
+		Type       UniversalPromptType
 	}
 )
 

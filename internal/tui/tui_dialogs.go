@@ -32,23 +32,19 @@ func sessionConfirmFunc(p *tea.Program) func(title, question string, defaultYes 
 // instead of the global program var -- used to give each session's
 // PanelModel its own callback (see PanelModel.SetPromptFunc), mirroring
 // sessionConfirmFunc but for text prompts (e.g. the sudo password prompt).
-func sessionPromptFunc(p *tea.Program) func(title, question string, sensitive bool, initialValue ...string) (string, error) {
-	return func(title, question string, sensitive bool, initialValue ...string) (string, error) {
+func sessionPromptFunc(p *tea.Program) console.PromptFunc {
+	return func(title, question string, sensitive bool, value console.PromptValue) (string, error) {
 		if p == nil {
 			return "", console.ErrUserAborted
 		}
-		iv := ""
-		if len(initialValue) > 0 {
-			iv = initialValue[0]
-		}
 		resultChan := make(chan promptResultMsg)
 		p.Send(UniversalPromptMsg{
-			Title:        title,
-			Question:     question,
-			Sensitive:    sensitive,
-			InitialValue: iv,
-			ResultChan:   resultChan,
-			Type:         PromptTypeText,
+			Title:      title,
+			Question:   question,
+			Sensitive:  sensitive,
+			Value:      value,
+			ResultChan: resultChan,
+			Type:       PromptTypeText,
 		})
 		res := <-resultChan
 		if !res.confirmed {

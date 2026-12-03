@@ -47,6 +47,7 @@ func (m *MenuModel) deferAction(action tea.Cmd) tea.Cmd {
 }
 
 func (m *MenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	m.settleButtonFocus()
 	// Spinner tick: advance frame and schedule next tick while loading.
 	if deferred, ok := msg.(MenuDeferredActionMsg); ok && deferred.id == m.instanceID {
 		// Keep processingItemIdx set so the spinner keeps ticking while the
@@ -60,6 +61,11 @@ func (m *MenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if cmd, ok := m.btnRow.Update(msg); ok {
 		return m, cmd
 	}
+	if r, ok := msg.(savedRadioResetMsg); ok && r.id == m.instanceID {
+		m.checkSavedRadio()
+		m.ClearProcessingState()
+		return m, nil
+	}
 
 	// Block all user input while an action is in flight (spinner visible).
 	// Still allow system messages (size, lock state, etc.) to pass through.
@@ -68,6 +74,11 @@ func (m *MenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case tea.KeyPressMsg, tea.MouseClickMsg, tea.MouseReleaseMsg, LayerHitMsg, LayerWheelMsg, tea.MouseWheelMsg, ToggleFocusedMsg:
 			return m, nil
 		}
+	}
+	// Alt+R and Alt+Shift+R mark a picker's saved choice (see AddSavedReset).
+	if kp, ok := msg.(tea.KeyPressMsg); ok && m.savedReset &&
+		(key.Matches(kp, Keys.ResetSection) || key.Matches(kp, Keys.ResetAll)) {
+		return m, m.SetProcessingBtnDeferred(IDResetButton, m.savedResetAction())
 	}
 
 	// 1. Centralized scrollbar processing (Throttling, Clicks, Dragging)
@@ -269,7 +280,7 @@ func (m *MenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 				// For checkboxes, radio buttons, or selectable items, we trigger a toggle.
 				// We MUST check the interceptor first to ensure custom screen logic (like AppSelect) is honored.
-				if item.IsCheckbox || item.IsRadioButton || item.Selectable {
+				if item.IsCheckbox || item.IsRadioButton || item.Selectable || item.SpaceOnly {
 					if m.Interceptor != nil {
 						// We pass a ToggleFocusedMsg to the interceptor to represent a programmatic/mouse-driven toggle
 						if cmd, handled := m.Interceptor(ToggleFocusedMsg{}, m); handled {
@@ -633,7 +644,7 @@ func (m *MenuModel) handleEnter() (tea.Model, tea.Cmd) {
 		if m.focusedBtnIndex == 0 {
 			selectedItem := m.list.SelectedItem()
 			if item, ok := selectedItem.(MenuItem); ok {
-				if item.Action != nil && !item.Locked {
+				if item.Action != nil && !item.Locked && !item.SpaceOnly {
 					m.cursor = m.list.Index()
 					menuSelectedIndices[m.persistKey()] = m.cursor
 					m.processingItemIdx = m.cursor
@@ -665,7 +676,7 @@ func (m *MenuModel) handleEnter() (tea.Model, tea.Cmd) {
 		// This is the primary function for navigation menus, and also applies
 		// if "Select" is used as a proxy for Enter on the list.
 		selectedItem := m.list.SelectedItem()
-		if item, ok := selectedItem.(MenuItem); ok {
+		if item, ok := selectedItem.(MenuItem); ok && !item.SpaceOnly {
 			if item.Action != nil {
 				if item.Locked {
 					return m, nil
@@ -679,6 +690,12 @@ func (m *MenuModel) handleEnter() (tea.Model, tea.Cmd) {
 				m.InvalidateCache()
 				return m, m.deferAction(item.Action)
 			}
+		}
+
+		// With nothing to apply, Enter leaves the way Select would (see
+		// SetDisabledEnterFallback).
+		if m.enterFallsBack() {
+			return m, m.pressButton(m.disabledEnterFallback)
 		}
 
 		// 2. Fall back to model-level enter action (for "Done" buttons on selection screens)
@@ -789,6 +806,17 @@ func (m *MenuModel) handleSpace() (tea.Model, tea.Cmd) {
 	if item, ok := selectedItem.(MenuItem); ok {
 		if item.SpaceAction != nil {
 			return m, item.SpaceAction
+		}
+		if item.SpaceOnly && item.Action != nil {
+			if item.Locked {
+				return m, nil
+			}
+			m.cursor = m.list.Index()
+			menuSelectedIndices[m.persistKey()] = m.cursor
+			m.processingItemIdx = m.cursor
+			m.titleSpinner.Start()
+			m.InvalidateCache()
+			return m, m.deferAction(item.Action)
 		}
 		// Navigation items: Space falls through to Enter (executes the focused button action)
 		// But for group headers, only fall through if we aren't specifically toggling a column.

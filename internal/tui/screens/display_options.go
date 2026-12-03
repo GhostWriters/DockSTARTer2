@@ -334,16 +334,18 @@ func (s *DisplayOptionsScreen) initMenus() {
 			SpaceAction: s.toggleShadow(),
 		},
 		{
-			Tag:    "Shadow Level",
-			Desc:   s.dropdownDesc(s.shadowLevelToDesc(s.config.Appearance.Ptr(s.editType).ShadowLevel)),
-			Help:   "Adjust the density of the shadow (Select/Enter for list)",
-			Action: s.showShadowDropdown(),
+			Tag:       "Shadow Level",
+			Desc:      s.dropdownDesc(s.shadowLevelToDesc(s.config.Appearance.Ptr(s.editType).ShadowLevel)),
+			Help:      "Adjust the density of the shadow (Space for list)",
+			SpaceOnly: true,
+			Action:    s.showShadowDropdown(),
 		},
 		{
-			Tag:    "Border Color",
-			Desc:   s.dropdownDesc(s.borderColorToDesc(s.config.Appearance.Ptr(s.editType).BorderColor)),
-			Help:   "Choose theme colors for borders (Select/Enter for list)",
-			Action: s.showBorderColorDropdown(),
+			Tag:       "Border Color",
+			Desc:      s.dropdownDesc(s.borderColorToDesc(s.config.Appearance.Ptr(s.editType).BorderColor)),
+			Help:      "Choose theme colors for borders (Space for list)",
+			SpaceOnly: true,
+			Action:    s.showBorderColorDropdown(),
 		},
 		{
 			Tag:         "Scrollbars",
@@ -373,9 +375,10 @@ func (s *DisplayOptionsScreen) initMenus() {
 			SpaceAction: s.toggleShowPreview(),
 		},
 		{
-			Tag:  "Theme/Tint Layout",
-			Desc: s.dropdownDesc(tabLayoutDesc(s.config.Appearance.Ptr(s.editType).PaneLayout)),
-			Help: "Default layout of the Theme and Tint panes; Ctrl+W switches it while here (Enter for options)",
+			Tag:       "Theme/Tint Layout",
+			Desc:      s.dropdownDesc(tabLayoutDesc(s.config.Appearance.Ptr(s.editType).PaneLayout)),
+			Help:      "Default layout of the Theme and Tint panes; Ctrl+W switches it while here (Space for list)",
+			SpaceOnly: true,
 			Action: s.showTabLayoutDropdown("pane_layout", "Theme/Tint Layout",
 				func() string { return s.config.Appearance.Ptr(s.editType).PaneLayout },
 				func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).PaneLayout = v }),
@@ -399,9 +402,10 @@ func (s *DisplayOptionsScreen) initMenus() {
 			SpaceAction: s.toggleLineNumberBrackets(),
 		},
 		{
-			Tag:  "Tab Layout",
-			Desc: s.dropdownDesc(tabLayoutDesc(s.config.Appearance.Ptr(s.editType).TabLayout)),
-			Help: "Default view when the vars editor has 2 tabs open (Enter for options)",
+			Tag:       "Tab Layout",
+			Desc:      s.dropdownDesc(tabLayoutDesc(s.config.Appearance.Ptr(s.editType).TabLayout)),
+			Help:      "Default view when the vars editor has 2 tabs open (Space for list)",
+			SpaceOnly: true,
 			Action: s.showTabLayoutDropdown("tab_layout", "Tab Layout",
 				func() string { return s.config.Appearance.Ptr(s.editType).TabLayout },
 				func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).TabLayout = v }),
@@ -409,17 +413,19 @@ func (s *DisplayOptionsScreen) initMenus() {
 
 		// -- Brackets --
 		{
-			Tag:  "Checkbox Brackets",
-			Desc: s.dropdownDesc(bracketModeDesc(s.config.Appearance.Ptr(s.editType).CheckboxBrackets)),
-			Help: "When checkbox brackets are shown in lists (Enter for options)",
+			Tag:       "Checkbox Brackets",
+			Desc:      s.dropdownDesc(bracketModeDesc(s.config.Appearance.Ptr(s.editType).CheckboxBrackets)),
+			Help:      "When checkbox brackets are shown in lists (Space for list)",
+			SpaceOnly: true,
 			Action: s.showBracketModeDropdown("checkbox_brackets", "Checkbox Brackets",
 				func() string { return s.config.Appearance.Ptr(s.editType).CheckboxBrackets },
 				func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).CheckboxBrackets = v }),
 		},
 		{
-			Tag:  "Radio Brackets",
-			Desc: s.dropdownDesc(bracketModeDesc(s.config.Appearance.Ptr(s.editType).RadioBrackets)),
-			Help: "When radio button brackets are shown in lists (Enter for options)",
+			Tag:       "Radio Brackets",
+			Desc:      s.dropdownDesc(bracketModeDesc(s.config.Appearance.Ptr(s.editType).RadioBrackets)),
+			Help:      "When radio button brackets are shown in lists (Space for list)",
+			SpaceOnly: true,
 			Action: s.showBracketModeDropdown("radio_brackets", "Radio Brackets",
 				func() string { return s.config.Appearance.Ptr(s.editType).RadioBrackets },
 				func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).RadioBrackets = v }),
@@ -427,25 +433,28 @@ func (s *DisplayOptionsScreen) initMenus() {
 
 		// -- Title alignment --
 		{
-			Tag:  "Dialog Title",
-			Desc: s.dropdownDesc(titleAlignDesc(s.config.Appearance.Ptr(s.editType).DialogTitleAlign)),
-			Help: "Alignment of titles in dialog borders (Enter for options)",
+			Tag:       "Dialog Title",
+			Desc:      s.dropdownDesc(titleAlignDesc(s.config.Appearance.Ptr(s.editType).DialogTitleAlign)),
+			Help:      "Alignment of titles in dialog borders (Space for list)",
+			SpaceOnly: true,
 			Action: s.showTitleAlignDropdown("dialog_title_align", "Dialog Title Align",
 				func() string { return s.config.Appearance.Ptr(s.editType).DialogTitleAlign },
 				func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).DialogTitleAlign = v }),
 		},
 		{
-			Tag:  "Submenu Title",
-			Desc: s.dropdownDesc(titleAlignDesc(s.config.Appearance.Ptr(s.editType).SubmenuTitleAlign)),
-			Help: "Alignment of subtitle rows inside menus (Enter for options)",
+			Tag:       "Submenu Title",
+			Desc:      s.dropdownDesc(titleAlignDesc(s.config.Appearance.Ptr(s.editType).SubmenuTitleAlign)),
+			Help:      "Alignment of subtitle rows inside menus (Space for list)",
+			SpaceOnly: true,
 			Action: s.showTitleAlignDropdown("submenu_title_align", "Submenu Title Align",
 				func() string { return s.config.Appearance.Ptr(s.editType).SubmenuTitleAlign },
 				func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).SubmenuTitleAlign = v }),
 		},
 		{
-			Tag:  "Panel Title",
-			Desc: s.dropdownDesc(titleAlignDesc(s.config.Appearance.Ptr(s.editType).PanelTitleAlign)),
-			Help: "Alignment of the panel strip label (Enter for options)",
+			Tag:       "Panel Title",
+			Desc:      s.dropdownDesc(titleAlignDesc(s.config.Appearance.Ptr(s.editType).PanelTitleAlign)),
+			Help:      "Alignment of the panel strip label (Space for list)",
+			SpaceOnly: true,
 			Action: s.showTitleAlignDropdown("panel_title_align", "Panel Title Align",
 				func() string { return s.config.Appearance.Ptr(s.editType).PanelTitleAlign },
 				func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).PanelTitleAlign = v }),
@@ -453,23 +462,26 @@ func (s *DisplayOptionsScreen) initMenus() {
 
 		// -- Panel, links, and timing --
 		{
-			Tag:    "Panel Mode",
-			Desc:   s.dropdownDesc(s.panelModeToDesc(s.config.Appearance.Ptr(s.editType).Panel)),
-			Help:   "Choose the panel shown below the menus (Enter for options)",
-			Action: s.showPanelDropdown(),
+			Tag:       "Panel Mode",
+			Desc:      s.dropdownDesc(s.panelModeToDesc(s.config.Appearance.Ptr(s.editType).Panel)),
+			Help:      "Choose the panel shown below the menus (Space for list)",
+			SpaceOnly: true,
+			Action:    s.showPanelDropdown(),
 		},
 		{
-			Tag:  "Hyperlinks",
-			Desc: s.dropdownDesc(hyperlinksDesc(s.config.Appearance.Ptr(s.editType).Hyperlinks)),
-			Help: "OSC8 hyperlink rendering for DS2's own console/path/link tags (Enter for options)",
+			Tag:       "Hyperlinks",
+			Desc:      s.dropdownDesc(hyperlinksDesc(s.config.Appearance.Ptr(s.editType).Hyperlinks)),
+			Help:      "OSC8 hyperlink rendering for DS2's own console/path/link tags (Space for list)",
+			SpaceOnly: true,
 			Action: s.showMarkdownHyperlinksDropdown("hyperlinks", "Hyperlinks",
 				func() string { return s.config.Appearance.Ptr(s.editType).Hyperlinks },
 				func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).Hyperlinks = v }),
 		},
 		{
-			Tag:  "Markdown Hyperlinks",
-			Desc: s.dropdownDesc(markdownHyperlinksDesc(s.config.Appearance.Ptr(s.editType).MarkdownHyperlinks)),
-			Help: "OSC8 hyperlink rendering for markdown, e.g. the help dialog doc page and --man (Enter for options)",
+			Tag:       "Markdown Hyperlinks",
+			Desc:      s.dropdownDesc(markdownHyperlinksDesc(s.config.Appearance.Ptr(s.editType).MarkdownHyperlinks)),
+			Help:      "OSC8 hyperlink rendering for markdown, e.g. the help dialog doc page and --man (Space for list)",
+			SpaceOnly: true,
 			Action: s.showMarkdownHyperlinksDropdown("markdown_hyperlinks", "Markdown Hyperlinks",
 				func() string { return s.config.Appearance.Ptr(s.editType).MarkdownHyperlinks },
 				func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).MarkdownHyperlinks = v }),
@@ -477,14 +489,16 @@ func (s *DisplayOptionsScreen) initMenus() {
 		{
 			Tag:        "Refresh Rate",
 			Desc:       fmt.Sprintf("{{|OptionValue|}}%dms{{[-]}}", s.config.Appearance.Ptr(s.editType).RefreshRate),
-			Help:       "Screen repaint interval in milliseconds (Enter to change). Applies on restart.",
+			Help:       "Screen repaint interval in milliseconds (Space to change). Applies on restart.",
+			SpaceOnly:  true,
 			Action:     s.promptRefreshRate(),
 			Selectable: true,
 		},
 		{
 			Tag:        "Spinner Speed",
 			Desc:       fmt.Sprintf("{{|OptionValue|}}%dms{{[-]}}", s.config.Appearance.Ptr(s.editType).SpinnerSpeed),
-			Help:       "Spinner frame speed in milliseconds (Enter to change)",
+			Help:       "Spinner frame speed in milliseconds (Space to change)",
+			SpaceOnly:  true,
 			Action:     s.promptSpinnerSpeed(),
 			Selectable: true,
 		},
@@ -512,17 +526,18 @@ func (s *DisplayOptionsScreen) initMenus() {
 	resetAction := func() tea.Msg { return s.handleReset()() }
 	if s.isRoot {
 		outerMenu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Apply", ZoneID: displayengine.IDApplyButton, Action: applyAction, Disabled: func() bool { return !s.anyTabChanged() }, Help: "Apply and save appearance settings."},
+			{Label: "Apply", ZoneID: "btn-select", Action: applyAction, Disabled: func() bool { return !s.anyTabChanged() }, Help: "Apply and save appearance settings."},
 			{Label: "Reset", ZoneID: displayengine.IDResetButton, Action: resetAction, Disabled: func() bool { return !s.tabChanged(s.editType) }, Help: "Discard staged changes and revert to the current saved settings."},
 			{Label: "Exit", ZoneID: displayengine.IDExitButton, Action: tui.ConfirmExitAction(), Help: "Exit the application."},
 		})
 	} else {
 		outerMenu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Apply", ZoneID: displayengine.IDApplyButton, Action: applyAction, Disabled: func() bool { return !s.anyTabChanged() }, Help: "Apply and save appearance settings."},
+			{Label: "Apply", ZoneID: "btn-select", Action: applyAction, Disabled: func() bool { return !s.anyTabChanged() }, Help: "Apply and save appearance settings."},
 			{Label: "Reset", ZoneID: displayengine.IDResetButton, Action: resetAction, Disabled: func() bool { return !s.tabChanged(s.editType) }, Help: "Discard staged changes and revert to the current saved settings."},
 			{Label: "Back", ZoneID: displayengine.IDBackButton, Action: func() tea.Msg { return displayOptionsBackMsg{} }, Help: "Return to the previous screen."},
 			{Label: "Exit", ZoneID: displayengine.IDExitButton, Action: tui.ConfirmExitAction(), Help: "Exit the application."},
 		})
+		outerMenu.SetDisabledEnterFallback(displayengine.IDBackButton)
 	}
 	outerMenu.SetTitleControls([]displayengine.TitleControl{
 		{Label: "Connections", Key: 'c', Checked: func() bool { return s.showConnections }, Help: "Show or hide the Local / SSH Server / Web Server tabs"},
@@ -882,7 +897,7 @@ func (s *DisplayOptionsScreen) unlockTab(connType string, focusFrame bool) tea.C
 func (s *DisplayOptionsScreen) askSudo(passed tea.Msg) tea.Cmd {
 	return func() tea.Msg {
 		pass, err := tui.PromptText("Sudo Authentication",
-			"Password required to edit other connection types' appearance settings:", true)
+			"Password required to edit other connection types' appearance settings:", true, console.PromptValue{})
 		if err != nil {
 			if err == console.ErrUserAborted {
 				return nil
@@ -1238,6 +1253,8 @@ func (s *DisplayOptionsScreen) showTitleAlignDropdown(menuName, label string, ge
 			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked alignment."},
 			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
 		})
+		menu.SetDisabledEnterFallback("btn-cancel")
+		menu.AddSavedReset()
 		if current == "left" {
 			menu.Select(0)
 		} else {
@@ -1267,6 +1284,8 @@ func (s *DisplayOptionsScreen) showBracketModeDropdown(menuName, label string, g
 			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked mode."},
 			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
 		})
+		menu.SetDisabledEnterFallback("btn-cancel")
+		menu.AddSavedReset()
 		switch current {
 		case "never":
 			menu.Select(0)
@@ -1297,6 +1316,8 @@ func (s *DisplayOptionsScreen) showMarkdownHyperlinksDropdown(menuName, label st
 			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked mode."},
 			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
 		})
+		menu.SetDisabledEnterFallback("btn-cancel")
+		menu.AddSavedReset()
 		switch current {
 		case "off":
 			menu.Select(0)
@@ -1327,6 +1348,8 @@ func (s *DisplayOptionsScreen) showTabLayoutDropdown(menuName, label string, get
 			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked layout."},
 			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
 		})
+		menu.SetDisabledEnterFallback("btn-cancel")
+		menu.AddSavedReset()
 		switch current {
 		case "sidebyside":
 			menu.Select(1)
@@ -1401,7 +1424,7 @@ func (s *DisplayOptionsScreen) showPanelDropdown() tea.Cmd {
 				onConfirm := func() tea.Msg {
 					// After confirmation, ask for sudo password
 					return func() tea.Msg {
-						pass, err := tui.PromptText("Sudo Authentication", "Password required to enable System Console:", true)
+						pass, err := tui.PromptText("Sudo Authentication", "Password required to enable System Console:", true, console.PromptValue{})
 						if err != nil {
 							if err == console.ErrUserAborted {
 								return tui.CloseDialog()()
@@ -1448,6 +1471,8 @@ func (s *DisplayOptionsScreen) showPanelDropdown() tea.Cmd {
 			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked layout."},
 			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
 		})
+		menu.SetDisabledEnterFallback("btn-cancel")
+		menu.AddSavedReset()
 
 		// Set initial selection — "system" maps to tag "System Console"
 		for i, item := range items {
@@ -1512,6 +1537,8 @@ func (s *DisplayOptionsScreen) showShadowDropdown() tea.Cmd {
 			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked shadow level."},
 			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
 		})
+		menu.SetDisabledEnterFallback("btn-cancel")
+		menu.AddSavedReset()
 		menu.Select(s.config.Appearance.Ptr(s.editType).ShadowLevel)
 		return displayengine.ShowDialogMsg{Dialog: menu}
 	}
@@ -1558,6 +1585,8 @@ func (s *DisplayOptionsScreen) showBorderColorDropdown() tea.Cmd {
 			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked border coloring."},
 			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
 		})
+		menu.SetDisabledEnterFallback("btn-cancel")
+		menu.AddSavedReset()
 		menu.Select(s.config.Appearance.Ptr(s.editType).BorderColor - 1)
 		return displayengine.ShowDialogMsg{Dialog: menu}
 	}
@@ -1657,7 +1686,10 @@ func (s *DisplayOptionsScreen) promptSpinnerSpeed() tea.Cmd {
 	return func() tea.Msg {
 		result, err := console.TextPrompt(context.Background(),
 			func(context.Context, any, ...any) {}, "Spinner Speed", "Enter frame speed in milliseconds (50-5000)", false,
-			strconv.Itoa(s.config.Appearance.Ptr(s.editType).SpinnerSpeed))
+			console.PromptValue{
+				Initial: strconv.Itoa(s.config.Appearance.Ptr(s.editType).SpinnerSpeed),
+				Saved:   strconv.Itoa(s.baseConfig.Appearance.ForConnType(s.editType).SpinnerSpeed),
+			})
 		if err != nil {
 			return nil
 		}
@@ -1680,7 +1712,10 @@ func (s *DisplayOptionsScreen) promptRefreshRate() tea.Cmd {
 		result, err := console.TextPrompt(context.Background(),
 			func(context.Context, any, ...any) {}, "Refresh Rate",
 			fmt.Sprintf("Enter screen repaint interval in milliseconds (%d-%d)", config.MinRefreshRateMS, config.MaxRefreshRateMS), false,
-			strconv.Itoa(s.config.Appearance.Ptr(s.editType).RefreshRate))
+			console.PromptValue{
+				Initial: strconv.Itoa(s.config.Appearance.Ptr(s.editType).RefreshRate),
+				Saved:   strconv.Itoa(s.baseConfig.Appearance.ForConnType(s.editType).RefreshRate),
+			})
 		if err != nil {
 			return nil
 		}

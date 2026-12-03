@@ -377,6 +377,7 @@ func NewAppSelectionScreen(conf config.AppConfig, isRoot bool, connType string) 
 			{Label: "Cancel", ZoneID: "btn-back", Action: backAction, Help: "Return to the previous screen."},
 			{Label: "Exit", ZoneID: "btn-exit", Action: tui.ConfirmExitAction(), Help: "Exit the application."},
 		})
+		menu.SetDisabledEnterFallback("btn-back")
 	} else {
 		menu.SetButtons([]displayengine.ButtonDef{
 			s.applyButton(),

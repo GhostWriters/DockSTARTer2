@@ -24,9 +24,19 @@ type Printer func(ctx context.Context, msg any, args ...any)
 // to allow QuestionPrompt to show a graphical dialog.
 var TUIConfirm func(title, question string, defaultYes bool) bool
 
+// PromptValue is a text prompt's values: Initial fills the box; Saved,
+// when set, is the setting's saved value, shown beside the box and marked
+// while the typed text differs from it.
+type PromptValue struct {
+	Initial, Saved string
+}
+
+// PromptFunc shows a text prompt and returns the text entered.
+type PromptFunc func(title, question string, sensitive bool, value PromptValue) (string, error)
+
 // TUIPrompt is a function that can be registered by the tui package
 // to allow TextPrompt to show a graphical text input dialog.
-var TUIPrompt func(title, question string, sensitive bool, initialValue ...string) (string, error)
+var TUIPrompt PromptFunc
 
 // TUIShutdown is a function that can be registered by the tui package
 // to allow the application to cleanly exit the TUI before re-execution.
@@ -210,7 +220,7 @@ func QuestionPrompt(ctx context.Context, printer Printer, title, question string
 
 // TextPrompt prompts the user for string input.
 // If sensitive is true, it attempts to mask the input in standard terminal.
-func TextPrompt(ctx context.Context, printer Printer, title, question string, sensitive bool, initialValue ...string) (string, error) {
+func TextPrompt(ctx context.Context, printer Printer, title, question string, sensitive bool, value PromptValue) (string, error) {
 	// Normalize title before any processing
 	if title == "" {
 		title = "Input Required"
@@ -237,7 +247,7 @@ func TextPrompt(ctx context.Context, printer Printer, title, question string, se
 	if prompt != nil {
 		// Pass raw (unprocessed) strings so the TUI dialog can expand semantic tags
 		// using the active theme instead of the hardcoded console color registry.
-		return prompt(title, question, sensitive, initialValue...)
+		return prompt(title, question, sensitive, value)
 	}
 
 	if sensitive {

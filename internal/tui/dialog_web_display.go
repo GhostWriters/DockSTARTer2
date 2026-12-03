@@ -321,6 +321,7 @@ func NewWebDisplayDialog(current WebDisplaySettings) *WebDisplayDialog {
 	})
 	d.familyMenu.SetDisabled(current.UseDefaultFont)
 	d.sizeSection.SetDisabled(current.UseDefaultFont)
+	d.markInputs()
 	// Title-bar refresh icon mirrors the Reset button, matching Appearance
 	// Settings and the tabbed vars editor's use of the same widget.
 	outer.ConfigureWidgets(displayengine.ResetIconFor(outer, "btn-reset"), displayengine.WidgetHelp, displayengine.WidgetClose)
@@ -407,6 +408,7 @@ func (d *WebDisplayDialog) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			settings.FontSize != d.appliedFont.FontSize ||
 			settings.UseDefaultFont != d.appliedFont.UseDefaultFont
 		d.appliedFont = settings
+		d.markChanged()
 		if !fontChanged {
 			return d, nil
 		}
@@ -458,6 +460,7 @@ func (d *WebDisplayDialog) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		d.refreshSection.SetInsOvrLabel(true)
 		d.familyMenu.SetDisabled(reverted.UseDefaultFont)
 		d.sizeSection.SetDisabled(reverted.UseDefaultFont)
+		d.markInputs()
 		d.outer.ReplaceSections(d.defaultSection, d.familyMenu, displayengine.NewContentRow(d.sizeSection, d.refreshSection))
 		w, h := d.outer.Width(), d.outer.Height()
 		d.outer.SetSize(w, h)
@@ -467,6 +470,7 @@ func (d *WebDisplayDialog) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// may have just re-disabled.
 		d.outer.SetFocusedSection(0)
 		d.outer.SetFocusedItem(displayengine.FocusList)
+		d.markChanged()
 		d.sendAndStore(reverted)
 		return d, nil
 	}
@@ -512,7 +516,57 @@ func (d *WebDisplayDialog) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 	}
+	d.markChanged()
 	return d, cmd
+}
+
+// fontsMarked reports whether the font family and size carry changed
+// markers: only while the browser's default font is off both in the fields
+// and as applied, the only time they're compared (see changedSinceApply).
+func (d *WebDisplayDialog) fontsMarked(s WebDisplaySettings) bool {
+	return !s.UseDefaultFont && !d.appliedFont.UseDefaultFont
+}
+
+// markInputs marks the Font Size and Refresh Rate box titles while their
+// values differ from those last applied.
+func (d *WebDisplayDialog) markInputs() {
+	d.sizeSection.SetTitleChanged(func() bool {
+		s := d.collectSettings()
+		return d.fontsMarked(s) && s.FontSize != d.appliedFont.FontSize
+	})
+	d.refreshSection.SetTitleChanged(func() bool { return d.collectSettings().RefreshRate != d.appliedRefresh })
+}
+
+// markChanged marks the default font checkbox while it differs from the
+// applied setting, and the applied font family's row while another is
+// checked, as Appearance's pickers mark the saved choice.
+func (d *WebDisplayDialog) markChanged() {
+	s := d.collectSettings()
+	if items := d.defaultSection.GetItems(); len(items) > 0 {
+		if changed := s.UseDefaultFont != d.appliedFont.UseDefaultFont; changed != items[0].Changed {
+			items[0].Changed = changed
+			d.defaultSection.SetItem(0, items[0])
+		}
+	}
+	saved := -1
+	if d.fontsMarked(s) {
+		saved = fontFamilyIndex(d.appliedFont.FontFamily)
+	}
+	d.familyMenu.SetSavedRadio(saved)
+}
+
+// fontFamilyIndex returns family's row in the Font Family list ("" is the
+// default monospace), or -1.
+func fontFamilyIndex(family string) int {
+	if family == "" {
+		family = "monospace"
+	}
+	for i, f := range webDisplayFontFamilies {
+		if f.value == family {
+			return i
+		}
+	}
+	return -1
 }
 
 func (d *WebDisplayDialog) sendAndStore(s WebDisplaySettings) {

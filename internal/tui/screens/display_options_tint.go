@@ -388,7 +388,7 @@ func (s *DisplayOptionsScreen) buildTintMenus() {
 		staged.OverrideEnabled, base.OverrideEnabled = false, false
 		return staged != base
 	})
-	overrides.SetHelpPageText("Set individual colors for this element, applied on top of its tint. Each row shows the color without an override (the tint's, or the terminal's own without a tint), then the override that replaces it. Enter to edit a color; clear it for no override.")
+	overrides.SetHelpPageText("Set individual colors for this element, applied on top of its tint. Each row shows the color without an override (the tint's, or the terminal's own without a tint), then the override that replaces it. Space to edit a color; clear it for no override.")
 	overrides.SetSubMenuMode(true)
 	overrides.SetVariableHeight(true)
 	overrides.SetIsDialog(false)
@@ -556,6 +556,7 @@ func showSearchPicker(id, title, noun, current string, values []string, picked f
 			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked choice."},
 			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
 		})
+		menu.SetDisabledEnterFallback("btn-cancel")
 		menu.Select(sel)
 		return displayengine.ShowDialogMsg{Dialog: menu}
 	}

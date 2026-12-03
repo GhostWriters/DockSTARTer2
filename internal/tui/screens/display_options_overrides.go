@@ -246,8 +246,9 @@ func (s *DisplayOptionsScreen) overrideItem(el *config.AnsiElementColors, base c
 	return displayengine.MenuItem{
 		Tag:        slot.label,
 		Desc:       desc,
-		Help:       help + "; Enter to edit, empty for no override",
+		Help:       help + "; Space to edit, empty for no override",
 		Selectable: true,
+		SpaceOnly:  true,
 		Action:     s.promptOverride(slot, value),
 		Metadata:   map[string]string{"slot": slot.base},
 	}
@@ -269,7 +270,7 @@ func colorHex(v string) string {
 func (s *DisplayOptionsScreen) promptOverride(slot overrideSlot, current string) tea.Cmd {
 	return func() tea.Msg {
 		result, err := console.TextPrompt(context.Background(), func(context.Context, any, ...any) {},
-			"Override "+slot.label, "Enter a hex value (#rrggbb) or color name for "+slot.label+" ("+slot.base+"); leave empty for no override", false, current)
+			"Override "+slot.label, "Enter a hex value (#rrggbb) or color name for "+slot.label+" ("+slot.base+"); leave empty for no override", false, console.PromptValue{Initial: current})
 		if err != nil {
 			return nil
 		}

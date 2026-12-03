@@ -277,7 +277,7 @@ func (m *PanelModel) verifySudo(reason string) error {
 	var pass string
 	var err error
 	if prompt := m.PromptFunc(); prompt != nil {
-		pass, err = prompt("Sudo Password", reason, true)
+		pass, err = prompt("Sudo Password", reason, true, console.PromptValue{})
 	} else {
 		pass, err = PromptTextHook("Sudo Password", reason, true)
 	}
@@ -542,7 +542,7 @@ func (m *PanelModel) runSudoShellCommand(cmdStr, rawCmd string) tea.Cmd {
 		var pass string
 		var err error
 		if prompt := m.PromptFunc(); prompt != nil {
-			pass, err = prompt("Sudo Password", question, true)
+			pass, err = prompt("Sudo Password", question, true, console.PromptValue{})
 		} else {
 			pass, err = PromptTextHook("Sudo Password", question, true)
 		}
