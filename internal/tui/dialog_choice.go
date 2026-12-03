@@ -169,7 +169,7 @@ func (m *choiceDialogModel) ViewString() string {
 
 	specs := make([]displayengine.ButtonSpec, len(m.choices))
 	for i, c := range m.choices {
-		specs[i] = displayengine.ButtonSpec{Text: c, Active: i == m.focused || m.buttons.IsProcessingID(c), ZoneID: c}
+		specs[i] = displayengine.ButtonSpec{Text: c, Active: m.buttons.ActiveFor(c, i == m.focused), ZoneID: c}
 	}
 	specs = m.buttons.ApplySpinner(specs)
 	buttonRow := strings.TrimRight(displayengine.RenderCenteredButtonsCtx(contentWidth, ctx, specs...), "\n")

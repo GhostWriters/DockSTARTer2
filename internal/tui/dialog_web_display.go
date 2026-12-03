@@ -434,11 +434,8 @@ func (d *WebDisplayDialog) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return d, CloseDialog()
 
 	case displayengine.TitleBarRefreshMsg:
-		// Title-bar [↺] icon mirrors the Reset button -- focus it and show its
-		// spinner too, matching what a real click on Reset gets for free via
-		// MenuModel's own generic button-click handling (handleEnter).
-		d.outer.SetFocusedItem(displayengine.FocusBtn)
-		d.outer.SetFocusedBtnIndex(1)
+		// Title-bar [↺] icon presses the Reset button: its spinner, with the
+		// focus left where it is.
 		return d, d.outer.SetProcessingBtnDeferred("btn-reset", func() tea.Msg { return resetWebDisplayMsg{} })
 
 	case resetWebDisplayMsg:

@@ -182,19 +182,29 @@ func newAddVarDialog(
 // resetAddVarMsg clears the name and checked variables (see pressReset).
 type resetAddVarMsg struct{}
 
-// pressReset presses Reset, which clears the name back to the prefix and
-// unchecks every stock variable.
+// pressReset spins Reset, which clears the name back to the prefix and
+// unchecks every stock variable, leaving focus where it is (the title icon
+// and Alt+R).
 func (m *addVarDialogModel) pressReset() tea.Cmd {
 	if !m.hasEntries() {
 		return nil
 	}
-	m.focus = addVarFocusReset
-	m.input.Blur()
 	return m.buttons.SetProcessing("Reset", func() tea.Msg { return resetAddVarMsg{} })
 }
 
+// pressResetButton is pressReset for the Reset button itself, which takes
+// the focus (and hands it to the name box once reset).
+func (m *addVarDialogModel) pressResetButton() tea.Cmd {
+	cmd := m.pressReset()
+	if cmd != nil {
+		m.focus = addVarFocusReset
+		m.input.Blur()
+	}
+	return cmd
+}
+
 // reset clears the name back to the prefix and unchecks every stock
-// variable, then focuses the name box.
+// variable; focus on Reset moves to the name box.
 func (m *addVarDialogModel) reset() {
 	m.input.SetValue(m.prefix)
 	m.input.CursorEnd()
@@ -205,8 +215,10 @@ func (m *addVarDialogModel) reset() {
 	}
 	m.syncChecks()
 	m.buttons.Clear()
-	m.focus = addVarFocusInput
-	m.input.Focus()
+	if m.focus == addVarFocusReset {
+		m.focus = addVarFocusInput
+		m.input.Focus()
+	}
 }
 
 // hasEntries reports whether anything is entered: a name past the prefix,
@@ -264,15 +276,12 @@ func (m *addVarDialogModel) stepButtonFocus(dir int) {
 	m.focus = row[cur]
 }
 
-// pressDefault presses the button Enter stands for outside the buttons:
-// Create, or Cancel while Create is disabled.
+// pressDefault presses the button Enter stands for outside the buttons,
+// leaving focus where it is: Create, or Cancel while Create is disabled.
 func (m *addVarDialogModel) pressDefault() tea.Cmd {
-	m.input.Blur()
 	if m.createDisabled() {
-		m.focus = addVarFocusCancel
 		return m.buttons.SetProcessing("Cancel", m.cancelOrConfirm())
 	}
-	m.focus = addVarFocusCreate
 	return m.buttons.SetProcessing("Create", m.submit())
 }
 
@@ -284,10 +293,10 @@ func (m *addVarDialogModel) buttonSpecs() []displayengine.ButtonSpec {
 	def := m.focus != addVarFocusCreate && m.focus != addVarFocusReset && m.focus != addVarFocusCancel && m.focus != addVarFocusExit
 	createOff := m.createDisabled()
 	return m.buttons.ApplySpinner([]displayengine.ButtonSpec{
-		{Text: m.createLabel(), Active: def && !createOff || m.focus == addVarFocusCreate || m.buttons.IsProcessingID("Create"), ZoneID: "Create", Disabled: createOff, Help: m.createHelp()},
-		{Text: "Reset", Active: m.focus == addVarFocusReset || m.buttons.IsProcessingID("Reset"), ZoneID: "Reset", Disabled: !m.hasEntries(), Help: "Clear the name and checked variables."},
-		{Text: "Cancel", Active: def && createOff || m.focus == addVarFocusCancel || m.buttons.IsProcessingID("Cancel"), ZoneID: "Cancel", Help: "Cancel and return to the editor."},
-		{Text: "Exit", Active: m.focus == addVarFocusExit || m.buttons.IsProcessingID("Exit"), ZoneID: "Exit", Help: "Exit the application."},
+		{Text: m.createLabel(), Active: m.buttons.ActiveFor("Create", def && !createOff || m.focus == addVarFocusCreate), ZoneID: "Create", Disabled: createOff, Help: m.createHelp()},
+		{Text: "Reset", Active: m.buttons.ActiveFor("Reset", m.focus == addVarFocusReset), ZoneID: "Reset", Disabled: !m.hasEntries(), Help: "Clear the name and checked variables."},
+		{Text: "Cancel", Active: m.buttons.ActiveFor("Cancel", def && createOff || m.focus == addVarFocusCancel), ZoneID: "Cancel", Help: "Cancel and return to the editor."},
+		{Text: "Exit", Active: m.buttons.ActiveFor("Exit", m.focus == addVarFocusExit), ZoneID: "Exit", Help: "Exit the application."},
 	})
 }
 
@@ -299,6 +308,15 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.settleFocus()
 	if tickCmd, ok := m.buttons.Update(msg); ok {
 		return m, tickCmd
+	}
+
+	// While a button spins its press is under way: ignore keys and clicks,
+	// as menus do, so a quick second Enter can't press it again.
+	if m.buttons.IsProcessing() {
+		switch msg.(type) {
+		case tea.KeyPressMsg, tea.MouseClickMsg, tea.MouseReleaseMsg, displayengine.LayerHitMsg, displayengine.LayerWheelMsg, tea.MouseWheelMsg:
+			return m, nil
+		}
 	}
 
 	if m.HandleWidgetClearPress(msg) {
@@ -323,7 +341,6 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			(key.Matches(msg, displayengine.Keys.Enter) || key.Matches(msg, displayengine.Keys.Space))
 		if handled, cmd := m.HandleTitleBarKey(msg, nil); handled {
 			if closing {
-				m.focus = addVarFocusCancel
 				cmd = tea.Batch(cmd, m.buttons.SetProcessing("Cancel", m.cancelOrConfirm()))
 			}
 			return m, cmd
@@ -333,7 +350,6 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// Alt+R and Alt+Shift+R reset, as in Appearance and App Select.
 			return m, m.pressReset()
 		case key.Matches(msg, displayengine.Keys.Esc):
-			m.focus = addVarFocusCancel
 			return m, m.buttons.SetProcessing("Cancel", m.cancelOrConfirm())
 		case key.Matches(msg, displayengine.Keys.ForceQuit):
 			return m, m.cancelOrConfirm()
@@ -389,7 +405,7 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				// create, Cancel.
 				return m, m.pressDefault()
 			case addVarFocusReset:
-				return m, m.pressReset()
+				return m, m.pressResetButton()
 			case addVarFocusCreate:
 				if m.createDisabled() {
 					return m, nil
@@ -475,7 +491,6 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if msg.Button == tea.MouseLeft && strings.HasSuffix(msg.ID, "."+displayengine.IDTitleWidgetClose) {
 			m.BlurTitleBar()
-			m.focus = addVarFocusCancel
 			return m, m.buttons.SetProcessing("Cancel", m.cancelOrConfirm())
 		}
 		if msg.Button == tea.MouseLeft && strings.HasSuffix(msg.ID, "."+displayengine.IDTitleWidgetHelp) {
@@ -503,7 +518,7 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, m.buttons.SetProcessing("Create", m.submit())
 			}
 			if strings.HasSuffix(msg.ID, ".Reset") {
-				return m, m.pressReset()
+				return m, m.pressResetButton()
 			}
 			if strings.HasSuffix(msg.ID, ".Cancel") {
 				m.focus = addVarFocusCancel

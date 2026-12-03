@@ -228,3 +228,53 @@ func TestButtonFocusSwap(t *testing.T) {
 		t.Errorf("Left with Reset and Done disabled moved focus to %d; want Cancel (2)", m.focusedBtnIndex)
 	}
 }
+
+// TestEscKeepsFocus checks Esc presses Cancel without moving focus, the
+// list's and the button row's halves both.
+func TestEscKeepsFocus(t *testing.T) {
+	m := NewMenuModel("pick", "Pick", "", []MenuItem{{Tag: "A"}, {Tag: "B"}})
+	m.SetButtons([]ButtonDef{
+		{Label: "Done", ZoneID: "btn-select", Action: func() tea.Msg { return nil }},
+		{Label: "Reset", ZoneID: "btn-reset", Action: func() tea.Msg { return nil }},
+		{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return nil }},
+	})
+	m.SetShowButtons(true)
+	m.SetFocusedItem(FocusBtn)
+	m.SetFocusedBtnIndex(1)
+	m.Select(1)
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if !m.btnRow.IsProcessingID("btn-cancel") {
+		t.Fatal("Esc didn't press Cancel")
+	}
+	if m.focusedItem != FocusBtn || m.focusedBtnIndex != 1 || m.Index() != 1 {
+		t.Errorf("Esc moved focus: item %v, button %d, row %d; want Reset (1) on row 1", m.focusedItem, m.focusedBtnIndex, m.Index())
+	}
+	// While Cancel spins, it alone is drawn focused; after, Reset again.
+	if specs := m.GetButtonSpecsForState(); specs[1].Active || !specs[2].Active {
+		t.Errorf("while Cancel spins: Reset drawn %v, Cancel drawn %v; want Cancel only", specs[1].Active, specs[2].Active)
+	}
+	m.ClearProcessingState()
+	if specs := m.GetButtonSpecsForState(); !specs[1].Active || specs[2].Active {
+		t.Errorf("after: Reset drawn %v, Cancel drawn %v; want Reset only", specs[1].Active, specs[2].Active)
+	}
+}
+
+// TestRefocusKeepsFocus checks a menu getting focus back (a dialog over it
+// closed) keeps its focus, list and button halves both.
+func TestRefocusKeepsFocus(t *testing.T) {
+	m := NewMenuModel("pick", "Pick", "", []MenuItem{{Tag: "A"}, {Tag: "B"}})
+	m.SetButtons([]ButtonDef{
+		{Label: "Apply", ZoneID: "btn-select", Action: func() tea.Msg { return nil }},
+		{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return nil }},
+	})
+	m.SetShowButtons(true)
+	m.SetFocused(true)
+	m.SetFocusedItem(FocusBtn)
+	m.SetFocusedBtnIndex(1)
+	m.Select(1)
+	m.SetFocused(false)
+	m.SetFocused(true)
+	if m.focusedItem != FocusBtn || m.focusedBtnIndex != 1 || m.Index() != 1 {
+		t.Errorf("after refocus: item %v, button %d, row %d; want Cancel (1) on row 1", m.focusedItem, m.focusedBtnIndex, m.Index())
+	}
+}

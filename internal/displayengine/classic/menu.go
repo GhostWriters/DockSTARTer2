@@ -1162,17 +1162,14 @@ func (m *MenuModel) SetFocused(f bool) {
 	wasUnfocused := !m.focused
 	m.focused = f
 	// Clear processing indicators when menu regains focus after having lost it —
-	// the previous action resolved (screen came back or navigated away and returned).
+	// the previous action resolved (a dialog over it closed, or Back returned
+	// to it). The focus, list and button halves both, stays as it was.
 	if f && wasUnfocused {
 		m.processingItemIdx = -1
 		if m.loadingText == "" {
 			m.titleSpinner.Stop()
 		}
 		m.btnRow.Clear()
-		// Screens are reused pointers across Back navigation, not
-		// reconstructed, so focus must be reset explicitly here.
-		m.focusedItem = FocusList
-		m.focusedBtnIndex = 0
 	}
 	m.updateDelegate()
 	m.InvalidateCache()
