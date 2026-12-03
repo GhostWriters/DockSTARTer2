@@ -323,7 +323,7 @@ func NewWebDisplayDialog(current WebDisplaySettings) *WebDisplayDialog {
 	d.sizeSection.SetDisabled(current.UseDefaultFont)
 	// Title-bar refresh icon mirrors the Reset button, matching Appearance
 	// Settings and the tabbed vars editor's use of the same widget.
-	outer.ConfigureWidgets(displayengine.WidgetRefresh, displayengine.WidgetHelp, displayengine.WidgetClose)
+	outer.ConfigureWidgets(displayengine.ResetIconFor(outer, "btn-reset"), displayengine.WidgetHelp, displayengine.WidgetClose)
 	outer.AddContentSection(d.defaultSection)
 	outer.AddContentSection(d.familyMenu)
 	outer.AddContentRow(d.sizeSection, d.refreshSection)

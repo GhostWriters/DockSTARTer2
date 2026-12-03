@@ -1,6 +1,7 @@
 package classic
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -33,7 +34,11 @@ type WidgetDef struct {
 	// Disabled draws the widget in its Icon<IconName>Disabled style, never
 	// focused or pressed.
 	Disabled bool
-	Action   func() tea.Cmd // nil = no action; caller supplies closeCmd for Close widget
+	// DisabledWhen, when set, decides Disabled each time the title bar's
+	// widgets are read (see TitleBarFocus.ActiveWidgets), so it follows
+	// changes, like ButtonDef.Disabled.
+	DisabledWhen func() bool
+	Action       func() tea.Cmd // nil = no action; caller supplies closeCmd for Close widget
 }
 
 // Pre-built widget vars -- replace the old TitleBarWidget enum constants.
@@ -105,10 +110,20 @@ func (t *TitleBarFocus) ConfigureWidgets(widgets ...WidgetDef) {
 }
 
 func (t *TitleBarFocus) ActiveWidgets() []WidgetDef {
-	if len(t.tbWidgets) > 0 {
-		return t.tbWidgets
+	if len(t.tbWidgets) == 0 {
+		return defaultWidgets
 	}
-	return defaultWidgets
+	out, copied := t.tbWidgets, false
+	for i, w := range t.tbWidgets {
+		if w.DisabledWhen == nil {
+			continue
+		}
+		if !copied { // leave the configured widgets as they are
+			out, copied = slices.Clone(t.tbWidgets), true
+		}
+		out[i].Disabled = w.DisabledWhen()
+	}
+	return out
 }
 
 func (t *TitleBarFocus) FocusTitleBar() {
@@ -139,8 +154,17 @@ func (t *TitleBarFocus) State() TitleBarState {
 		Focused:       t.tbFocused,
 		ActiveWidget:  t.tbWidget,
 		PressedWidget: t.tbPressed,
-		Widgets:       t.tbWidgets,
+		Widgets:       t.stateWidgets(),
 	}
+}
+
+// stateWidgets returns the configured widgets with any DisabledWhen
+// resolved, or nil when none are configured (the state's defaults).
+func (t *TitleBarFocus) stateWidgets() []WidgetDef {
+	if len(t.tbWidgets) == 0 {
+		return nil
+	}
+	return t.ActiveWidgets()
 }
 
 // PressWidget sets the pressed flash state and returns a tea.Cmd that clears it after the duration.
@@ -174,8 +198,14 @@ func (t *TitleBarFocus) CycleWidget(dir int) {
 	widgets := t.ActiveWidgets()
 	for i, w := range widgets {
 		if w.ID == t.tbWidget {
-			next := (i + dir + len(widgets)) % len(widgets)
-			t.tbWidget = widgets[next].ID
+			// Step to the next widget that isn't disabled, if any.
+			for step := 1; step < len(widgets); step++ {
+				next := (i + dir*step + len(widgets)*step) % len(widgets)
+				if !widgets[next].Disabled {
+					t.tbWidget = widgets[next].ID
+					return
+				}
+			}
 			return
 		}
 	}
@@ -198,7 +228,7 @@ func (t *TitleBarFocus) HandleTitleBarKey(msg tea.KeyPressMsg, closeCmd tea.Cmd)
 		t.CycleWidget(+1)
 	case key.Matches(msg, Keys.Enter), key.Matches(msg, Keys.Space):
 		w := findWidget(t.ActiveWidgets(), t.tbWidget)
-		if w != nil {
+		if w != nil && !w.Disabled {
 			pressCmd := t.PressWidget(*w, "key")
 			t.BlurTitleBar()
 			if w.Action != nil {
@@ -222,6 +252,9 @@ func (t *TitleBarFocus) HandleTitleBarHit(msg LayerHitMsg, closeCmd tea.Cmd) (ha
 	}
 	for _, w := range t.ActiveWidgets() {
 		if strings.HasSuffix(msg.ID, "."+w.ID) {
+			if w.Disabled {
+				return true, nil
+			}
 			pressCmd := t.PressWidget(w, msg.ID)
 			t.BlurTitleBar()
 			if w.Action != nil {

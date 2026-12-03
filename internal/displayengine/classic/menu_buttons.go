@@ -111,3 +111,19 @@ func (m *MenuModel) checkedMarks() []bool {
 	}
 	return marks
 }
+
+// ButtonDisabled reports whether the button with zoneID is disabled (see
+// ButtonDef.Disabled), e.g. for a title bar icon mirroring that button (see
+// ResetIconFor).
+func (m *MenuModel) ButtonDisabled(zoneID string) bool { return m.btnRow.IsDisabled(zoneID) }
+
+// ResetIconFor returns the title bar's reset icon (WidgetRefresh) mirroring
+// menu's Reset button (zone resetZoneID): dim exactly while the button is
+// disabled. Pressing it is left to the caller's TitleBarRefreshMsg handling.
+func ResetIconFor(menu *MenuModel, resetZoneID string) WidgetDef {
+	icon := WidgetRefresh
+	icon.Label = "Reset"
+	icon.HelpText = "Discard the unapplied changes (same as Reset)."
+	icon.DisabledWhen = func() bool { return menu.ButtonDisabled(resetZoneID) }
+	return icon
+}

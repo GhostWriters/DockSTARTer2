@@ -93,7 +93,14 @@ type AppSelectionScreen struct {
 	convertedFromSimple     bool
 	convertedSimpleOriginal displayengine.MenuItem
 	connType                string
+
+	// loaded is each app row's state as loaded (added, enabled), so Apply
+	// and Reset know whether anything has changed (see hasChanges).
+	loaded map[string]appRowState
 }
+
+// appRowState is an app row's added (Checked) and enabled state.
+type appRowState struct{ added, enabled bool }
 
 func (s *AppSelectionScreen) Init() tea.Cmd {
 	return tea.Batch(s.menu.Init(), showSpinnerAfterDelayCmd(), s.loadAppSelectItemsCmd())
@@ -220,6 +227,7 @@ func (s *AppSelectionScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if _, ok := msg.(appSelectAppliedMsg); ok {
 		s.ready = true
 		s.menu.SetLoadingText("")
+		s.menu.ClearProcessingState() // Reset's reload is done
 		return s, nil
 	}
 	// Block most input until items are loaded, but allow Esc (back/cancel),
@@ -364,13 +372,15 @@ func NewAppSelectionScreen(conf config.AppConfig, isRoot bool, connType string) 
 	})
 	if backAction != nil {
 		menu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Done", ZoneID: "btn-select", Help: "Confirm and execute the selected action."},
+			s.applyButton(),
+			s.resetButton(),
 			{Label: "Cancel", ZoneID: "btn-back", Action: backAction, Help: "Return to the previous screen."},
 			{Label: "Exit", ZoneID: "btn-exit", Action: tui.ConfirmExitAction(), Help: "Exit the application."},
 		})
 	} else {
 		menu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Done", ZoneID: "btn-select", Help: "Confirm and execute the selected action."},
+			s.applyButton(),
+			s.resetButton(),
 			{Label: "Exit", ZoneID: "btn-exit", Action: tui.ConfirmExitAction(), Help: "Exit the application."},
 		})
 	}
@@ -385,6 +395,7 @@ func NewAppSelectionScreen(conf config.AppConfig, isRoot bool, connType string) 
 	menu.SetEnterAction(func() tea.Msg {
 		return s.handleSave()
 	})
+	menu.ConfigureWidgets(s.resetWidget(), displayengine.WidgetHelp, displayengine.WidgetClose)
 
 	menu.SetUpdateInterceptor(s.updateInterceptor)
 
@@ -392,6 +403,77 @@ func NewAppSelectionScreen(conf config.AppConfig, isRoot bool, connType string) 
 	menu.SetContextMenuFunc(s.contextMenuHandler)
 
 	return s
+}
+
+// applyButton applies the changes (adds, removes, enables, disables) and
+// leaves; disabled with nothing to apply.
+func (s *AppSelectionScreen) applyButton() displayengine.ButtonDef {
+	return displayengine.ButtonDef{Label: "Apply", ZoneID: "btn-select",
+		Action:   func() tea.Msg { return s.handleSave() },
+		Disabled: func() bool { return !s.hasChanges() },
+		Help:     "Apply the changes and return."}
+}
+
+// resetButton reloads the list as it is in the files, undoing the changes
+// made here; disabled with nothing to undo.
+func (s *AppSelectionScreen) resetButton() displayengine.ButtonDef {
+	return displayengine.ButtonDef{Label: "Reset", ZoneID: displayengine.IDResetButton,
+		Action:   func() tea.Msg { return s.reset() },
+		Disabled: func() bool { return !s.hasChanges() },
+		Help:     "Undo the changes made here."}
+}
+
+// resetWidget is the title bar's reset icon: the Reset button's action,
+// dim exactly while the button is disabled.
+func (s *AppSelectionScreen) resetWidget() displayengine.WidgetDef {
+	icon := displayengine.WidgetRefresh
+	icon.ID = displayengine.IDTitleWidgetReset
+	icon.Label = "Reset"
+	icon.HelpText = "Undo the changes made here (Alt+R)."
+	icon.DisabledWhen = func() bool { return s.menu.ButtonDisabled(displayengine.IDResetButton) }
+	icon.Action = func() tea.Cmd { return s.menu.SetProcessingBtnDeferred(displayengine.IDResetButton, s.reset) }
+	return icon
+}
+
+// reset ends any name editing and reloads the list from the files.
+func (s *AppSelectionScreen) reset() tea.Msg {
+	s.isEditing, s.isRenaming, s.editContent, s.editError = false, false, "", ""
+	return s.loadAppSelectItemsCmd()()
+}
+
+// hasChanges reports whether any app row differs from how it loaded: added
+// or removed, or, while added, enabled or disabled; an added row gone from
+// the list counts too. It's the in-memory form of computeChanges, cheap
+// enough to check on every redraw.
+func (s *AppSelectionScreen) hasChanges() bool {
+	if s.menu == nil || s.loaded == nil {
+		return false
+	}
+	seen := make(map[string]bool, len(s.loaded))
+	for _, item := range s.menu.GetItems() {
+		appName := item.Metadata["appName"]
+		if item.IsGroupHeader || item.IsSeparator || item.IsEditing || appName == "" {
+			continue
+		}
+		seen[appName] = true
+		was, ok := s.loaded[appName]
+		switch {
+		case !ok:
+			if item.Checked {
+				return true
+			}
+		case item.Checked != was.added:
+			return true
+		case item.Checked && item.Enabled != was.enabled:
+			return true
+		}
+	}
+	for appName, was := range s.loaded {
+		if was.added && !seen[appName] {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *AppSelectionScreen) toggleItem(idx int) tea.Cmd {
@@ -593,6 +675,13 @@ func (s *AppSelectionScreen) updateInterceptor(msg tea.Msg, m *displayengine.Men
 
 	if _, ok := msg.(displayengine.ToggleFocusedMsg); ok {
 		return s.toggleItem(idx), true
+	}
+
+	// Alt+R (reset focused list) and Alt+Shift+R (reset all) both reset the
+	// one list, as Appearance's do; nothing while there's nothing to undo.
+	if kp, ok := msg.(tea.KeyPressMsg); ok && !s.isEditing &&
+		(key.Matches(kp, displayengine.Keys.ResetSection) || key.Matches(kp, displayengine.Keys.ResetAll)) {
+		return m.SetProcessingBtnDeferred(displayengine.IDResetButton, s.reset), true
 	}
 
 	if hitMsg, ok := msg.(displayengine.LayerHitMsg); ok && (hitMsg.Button == tea.MouseLeft || hitMsg.Button == tea.MouseRight) {

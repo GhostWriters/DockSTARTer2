@@ -532,7 +532,7 @@ func (s *DisplayOptionsScreen) initMenus() {
 	// vars editor's use of the same widget for its own reload action. Extra
 	// widgets go before Help/Close, which stay rightmost by convention (see
 	// TitleBarFocus doc comment).
-	outerMenu.ConfigureWidgets(displayengine.WidgetRefresh, displayengine.WidgetHelp, displayengine.WidgetClose)
+	outerMenu.ConfigureWidgets(displayengine.ResetIconFor(outerMenu, displayengine.IDResetButton), displayengine.WidgetHelp, displayengine.WidgetClose)
 	// Apply/Reset/Back/Exit are real, unrelated buttons -- an Options
 	// dropdown (or any other nested item) starting its own deferred action
 	// has no business visually activating Apply, unlike a simple

@@ -302,7 +302,7 @@ func (m *MenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 		switch buttonID {
-		case IDTitleWidgetHelp, IDTitleWidgetClose, IDTitleWidgetRefresh:
+		case IDTitleWidgetHelp, IDTitleWidgetClose, IDTitleWidgetRefresh, IDTitleWidgetReset:
 			if handled, cmd := m.HandleTitleBarHit(msg, m.menuTitleBarCloseCmd()); handled {
 				return m, cmd
 			}
@@ -646,6 +646,9 @@ func (m *MenuModel) handleEnter() (tea.Model, tea.Cmd) {
 				}
 			}
 			if m.enterAction != nil {
+				if m.btnRow.DisabledAt(0) {
+					return m, nil // the Select-role button is disabled
+				}
 				if len(m.buttons) > 0 {
 					m.btnRow.MarkProcessing(m.buttons[0].ZoneID)
 				}
@@ -680,6 +683,9 @@ func (m *MenuModel) handleEnter() (tea.Model, tea.Cmd) {
 
 		// 2. Fall back to model-level enter action (for "Done" buttons on selection screens)
 		if m.enterAction != nil {
+			if m.btnRow.IsDisabled("btn-select") {
+				return m, nil // the Select button it stands for is disabled
+			}
 			m.btnRow.MarkProcessing("btn-select")
 			m.InvalidateCache()
 			return m, m.deferAction(m.enterAction)
