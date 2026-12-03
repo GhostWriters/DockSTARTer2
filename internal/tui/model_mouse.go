@@ -67,6 +67,14 @@ func isButtonHitID(id string) bool {
 		strings.Contains(id, ".") // Standard pattern for dialog buttons (dialogID.ZoneID)
 }
 
+// awaitingAnswer reports whether a confirm or prompt is waiting for its
+// answer (see pendingConfirm, pendingPrompt): the header's flags and version
+// items don't open their dialogs then, since closing one would be taken as
+// that answer.
+func (m *AppModel) awaitingAnswer() bool {
+	return m.pendingConfirm != nil || m.pendingConfirmOnResult != nil || m.pendingPrompt != nil
+}
+
 // hitIDToPanelID converts a hit ID to its parent panel ID for hover-based interactions.
 func hitIDToPanelID(hitID string) string {
 	// 1. Map menu item IDs ("item-<panelID>-<index>") to their parent panel IDs.
@@ -273,8 +281,8 @@ func (m *AppModel) handleMouseMsg(msg tea.MouseMsg) (tea.Model, tea.Cmd, bool) {
 
 		// Status bar: route wheel to the header for version cycling
 		if hitID == displayengine.IDStatusBar || hitID == displayengine.IDAppVersion || hitID == displayengine.IDTmplVersion {
-			if m.dialog != nil {
-				return m, nil, true // Block interaction if dialog is open
+			if m.awaitingAnswer() {
+				return m, nil, true // a confirm or prompt is waiting
 			}
 			var cmd tea.Cmd
 			if m.backdrop != nil {
@@ -371,8 +379,8 @@ func (m *AppModel) handleMouseMsg(msg tea.MouseMsg) (tea.Model, tea.Cmd, bool) {
 
 		// Status bar: middle-click activates the currently focused version item
 		if hitID == displayengine.IDStatusBar || hitID == displayengine.IDAppVersion || hitID == displayengine.IDTmplVersion || hitID == displayengine.IDHeaderFlags {
-			if m.dialog != nil {
-				return m, nil, true // Block interaction if dialog is open
+			if m.awaitingAnswer() {
+				return m, nil, true // a confirm or prompt is waiting
 			}
 			var cmd tea.Cmd
 			if m.backdrop != nil {
@@ -682,8 +690,11 @@ func (m *AppModel) handleMouseMsg(msg tea.MouseMsg) (tea.Model, tea.Cmd, bool) {
 		isStatusBarHit := hitID == displayengine.IDStatusBar || hitID == displayengine.IDAppVersion || hitID == displayengine.IDTmplVersion || hitID == displayengine.IDHeaderFlags
 		var backdropCmd tea.Cmd
 		if m.backdrop != nil {
-			if m.dialog != nil && isStatusBarHit {
-				// When a dialog is open, allow focus-only (no action) on status bar hits.
+			if isStatusBarHit && m.awaitingAnswer() {
+				// While a confirm or prompt waits for its answer, status bar
+				// hits only focus: a dialog opened from them would close
+				// first and be taken as that answer. Over any other dialog
+				// they act, their dialog stacking on top.
 				hoverMsg := displayengine.LayerHitMsg{ID: hitID, Button: displayengine.HoverButton, X: hitX, Y: hitY, Hit: hit}
 				updated, _ := m.backdrop.Update(hoverMsg)
 				if backdrop, ok := updated.(*displayengine.BackdropModel); ok {
