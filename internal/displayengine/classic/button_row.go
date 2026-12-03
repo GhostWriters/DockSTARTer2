@@ -116,6 +116,17 @@ func (b *ButtonRow) IsProcessing() bool {
 	return b.processingBtnID != ""
 }
 
+// ActiveFor reports whether the button zoneID is drawn Active: it's
+// spinning, or it has the focus (focused) while no button spins. A press
+// from a shortcut or icon leaves the focus alone, so the pressed button
+// shows as focused only for as long as it spins.
+func (b *ButtonRow) ActiveFor(zoneID string, focused bool) bool {
+	if b.processingBtnID != "" {
+		return b.processingBtnID == zoneID
+	}
+	return focused
+}
+
 // IsProcessingID reports whether the given zone ID is the one currently spinning.
 func (b *ButtonRow) IsProcessingID(zoneID string) bool {
 	return b.processingBtnID == zoneID
@@ -162,13 +173,13 @@ func (b *ButtonRow) AdvanceSpinners(now time.Time) bool {
 // Active/Spinning/SpinnerFrame populated from focus and processing state.
 // focused indicates whether button-row focus (vs. some other widget in the
 // dialog) is active; when false, no button renders as Active from keyboard
-// focus (though a processing button still renders as Active). focusedIndex
-// is the caller-owned index of the currently focused button (ButtonRow does
-// not track focus itself).
+// focus. focusedIndex is the caller-owned index of the currently focused
+// button (ButtonRow does not track focus itself). While a button spins, it's
+// the only one drawn Active (see ActiveFor).
 func (b *ButtonRow) Specs(focused bool, focusedIndex int) []ButtonSpec {
 	specs := make([]ButtonSpec, len(b.buttons))
 	for i, btn := range b.buttons {
-		active := (focused && focusedIndex == i) || b.processingBtnID == btn.ZoneID
+		active := b.ActiveFor(btn.ZoneID, focused && focusedIndex == i)
 		specs[i] = ButtonSpec{
 			Text:         btn.Label,
 			Active:       active,

@@ -133,14 +133,24 @@ func newSetValueDialog(
 // resetSetValueMsg puts the original value back (see pressReset).
 type resetSetValueMsg struct{}
 
-// pressReset presses Reset, which puts the original value back.
+// pressReset spins Reset and puts the original value back, leaving focus
+// where it is (the title icon and Alt+R).
 func (m *setValueDialogModel) pressReset() tea.Cmd {
 	if !m.hasChanges() {
 		return nil
 	}
-	m.focus = setValueFocusReset
-	m.input.Blur()
 	return m.buttons.SetProcessing("Reset", func() tea.Msg { return resetSetValueMsg{} })
+}
+
+// pressResetButton is pressReset for the Reset button itself, which takes
+// the focus (and hands it to the value box once reset).
+func (m *setValueDialogModel) pressResetButton() tea.Cmd {
+	cmd := m.pressReset()
+	if cmd != nil {
+		m.focus = setValueFocusReset
+		m.input.Blur()
+	}
+	return cmd
 }
 
 // buttonSpecs returns the button row: Done, Reset, Cancel and Exit.
@@ -151,10 +161,10 @@ func (m *setValueDialogModel) buttonSpecs() []displayengine.ButtonSpec {
 	def := m.focus == setValueFocusInput || m.focus == setValueFocusList
 	doneDef, cancelDef := def && !m.doneDisabled(), def && m.doneDisabled()
 	return []displayengine.ButtonSpec{
-		{Text: "Done", ZoneID: "Save", Active: doneDef || m.focus == setValueFocusSave || m.buttons.IsProcessingID("Save"), Disabled: m.doneDisabled(), Help: "Save the current value and return."},
-		{Text: "Reset", ZoneID: "Reset", Active: m.focus == setValueFocusReset || m.buttons.IsProcessingID("Reset"), Disabled: !m.hasChanges(), Help: "Put the original value back."},
-		{Text: "Cancel", ZoneID: "Cancel", Active: cancelDef || m.focus == setValueFocusCancel || m.buttons.IsProcessingID("Cancel"), Help: "Cancel and return to the editor."},
-		{Text: "Exit", ZoneID: "Exit", Active: m.focus == setValueFocusExit || m.buttons.IsProcessingID("Exit"), Help: "Close the editor and return to the main menu."},
+		{Text: "Done", ZoneID: "Save", Active: m.buttons.ActiveFor("Save", doneDef || m.focus == setValueFocusSave), Disabled: m.doneDisabled(), Help: "Save the current value and return."},
+		{Text: "Reset", ZoneID: "Reset", Active: m.buttons.ActiveFor("Reset", m.focus == setValueFocusReset), Disabled: !m.hasChanges(), Help: "Put the original value back."},
+		{Text: "Cancel", ZoneID: "Cancel", Active: m.buttons.ActiveFor("Cancel", cancelDef || m.focus == setValueFocusCancel), Help: "Cancel and return to the editor."},
+		{Text: "Exit", ZoneID: "Exit", Active: m.buttons.ActiveFor("Exit", m.focus == setValueFocusExit), Help: "Close the editor and return to the main menu."},
 	}
 }
 
@@ -189,6 +199,15 @@ func (m *setValueDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tickCmd
 	}
 
+	// While a button spins its press is under way: ignore keys and clicks,
+	// as menus do, so a quick second Enter can't press it again.
+	if m.buttons.IsProcessing() {
+		switch msg.(type) {
+		case tea.KeyPressMsg, tea.MouseClickMsg, tea.MouseReleaseMsg, displayengine.LayerHitMsg, displayengine.LayerWheelMsg, tea.MouseWheelMsg:
+			return m, nil
+		}
+	}
+
 	if m.HandleWidgetClearPress(msg) {
 		return m, nil
 	}
@@ -204,8 +223,10 @@ func (m *setValueDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.input.SetValue(m.origVal)
 		m.input.CursorEnd()
 		m.buttons.Clear()
-		m.focus = setValueFocusInput
-		m.input.Focus()
+		if m.focus == setValueFocusReset {
+			m.focus = setValueFocusInput
+			m.input.Focus()
+		}
 		return m, nil
 
 	case tea.KeyPressMsg:
@@ -215,7 +236,6 @@ func (m *setValueDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			(key.Matches(msg, displayengine.Keys.Enter) || key.Matches(msg, displayengine.Keys.Space))
 		if handled, cmd := m.HandleTitleBarKey(msg, nil); handled {
 			if closing {
-				m.focus = setValueFocusCancel
 				cmd = tea.Batch(cmd, m.buttons.SetProcessing("Cancel", m.cancelOrConfirm()))
 			}
 			return m, cmd
@@ -225,7 +245,6 @@ func (m *setValueDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// Alt+R and Alt+Shift+R reset, as in Appearance and App Select.
 			return m, m.pressReset()
 		case key.Matches(msg, displayengine.Keys.Esc):
-			m.focus = setValueFocusCancel
 			return m, m.buttons.SetProcessing("Cancel", m.cancelOrConfirm())
 		case key.Matches(msg, displayengine.Keys.ForceQuit):
 			return m, m.cancelOrConfirm()
@@ -276,19 +295,16 @@ func (m *setValueDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case key.Matches(msg, displayengine.Keys.Enter):
 			switch m.focus {
 			case setValueFocusInput, setValueFocusList:
+				// The drawn default, leaving focus where it is: Done, or
+				// with nothing to save, Cancel.
 				if m.doneDisabled() {
-					// Nothing to save: leave the way Done would.
-					m.focus = setValueFocusCancel
-					m.input.Blur()
 					return m, m.buttons.SetProcessing("Cancel", m.cancelOrConfirm())
 				}
-				m.focus = setValueFocusSave
-				m.input.Blur()
 				return m, m.buttons.SetProcessing("Save", m.submit())
 			case setValueFocusSave:
 				return m, m.buttons.SetProcessing("Save", m.submit())
 			case setValueFocusReset:
-				return m, m.pressReset()
+				return m, m.pressResetButton()
 			case setValueFocusCancel:
 				return m, m.buttons.SetProcessing("Cancel", m.cancelOrConfirm())
 			case setValueFocusExit:
@@ -371,7 +387,6 @@ func (m *setValueDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if msg.Button == tea.MouseLeft && strings.HasSuffix(msg.ID, "."+displayengine.IDTitleWidgetClose) {
 			m.BlurTitleBar()
-			m.focus = setValueFocusCancel
 			return m, m.buttons.SetProcessing("Cancel", m.cancelOrConfirm())
 		}
 		if msg.Button == tea.MouseLeft && strings.HasSuffix(msg.ID, "."+displayengine.IDTitleWidgetHelp) {
@@ -397,7 +412,7 @@ func (m *setValueDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, m.buttons.SetProcessing("Save", m.submit())
 			}
 			if strings.HasSuffix(msg.ID, ".Reset") {
-				return m, m.pressReset()
+				return m, m.pressResetButton()
 			}
 			if strings.HasSuffix(msg.ID, ".Cancel") {
 				m.focus = setValueFocusCancel

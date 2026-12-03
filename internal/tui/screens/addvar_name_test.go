@@ -116,7 +116,15 @@ func TestAddVarReset(t *testing.T) {
 	if m.input.Value() != "QBIT__" || m.checkedCount() != 0 || m.hasEntries() {
 		t.Errorf("after Reset: name %q, %d checked; want the prefix and none", m.input.Value(), m.checkedCount())
 	}
+	if m.focus != addVarFocusStock {
+		t.Errorf("after a reset not from the button: focus %d; want it left on the stock list", m.focus)
+	}
+	m.input.SetValue("QBIT__FOO")
+	m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	m.focus = addVarFocusReset
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m.Update(resetAddVarMsg{})
 	if m.focus != addVarFocusInput {
-		t.Errorf("after Reset: focus %d; want the name box", m.focus)
+		t.Errorf("after the Reset button: focus %d; want the name box", m.focus)
 	}
 }

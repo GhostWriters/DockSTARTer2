@@ -378,7 +378,7 @@ func (m *TabbedVarsEditorModel) getButtonSpecs() []displayengine.ButtonSpec {
 		zoneID := zoneByName[btn]
 		specs = append(specs, displayengine.ButtonSpec{
 			Text:     envButtonLabel(btn),
-			Active:   (m.focus == envFocusButtons && m.btnIdx == i) || m.btnRow.IsProcessingID(zoneID),
+			Active:   m.btnRow.ActiveFor(zoneID, m.focus == envFocusButtons && m.btnIdx == i),
 			ZoneID:   zoneID,
 			Help:     helpByName[btn],
 			Disabled: m.btnRow.IsDisabled(zoneID),

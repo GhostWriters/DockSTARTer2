@@ -208,8 +208,6 @@ func (m *TabbedVarsEditorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if msg.Button == tea.MouseLeft {
 				m.BlurTitleBar()
 				pressCmd := m.PressWidgetID(displayengine.IDTitleWidgetClose, msg.ID)
-				m.focus = envFocusButtons
-				m.btnIdx = m.buttonIndex("Cancel")
 				closeAction := m.onClose
 				if m.hasChanges() {
 					closeAction = m.promptUnsavedChanges(m.onClose)
@@ -226,8 +224,6 @@ func (m *TabbedVarsEditorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if msg.Button == tea.MouseLeft {
 				m.BlurTitleBar()
 				pressCmd := m.PressWidgetID(displayengine.IDTitleWidgetRefresh, msg.ID)
-				m.focus = envFocusButtons
-				m.btnIdx = m.buttonIndex("Refresh")
 				return m, tea.Batch(pressCmd, m.btnRow.SetProcessing(displayengine.IDRefreshButton, func() tea.Msg { return envRefreshMsg{} }))
 			}
 		} else if msg.ID == "tabbed_vars."+displayengine.IDInsOvr {
@@ -541,8 +537,6 @@ func (m *TabbedVarsEditorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				case displayengine.IDTitleWidgetRefresh:
 					pressCmd := m.PressWidgetID(displayengine.IDTitleWidgetRefresh, "key")
 					m.BlurTitleBar()
-					m.focus = envFocusButtons
-					m.btnIdx = m.buttonIndex("Refresh")
 					return m, tea.Batch(pressCmd, m.btnRow.SetProcessing(displayengine.IDRefreshButton, func() tea.Msg { return envRefreshMsg{} }))
 				}
 			case "esc":
@@ -567,8 +561,6 @@ func (m *TabbedVarsEditorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		switch {
 		case msg.String() == "esc":
-			m.focus = envFocusButtons
-			m.btnIdx = m.buttonIndex("Cancel")
 			return m, m.btnRow.SetProcessing(displayengine.IDBackButton, m.EscapeAction())
 		case key.Matches(msg, displayengine.Keys.EnvNextTab): // Next Tab
 			if m.focus == envFocusEditor && m.activeTab < len(m.tabs)-1 {
@@ -655,8 +647,6 @@ func (m *TabbedVarsEditorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		case key.Matches(msg, displayengine.Keys.EnvRefresh):
-			m.focus = envFocusButtons
-			m.btnIdx = m.buttonIndex("Refresh")
 			return m, m.btnRow.SetProcessing(displayengine.IDRefreshButton, func() tea.Msg { return envRefreshMsg{} })
 		case key.Matches(msg, displayengine.Keys.ContextMenu):
 			if m.focus == envFocusEditor && len(m.tabs) > 0 {

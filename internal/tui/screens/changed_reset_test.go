@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"DockSTARTer2/internal/config"
+	"DockSTARTer2/internal/displayengine"
 )
 
 // TestSetValueReset checks Set Value's Reset: disabled and skipped while
@@ -56,12 +57,45 @@ func TestServerOptionsChangedAndReset(t *testing.T) {
 }
 
 // TestSetValueEnterCancelsUnchanged checks Enter in Set Value's box presses
-// Cancel while there's nothing to save.
+// Cancel while there's nothing to save, leaving focus in the box.
 func TestSetValueEnterCancelsUnchanged(t *testing.T) {
 	m := newSetValueDialog("QBIT__TAG", "Qbit", "", "/tmp/.env", "'latest'", nil, "", "", "", nil, nil)
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if m.focus != setValueFocusCancel || !m.buttons.IsProcessingID("Cancel") {
-		t.Errorf("focus %v after Enter with nothing to save; want Cancel pressed", m.focus)
+	if !m.buttons.IsProcessingID("Cancel") {
+		t.Error("Enter with nothing to save didn't press Cancel")
+	}
+	if m.focus != setValueFocusInput || !m.input.Focused() {
+		t.Errorf("focus %v after Enter; want it left in the box", m.focus)
+	}
+}
+
+// TestPressesKeepFocus checks the title icon, Alt+R and Esc press their
+// buttons without moving focus, while the Reset button itself takes it.
+func TestPressesKeepFocus(t *testing.T) {
+	m := newSetValueDialog("QBIT__TAG", "Qbit", "", "/tmp/.env", "'latest'", nil, "", "", "", nil, nil)
+	m.input.SetValue("'develop'")
+	m.focus = setValueFocusList
+	m.Update(tea.KeyPressMsg{Code: 'r', Mod: tea.ModAlt})
+	if !m.buttons.IsProcessingID("Reset") || m.focus != setValueFocusList {
+		t.Errorf("Alt+R: Reset spinning %v, focus %v; want Reset spinning, focus on the list", m.buttons.IsProcessingID("Reset"), m.focus)
+	}
+	m.Update(resetSetValueMsg{})
+	if m.focus != setValueFocusList {
+		t.Errorf("after an Alt+R reset: focus %v; want the list", m.focus)
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if !m.buttons.IsProcessingID("Cancel") || m.focus != setValueFocusList {
+		t.Errorf("Esc: Cancel spinning %v, focus %v; want Cancel spinning, focus on the list", m.buttons.IsProcessingID("Cancel"), m.focus)
+	}
+	m.buttons.Clear()
+	m.input.SetValue("'develop'")
+	m.Update(displayengine.LayerHitMsg{ID: "setvalue_dialog.Reset", Button: tea.MouseLeft})
+	if m.focus != setValueFocusReset {
+		t.Errorf("Reset button click: focus %v; want Reset", m.focus)
+	}
+	m.Update(resetSetValueMsg{})
+	if m.focus != setValueFocusInput {
+		t.Errorf("after the Reset button: focus %v; want the box", m.focus)
 	}
 }
 
@@ -103,5 +137,22 @@ func TestSetValueDrawnDefault(t *testing.T) {
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if !m.buttons.IsProcessingID("Cancel") {
 		t.Error("Enter in the list didn't press Cancel with nothing to save")
+	}
+}
+
+// TestSecondEnterIgnored checks a second Enter while Done spins doesn't
+// press it again, and that Set Value takes keys again once it stops.
+func TestSecondEnterIgnored(t *testing.T) {
+	m := newSetValueDialog("QBIT__TAG", "Qbit", "", "/tmp/.env", "'latest'", nil, "", "", "", nil, nil)
+	m.input.SetValue("'develop'")
+	if _, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter}); cmd == nil {
+		t.Fatal("Enter didn't press Done")
+	}
+	if _, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter}); cmd != nil {
+		t.Error("a second Enter while Done spins pressed it again")
+	}
+	m.ClearProcessingState()
+	if _, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter}); cmd == nil {
+		t.Error("Enter ignored after the spinner stopped")
 	}
 }

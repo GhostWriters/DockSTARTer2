@@ -500,26 +500,22 @@ func (m *MenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// single button this dialog has (e.g. a ProgramBox's "OK" button,
 		// which is neither a back/cancel nor an exit action).
 		case key.Matches(keyMsg, Keys.Esc):
-			for i, btn := range m.buttons {
+			// Esc presses Back/Cancel (else Exit, else the only button),
+			// leaving focus where it is.
+			for _, btn := range m.buttons {
 				if (btn.ZoneID == "btn-back" || btn.ZoneID == "btn-cancel" || btn.ZoneID == IDBackButton) && btn.Action != nil {
-					m.focusedItem = FocusBtn
-					m.focusedBtnIndex = i
 					action := btn.Action
 					return m, m.SetProcessingBtnDeferred(btn.ZoneID, func() tea.Msg { return action() })
 				}
 			}
-			for i, btn := range m.buttons {
+			for _, btn := range m.buttons {
 				if (btn.ZoneID == "btn-exit" || btn.ZoneID == IDExitButton) && btn.Action != nil {
-					m.focusedItem = FocusBtn
-					m.focusedBtnIndex = i
 					action := btn.Action
 					return m, m.SetProcessingBtnDeferred(btn.ZoneID, func() tea.Msg { return action() })
 				}
 			}
 			if len(m.buttons) == 1 && m.buttons[0].Action != nil {
 				btn := m.buttons[0]
-				m.focusedItem = FocusBtn
-				m.focusedBtnIndex = 0
 				return m, m.SetProcessingBtnDeferred(btn.ZoneID, func() tea.Msg { return btn.Action() })
 			}
 			return m, m.SetProcessingBtnDeferred(IDExitButton, ConfirmExitFallback())
@@ -586,29 +582,25 @@ func (m *MenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // menuTitleBarCloseCmd returns the action to run when the title bar's Close
 // widget activates: fire the first back/cancel button if present, otherwise
-// the first exit button, with the same spinner treatment as a normal button
-// click. Returns nil if no matching button exists (Close then just blurs
-// the title bar).
+// the first exit button, with its spinner but leaving focus where it is.
+// Returns nil if no matching button exists (Close then just blurs the title
+// bar).
 //
 // Passed as the closeCmd argument to HandleTitleBarKey/HandleTitleBarHit,
 // which evaluate it eagerly regardless of which key was pressed -- the
-// button search (and its focus/spinner side effects) must not run until
-// Bubble Tea actually invokes the returned tea.Cmd, hence the closure.
+// button search (and its spinner) must not run until Bubble Tea actually
+// invokes the returned tea.Cmd, hence the closure.
 func (m *MenuModel) menuTitleBarCloseCmd() tea.Cmd {
 	return func() tea.Msg {
-		for i, btn := range m.buttons {
+		for _, btn := range m.buttons {
 			if (btn.ZoneID == "btn-back" || btn.ZoneID == "btn-cancel" || btn.ZoneID == IDBackButton) && btn.Action != nil {
-				m.focusedItem = FocusBtn
-				m.focusedBtnIndex = i
 				action := btn.Action
 				cmd := m.SetProcessingBtnDeferred(btn.ZoneID, func() tea.Msg { return action() })
 				return cmd()
 			}
 		}
-		for i, btn := range m.buttons {
+		for _, btn := range m.buttons {
 			if (btn.ZoneID == "btn-exit" || btn.ZoneID == IDExitButton) && btn.Action != nil {
-				m.focusedItem = FocusBtn
-				m.focusedBtnIndex = i
 				action := btn.Action
 				cmd := m.SetProcessingBtnDeferred(btn.ZoneID, func() tea.Msg { return action() })
 				return cmd()
@@ -620,8 +612,6 @@ func (m *MenuModel) menuTitleBarCloseCmd() tea.Cmd {
 		// close with.
 		if len(m.buttons) == 1 && m.buttons[0].Action != nil {
 			btn := m.buttons[0]
-			m.focusedItem = FocusBtn
-			m.focusedBtnIndex = 0
 			cmd := m.SetProcessingBtnDeferred(btn.ZoneID, func() tea.Msg { return btn.Action() })
 			return cmd()
 		}
