@@ -2055,24 +2055,32 @@ func (s *DisplayOptionsScreen) confirmBack() tea.Cmd {
 	}
 }
 
-// handleReset discards the shown tab's staged changes, reverting them to
-// baseConfig (the settings as of the last Apply,
-// or as loaded on screen entry); other tabs keep theirs. Rebuilds the inner
-// menus via initMenus so their states reflect the reverted config, then
-// re-applies focus since initMenus only resets the bookkeeping fields, not
-// the new MenuModels' own focus state.
+// resetTabMsg discards the shown tab's staged changes (see resetTab).
+type resetTabMsg struct{}
+
+// handleReset asks Update to discard the shown tab's staged changes.
 func (s *DisplayOptionsScreen) handleReset() tea.Cmd {
-	return func() tea.Msg {
-		*s.config.Appearance.Ptr(s.editType) = s.baseConfig.Appearance.ForConnType(s.editType)
-		s.currentTheme = s.baseConfig.Appearance.ForConnType(s.editType).Theme
-		s.previewTheme = s.currentTheme
-		s.themeChangedFields = nil
-		s.themeDefaults[s.currentTheme], _ = theme.Load(s.currentTheme, "Preview")
-		s.initMenus()
-		if s.outerMenu != nil {
-			s.outerMenu.SetFocused(s.focused)
-		}
-		return displayengine.ConfigChangedMsg{Config: s.baseConfig}
+	return func() tea.Msg { return resetTabMsg{} }
+}
+
+// resetTab reverts the shown tab's staged settings to baseConfig (the
+// settings as of the last Apply, or as loaded on screen entry); other tabs
+// keep theirs. The lists update in place, like a list's own reset. The live
+// program never used the staged settings, so nothing outside the preview
+// needs restyling.
+func (s *DisplayOptionsScreen) resetTab() {
+	*s.config.Appearance.Ptr(s.editType) = s.baseConfig.Appearance.ForConnType(s.editType)
+	s.currentTheme = s.baseConfig.Appearance.ForConnType(s.editType).Theme
+	loadDefaults := s.loadThemeDefaults
+	s.loadThemeDefaults = false
+	s.applyPreview(s.currentTheme)
+	s.loadThemeDefaults = loadDefaults
+	s.syncThemeList()
+	s.syncTintMenus()
+	s.refreshPreviewTint()
+	if s.outerMenu != nil {
+		s.outerMenu.ClearProcessingState()
+		s.outerMenu.InvalidateCache()
 	}
 }
 
