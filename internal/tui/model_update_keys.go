@@ -222,6 +222,9 @@ func (m *AppModel) handleKeyMsg(msg tea.KeyMsg) (tea.Model, tea.Cmd, bool) {
 
 	// Handle Enter/Space on focused header items
 	if (key.Matches(msg, displayengine.Keys.Enter) || key.Matches(msg, displayengine.Keys.Space)) && m.backdrop.Header.GetFocus() != displayengine.HeaderFocusNone {
+		if m.awaitingAnswer() {
+			return m, nil, true // see awaitingAnswer
+		}
 		switch m.backdrop.Header.GetFocus() {
 		case displayengine.HeaderFocusFlags:
 			return m, func() tea.Msg { return ShowGlobalFlagsMsg{} }, true
