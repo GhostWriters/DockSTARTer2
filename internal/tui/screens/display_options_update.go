@@ -493,6 +493,10 @@ func (s *DisplayOptionsScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return s, nil
 
+	case resetTabMsg:
+		s.resetTab()
+		return s, nil
+
 	case toggleLoadThemeDefaultsMsg:
 		s.loadThemeDefaults = !s.loadThemeDefaults
 		s.syncOptionsMenu()
