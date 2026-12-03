@@ -262,6 +262,7 @@ var (
 	ButtonRowHeight                = classic.ButtonRowHeight
 	RenderCheckboxGlyph            = classic.RenderCheckboxGlyph
 	RenderSomeCheckedGlyph         = classic.RenderSomeCheckedGlyph
+	ResetIconFor                   = classic.ResetIconFor
 	ResolveDisabledStyle           = classic.ResolveDisabledStyle
 	CenterText                     = classic.CenterText
 	CheckButtonHotkeys             = classic.CheckButtonHotkeys

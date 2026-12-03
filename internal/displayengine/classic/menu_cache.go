@@ -71,7 +71,7 @@ func (m *MenuModel) viewStamp() (stamp string, ok bool) {
 		m.cursor, m.list.Index(), m.ViewStartY, m.MaxFlowRows, m.processingItemIdx, m.focusedBtnIndex,
 		m.Scroll.Info.Needed, m.Scroll.Info.Height, m.Scroll.Info.ThumbStart, m.Scroll.Info.ThumbEnd,
 		m.Scroll.Info.TotalItems, m.Scroll.Info.VisibleItems, m.Scroll.Drag, m.Scroll.Pending,
-		m.tbFocused, m.tbWidget, m.tbPressed, len(m.tbWidgets),
+		m.tbFocused, m.tbWidget, m.tbPressed, len(m.tbWidgets), m.titleWidgetsDisabledStamp(),
 		m.title, m.subtitle, m.plainText, m.bottomBorderLabel, m.bottomBorderRightLabel, m.borderStyle, m.maximized, m.showButtons,
 		m.externalLock, m.commandLock, m.loadingText, m.titleSpinner.active, m.titleSpinner.frame,
 		m.GetButtonSpecsForState(), m.lastHeaderView, m.frameTitleStamp(GetActiveContext()), m.footerBarStamp(), m.titleIconsStamp())
@@ -131,4 +131,17 @@ func (m *MenuModel) verifyCachedView(cached string) string {
 		f.Close()
 	}
 	return fresh
+}
+
+// titleWidgetsDisabledStamp describes which title bar widgets are disabled
+// (see WidgetDef.DisabledWhen), so a widget switching on or off redraws.
+func (m *MenuModel) titleWidgetsDisabledStamp() string {
+	var b strings.Builder
+	for _, w := range m.ActiveWidgets() {
+		if w.Disabled {
+			b.WriteString(w.ID)
+			b.WriteByte(',')
+		}
+	}
+	return b.String()
 }

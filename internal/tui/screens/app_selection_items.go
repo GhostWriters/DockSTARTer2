@@ -281,6 +281,13 @@ func (s *AppSelectionScreen) applyLoadedItems(data appSelectLoadedMsg) {
 	}
 
 	s.menu.SetItems(items)
+	// Remember each app row as loaded, for hasChanges.
+	s.loaded = make(map[string]appRowState)
+	for _, it := range items {
+		if appName := it.Metadata["appName"]; appName != "" && !it.IsGroupHeader {
+			s.loaded[appName] = appRowState{added: it.Checked, enabled: it.Enabled}
+		}
+	}
 }
 
 func (s *AppSelectionScreen) expandGroup(baseApp string) {

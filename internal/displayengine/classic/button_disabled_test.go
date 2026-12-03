@@ -55,3 +55,34 @@ func TestChecksUnchanged(t *testing.T) {
 		t.Error("ChecksUnchanged = false after marking A again")
 	}
 }
+
+// TestTitleWidgetDisabledWhen checks WidgetDef.DisabledWhen: read each
+// time, presses ignored while disabled, and skipped by Left/Right.
+func TestTitleWidgetDisabledWhen(t *testing.T) {
+	off, ran := true, false
+	reset := WidgetRefresh
+	reset.ID = IDTitleWidgetReset
+	reset.DisabledWhen = func() bool { return off }
+	reset.Action = func() tea.Cmd { ran = true; return nil }
+	var tb TitleBarFocus
+	tb.ConfigureWidgets(reset, WidgetHelp, WidgetClose)
+	if !tb.ActiveWidgets()[0].Disabled {
+		t.Fatal("reset isn't disabled")
+	}
+	if handled, _ := tb.HandleTitleBarHit(LayerHitMsg{ID: "x." + IDTitleWidgetReset, Button: tea.MouseLeft}, nil); !handled || ran {
+		t.Errorf("a click on the disabled reset: handled %v, ran %v", handled, ran)
+	}
+	tb.FocusTitleBar() // on Close, the last
+	tb.CycleWidget(+1)
+	if tb.ActiveWidget() == IDTitleWidgetReset {
+		t.Error("Right landed on the disabled reset")
+	}
+	off = false
+	if tb.ActiveWidgets()[0].Disabled {
+		t.Error("reset stays disabled after its func turns false")
+	}
+	tb.HandleTitleBarHit(LayerHitMsg{ID: "x." + IDTitleWidgetReset, Button: tea.MouseLeft}, nil)
+	if !ran {
+		t.Error("a click on the enabled reset didn't run it")
+	}
+}
