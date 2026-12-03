@@ -95,6 +95,9 @@ func headerUpdate(h *displayengine.HeaderModel, msg tea.Msg) (tea.Model, tea.Cmd
 
 	// Middle-click (displayengine.ToggleFocusedMsg) activates the currently focused item.
 	if _, ok := msg.(displayengine.ToggleFocusedMsg); ok {
+		if h.GetFocus() != displayengine.HeaderFocusNone {
+			h.StartProcessing(h.GetFocus())
+		}
 		switch h.GetFocus() {
 		case displayengine.HeaderFocusFlags:
 			return h, func() tea.Msg { return ShowGlobalFlagsMsg{} }
@@ -116,6 +119,11 @@ func headerUpdate(h *displayengine.HeaderModel, msg tea.Msg) (tea.Model, tea.Cmd
 
 // headerHandleHit handles a hit result from the compositor
 func headerHandleHit(h *displayengine.HeaderModel, id string) (bool, tea.Cmd) {
+	switch id {
+	case displayengine.IDAppVersion, displayengine.IDTmplVersion, displayengine.IDHeaderFlags, displayengine.IDHeaderWebDisplay:
+		// It spins while the dialog it opens is up.
+		defer func() { h.StartProcessing(h.GetFocus()) }()
+	}
 	switch id {
 	case displayengine.IDAppVersion:
 		h.SetFocus(displayengine.HeaderFocusApp)

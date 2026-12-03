@@ -225,6 +225,7 @@ func (m *AppModel) handleKeyMsg(msg tea.KeyMsg) (tea.Model, tea.Cmd, bool) {
 		if m.awaitingAnswer() {
 			return m, nil, true // see awaitingAnswer
 		}
+		m.backdrop.Header.StartProcessing(m.backdrop.Header.GetFocus())
 		switch m.backdrop.Header.GetFocus() {
 		case displayengine.HeaderFocusFlags:
 			return m, func() tea.Msg { return ShowGlobalFlagsMsg{} }, true

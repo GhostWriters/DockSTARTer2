@@ -372,6 +372,10 @@ type AppModel struct {
 	// Channel for receiving prompt result from a modal dialog
 	pendingPrompt chan promptResultMsg
 
+	// headerOriginDepth is how many dialogs were open beneath the one a
+	// header item opened (see bindHeaderOrigin).
+	headerOriginDepth int
+
 	// Ready flag (set after first WindowSizeMsg)
 	ready bool
 
