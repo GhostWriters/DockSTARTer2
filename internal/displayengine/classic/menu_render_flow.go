@@ -47,31 +47,33 @@ func (m *MenuModel) renderFlowContent(maxWidth int) string {
 
 	var lines []string
 	var currentLine []string
-	var currentChanged []bool
+	var currentTrail []string
 	currentLineWidth := 0
 	itemSpacing := FlowItemSpacing
 	neutral := lipgloss.NewStyle().Background(dialogBG)
 
-	// joinLine joins a row's items with the item gap; a changed item's
-	// trailing marker takes the gap's first space, or the row's spare
-	// width after its last item.
-	joinLine := func(items []string, changed []bool, width int) string {
+	// joinLine joins a row's items with the item gap; an item's trailing
+	// mark (a changed marker, or the processing spinner; one column) takes
+	// the gap's first space, or the row's spare width after its last item.
+	joinLine := func(items, trail []string, width int) string {
 		var b strings.Builder
 		for k, it := range items {
 			b.WriteString(it)
 			switch {
-			case k < len(items)-1 && changed[k]:
-				_, after := RenderChangedMarkers(ctx)
-				b.WriteString(after + neutral.Render(strutil.Repeat(" ", itemSpacing-1)))
+			case k < len(items)-1 && trail[k] != "":
+				b.WriteString(trail[k] + neutral.Render(strutil.Repeat(" ", itemSpacing-1)))
 			case k < len(items)-1:
 				b.WriteString(strutil.Repeat(" ", itemSpacing))
-			case changed[k] && width < maxWidth:
-				_, after := RenderChangedMarkers(ctx)
-				b.WriteString(after)
+			case trail[k] != "" && width < maxWidth:
+				b.WriteString(trail[k])
 			}
 		}
 		return b.String()
 	}
+	// The processing item's spinner takes its changed markers' slots (the
+	// space before its label or value, and the column after it), so it
+	// changes no widths; it shows while the dialog its action opened is up.
+	spinStyle := styles.TagSpinner.Background(dialogBG)
 
 	for i, item := range m.items {
 		if item.IsSeparator {
@@ -98,16 +100,35 @@ func (m *MenuModel) renderFlowContent(maxWidth int) string {
 
 		neutralStyle := lipgloss.NewStyle().Background(dialogBG)
 
+		var spinL, spinR string
+		if i == m.processingItemIdx {
+			spinL, spinR = m.titleSpinner.Indicators()
+		}
+		// lead is the mark in the space before the label or value.
+		lead := func() string {
+			switch {
+			case spinL != "":
+				return spinStyle.Render(spinL)
+			case item.Changed:
+				return RenderChangedMarker(ctx)
+			}
+			return neutralStyle.Render(" ")
+		}
+		trail := ""
+		switch {
+		case spinR != "":
+			trail = spinStyle.Render(spinR)
+		case item.Changed:
+			_, trail = RenderChangedMarkers(ctx)
+		}
+
 		// Checkbox/Radio visual
 		prefix := ""
 		if item.IsRadioButton || item.IsCheckbox {
 			// Flow/grid lists always keep their brackets, regardless of focus,
 			// but the color still follows real keyboard focus (isSelected).
 			content, bracket := checkboxStylePair(item.IsRadioButton, item.Checked, isSelected, isDisabled)
-			space := neutralStyle.Render(" ")
-			if item.Changed {
-				space = RenderChangedMarker(ctx)
-			}
+			space := lead()
 			prefix = renderCheckbox(item.IsRadioButton, item.Checked, ctx.LineCharacters, true, "always", content, bracket) + space
 		}
 
@@ -165,11 +186,8 @@ func (m *MenuModel) renderFlowContent(maxWidth int) string {
 		// Neutral space (dialogBG) breaks the selection background color in the gap only.
 		if !item.IsCheckbox && !item.IsRadioButton && item.Desc != "" {
 			// Neutral space breaks the tag background before the value color
-			// starts; the leading changed marker takes it when changed.
-			space := neutralStyle.Render(" ")
-			if item.Changed {
-				space = RenderChangedMarker(ctx)
-			}
+			// starts; the leading changed marker or spinner takes it.
+			space := lead()
 			if isSelected {
 				itemContent += space + RenderThemeText(focusedOptionValue.Replace(item.Desc), ctx.OptionValueFocused)
 			} else {
@@ -185,13 +203,13 @@ func (m *MenuModel) renderFlowContent(maxWidth int) string {
 
 		// Check if we need to wrap
 		if currentLineWidth > 0 && currentLineWidth+itemSpacing+itemWidth > maxWidth {
-			lines = append(lines, joinLine(currentLine, currentChanged, currentLineWidth))
+			lines = append(lines, joinLine(currentLine, currentTrail, currentLineWidth))
 			currentLine = []string{itemContent}
-			currentChanged = []bool{item.Changed}
+			currentTrail = []string{trail}
 			currentLineWidth = itemWidth
 		} else {
 			currentLine = append(currentLine, itemContent)
-			currentChanged = append(currentChanged, item.Changed)
+			currentTrail = append(currentTrail, trail)
 			if currentLineWidth > 0 {
 				currentLineWidth += itemSpacing
 			}
@@ -201,7 +219,7 @@ func (m *MenuModel) renderFlowContent(maxWidth int) string {
 
 	// Add final line
 	if len(currentLine) > 0 {
-		lines = append(lines, joinLine(currentLine, currentChanged, currentLineWidth))
+		lines = append(lines, joinLine(currentLine, currentTrail, currentLineWidth))
 	}
 
 	// Clip to viewport when maxFlowRows is set -- same windowing helper

@@ -188,6 +188,19 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if sa, ok := m.dialog.(SpinnerAdvancer); ok && sa.AdvanceSpinners(msg.time) {
 			advanced = true
 		}
+		// A header item spins while the dialog it opened is up (see
+		// bindHeaderOrigin): stop once dialogs close back past it.
+		// The backdrop caches the header's drawing, so a change here
+		// invalidates it.
+		if m.backdrop.Header.ProcessingBound() && m.dialogDepth() <= m.headerOriginDepth {
+			m.backdrop.Header.StopProcessing()
+			m.backdrop.InvalidateBackdropCache()
+			advanced = true
+		}
+		if m.backdrop.Header.ExpirePending(msg.time) || m.backdrop.Header.AdvanceSpinner(msg.time) {
+			m.backdrop.InvalidateBackdropCache()
+			advanced = true
+		}
 		// Dialogs under the top one are drawn too, and a button there spins
 		// while the dialog its action opened is up (e.g. Exit under its
 		// prompt).
@@ -342,14 +355,21 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Fall through to common update logic (backdrop and activeScreen)
 
 	case ShowGlobalFlagsMsg:
-		// If the flags dialog is already open, close it (toggle behaviour).
+		// If the flags dialog is already open, close it (toggle behaviour);
+		// nothing opens, so the flags' spinner doesn't start.
 		if _, ok := m.dialog.(*FlagsToggleDialog); ok {
+			if m.backdrop.Header.ProcessingPending() {
+				m.backdrop.Header.StopProcessing()
+			}
 			return m, func() tea.Msg { return displayengine.CloseDialogMsg{} }
 		}
 		return m, func() tea.Msg { return displayengine.ShowDialogMsg{Dialog: NewFlagsToggleDialog()} }
 
 	case ShowWebDisplaySettingsMsg:
 		if _, ok := m.dialog.(*WebDisplayDialog); ok {
+			if m.backdrop.Header.ProcessingPending() {
+				m.backdrop.Header.StopProcessing()
+			}
 			return m, func() tea.Msg { return displayengine.CloseDialogMsg{} }
 		}
 		d := GetWebDisplaySettings()
@@ -573,6 +593,7 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, logger.BatchRecoverTUI(m.ctx, cmds...)
 	case displayengine.ShowDialogMsg:
+		m.bindHeaderOrigin()
 		// Push current dialog to stack if one exists
 		if m.dialog != nil {
 			// Never push context menus to the stack; they should always be discarded when a new dialog opens.
@@ -688,6 +709,7 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.ClearScreen
 
 	case ConfirmQuitMsg:
+		m.bindHeaderOrigin()
 		// Show an exit confirmation dialog. On Yes we quit; on No the dialog just closes.
 		resultChan := make(chan bool, 1)
 		dialog := newConfirmDialog("Exit "+version.ApplicationName, "Do you want to exit "+version.ApplicationName+"?", true)
@@ -712,6 +734,7 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, logger.RecoverTUI(m.ctx, m.dialog.Init())
 
 	case ShowConfirmDialogMsg:
+		m.bindHeaderOrigin()
 		// If a dialog is already open, push it to stack and show the confirm dialog as the new top
 		if m.dialog != nil {
 			// Never push context menus to the stack
@@ -733,6 +756,7 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, logger.RecoverTUI(m.ctx, m.dialog.Init())
 
 	case ShowMessageDialogMsg:
+		m.bindHeaderOrigin()
 		// If a dialog is already open, push it to stack
 		if m.dialog != nil {
 			// Never push context menus to the stack
@@ -1293,6 +1317,26 @@ func (m *AppModel) updateExitLockedState(locked bool) {
 	}
 	if screen, ok := m.activeScreen.(interface{ SetExitAction(func() tea.Cmd) }); ok {
 		screen.SetExitAction(m.exitOrWarn)
+	}
+}
+
+// dialogDepth returns how many dialogs are open, the top one included.
+func (m *AppModel) dialogDepth() int {
+	if m.dialog == nil {
+		return len(m.dialogStack)
+	}
+	return len(m.dialogStack) + 1
+}
+
+// bindHeaderOrigin ties a header item that just started processing (a
+// click, Enter or middle-click on flags or a version) to the dialog about
+// to open, remembering the depth beneath it: it spins until dialogs close
+// back to that depth (see the global tick).
+func (m *AppModel) bindHeaderOrigin() {
+	if m.backdrop != nil && m.backdrop.Header.ProcessingPending() {
+		m.backdrop.Header.BindProcessing()
+		m.headerOriginDepth = m.dialogDepth()
+		m.backdrop.InvalidateBackdropCache() // it starts spinning
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -52,6 +53,85 @@ type HeaderModel struct {
 	hostname string
 	flags    []string
 	focus    HeaderFocus
+
+	// processing is the item whose dialog is up (HeaderFocusNone: none):
+	// it spins, showing where that dialog came from. bound is set once the
+	// dialog it opened is shown (see StartProcessing); only then does it
+	// spin, and a mark no dialog binds to expires (ExpirePending).
+	processing   HeaderFocus
+	bound        bool
+	started      time.Time
+	spinnerFrame int
+	lastSpinner  time.Time
+}
+
+// pendingTimeout is how long a started item waits for its dialog to be
+// shown before ExpirePending clears it.
+const pendingTimeout = time.Second
+
+// StartProcessing marks item as opening a dialog: it spins (a version's
+// brackets, or either side of the flags) from when that dialog is shown
+// (BindProcessing) until it closes (StopProcessing).
+func (m *HeaderModel) StartProcessing(item HeaderFocus) {
+	m.processing, m.bound, m.spinnerFrame, m.started = item, false, 0, time.Now()
+}
+
+// ExpirePending clears a started item no dialog bound to within
+// pendingTimeout (an action that opened nothing), reporting whether it did.
+func (m *HeaderModel) ExpirePending(now time.Time) bool {
+	if m.ProcessingPending() && now.Sub(m.started) > pendingTimeout {
+		m.StopProcessing()
+		return true
+	}
+	return false
+}
+
+// spinning reports whether item shows its spinner: its dialog is up.
+func (m HeaderModel) spinning(item HeaderFocus) bool {
+	return m.processing == item && m.bound && console.SpinnerEnabled()
+}
+
+// ProcessingPending reports whether an item started processing and the
+// dialog it opens hasn't been shown yet.
+func (m *HeaderModel) ProcessingPending() bool {
+	return m.processing != HeaderFocusNone && !m.bound
+}
+
+// BindProcessing ties the processing item to the dialog being shown.
+func (m *HeaderModel) BindProcessing() { m.bound = true }
+
+// ProcessingBound reports whether the processing item's dialog is up.
+func (m *HeaderModel) ProcessingBound() bool { return m.processing != HeaderFocusNone && m.bound }
+
+// StopProcessing ends the processing item's spinner.
+func (m *HeaderModel) StopProcessing() { m.processing, m.bound = HeaderFocusNone, false }
+
+// AdvanceSpinner moves the processing item's spinner on a frame when its
+// interval has passed, reporting whether it did.
+func (m *HeaderModel) AdvanceSpinner(now time.Time) bool {
+	if !m.ProcessingBound() || !console.SpinnerEnabled() {
+		return false
+	}
+	fps := time.Duration(console.SpinnerSpeed()) * time.Millisecond
+	if fps <= 0 || now.Sub(m.lastSpinner) < fps {
+		return false
+	}
+	m.lastSpinner = now
+	frames := console.SpinnerFramesTitleUnicode
+	if !GetStyles().LineCharacters {
+		frames = console.SpinnerFramesTitleASCII
+	}
+	m.spinnerFrame = (m.spinnerFrame + 1) % len(frames)
+	return true
+}
+
+// brackets returns item's open and close brackets: open and closeCh, or
+// the spinner's frames while item's dialog is up (see spinning).
+func (m HeaderModel) brackets(item HeaderFocus, open, closeCh string) (string, string) {
+	if m.spinning(item) {
+		return console.TitleSpinnerFrames(m.spinnerFrame, GetStyles().LineCharacters)
+	}
+	return open, closeCh
 }
 
 // NewHeaderModel creates a new header model with default values
@@ -224,12 +304,21 @@ func (m HeaderModel) renderLeft() string {
 	// only reachable for web sessions, matching GetHitRegions' gating.
 	isWebFocused := WebDisplaySettingsEnabled && m.ConnType == "web" && m.focus == HeaderFocusWebDisplay
 
-	// 1. Hostname
+	// The flags' spinner takes the spaces either side of them while their
+	// dialog is up: the one after the hostname, and the first of the gap
+	// after the flags, so nothing moves.
+	spinL, spinR := " ", ""
+	if m.spinning(HeaderFocusFlags) {
+		l, r := console.TitleSpinnerFrames(m.spinnerFrame, styles.LineCharacters)
+		spinL, spinR = "{{|StatusFlagsBrackets|}}"+l+"{{[-]}}", "{{|StatusFlagsBrackets|}}"+r+"{{[-]}}"
+	}
+
+	// 1. Hostname, then the space before the flags
 	var leftText string
 	if isWebFocused {
-		leftText = "{{|StatusBarFocused|}}" + m.hostname + "{{[-]}} "
+		leftText = "{{|StatusBarFocused|}}" + m.hostname + "{{[-]}}" + spinL
 	} else {
-		leftText = "{{|StatusHostname|}}" + m.hostname + "{{[-]}} "
+		leftText = "{{|StatusHostname|}}" + m.hostname + "{{[-]}}" + spinL
 	}
 
 	// 2. Start selection if focused
@@ -267,7 +356,7 @@ func (m HeaderModel) renderLeft() string {
 	leftText += "|"
 
 	// 6. Close selection
-	leftText += "{{[-]}}"
+	leftText += "{{[-]}}" + spinR
 
 	// Translate theme tags and render with lipgloss, using header background as default
 	return MaintainBackground(RenderThemeText(leftText, styles.HeaderBG), styles.HeaderBG)
@@ -302,8 +391,10 @@ func (m HeaderModel) renderVersions() (appText, tmplText string) {
 
 	// format: [StatusIcon] [Label]:[ [Version] ]
 	// isApplied — an update was applied externally and a restart is pending.
-	renderVersionBlock := func(ver, label string, isAvailable, isError, isApplied, isFocused, isFirst bool) string {
+	renderVersionBlock := func(item HeaderFocus, ver, label string, isAvailable, isError, isApplied, isFocused, isFirst bool) string {
 		var text string
+		// The brackets are a spinner while this item's dialog is up.
+		openB, closeB := m.brackets(item, "[", "]")
 
 		// 1. Status marker
 		switch {
@@ -321,9 +412,9 @@ func (m HeaderModel) renderVersions() (appText, tmplText string) {
 
 		// 2. Label + open bracket
 		if isError || isAvailable || isApplied {
-			text += "{{|StatusUpdateBrackets|}}" + label + ":[{{[-]}}{{|StatusBar|}}"
+			text += "{{|StatusUpdateBrackets|}}" + label + ":" + openB + "{{[-]}}{{|StatusBar|}}"
 		} else {
-			text += "{{|StatusVersionBrackets|}}" + label + ":[{{[-]}}{{|StatusBar|}}"
+			text += "{{|StatusVersionBrackets|}}" + label + ":" + openB + "{{[-]}}{{|StatusBar|}}"
 		}
 
 		// 3. Version string — append " - Restart Pending" when applied
@@ -345,16 +436,16 @@ func (m HeaderModel) renderVersions() (appText, tmplText string) {
 
 		// 5. Close bracket
 		if isError || isAvailable || isApplied {
-			text += "{{|StatusUpdateBrackets|}}]{{[-]}}{{|StatusBar|}}"
+			text += "{{|StatusUpdateBrackets|}}" + closeB + "{{[-]}}{{|StatusBar|}}"
 		} else {
-			text += "{{|StatusVersionBrackets|}}]{{[-]}}{{|StatusBar|}}"
+			text += "{{|StatusVersionBrackets|}}" + closeB + "{{[-]}}{{|StatusBar|}}"
 		}
 
 		return MaintainBackground(RenderThemeText(text, styles.HeaderBG), styles.HeaderBG)
 	}
 
-	appText = renderVersionBlock(appVer, "A", update.AppUpdateAvailable, update.AppUpdateCheckError, update.RestartPending, m.focus == HeaderFocusApp, true)
-	tmplText = renderVersionBlock(tmplVer, "T", update.TmplUpdateAvailable, update.TmplUpdateCheckError, false, m.focus == HeaderFocusTmpl, false)
+	appText = renderVersionBlock(HeaderFocusApp, appVer, "A", update.AppUpdateAvailable, update.AppUpdateCheckError, update.RestartPending, m.focus == HeaderFocusApp, true)
+	tmplText = renderVersionBlock(HeaderFocusTmpl, tmplVer, "T", update.TmplUpdateAvailable, update.TmplUpdateCheckError, false, m.focus == HeaderFocusTmpl, false)
 
 	return appText, tmplText
 }
