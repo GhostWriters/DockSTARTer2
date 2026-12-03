@@ -44,6 +44,9 @@ type updateServerOptionMsg struct {
 // serverStatusRefreshMsg is sent to trigger a re-read of live session state.
 type serverStatusRefreshMsg struct{}
 
+// resetServerOptionsMsg puts the saved settings back (see reset).
+type resetServerOptionsMsg struct{}
+
 // NewServerOptionsScreen creates a new server settings screen.
 func NewServerOptionsScreen(isRoot bool, connType string) *ServerOptionsScreen {
 	cfg := config.LoadAppConfig()
@@ -61,30 +64,40 @@ func NewServerOptionsScreen(isRoot bool, connType string) *ServerOptionsScreen {
 func (s *ServerOptionsScreen) initMenus() {
 	s.settingsMenu = s.buildSettingsMenu()
 	s.statusMenu = s.buildStatusMenu()
-
-	var outerBack tea.Cmd
-	if !s.isRoot {
-		outerBack = navigateBack()
-	}
-	outerMenu := displayengine.NewMenuModel("server_outer", "Server Settings", "", nil)
-	if s.isRoot {
-		outerMenu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Apply", ZoneID: "btn-select", Action: s.handleApply(), Disabled: func() bool { return reflect.DeepEqual(s.config.Server, s.saved) }, Help: "Apply and save server settings."},
-			{Label: "Exit", ZoneID: displayengine.IDExitButton, Action: tui.ConfirmExitAction(), Help: "Exit the application."},
-		})
-	} else {
-		outerMenu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Apply", ZoneID: "btn-select", Action: s.handleApply(), Disabled: func() bool { return reflect.DeepEqual(s.config.Server, s.saved) }, Help: "Apply and save server settings."},
-			{Label: "Back", ZoneID: displayengine.IDBackButton, Action: outerBack, Help: "Return to the previous screen."},
-			{Label: "Exit", ZoneID: displayengine.IDExitButton, Action: tui.ConfirmExitAction(), Help: "Exit the application."},
-		})
-	}
-	outerMenu.SetConnType(s.connType)
-	outerMenu.AddContentSection(s.settingsMenu)
-	outerMenu.AddContentSection(s.statusMenu)
-	s.outerMenu = outerMenu
+	s.outerMenu = s.buildOuterMenu()
 	s.outerMenu.SetFocused(s.focused)
 }
+
+// unchanged reports whether the settings are the saved ones, so Apply and
+// Reset have nothing to do.
+func (s *ServerOptionsScreen) unchanged() bool {
+	return reflect.DeepEqual(s.config.Server, s.saved)
+}
+
+// buildOuterMenu returns the Server Settings box holding the settings and
+// status lists, with its buttons and title reset icon.
+func (s *ServerOptionsScreen) buildOuterMenu() *displayengine.MenuModel {
+	outer := displayengine.NewMenuModel("server_outer", "Server Settings", "", nil)
+	disabled := func() bool { return s.unchanged() }
+	buttons := []displayengine.ButtonDef{
+		{Label: "Apply", ZoneID: "btn-select", Action: s.handleApply(), Disabled: disabled, Help: "Apply and save server settings."},
+		{Label: "Reset", ZoneID: displayengine.IDResetButton, Action: s.reset, Disabled: disabled, Help: "Discard the unsaved changes and revert to the saved settings."},
+	}
+	if !s.isRoot {
+		buttons = append(buttons, displayengine.ButtonDef{Label: "Back", ZoneID: displayengine.IDBackButton, Action: navigateBack(), Help: "Return to the previous screen."})
+		outer.SetDisabledEnterFallback(displayengine.IDBackButton)
+	}
+	buttons = append(buttons, displayengine.ButtonDef{Label: "Exit", ZoneID: displayengine.IDExitButton, Action: tui.ConfirmExitAction(), Help: "Exit the application."})
+	outer.SetButtons(buttons)
+	outer.ConfigureWidgets(displayengine.ResetIconPressing(outer, displayengine.IDResetButton, s.reset), displayengine.WidgetHelp, displayengine.WidgetClose)
+	outer.SetConnType(s.connType)
+	outer.AddContentSection(s.settingsMenu)
+	outer.AddContentSection(s.statusMenu)
+	return outer
+}
+
+// reset puts the saved settings back.
+func (s *ServerOptionsScreen) reset() tea.Msg { return resetServerOptionsMsg{} }
 
 func (s *ServerOptionsScreen) buildSettingsMenu() *displayengine.MenuModel {
 	authModeDesc := func() string {
@@ -102,41 +115,47 @@ func (s *ServerOptionsScreen) buildSettingsMenu() *displayengine.MenuModel {
 		{
 			Tag:           "SSH Port",
 			Desc:          fmt.Sprintf("{{|OptionValue|}}%d{{[-]}}", s.config.Server.SSH.Port),
-			Help:          "TCP port the SSH server listens on. Set to 0 to disable. (Enter to change)",
+			Help:          "TCP port the SSH server listens on. Set to 0 to disable. (Space to change)",
+			SpaceOnly:     true,
 			Action:        s.promptSSHPort(),
 			IsDestructive: true,
 		},
 		{
 			Tag:           "Web Port",
 			Desc:          fmt.Sprintf("{{|OptionValue|}}%d{{[-]}}", s.config.Server.Web.Port),
-			Help:          "TCP port the web server listens on. Set to 0 to disable. (Enter to change)",
+			Help:          "TCP port the web server listens on. Set to 0 to disable. (Space to change)",
+			SpaceOnly:     true,
 			Action:        s.promptWebPort(),
 			IsDestructive: true,
 		},
 		{
 			Tag:           "Auth Mode",
 			Desc:          s.dropdownDesc(authModeDesc()),
-			Help:          "Authentication mode for incoming SSH connections (Enter for options)",
+			Help:          "Authentication mode for incoming SSH connections (Space for list)",
+			SpaceOnly:     true,
 			Action:        s.showAuthModeDropdown(),
 			IsDestructive: true,
 		},
 		{
 			Tag:           "Password",
 			Desc:          s.passwordDesc(),
-			Help:          "Password for SSH auth (Enter to change). Stored as bcrypt hash.",
+			Help:          "Password for SSH auth (Space to change). Stored as bcrypt hash.",
+			SpaceOnly:     true,
 			Action:        s.promptPassword(),
 			IsDestructive: true,
 		},
 		{
 			Tag:           "Authorized Keys File",
 			Desc:          s.truncatePath(s.config.Server.Auth.AuthKeysFile),
-			Help:          "Path to authorized_keys file for public-key auth (Enter to change)",
+			Help:          "Path to authorized_keys file for public-key auth (Space to change)",
+			SpaceOnly:     true,
 			Action:        s.promptAuthKeysFile(),
 			IsDestructive: true,
 		},
 	}
 
 	menu := displayengine.NewMenuModel("server_settings", "Configuration", "", items)
+	menu.SetTitleChanged(func() bool { return !s.unchanged() })
 	menu.SetConnType(s.connType)
 	menu.SetHelpItemPrefix("Setting")
 	menu.SetHelpPageText("Configure remote access to the DS2 TUI. SSH must be enabled and configured before the web server can be used.")
@@ -223,26 +242,7 @@ func (s *ServerOptionsScreen) refreshStatus() {
 
 	s.statusMenu = s.buildStatusMenu()
 	// Rebuild the outer container so it holds the updated section reference.
-	var outerBack tea.Cmd
-	if !s.isRoot {
-		outerBack = navigateBack()
-	}
-	outer := displayengine.NewMenuModel("server_outer", "Server Settings", "", nil)
-	if s.isRoot {
-		outer.SetButtons([]displayengine.ButtonDef{
-			{Label: "Apply", ZoneID: "btn-select", Action: s.handleApply(), Disabled: func() bool { return reflect.DeepEqual(s.config.Server, s.saved) }, Help: "Apply and save server settings."},
-			{Label: "Exit", ZoneID: displayengine.IDExitButton, Action: tui.ConfirmExitAction(), Help: "Exit the application."},
-		})
-	} else {
-		outer.SetButtons([]displayengine.ButtonDef{
-			{Label: "Apply", ZoneID: "btn-select", Action: s.handleApply(), Disabled: func() bool { return reflect.DeepEqual(s.config.Server, s.saved) }, Help: "Apply and save server settings."},
-			{Label: "Back", ZoneID: displayengine.IDBackButton, Action: outerBack, Help: "Return to the previous screen."},
-			{Label: "Exit", ZoneID: displayengine.IDExitButton, Action: tui.ConfirmExitAction(), Help: "Exit the application."},
-		})
-	}
-	outer.SetConnType(s.connType)
-	outer.AddContentSection(s.settingsMenu)
-	outer.AddContentSection(s.statusMenu)
+	outer := s.buildOuterMenu()
 	if s.width != 0 && s.height != 0 {
 		outer.SetSize(s.width, s.height)
 	}
@@ -263,8 +263,22 @@ func (s *ServerOptionsScreen) syncSettingsMenu() {
 	items[2].Desc = s.dropdownDesc(s.authModeLabel())
 	items[3].Desc = s.passwordDesc()
 	items[4].Desc = s.truncatePath(s.config.Server.Auth.AuthKeysFile)
+	cur, saved := s.config.Server, s.saved
+	items[0].Changed = cur.SSH.Port != saved.SSH.Port
+	items[1].Changed = cur.Web.Port != saved.Web.Port
+	items[2].Changed = authModeValue(cur.Auth.Mode) != authModeValue(saved.Auth.Mode)
+	items[3].Changed = cur.Auth.Password != saved.Auth.Password
+	items[4].Changed = cur.Auth.AuthKeysFile != saved.Auth.AuthKeysFile
 
 	s.settingsMenu.SetItems(items)
+}
+
+// authModeValue returns mode, with "" (unset) as "none".
+func authModeValue(mode string) string {
+	if mode == "" {
+		return "none"
+	}
+	return mode
 }
 
 func (s *ServerOptionsScreen) authModeLabel() string {
@@ -305,7 +319,8 @@ func (s *ServerOptionsScreen) truncatePath(p string) string {
 func (s *ServerOptionsScreen) promptSSHPort() tea.Cmd {
 	return func() tea.Msg {
 		result, err := console.TextPrompt(context.Background(),
-			func(context.Context, any, ...any) {}, "SSH Port", "Enter SSH port number", false)
+			func(context.Context, any, ...any) {}, "SSH Port", "Enter SSH port number", false,
+			console.PromptValue{Initial: strconv.Itoa(s.config.Server.SSH.Port), Saved: strconv.Itoa(s.saved.SSH.Port)})
 		if err != nil {
 			return nil
 		}
@@ -326,7 +341,8 @@ func (s *ServerOptionsScreen) promptSSHPort() tea.Cmd {
 func (s *ServerOptionsScreen) promptWebPort() tea.Cmd {
 	return func() tea.Msg {
 		result, err := console.TextPrompt(context.Background(),
-			func(context.Context, any, ...any) {}, "Web Port", "Enter web server port number", false)
+			func(context.Context, any, ...any) {}, "Web Port", "Enter web server port number", false,
+			console.PromptValue{Initial: strconv.Itoa(s.config.Server.Web.Port), Saved: strconv.Itoa(s.saved.Web.Port)})
 		if err != nil {
 			return nil
 		}
@@ -347,7 +363,7 @@ func (s *ServerOptionsScreen) promptWebPort() tea.Cmd {
 func (s *ServerOptionsScreen) promptPassword() tea.Cmd {
 	return func() tea.Msg {
 		pw, err := console.TextPrompt(context.Background(),
-			func(context.Context, any, ...any) {}, "SSH Password", "Enter new password", true)
+			func(context.Context, any, ...any) {}, "SSH Password", "Enter new password", true, console.PromptValue{})
 		if err != nil {
 			return nil
 		}
@@ -373,7 +389,8 @@ func (s *ServerOptionsScreen) promptAuthKeysFile() tea.Cmd {
 	return func() tea.Msg {
 		result, err := console.TextPrompt(context.Background(),
 			func(context.Context, any, ...any) {}, "Authorized Keys File",
-			"Enter path to authorized_keys file", false)
+			"Enter path to authorized_keys file", false,
+			console.PromptValue{Initial: s.config.Server.Auth.AuthKeysFile, Saved: s.saved.Auth.AuthKeysFile})
 		if err != nil {
 			return nil
 		}
@@ -401,47 +418,38 @@ func (s *ServerOptionsScreen) showAuthModeDropdown() tea.Cmd {
 			{"pubkey", "Public Key", "Authenticate using SSH public keys listed in an authorized_keys file."},
 		}
 
-		current := s.config.Server.Auth.Mode
-		if current == "" {
-			current = "none"
-		}
+		current := authModeValue(s.config.Server.Auth.Mode)
+		saved := authModeValue(s.saved.Auth.Mode)
 
-		var items []displayengine.MenuItem
+		items := make([]displayengine.MenuItem, len(modes))
+		applyFuncs := make([]tea.Cmd, len(modes))
+		cursor, savedIdx := 0, -1
 		for i, m := range modes {
 			mode := m.value
-			label := m.label
-			help := m.help
-			selected := i
-			_ = selected
-			items = append(items, displayengine.MenuItem{
-				Tag:  label,
-				Help: help,
-				Action: func() tea.Msg {
-					return tea.Batch(
-						func() tea.Msg {
-							return updateServerOptionMsg{func(cfg *config.AppConfig) {
-								cfg.Server.Auth.Mode = mode
-							}}
-						},
-						tui.CloseDialog(),
-					)()
-				},
+			items[i] = displayengine.MenuItem{Tag: m.label, Help: m.help, IsRadioButton: true, Selectable: true, Checked: mode == current}
+			if mode == current {
+				cursor = i
+			}
+			if mode == saved {
+				savedIdx = i
+			}
+			applyFuncs[i] = tui.CloseDialogThen(func() tea.Msg {
+				return updateServerOptionMsg{func(cfg *config.AppConfig) { cfg.Server.Auth.Mode = mode }}
 			})
 		}
 
 		menu := displayengine.NewMenuModel("auth_mode_dropdown", "Auth Mode", "Select authentication mode", items)
+		menu.SetUpdateInterceptor(tui.RadioGroupInterceptor("auth_mode_dropdown"))
+		// The saved mode is marked while another is checked, as on the Auth
+		// Mode row.
+		menu.SetSavedRadio(savedIdx)
 		menu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Select", ZoneID: "btn-select", Help: "Confirm and execute the selected action."},
+			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked mode."},
 			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Close without applying."},
 		})
-
-		// Pre-select current mode
-		for i, m := range modes {
-			if m.value == current {
-				menu.Select(i)
-				break
-			}
-		}
+		menu.SetDisabledEnterFallback("btn-cancel")
+		menu.AddSavedReset()
+		menu.Select(cursor)
 
 		return displayengine.ShowDialogMsg{Dialog: menu}
 	}

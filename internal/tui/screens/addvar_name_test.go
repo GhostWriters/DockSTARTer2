@@ -71,12 +71,13 @@ func TestAddVarCreateDisabledWhileInvalid(t *testing.T) {
 	if !m.createDisabled() {
 		t.Fatal("Create isn't disabled for an invalid name")
 	}
-	// Enter in the name box and a click on Create do nothing, with no
-	// spinner; Tab skips it.
+	// Enter in the name box presses Cancel, drawn as the default; a click
+	// on Create does nothing, with no spinner; Tab skips it.
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if m.buttons.IsProcessing() || m.focus != addVarFocusInput {
-		t.Errorf("Enter on an invalid name: processing %v, focus %d", m.buttons.IsProcessing(), m.focus)
+	if !m.buttons.IsProcessingID("Cancel") {
+		t.Error("Enter on an invalid name didn't press Cancel")
 	}
+	m.buttons.Clear()
 	m.GetHitRegions(0, 0)
 	m.Update(displayengine.LayerHitMsg{ID: "addvar_dialog.Create", Button: tea.MouseLeft})
 	if m.buttons.IsProcessing() {
@@ -90,5 +91,32 @@ func TestAddVarCreateDisabledWhileInvalid(t *testing.T) {
 	m.input.SetValue("QBIT__FOO")
 	if m.createDisabled() {
 		t.Error("Create stays disabled for a valid name")
+	}
+}
+
+// TestAddVarReset checks Reset: disabled with nothing entered, and clearing
+// the name to the prefix and every check; and the drawn default.
+func TestAddVarReset(t *testing.T) {
+	m := newAddVarDialog("Qbit", "", nil, []addVarItem{
+		{kind: addVarKindStock, name: "QBIT__TAG", label: "QBIT__TAG"},
+	}, []string{"QBIT__TAG"})
+	cancelDrawn := func() bool { return m.buttonSpecs()[2].Active }
+	if m.pressReset() != nil {
+		t.Error("Reset pressed with nothing entered")
+	}
+	if !cancelDrawn() {
+		t.Error("Cancel isn't drawn as the default with nothing to create")
+	}
+	m.input.SetValue("QBIT__FOO")
+	if cancelDrawn() || !m.buttonSpecs()[0].Active {
+		t.Error("Create isn't drawn as the default with a name to create")
+	}
+	m.toggle(&m.stock, 0)
+	m.Update(resetAddVarMsg{})
+	if m.input.Value() != "QBIT__" || m.checkedCount() != 0 || m.hasEntries() {
+		t.Errorf("after Reset: name %q, %d checked; want the prefix and none", m.input.Value(), m.checkedCount())
+	}
+	if m.focus != addVarFocusInput {
+		t.Errorf("after Reset: focus %d; want the name box", m.focus)
 	}
 }

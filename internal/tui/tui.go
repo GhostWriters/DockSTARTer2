@@ -111,7 +111,7 @@ func registerCallbacks() {
 	// prompt dialog, which is app-integrated (routes through the running
 	// tea.Program or a standalone dialog).
 	displayengine.SetPromptTextHook(func(title, question string, sensitive bool) (string, error) {
-		return PromptText(title, question, sensitive)
+		return PromptText(title, question, sensitive, console.PromptValue{})
 	})
 }
 
@@ -1229,20 +1229,16 @@ func RegisterScreen(name string, create func(isRoot bool, connType string) Scree
 
 // PromptText displays a blocking text prompt dialog.
 // It is used by the console package via callback.
-func PromptText(title, question string, sensitive bool, initialValue ...string) (string, error) {
-	iv := ""
-	if len(initialValue) > 0 {
-		iv = initialValue[0]
-	}
+func PromptText(title, question string, sensitive bool, value console.PromptValue) (string, error) {
 	if program != nil {
 		resultChan := make(chan promptResultMsg)
 		program.Send(UniversalPromptMsg{
-			Title:        title,
-			Question:     question,
-			Sensitive:    sensitive,
-			InitialValue: iv,
-			ResultChan:   resultChan,
-			Type:         PromptTypeText,
+			Title:      title,
+			Question:   question,
+			Sensitive:  sensitive,
+			Value:      value,
+			ResultChan: resultChan,
+			Type:       PromptTypeText,
 		})
 		res := <-resultChan
 		if !res.confirmed {
@@ -1250,7 +1246,7 @@ func PromptText(title, question string, sensitive bool, initialValue ...string) 
 		}
 		return res.result, nil
 	}
-	res, confirmed := ShowPromptDialog(title, question, sensitive, iv)
+	res, confirmed := ShowPromptDialog(title, question, sensitive, value)
 	if !confirmed {
 		return "", console.ErrUserAborted
 	}

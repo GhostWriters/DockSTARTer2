@@ -262,6 +262,9 @@ func (m *MenuModel) updateSections(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 				// Enter left unhandled by the section (nil cmd) activates the
 				// outer's own "btn-select" button instead.
 				if cmd == nil && key.Matches(msg, Keys.Enter) {
+					if m.enterFallsBack() {
+						return m, m.pressButton(m.disabledEnterFallback), true
+					}
 					for _, btn := range m.buttons {
 						if btn.ZoneID == "btn-select" && btn.Action != nil {
 							action := btn.Action

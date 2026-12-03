@@ -183,7 +183,7 @@ func SudoCommand(ctx context.Context, command string, args ...string) (*exec.Cmd
 			if attempt > 0 {
 				title = "{{|TitleError|}}Incorrect Password — Try Again{{[-]}}"
 			}
-			password, err := console.TextPrompt(ctx, func(context.Context, any, ...any) {}, title, fullCmd, true)
+			password, err := console.TextPrompt(ctx, func(context.Context, any, ...any) {}, title, fullCmd, true, console.PromptValue{})
 			if err != nil {
 				return nil, fmt.Errorf("sudo prompt cancelled: %w", err)
 			}

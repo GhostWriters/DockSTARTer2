@@ -1,6 +1,7 @@
 package screens
 
 import (
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
@@ -28,6 +29,21 @@ func (s *ServerOptionsScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		msg.update(&s.config)
 		s.syncSettingsMenu()
 		if s.outerMenu != nil {
+			s.outerMenu.InvalidateCache()
+		}
+		return s, nil
+
+	case tea.KeyPressMsg:
+		// Alt+R and Alt+Shift+R reset, as in Appearance and App Select.
+		if s.outerMenu != nil && (key.Matches(msg, displayengine.Keys.ResetSection) || key.Matches(msg, displayengine.Keys.ResetAll)) {
+			return s, s.outerMenu.SetProcessingBtnDeferred(displayengine.IDResetButton, s.reset)
+		}
+
+	case resetServerOptionsMsg:
+		s.config.Server = s.saved
+		s.syncSettingsMenu()
+		if s.outerMenu != nil {
+			s.outerMenu.ClearProcessingState()
 			s.outerMenu.InvalidateCache()
 		}
 		return s, nil

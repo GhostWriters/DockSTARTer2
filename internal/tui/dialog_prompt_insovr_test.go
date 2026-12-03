@@ -7,13 +7,14 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/displayengine"
 )
 
 // TestPromptInsOvrRegionCoversTheLabel checks the prompt dialog's INS/OVR
 // region covers the label and its tees where they're drawn.
 func TestPromptInsOvrRegionCoversTheLabel(t *testing.T) {
-	m := newPromptDialogModel("Spinner Speed", "Enter frame speed", false, func(string, bool) tea.Msg { return nil }, "120")
+	m := newPromptDialogModel("Spinner Speed", "Enter frame speed", false, func(string, bool) tea.Msg { return nil }, console.PromptValue{Initial: "120"})
 	m.SetSize(80, 30)
 	m.SetFocused(true)
 	view := m.ViewString()

@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"DockSTARTer2/internal/appenv"
+	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/displayengine"
 	"DockSTARTer2/internal/tui"
 )
@@ -823,7 +824,7 @@ func (m *TabbedVarsEditorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case envAddVarTemplateMsg:
 		prefix := msg.prefix
 		return m, func() tea.Msg {
-			keyName, err := tui.PromptText("Add Variable", "Enter variable name:", false)
+			keyName, err := tui.PromptText("Add Variable", "Enter variable name:", false, console.PromptValue{})
 			if err == nil && keyName != "" {
 				keyName = strings.TrimSpace(keyName)
 				if !strings.HasPrefix(strings.ToUpper(keyName), strings.ToUpper(prefix)) {

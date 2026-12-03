@@ -1,6 +1,7 @@
 package screens
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -21,6 +22,7 @@ const (
 	setValueFocusInput setValueFocus = iota
 	setValueFocusList
 	setValueFocusSave
+	setValueFocusReset
 	setValueFocusCancel
 	setValueFocusExit
 )
@@ -58,9 +60,10 @@ type setValueDialogModel struct {
 	offset       int
 	maxVis       int
 
-	focus    setValueFocus
-	onSave   func(string) tea.Cmd // non-nil in standalone mode: write value directly
-	onCancel tea.Cmd              // non-nil in standalone mode: quit instead of CloseDialogMsg{}
+	focus        setValueFocus
+	focusSwapped bool                 // Focus is on Cancel and Done was disabled when it got there (see settleFocus)
+	onSave       func(string) tea.Cmd // non-nil in standalone mode: write value directly
+	onCancel     tea.Cmd              // non-nil in standalone mode: quit instead of CloseDialogMsg{}
 
 	// exitAction is Exit's confirmation: the editor's, which mentions unsaved
 	// changes. Nil: the standard one. Exit always asks.
@@ -113,10 +116,46 @@ func newSetValueDialog(
 	})
 	m.buttons = displayengine.NewButtonRow([]displayengine.ButtonDef{
 		{Label: "Done", ZoneID: "Save", Disabled: func() bool { return m.doneDisabled() }},
+		{Label: "Reset", ZoneID: "Reset", Disabled: func() bool { return !m.hasChanges() }},
 		{Label: "Cancel", ZoneID: "Cancel"},
 		{Label: "Exit", ZoneID: "Exit"},
 	})
+	section.SetTitleChanged(m.hasChanges)
+	reset := displayengine.WidgetRefresh
+	reset.Label = "Reset"
+	reset.HelpText = "Put the original value back (same as Reset)."
+	reset.DisabledWhen = func() bool { return !m.hasChanges() }
+	reset.Action = func() tea.Cmd { return m.pressReset() }
+	m.ConfigureWidgets(reset, displayengine.WidgetHelp, displayengine.WidgetClose)
 	return m
+}
+
+// resetSetValueMsg puts the original value back (see pressReset).
+type resetSetValueMsg struct{}
+
+// pressReset presses Reset, which puts the original value back.
+func (m *setValueDialogModel) pressReset() tea.Cmd {
+	if !m.hasChanges() {
+		return nil
+	}
+	m.focus = setValueFocusReset
+	m.input.Blur()
+	return m.buttons.SetProcessing("Reset", func() tea.Msg { return resetSetValueMsg{} })
+}
+
+// buttonSpecs returns the button row: Done, Reset, Cancel and Exit.
+// While the input or list has focus, the button Enter presses is drawn as
+// the default: Done, or Cancel while Done is disabled.
+func (m *setValueDialogModel) buttonSpecs() []displayengine.ButtonSpec {
+	m.settleFocus()
+	def := m.focus == setValueFocusInput || m.focus == setValueFocusList
+	doneDef, cancelDef := def && !m.doneDisabled(), def && m.doneDisabled()
+	return []displayengine.ButtonSpec{
+		{Text: "Done", ZoneID: "Save", Active: doneDef || m.focus == setValueFocusSave || m.buttons.IsProcessingID("Save"), Disabled: m.doneDisabled(), Help: "Save the current value and return."},
+		{Text: "Reset", ZoneID: "Reset", Active: m.focus == setValueFocusReset || m.buttons.IsProcessingID("Reset"), Disabled: !m.hasChanges(), Help: "Put the original value back."},
+		{Text: "Cancel", ZoneID: "Cancel", Active: cancelDef || m.focus == setValueFocusCancel || m.buttons.IsProcessingID("Cancel"), Help: "Cancel and return to the editor."},
+		{Text: "Exit", ZoneID: "Exit", Active: m.focus == setValueFocusExit || m.buttons.IsProcessingID("Exit"), Help: "Close the editor and return to the main menu."},
+	}
 }
 
 // setValueTitle returns the dialog title, prefixing with the app nicename for app-specific files.
@@ -145,6 +184,7 @@ func (m *setValueDialogModel) Init() tea.Cmd {
 }
 
 func (m *setValueDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	m.settleFocus()
 	if tickCmd, ok := m.buttons.Update(msg); ok {
 		return m, tickCmd
 	}
@@ -160,12 +200,30 @@ func (m *setValueDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.recalc()
 		return m, nil
 
+	case resetSetValueMsg:
+		m.input.SetValue(m.origVal)
+		m.input.CursorEnd()
+		m.buttons.Clear()
+		m.focus = setValueFocusInput
+		m.input.Focus()
+		return m, nil
+
 	case tea.KeyPressMsg:
+		// Only Close, pressed, cancels; the title bar's other keys move or
+		// press its icons.
+		closing := m.ActiveWidget() == displayengine.IDTitleWidgetClose &&
+			(key.Matches(msg, displayengine.Keys.Enter) || key.Matches(msg, displayengine.Keys.Space))
 		if handled, cmd := m.HandleTitleBarKey(msg, nil); handled {
-			m.focus = setValueFocusCancel
-			return m, tea.Batch(cmd, m.buttons.SetProcessing("Cancel", m.cancelOrConfirm()))
+			if closing {
+				m.focus = setValueFocusCancel
+				cmd = tea.Batch(cmd, m.buttons.SetProcessing("Cancel", m.cancelOrConfirm()))
+			}
+			return m, cmd
 		}
 		switch {
+		case key.Matches(msg, displayengine.Keys.ResetSection), key.Matches(msg, displayengine.Keys.ResetAll):
+			// Alt+R and Alt+Shift+R reset, as in Appearance and App Select.
+			return m, m.pressReset()
 		case key.Matches(msg, displayengine.Keys.Esc):
 			m.focus = setValueFocusCancel
 			return m, m.buttons.SetProcessing("Cancel", m.cancelOrConfirm())
@@ -198,48 +256,39 @@ func (m *setValueDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		case key.Matches(msg, displayengine.Keys.Left) && m.focus != setValueFocusInput:
 			switch m.focus {
-			case setValueFocusSave:
-				m.focus = setValueFocusExit
-			case setValueFocusCancel:
-				m.focus = setValueFocusSave
-				if m.doneDisabled() {
-					m.focus = setValueFocusExit
-				}
-			case setValueFocusExit:
-				m.focus = setValueFocusCancel
 			default: // list — jump to last button
 				m.focus = setValueFocusExit
+			case setValueFocusSave, setValueFocusReset, setValueFocusCancel, setValueFocusExit:
+				m.stepButtonFocus(-1)
 			}
 			return m, nil
 
 		case key.Matches(msg, displayengine.Keys.Right) && m.focus != setValueFocusInput:
 			switch m.focus {
-			case setValueFocusSave:
-				m.focus = setValueFocusCancel
-			case setValueFocusCancel:
-				m.focus = setValueFocusExit
-			case setValueFocusExit:
-				m.focus = setValueFocusSave
+			case setValueFocusSave, setValueFocusReset, setValueFocusCancel, setValueFocusExit:
+				m.stepButtonFocus(+1)
 			default: // list — jump to first button
-				m.focus = setValueFocusSave
-			}
-			if m.focus == setValueFocusSave && m.doneDisabled() {
-				m.focus = setValueFocusCancel
+				m.focus = setValueFocusExit
+				m.stepButtonFocus(+1)
 			}
 			return m, nil
 
 		case key.Matches(msg, displayengine.Keys.Enter):
 			switch m.focus {
-			case setValueFocusInput:
+			case setValueFocusInput, setValueFocusList:
 				if m.doneDisabled() {
-					return m, nil
+					// Nothing to save: leave the way Done would.
+					m.focus = setValueFocusCancel
+					m.input.Blur()
+					return m, m.buttons.SetProcessing("Cancel", m.cancelOrConfirm())
 				}
 				m.focus = setValueFocusSave
+				m.input.Blur()
 				return m, m.buttons.SetProcessing("Save", m.submit())
-			case setValueFocusList:
-				return m, nil
 			case setValueFocusSave:
 				return m, m.buttons.SetProcessing("Save", m.submit())
+			case setValueFocusReset:
+				return m, m.pressReset()
 			case setValueFocusCancel:
 				return m, m.buttons.SetProcessing("Cancel", m.cancelOrConfirm())
 			case setValueFocusExit:
@@ -329,6 +378,10 @@ func (m *setValueDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.BlurTitleBar()
 			return m, func() tea.Msg { return displayengine.TriggerHelpMsg{ScreenLevelOnly: true} }
 		}
+		if msg.Button == tea.MouseLeft && strings.HasSuffix(msg.ID, "."+displayengine.IDTitleWidgetRefresh) {
+			m.BlurTitleBar()
+			return m, m.pressReset()
+		}
 		// Hover focus from wheel routing: switch focus to list without selecting.
 		if msg.Button == displayengine.HoverButton && msg.ID == displayengine.IDListPanel {
 			m.focus = setValueFocusList
@@ -342,6 +395,9 @@ func (m *setValueDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				m.focus = setValueFocusSave
 				return m, m.buttons.SetProcessing("Save", m.submit())
+			}
+			if strings.HasSuffix(msg.ID, ".Reset") {
+				return m, m.pressReset()
 			}
 			if strings.HasSuffix(msg.ID, ".Cancel") {
 				m.focus = setValueFocusCancel
@@ -413,7 +469,7 @@ func (m *setValueDialogModel) updateSection(msg tea.Msg) tea.Cmd {
 }
 
 func (m *setValueDialogModel) cycleFocus(dir int) {
-	order := []setValueFocus{setValueFocusInput, setValueFocusList, setValueFocusSave, setValueFocusCancel, setValueFocusExit}
+	order := []setValueFocus{setValueFocusInput, setValueFocusList, setValueFocusSave, setValueFocusReset, setValueFocusCancel, setValueFocusExit}
 	cur := 0
 	for i, f := range order {
 		if f == m.focus {
@@ -421,12 +477,13 @@ func (m *setValueDialogModel) cycleFocus(dir int) {
 			break
 		}
 	}
-	// Skip an empty presets list, and Done while it's disabled.
+	// Skip an empty presets list, and Done and Reset while disabled.
 	next := cur
 	for {
 		next = ((next + dir) + len(order)) % len(order)
 		if (order[next] != setValueFocusList || len(m.opts) > 0) &&
-			(order[next] != setValueFocusSave || !m.doneDisabled()) {
+			(order[next] != setValueFocusSave || !m.doneDisabled()) &&
+			(order[next] != setValueFocusReset || m.hasChanges()) {
 			break
 		}
 	}
@@ -436,6 +493,20 @@ func (m *setValueDialogModel) cycleFocus(dir int) {
 	} else {
 		m.input.Blur()
 	}
+}
+
+// stepButtonFocus moves the focus dir buttons along the row, wrapping and
+// skipping disabled buttons.
+func (m *setValueDialogModel) stepButtonFocus(dir int) {
+	row := []setValueFocus{setValueFocusSave, setValueFocusReset, setValueFocusCancel, setValueFocusExit}
+	cur := slices.Index(row, m.focus)
+	for range row {
+		cur = (cur + dir + len(row)) % len(row)
+		if (row[cur] != setValueFocusSave || !m.doneDisabled()) && (row[cur] != setValueFocusReset || m.hasChanges()) {
+			break
+		}
+	}
+	m.focus = row[cur]
 }
 
 func (m *setValueDialogModel) moveCursor(delta int) {
@@ -499,6 +570,9 @@ func (m *setValueDialogModel) HelpContext(maxWidth int) displayengine.HelpContex
 	case setValueFocusSave:
 		h.ItemTitle = "Done"
 		h.ItemText = "Save the current value and return."
+	case setValueFocusReset:
+		h.ItemTitle = "Reset"
+		h.ItemText = "Put the original value back."
 	case setValueFocusCancel:
 		h.ItemTitle = "Cancel"
 		h.ItemText = "Cancel and return to the editor."
@@ -569,7 +643,7 @@ func (m *setValueDialogModel) recalc() {
 	currentValueH := setValueInputBoxHeight
 
 	// Buttons height
-	btnH := displayengine.ButtonRowHeight(contentW, 0, displayengine.ButtonSpec{Text: "Done"}, displayengine.ButtonSpec{Text: "Cancel"}, displayengine.ButtonSpec{Text: "Exit"})
+	btnH := displayengine.ButtonRowHeight(contentW, 0, m.buttonSpecs()...)
 
 	// Total overhead:
 	// - outer dialog border top + bottom: 2
@@ -697,11 +771,7 @@ func (m *setValueDialogModel) ViewString() string {
 	}
 
 	// Button row — rendered before presets so we can derive the presets height budget.
-	svBtnSpecs := m.buttons.ApplySpinner([]displayengine.ButtonSpec{
-		{Text: "Done", Active: m.focus == setValueFocusSave || m.buttons.IsProcessingID("Save"), ZoneID: "Save", Disabled: m.doneDisabled()},
-		{Text: "Cancel", Active: m.focus == setValueFocusCancel || m.buttons.IsProcessingID("Cancel"), ZoneID: "Cancel"},
-		{Text: "Exit", Active: m.focus == setValueFocusExit || m.buttons.IsProcessingID("Exit"), ZoneID: "Exit"},
-	})
+	svBtnSpecs := m.buttons.ApplySpinner(m.buttonSpecs())
 	buttonRow := strings.TrimRight(displayengine.RenderCenteredButtonsCtx(contentW, ctx, svBtnSpecs...), "\n")
 
 	// Size the presets box to fill all remaining space above the buttons.
@@ -775,7 +845,7 @@ func (m *setValueDialogModel) GetHitRegions(offsetX, offsetY int) []displayengin
 	}, contentW)
 	headingH := lipgloss.Height(ctx.Dialog.Padding(1, 2).Width(contentW).Render(theme.ToANSI(headingRaw, "")))
 	currentValueH := setValueInputBoxHeight
-	btnH := displayengine.ButtonRowHeight(contentW, 0, displayengine.ButtonSpec{Text: "Done"}, displayengine.ButtonSpec{Text: "Cancel"}, displayengine.ButtonSpec{Text: "Exit"})
+	btnH := displayengine.ButtonRowHeight(contentW, 0, m.buttonSpecs()...)
 
 	// Matches ViewString's titleBudget2/DecideLargeTitleBar call exactly, so a
 	// budget too tight to afford a large title bar downgrades identically
@@ -857,7 +927,7 @@ func (m *setValueDialogModel) GetHitRegions(offsetX, offsetY int) []displayengin
 	})
 
 	// buttons are at the bottom: outer border(1) + content fills to m.height-2, bottom border at m.height-1
-	btnH = displayengine.ButtonRowHeight(contentW, 0, displayengine.ButtonSpec{Text: "Done"}, displayengine.ButtonSpec{Text: "Cancel"}, displayengine.ButtonSpec{Text: "Exit"})
+	btnH = displayengine.ButtonRowHeight(contentW, 0, m.buttonSpecs()...)
 	buttonY := m.height - 1 - btnH
 	regions = append(regions, displayengine.HitRegion{
 		ID:     "setvalue_buttons",
@@ -884,32 +954,23 @@ func (m *setValueDialogModel) GetHitRegions(offsetX, offsetY int) []displayengin
 			DocAppName:  m.docAppName,
 		},
 		"setvalue_dialog", offsetX+1, offsetY+buttonY, contentW, displayengine.ZDialog+20,
-		displayengine.ButtonSpec{Text: "Done", ZoneID: "Save", Help: "Save the current value and return."},
-		displayengine.ButtonSpec{Text: "Cancel", ZoneID: "Cancel", Help: "Cancel and return to the editor."},
-		displayengine.ButtonSpec{Text: "Exit", ZoneID: "Exit", Help: "Close the editor and return to the main menu."},
+		m.buttonSpecs()...,
 	)...)
 
-	// Title widget regions
-	const widgetTotalWidth = 7
+	// Title widget regions: each icon is 3 wide, one column apart.
 	const endPad = 1
-	widgetsStartX := offsetX + m.width - 1 - endPad - widgetTotalWidth
+	widgets := m.ActiveWidgets()
+	widgetsStartX := offsetX + m.width - 1 - endPad - (4*len(widgets) - 1)
 	widgetY := displayengine.TitleBarWidgetY(offsetY, useLarge)
-	regions = append(regions,
-		displayengine.HitRegion{
-			ID: "setvalue_dialog." + displayengine.IDTitleWidgetHelp,
-			X:  widgetsStartX, Y: widgetY, Width: 3, Height: 1,
+	for i, w := range widgets {
+		regions = append(regions, displayengine.HitRegion{
+			ID: "setvalue_dialog." + w.ID,
+			X:  widgetsStartX + 4*i, Y: widgetY, Width: 3, Height: 1,
 			ZOrder: displayengine.ZDialog + 25,
-			Label:  "Help",
-			Help:   &displayengine.HelpContext{ScreenName: m.setValueTitle(), PageTitle: "Help", PageText: "Open help for this dialog."},
-		},
-		displayengine.HitRegion{
-			ID: "setvalue_dialog." + displayengine.IDTitleWidgetClose,
-			X:  widgetsStartX + 4, Y: widgetY, Width: 3, Height: 1,
-			ZOrder: displayengine.ZDialog + 25,
-			Label:  "Close",
-			Help:   &displayengine.HelpContext{ScreenName: m.setValueTitle(), PageTitle: "Close", PageText: "Close this dialog."},
-		},
-	)
+			Label:  w.Label,
+			Help:   &displayengine.HelpContext{ScreenName: m.setValueTitle(), PageTitle: w.Label, PageText: w.HelpText},
+		})
+	}
 
 	return regions
 }
@@ -977,6 +1038,35 @@ func (m *setValueDialogModel) selectOpt(idx int) {
 		m.input.SetValue(m.opts[idx].Value)
 		m.input.CursorEnd()
 	}
+}
+
+// settleFocus keeps focus off a disabled button, swapping only between Done
+// and Cancel: focus on Done moves to Cancel while Done is disabled, and
+// focus on Cancel moves to Done once it's enabled, as long as Done was
+// disabled when focus got there. Reset disabling moves focus to whichever
+// of the two Enter would press.
+func (m *setValueDialogModel) settleFocus() {
+	done := !m.doneDisabled()
+	switch {
+	case m.focus == setValueFocusCancel:
+		if !done {
+			m.focusSwapped = true
+		} else if m.focusSwapped {
+			m.focus = setValueFocusSave
+			m.focusSwapped = false
+		}
+		return
+	case m.focus == setValueFocusSave && !done:
+		m.focus = setValueFocusCancel
+		m.focusSwapped = true
+		return
+	case m.focus == setValueFocusReset && !m.hasChanges():
+		m.focus = setValueFocusCancel
+		if done {
+			m.focus = setValueFocusSave
+		}
+	}
+	m.focusSwapped = false
 }
 
 func (m *setValueDialogModel) hasChanges() bool {

@@ -15,7 +15,7 @@ func TestSetValueDoneDisabledWhenUnchanged(t *testing.T) {
 		t.Fatal("Done isn't disabled with the value unchanged")
 	}
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if m.buttons.IsProcessing() {
+	if m.buttons.IsProcessingID("Save") {
 		t.Error("Enter pressed a disabled Done")
 	}
 	m.focus = setValueFocusList
