@@ -168,7 +168,7 @@ func HandleEnvAppVars(ctx context.Context, group *CommandGroup) error {
 			return err
 		}
 		for _, v := range vars {
-			logger.Display(ctx, v)
+			printRaw(ctx, v)
 		}
 	}
 	return nil
@@ -190,7 +190,7 @@ func HandleEnvAppVarsLines(ctx context.Context, group *CommandGroup) error {
 			return err
 		}
 		for _, l := range lines {
-			logger.Display(ctx, l)
+			printRaw(ctx, l)
 		}
 	}
 	return nil

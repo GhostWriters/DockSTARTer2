@@ -493,7 +493,7 @@ func Display(ctx context.Context, msg any, args ...any) {
 		// Output to TUI if writer is in context
 		if w, ok := ctx.Value(console.TUIWriterKey).(io.Writer); ok {
 			// Pass raw tags to TUI for component-side registry resolution
-			fmt.Fprintln(w, line)
+			fmt.Fprintln(console.StyledWriter(w), line)
 		}
 
 		// Output directly to terminal.

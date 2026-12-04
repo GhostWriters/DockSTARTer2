@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -79,9 +81,9 @@ func TestQueuedOutputComesOutInOrder(t *testing.T) {
 	write(t, w, "d\n")
 	items, done, _ := w.Next()
 	want := []Item{
-		{Lines: []string{"a", "b", "c"}},
+		{Lines: []string{"a", "b", "c"}, Plain: true},
 		{Lines: []string{"live 2"}, Replace: true},
-		{Lines: []string{"d"}},
+		{Lines: []string{"d"}, Plain: true},
 	}
 	if done || !reflect.DeepEqual(items, want) {
 		t.Fatalf("Next = %+v, done %v; want %+v", items, done, want)
@@ -140,5 +142,30 @@ func TestFullQueueHoldsTheWriter(t *testing.T) {
 	items, _ := drain(t, w)
 	if got := len(lines(items)); got != maxQueued+100 {
 		t.Errorf("got %d lines, want %d", got, maxQueued+100)
+	}
+}
+
+// Styled lines keep their place among the plain ones, each run marked, and each
+// kind keeps its own unterminated tail.
+func TestStyledLinesKeepOrderAndMark(t *testing.T) {
+	w := New()
+	styled := w.Styled()
+	_, _ = w.Write([]byte("a\nb"))
+	_, _ = styled.Write([]byte("{{|Var|}}x\n{{y"))
+	_, _ = w.Write([]byte("c\n"))
+	_, _ = styled.Write([]byte("z\n"))
+	_ = w.Close()
+	items, _, _ := w.Next()
+	type run struct {
+		lines string
+		plain bool
+	}
+	var got []run
+	for _, it := range items {
+		got = append(got, run{strings.Join(it.Lines, "|"), it.Plain})
+	}
+	want := []run{{"a", true}, {"{{|Var|}}x", false}, {"bc", true}, {"{{yz", false}}
+	if !slices.Equal(got, want) {
+		t.Errorf("items = %+v, want %+v", got, want)
 	}
 }

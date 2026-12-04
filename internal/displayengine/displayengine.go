@@ -349,6 +349,7 @@ var (
 	RenderCenteredButtonsCtx       = classic.RenderCenteredButtonsCtx
 	RenderCenteredButtonsExplicit  = classic.RenderCenteredButtonsExplicit
 	RenderConsoleText              = classic.RenderConsoleText
+	RenderConsolePlain             = classic.RenderConsolePlain
 	RenderConsoleTextCtx           = classic.RenderConsoleTextCtx
 	RenderDialog                   = classic.RenderDialog
 	RenderDialogBox                = classic.RenderDialogBox

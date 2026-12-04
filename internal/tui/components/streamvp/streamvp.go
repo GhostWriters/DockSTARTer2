@@ -17,13 +17,23 @@ import (
 
 const maxHistory = 5000
 
+// RenderFunc converts a raw line to a display-ready one (theme colors, ANSI, etc.).
+// A plain line is outside text, never read for style tags.
+type RenderFunc func(raw string, plain bool) string
+
+// rawLine is a line as it arrived, and whether it's plain.
+type rawLine struct {
+	text  string
+	plain bool
+}
+
 // Model is the shared streaming-viewport state. Embed it in program box and panel.
 // Call RenderLine to convert a raw string to a rendered line before appending.
 type Model struct {
 	viewport viewport.Model
 
-	rawLines []string // un-rendered originals (for resize re-wrap)
-	lines    []string // rendered + width-clamped lines shown in viewport
+	rawLines []rawLine // un-rendered originals (for resize re-wrap)
+	lines    []string  // rendered + width-clamped lines shown in viewport
 
 	spinnerLine  string // transient inline spinner appended after last line; not in lines/rawLines
 	spinnerFrame int
@@ -118,17 +128,17 @@ func (m *Model) ViewUpdate(msg tea.Msg) tea.Cmd {
 }
 
 // AppendLines renders each raw line, appends to history, clears the spinner line,
-// and rebuilds viewport content scrolling to the bottom.
-// renderFn converts a raw string to a display-ready string (theme colors, ANSI, etc.).
-func (m *Model) AppendLines(rawLines []string, renderFn func(string) string) {
+// and rebuilds viewport content scrolling to the bottom. plain marks them all as
+// outside text.
+func (m *Model) AppendLines(rawLines []string, plain bool, renderFn RenderFunc) {
 	// Lines a large batch pushes past the history cap would be trimmed below.
 	if len(rawLines) > maxHistory {
 		rawLines = rawLines[len(rawLines)-maxHistory:]
 	}
 	w := m.viewport.Width()
 	for _, raw := range rawLines {
-		m.rawLines = append(m.rawLines, raw)
-		rendered := renderFn(raw)
+		m.rawLines = append(m.rawLines, rawLine{raw, plain})
+		rendered := renderFn(raw, plain)
 		if w > 0 {
 			rendered = lipgloss.NewStyle().MaxWidth(w).Render(rendered)
 		}
@@ -141,13 +151,13 @@ func (m *Model) AppendLines(rawLines []string, renderFn func(string) string) {
 
 // ReplaceLines replaces all current content with newLines, re-rendering each through renderFn.
 // Viewport position is preserved (scrollToBottom=false) so live updates don't jump the view.
-func (m *Model) ReplaceLines(rawLines []string, renderFn func(string) string) {
+func (m *Model) ReplaceLines(rawLines []string, renderFn RenderFunc) {
 	w := m.viewport.Width()
-	m.rawLines = make([]string, 0, len(rawLines))
+	m.rawLines = make([]rawLine, 0, len(rawLines))
 	m.lines = make([]string, 0, len(rawLines))
 	for _, raw := range rawLines {
-		m.rawLines = append(m.rawLines, raw)
-		rendered := renderFn(raw)
+		m.rawLines = append(m.rawLines, rawLine{raw, false})
+		rendered := renderFn(raw, false)
 		if w > 0 {
 			rendered = lipgloss.NewStyle().MaxWidth(w).Render(rendered)
 		}
@@ -160,7 +170,7 @@ func (m *Model) ReplaceLines(rawLines []string, renderFn func(string) string) {
 // ReplaceTailLines keeps the first headerCount lines intact and replaces everything
 // after them with newLines. Used by the program box to preserve pre-compose notice
 // lines while updating the live compose display below them.
-func (m *Model) ReplaceTailLines(headerCount int, rawLines []string, renderFn func(string) string) {
+func (m *Model) ReplaceTailLines(headerCount int, rawLines []string, renderFn RenderFunc) {
 	w := m.viewport.Width()
 	// Trim back to the header lines.
 	if headerCount < len(m.rawLines) {
@@ -168,8 +178,8 @@ func (m *Model) ReplaceTailLines(headerCount int, rawLines []string, renderFn fu
 		m.lines = m.lines[:headerCount]
 	}
 	for _, raw := range rawLines {
-		m.rawLines = append(m.rawLines, raw)
-		rendered := renderFn(raw)
+		m.rawLines = append(m.rawLines, rawLine{raw, false})
+		rendered := renderFn(raw, false)
 		if w > 0 {
 			rendered = lipgloss.NewStyle().MaxWidth(w).Render(rendered)
 		}
@@ -266,13 +276,13 @@ func (m *Model) reRenderLines(scrollToBottom bool) {
 }
 
 // ReRenderWith re-wraps all raw lines using renderFn (call on resize).
-func (m *Model) ReRenderWith(renderFn func(string) string) {
+func (m *Model) ReRenderWith(renderFn RenderFunc) {
 	wasAtBottom := m.viewport.AtBottom()
 	w := m.viewport.Width()
 	m.lines = make([]string, 0, len(m.rawLines))
 	style := lipgloss.NewStyle().MaxWidth(w)
 	for _, raw := range m.rawLines {
-		rendered := renderFn(raw)
+		rendered := renderFn(raw.text, raw.plain)
 		if w > 0 {
 			rendered = style.Render(rendered)
 		}

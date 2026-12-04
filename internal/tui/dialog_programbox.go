@@ -203,12 +203,16 @@ func (m *ProgramBoxModel) okButtons() []displayengine.ButtonDef {
 
 // pbRenderFn returns the render function used by streamvp for the program
 // box. Renders under the "programbox" element's own tint (see
-// ActivateTintForElement).
-func pbRenderFn() func(string) string {
-	return func(raw string) string {
+// ActivateTintForElement). Plain lines are drawn as they are.
+func pbRenderFn() streamvp.RenderFunc {
+	return func(raw string, plain bool) string {
 		var rendered string
 		ActivateTintForElement("programbox", func() {
-			rendered = displayengine.RenderConsoleText(raw, displayengine.GetStyles().Console)
+			if plain {
+				rendered = displayengine.RenderConsolePlain(raw, displayengine.GetStyles().Console)
+			} else {
+				rendered = displayengine.RenderConsoleText(raw, displayengine.GetStyles().Console)
+			}
 		})
 		return rendered
 	}
@@ -394,7 +398,7 @@ func (m *ProgramBoxModel) Init() tea.Cmd {
 							if it.Replace {
 								send(displayengine.ReplaceOutputMsg{Lines: it.Lines})
 							} else {
-								send(outputLinesMsg{lines: it.Lines})
+								send(outputLinesMsg{lines: it.Lines, plain: it.Plain})
 							}
 						}
 					}
@@ -488,7 +492,7 @@ func (m *ProgramBoxModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case outputLinesMsg:
 		m.sv.SetFollowFrozen(m.Scroll.Drag.Dragging)
 		m.sv.CommandRunning = true
-		m.sv.AppendLines(msg.lines, pbRenderFn())
+		m.sv.AppendLines(msg.lines, msg.plain, pbRenderFn())
 		// Both caches must be invalidated: the viewport section's own (keyed
 		// on its own state, not m.sv's) AND outer's top-level cache -- outer's
 		// ViewString() checks its OWN cache before ever reaching

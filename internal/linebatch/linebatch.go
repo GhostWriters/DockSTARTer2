@@ -20,22 +20,34 @@ const (
 )
 
 // Item is one entry taken from the queue: lines to add, or, with Replace set,
-// live output replacing the previous live output.
+// live output replacing the previous live output. Plain lines are shown as they
+// are; the others (Styled's, and live output) are read for style tags.
 type Item struct {
 	Lines   []string
 	Replace bool
+	Plain   bool
 }
 
 // Writer queues a command's output until Next takes it.
 type Writer struct {
-	mu      sync.Mutex
-	cond    *sync.Cond
-	items   []Item
-	queued  int
-	partial []byte
-	closed  bool
-	err     error
+	mu            sync.Mutex
+	cond          *sync.Cond
+	items         []Item
+	queued        int
+	partial       []byte
+	styledPartial []byte
+	closed        bool
+	err           error
 }
+
+// styledWriter is Styled's writer: lines into the same queue, read for style tags.
+type styledWriter struct{ w *Writer }
+
+func (s styledWriter) Write(b []byte) (int, error) { return s.w.write(b, false) }
+
+// Styled returns a writer into the same queue for text with style tags to read,
+// kept in order with everything else written.
+func (w *Writer) Styled() io.Writer { return styledWriter{w} }
 
 // New returns an empty, open Writer.
 func New() *Writer {
@@ -44,9 +56,13 @@ func New() *Writer {
 	return w
 }
 
-// Write queues the complete lines in p together; an unterminated tail waits
-// for the rest of its line. It blocks while the queue is full.
-func (w *Writer) Write(p []byte) (int, error) {
+// Write queues the complete lines in p together, as plain lines; an unterminated
+// tail waits for the rest of its line. It blocks while the queue is full.
+func (w *Writer) Write(p []byte) (int, error) { return w.write(p, true) }
+
+// write is Write, for styled lines unless plain is set, each kind keeping its own
+// unterminated tail.
+func (w *Writer) write(p []byte, plain bool) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for w.queued >= maxQueued && !w.closed {
@@ -55,7 +71,11 @@ func (w *Writer) Write(p []byte) (int, error) {
 	if w.closed {
 		return 0, io.ErrClosedPipe
 	}
-	data := append(w.partial, p...)
+	partial := &w.partial
+	if !plain {
+		partial = &w.styledPartial
+	}
+	data := append(*partial, p...)
 	var lines []string
 	for {
 		i := bytes.IndexByte(data, '\n')
@@ -69,8 +89,8 @@ func (w *Writer) Write(p []byte) (int, error) {
 		lines = append(lines, string(data))
 		data = nil
 	}
-	w.partial = append([]byte(nil), data...)
-	w.addLines(lines)
+	*partial = append([]byte(nil), data...)
+	w.addLines(lines, plain)
 	return len(p), nil
 }
 
@@ -106,22 +126,27 @@ func (w *Writer) CloseWithError(err error) {
 		return
 	}
 	if len(w.partial) > 0 {
-		w.addLines([]string{strings.TrimSuffix(string(w.partial), "\r")})
+		w.addLines([]string{strings.TrimSuffix(string(w.partial), "\r")}, true)
 		w.partial = nil
+	}
+	if len(w.styledPartial) > 0 {
+		w.addLines([]string{strings.TrimSuffix(string(w.styledPartial), "\r")}, false)
+		w.styledPartial = nil
 	}
 	w.closed, w.err = true, err
 	w.cond.Broadcast()
 }
 
-// addLines appends lines to the queue, joining the run at its end. Callers hold mu.
-func (w *Writer) addLines(lines []string) {
+// addLines appends lines to the queue, joining the run of the same kind at its end.
+// Callers hold mu.
+func (w *Writer) addLines(lines []string, plain bool) {
 	if len(lines) == 0 {
 		return
 	}
-	if n := len(w.items); n > 0 && !w.items[n-1].Replace {
+	if n := len(w.items); n > 0 && !w.items[n-1].Replace && w.items[n-1].Plain == plain {
 		w.items[n-1].Lines = append(w.items[n-1].Lines, lines...)
 	} else {
-		w.items = append(w.items, Item{Lines: lines})
+		w.items = append(w.items, Item{Lines: lines, Plain: plain})
 	}
 	w.queued += len(lines)
 	w.cond.Broadcast()

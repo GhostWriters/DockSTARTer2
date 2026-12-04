@@ -56,7 +56,7 @@ func (h *TUIHandler) Handle(ctx context.Context, r slog.Record) error {
 	} else {
 		if w, ok := ctx.Value(console.TUIWriterKey).(io.Writer); ok {
 			if !isSuppressed(ctx, w) {
-				fmt.Fprintln(w, tuiTimeLevel(r)+recordMessage(r, console.LineCharactersFor(console.ConnTypeFromContext(ctx))))
+				fmt.Fprintln(console.StyledWriter(w), tuiTimeLevel(r)+recordMessage(r, console.LineCharactersFor(console.ConnTypeFromContext(ctx))))
 			}
 		}
 	}

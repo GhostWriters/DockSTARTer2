@@ -180,6 +180,7 @@ type (
 	// outputLinesMsg carries one or more lines of output
 	outputLinesMsg struct {
 		lines []string
+		plain bool
 	}
 
 	// outputDoneMsg signals that output is complete
