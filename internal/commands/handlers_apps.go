@@ -3,6 +3,7 @@ package commands
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -40,14 +41,14 @@ func HandlePrintTemplatesVersion(ctx context.Context) error {
 	return nil
 }
 
-// printRaw writes s to stdout as it is, or under a TUI session, whose screen stdout
-// is, as a display line.
+// printRaw writes s to stdout as it is, for a script to capture, or under a TUI
+// session, whose screen stdout is, as a display line.
 func printRaw(ctx context.Context, s string) {
 	if console.IsTUIEnabled() {
 		logger.Display(ctx, s)
 		return
 	}
-	fmt.Println(s)
+	fmt.Fprintln(console.SpinnerSafeWriter(os.Stdout), s)
 }
 
 func HandleVersion(ctx context.Context) error {

@@ -8,7 +8,6 @@ import (
 
 	"DockSTARTer2/internal/appenv"
 	"DockSTARTer2/internal/config"
-	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/constants"
 	"DockSTARTer2/internal/logger"
 )
@@ -94,7 +93,7 @@ func HandleEnvGet(ctx context.Context, group *CommandGroup) error {
 		}
 
 		if val != "" {
-			console.Println(val)
+			printRaw(ctx, val)
 		}
 	}
 	return nil
