@@ -1948,9 +1948,10 @@ func (s *DisplayOptionsScreen) themeListItems(selected string) []displayengine.M
 			}
 			continue
 		}
-		desc := t.Description
+		// Theme files are outside text, never read for style tags.
+		desc := console.Literal(t.Description)
 		if t.Author != "" {
-			desc += fmt.Sprintf(" [by %s]", t.Author)
+			desc += fmt.Sprintf(" [by %s]", console.Literal(t.Author))
 		}
 		descTag := "{{|ItemList|}}"
 		if t.IsUserTheme {
@@ -1962,7 +1963,7 @@ func (s *DisplayOptionsScreen) themeListItems(selected string) []displayengine.M
 		}
 		s.themeFound++
 		item := displayengine.MenuItem{
-			Tag:           t.Name,
+			Tag:           console.Literal(t.Name),
 			Desc:          descTag + desc,
 			Help:          desc,
 			IsRadioButton: true,
@@ -2006,7 +2007,7 @@ func (s *DisplayOptionsScreen) themeListItems(selected string) []displayengine.M
 		if strings.HasPrefix(selected, "file:") {
 			shortURI = "file:" + theme.ThemeDisplayName(selected)
 		}
-		displayName := "(missing) " + shortURI
+		displayName := "(missing) " + console.Literal(shortURI)
 		otherThemes = append(otherThemes, displayengine.MenuItem{
 			Tag:           displayName,
 			Desc:          "{{|ItemListUserDefined|}}Source file not found — using cached version",

@@ -146,7 +146,7 @@ func (s *ServerOptionsScreen) buildSettingsMenu() *displayengine.MenuModel {
 		},
 		{
 			Tag:           "Authorized Keys File",
-			Desc:          s.truncatePath(s.config.Server.Auth.AuthKeysFile),
+			Desc:          console.Literal(s.truncatePath(s.config.Server.Auth.AuthKeysFile)),
 			Help:          "Path to authorized_keys file for public-key auth (Space to change)",
 			SpaceOnly:     true,
 			Action:        s.promptAuthKeysFile(),

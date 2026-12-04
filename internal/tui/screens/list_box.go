@@ -5,6 +5,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
+	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/displayengine"
 	"DockSTARTer2/internal/strutil"
 	"DockSTARTer2/internal/theme"
@@ -104,7 +105,7 @@ func RenderTwoColumnRow(label, value string, focused bool, maxLabelW, maxItemW i
 	if trailW < 0 {
 		trailW = 0
 	}
-	return cursorRendered + labelStr + paddingStr + valStyle.Render(value) + neutralStyle.Render(strutil.Repeat(" ", trailW))
+	return cursorRendered + labelStr + paddingStr + valStyle.Render(console.Literal(value)) + neutralStyle.Render(strutil.Repeat(" ", trailW))
 }
 
 // RenderListInBorderedBox wraps pre-built list rows in a scrollbar column and a

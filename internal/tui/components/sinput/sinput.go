@@ -22,6 +22,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/atotto/clipboard"
 
+	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/tui/components/selection"
 )
 
@@ -415,9 +416,11 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 
 // View renders the input. When a selection is active, renders a custom view
 // with the selection highlighted. Otherwise delegates to textinput.View().
+// View draws the field. Its text is wrapped with console.Literal, as a dialog
+// renders its content, input fields included, for style tags.
 func (m Model) View() string {
 	if !m.selActive {
-		return m.Model.View()
+		return console.Literal(m.Model.View())
 	}
 
 	value := []rune(m.Value())
@@ -457,7 +460,7 @@ func (m Model) View() string {
 	if selE < len(visible) {
 		sb.WriteString(textSt.Render(string(visible[selE:])))
 	}
-	return sb.String()
+	return console.Literal(sb.String())
 }
 
 // ─── helpers ────────────────────────────────────────────────────────────────

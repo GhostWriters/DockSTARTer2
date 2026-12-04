@@ -6,6 +6,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/displayengine"
 	"DockSTARTer2/internal/strutil"
 )
@@ -246,7 +247,7 @@ func (l *addVarList) valueLine(value string, indent int, focused bool) string {
 		value = displayengine.TruncateRight(value, room)
 	}
 	trail := max(room-lipgloss.Width(value), 0)
-	return neutral.Render(strutil.Repeat(" ", 3+l.leadW+indent)) + valStyle.Render(value) + neutral.Render(strutil.Repeat(" ", trail))
+	return neutral.Render(strutil.Repeat(" ", 3+l.leadW+indent)) + valStyle.Render(console.Literal(value)) + neutral.Render(strutil.Repeat(" ", trail))
 }
 
 // renderItem draws an item's rows.

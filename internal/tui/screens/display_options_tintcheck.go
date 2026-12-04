@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"DockSTARTer2/internal/config"
+	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/displayengine"
 	"DockSTARTer2/internal/theme"
 	"DockSTARTer2/internal/tui"
@@ -65,7 +66,7 @@ func (s *DisplayOptionsScreen) tintThemeDialog(connTypes []string) tea.Msg {
 		if _, name, ok := strings.Cut(ref, ":"); ok {
 			ref = name
 		}
-		return "{{|Tint|}}" + ref + "{{[-]}}"
+		return "{{|Tint|}}" + console.Literal(ref) + "{{[-]}}"
 	}
 	themeName := func(value string) string {
 		// Not s.getThemeFile: this runs off the UI thread, and its cache isn't
@@ -75,7 +76,7 @@ func (s *DisplayOptionsScreen) tintThemeDialog(connTypes []string) tea.Msg {
 		if name == "" {
 			name = theme.ThemeDisplayName(value)
 		}
-		return "{{|Theme|}}" + name + "{{[-]}}"
+		return "{{|Theme|}}" + console.Literal(name) + "{{[-]}}"
 	}
 	var question string
 	if len(connTypes) == 1 {
