@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"DockSTARTer2/internal/version"
 )
 
 var updateUsageGolden = flag.Bool("update-usage", false, "rewrite testdata/usage.golden")
@@ -37,11 +39,12 @@ func usageGoldenTargets() []string {
 }
 
 // usageGolden returns the full help from its Usage line on, and -h of every target,
-// at 80 columns, tags kept.
+// at 80 columns, as ds2, tags kept.
 func usageGolden() string {
-	saved := usageTermWidth
+	saved, savedCmd := usageTermWidth, version.CommandName
 	usageTermWidth = func() int { return 80 }
-	defer func() { usageTermWidth = saved }()
+	version.CommandName = "ds2"
+	defer func() { usageTermWidth, version.CommandName = saved, savedCmd }()
 
 	var sb strings.Builder
 	full := GetUsage("", false)
