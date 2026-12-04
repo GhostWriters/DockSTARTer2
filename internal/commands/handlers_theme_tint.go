@@ -816,7 +816,7 @@ func HandleTintList(ctx context.Context, group *CommandGroup) error {
 	}
 	slices.Sort(labels)
 	for _, label := range labels {
-		fmt.Println(label)
+		printRaw(ctx, label)
 	}
 	return nil
 }
