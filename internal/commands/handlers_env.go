@@ -217,3 +217,10 @@ func HandleEnvAppVarsLines(ctx context.Context, group *CommandGroup) error {
 	}
 	return nil
 }
+
+func init() {
+	Handle(withGroup(HandleEnvAppVars), "--env-appvars")
+	Handle(withGroup(HandleEnvAppVarsLines), "--env-appvars-lines")
+	Handle(withGroup(HandleEnvGet), "--env-get", "--env-get-line", "--env-get-literal", "--env-get-lower", "--env-get-lower-line", "--env-get-lower-literal")
+	Handle(withGroup(HandleEnvSet), "--env-set", "--env-set-lower", "--env-set-literal", "--env-set-lower-literal")
+}

@@ -1309,3 +1309,10 @@ func printTintElementStatus(ctx context.Context, element string, e config.AnsiEl
 	logger.Notice(ctx, "\t\tOverrides (%s):", overrideState)
 	logger.Notice(ctx, "\t\t\t{{|Var|}}%s{{[-]}}", overridesDesc)
 }
+
+func init() {
+	Handle(withGroup(HandleTint), "--tint")
+	Handle(withGroup(HandleTintList), "--tint-list")
+	Handle(withGroup(HandleTintTable), "--tint-table")
+	Handle(withGroup(HandleThemeTintOnOff), "--theme-tint", "--theme-no-tint")
+}

@@ -108,3 +108,7 @@ func removePath(ctx context.Context, path string) {
 		logger.Warn(ctx, "Failed to remove '%s': %s: %v", console.FormatFolderPath(path), string(out), err)
 	}
 }
+
+func init() {
+	Handle(withState(HandleUninstall), "--uninstall")
+}

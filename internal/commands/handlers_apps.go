@@ -240,3 +240,18 @@ func HandleAppVarsCreateAll(ctx context.Context, _group *CommandGroup, state *Cm
 	}
 	return nil
 }
+
+func init() {
+	Handle(withGroup(HandleHelp), "-h", "--help")
+	Handle(withCtx(HandleVersion), "-V", "--version")
+	Handle(withCtx(HandleSysInfo), "--sysinfo")
+	Handle(withCtx(HandlePrintVersion), "--print-version")
+	Handle(withCtx(HandlePrintTemplatesVersion), "--print-templates-version")
+	Handle(withGroupState(HandleInstall), "-i", "--install")
+	Handle(withGroupState(HandleAppVarsCreate), "-a", "--add")
+	Handle(withGroupState(HandleAppVarsCreateAll), "-e", "--env")
+	Handle(withGroup(HandleStatus), "-s", "--status")
+	Handle(withGroup(HandleStatusChange), "--status-enable", "--status-disable")
+	Handle(withGroup(HandleConfigPm), "--config-pm", "--config-pm-auto", "--config-pm-list", "--config-pm-table", "--config-pm-existing-list", "--config-pm-existing-table")
+	Handle(withGroupState(HandleRemove), "-r", "--remove")
+}

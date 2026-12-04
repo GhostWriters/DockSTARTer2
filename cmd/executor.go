@@ -113,9 +113,8 @@ func Execute(ctx context.Context, groups []CommandGroup) int {
 		// task blocks until the daemon shuts down, so Execute's own deferred
 		// release of cliTintRestore would never run, permanently holding the
 		// mutex and deadlocking every SSH/web session's own BeginTintFor
-		// call the moment one connects. Keep the named-command set in sync
-		// with cmd.Execute's dispatch switch below -- any case whose handler
-		// ends up calling one of those Start functions belongs in it too.
+		// call the moment one connects. Any command whose handler ends up
+		// calling one of those Start functions needs OwnProgram in the table.
 		hasGUIFlag := false
 		for _, flag := range group.Flags {
 			if flag == "-g" || flag == "--gui" {
@@ -123,13 +122,7 @@ func Execute(ctx context.Context, groups []CommandGroup) int {
 				break
 			}
 		}
-		launchesOwnProgram := hasGUIFlag || map[string]bool{
-			"-M": true, "--menu": true,
-			"-S": true, "--select": true, "--menu-config-app-select": true, "--menu-app-select": true,
-			"--edit-global": true, "--start-edit-global": true, "--edit-app": true, "--start-edit-app": true,
-			"--env-edit": true, "--env-edit-lower": true,
-			"--server": true, "--server-daemon": true,
-		}[commands.BaseCommand(group.Command)]
+		launchesOwnProgram := hasGUIFlag || commandDefs[commands.BaseCommand(group.Command)].OwnProgram
 		if launchesOwnProgram {
 			// Release rather than leave held -- an earlier group in this
 			// same invocation (e.g. --tint ... cli: --server-daemon) may
@@ -204,229 +197,15 @@ func Execute(ctx context.Context, groups []CommandGroup) int {
 		logger.Notice(ctx, fmt.Sprintf("%s command: '{{|UserCommand|}}%s{{[-]}}'", version.ApplicationName, cmdStr))
 
 		// Command Execution
+		run := commands.Handler(group.Command)
+		if run != nil {
+			ranCommand = true
+		}
 		task := func(subCtx context.Context) error {
-			switch commands.BaseCommand(group.Command) {
-			case "-h", "--help":
-				ranCommand = true
-				target := ""
-				if len(group.Args) > 0 {
-					target = group.Args[0]
-				}
-				commands.PrintHelp(subCtx, target)
+			if run == nil {
 				return nil
-			case "-V", "--version":
-				ranCommand = true
-				return commands.HandleVersion(subCtx)
-			case "--sysinfo":
-				ranCommand = true
-				return commands.HandleSysInfo(subCtx)
-			case "--print-version":
-				ranCommand = true
-				return commands.HandlePrintVersion(subCtx)
-			case "--print-templates-version":
-				ranCommand = true
-				return commands.HandlePrintTemplatesVersion(subCtx)
-			case "--man":
-				ranCommand = true
-				// A bare CLI invocation owns stdin/stdout outright (no
-				// Bubble Tea Program running yet), so it can safely run a
-				// real capability query instead of falling back to a
-				// connType guess. Under -g the query already ran before the
-				// program started (see below).
-				protocol, ok := graphics.ProtocolFromContext(subCtx)
-				if !ok {
-					protocol = graphics.QueryProtocol(int(os.Stdin.Fd()), os.Stdin, os.Stdout, graphics.DefaultQueryTimeout)
-				}
-				return commands.HandleMan(subCtx, &group, protocol)
-			case "--env-appfiles":
-				ranCommand = true
-				return commands.HandleEnvAppFiles(subCtx, &group)
-			case "-i", "--install":
-				ranCommand = true
-				return commands.HandleInstall(subCtx, &group, &state)
-			case "--setcap":
-				ranCommand = true
-				return commands.HandleSetcap(subCtx)
-			case "--config-setcap":
-				ranCommand = true
-				return commands.HandleConfigSetcap(subCtx, true)
-			case "--config-no-setcap":
-				ranCommand = true
-				return commands.HandleConfigSetcap(subCtx, false)
-			case "-u", "--update", "--update-app", "--update-templates":
-				ranCommand = true
-				return handleUpdate(subCtx, &group, &state, restArgs)
-			case "--edit-global", "--start-edit-global", "--edit-app", "--start-edit-app":
-				ranCommand = true
-				return handleEditVars(subCtx, &group)
-			case "--env-edit", "--env-edit-lower":
-				ranCommand = true
-				return handleEnvEdit(subCtx, &group)
-			case "-M", "--menu":
-				ranCommand = true
-				return handleMenu(subCtx, &group)
-			case "-T", "--theme", "--theme-list":
-				ranCommand = true
-				return commands.HandleTheme(subCtx, &group)
-
-			case "-a", "--add":
-				// appvars_create (single)
-				ranCommand = true
-				return commands.HandleAppVarsCreate(subCtx, &group, &state)
-			case "-c", "--compose":
-				ranCommand = true
-				return commands.HandleCompose(subCtx, &group, &state)
-			case "-e", "--env":
-				ranCommand = true
-				return commands.HandleAppVarsCreateAll(subCtx, &group, &state)
-			case "-l", "--list", "--list-added", "--list-builtin", "--list-deprecated", "--list-enabled", "--list-disabled", "--list-nondeprecated", "--list-referenced":
-				ranCommand = true
-				return commands.HandleList(subCtx, &group)
-			case "-s", "--status":
-				ranCommand = true
-				return commands.HandleStatus(subCtx, &group)
-			case "--config-pm", "--config-pm-auto", "--config-pm-list", "--config-pm-table", "--config-pm-existing-list", "--config-pm-existing-table":
-				ranCommand = true
-				return commands.HandleConfigPm(subCtx, &group)
-			case "--status-enable", "--status-disable":
-				ranCommand = true
-				return commands.HandleStatusChange(subCtx, &group)
-			case "-r", "--remove":
-				ranCommand = true
-				return commands.HandleRemove(subCtx, &group, &state)
-			case "-S", "--select", "--menu-config-app-select", "--menu-app-select":
-				ranCommand = true
-				return handleAppSelect(subCtx, &group)
-			case "-t", "--test":
-				ranCommand = true
-				return commands.HandleTest(subCtx, &group)
-			case "--env-appvars":
-				ranCommand = true
-				return commands.HandleEnvAppVars(subCtx, &group)
-			case "--env-appvars-lines":
-				ranCommand = true
-				return commands.HandleEnvAppVarsLines(subCtx, &group)
-			case "--env-get", "--env-get-line", "--env-get-literal", "--env-get-lower", "--env-get-lower-line", "--env-get-lower-literal":
-				ranCommand = true
-				return commands.HandleEnvGet(subCtx, &group)
-			case "--env-set", "--env-set-lower", "--env-set-literal", "--env-set-lower-literal":
-				ranCommand = true
-				return commands.HandleEnvSet(subCtx, &group)
-			case "--config-show", "--show-config":
-				ranCommand = true
-				return commands.HandleConfigShow(subCtx, &conf)
-			case "--config-folder", "--config-compose-folder":
-				ranCommand = true
-				return commands.HandleConfigSettings(subCtx, &group)
-			case "--theme-lines", "--theme-no-lines", "--theme-line", "--theme-no-line",
-				"--theme-borders", "--theme-no-borders", "--theme-border", "--theme-no-border",
-				"--theme-large-buttons", "--theme-no-large-buttons", "--theme-large-titlebars", "--theme-no-large-titlebars",
-				"--theme-shadows", "--theme-no-shadows", "--theme-shadow", "--theme-no-shadow", "--theme-shadow-level",
-				"--theme-scrollbar", "--theme-no-scrollbar", "--theme-scrollbars", "--theme-no-scrollbars",
-				"--theme-spinner", "--theme-no-spinner", "--theme-spinners", "--theme-no-spinners", "--theme-spinner-speed",
-				"--theme-refresh-rate", "--theme-border-color",
-				"--theme-dialog-title", "--theme-submenu-title", "--theme-panel-title",
-				"--theme-checkbox-brackets", "--theme-radio-brackets",
-				"--theme-menu-brackets", "--theme-no-menu-brackets", "--theme-tab-layout", "--theme-markdown-hyperlinks", "--theme-hyperlinks",
-				"--theme-show-preview", "--theme-no-show-preview", "--theme-pane-layout":
-				ranCommand = true
-				return commands.HandleThemeSettings(subCtx, &group)
-			case "-p", "--prune":
-				ranCommand = true
-				return commands.HandlePrune(subCtx, &state)
-			case "--start":
-				ranCommand = true
-				return commands.HandleContainerStart(subCtx, &group, &state)
-			case "--stop":
-				ranCommand = true
-				return commands.HandleContainerStop(subCtx, &group, &state)
-			case "--restart":
-				ranCommand = true
-				return commands.HandleContainerRestart(subCtx, &group, &state)
-			case "--start-all":
-				ranCommand = true
-				return commands.HandleContainerStartAll(subCtx, &group, &state)
-			case "--stop-all":
-				ranCommand = true
-				return commands.HandleContainerStopAll(subCtx, &group, &state)
-			case "--restart-all":
-				ranCommand = true
-				return commands.HandleContainerRestartAll(subCtx, &group, &state)
-			case "--start-stopped":
-				ranCommand = true
-				return commands.HandleContainerStartStopped(subCtx, &group, &state)
-			case "--stop-started":
-				ranCommand = true
-				return commands.HandleContainerStopStarted(subCtx, &group, &state)
-			case "--restart-started":
-				ranCommand = true
-				return commands.HandleContainerRestartStarted(subCtx, &group, &state)
-			case "--logs":
-				ranCommand = true
-				return commands.HandleContainerLogs(subCtx, &group, &state)
-			case "-R", "--reset":
-				ranCommand = true
-				return commands.HandleReset(subCtx)
-			case "--uninstall":
-				ranCommand = true
-				return commands.HandleUninstall(subCtx, &state)
-			case "--theme-table":
-				ranCommand = true
-				return commands.HandleThemeTable(subCtx)
-			case "--theme-extract", "--theme-extract-all":
-				ranCommand = true
-				return commands.HandleThemeExtract(subCtx, &group)
-			case "--tint":
-				ranCommand = true
-				return commands.HandleTint(subCtx, &group)
-			case "--tint-list":
-				ranCommand = true
-				return commands.HandleTintList(subCtx, &group)
-			case "--tint-table":
-				ranCommand = true
-				return commands.HandleTintTable(subCtx, &group)
-			case "--theme-tint", "--theme-no-tint":
-				ranCommand = true
-				return commands.HandleThemeTintOnOff(subCtx, &group)
-			case "--ansi-override":
-				ranCommand = true
-				return commands.HandleAnsiOverride(subCtx, &group)
-			case "--theme-ansi-override", "--theme-no-ansi-override":
-				ranCommand = true
-				return commands.HandleThemeAnsiOverrideOnOff(subCtx, &group)
-			case "--app-template-extract":
-				ranCommand = true
-				return commands.HandleAppTemplateExtract(subCtx, &group)
-			case "--app-template-new":
-				ranCommand = true
-				return commands.HandleAppTemplateNew(subCtx, &group)
-			case "--config-panel":
-				ranCommand = true
-				return commands.HandleConfigPanel(subCtx, &group)
-			case "--config-web-ancestors", "--config-web-frame-ancestors":
-				ranCommand = true
-				return commands.HandleConfigWebAncestors(subCtx, &group)
-			case "--config-web-hosts", "--config-web-allowed-hosts":
-				ranCommand = true
-				return commands.HandleConfigWebHosts(subCtx, &group)
-			case "--disconnect":
-				ranCommand = true
-				target := ""
-				if len(group.Args) > 0 {
-					target = group.Args[0]
-				}
-				return handleDisconnect(subCtx, &state, target)
-			case "--server":
-				ranCommand = true
-				return handleServer(subCtx, &group, &state, &conf)
-			case "--server-daemon":
-				ranCommand = true
-				return handleServeDaemon(subCtx, &group, &conf)
-			default:
-				// Custom command logic would be hooked in here.
-				// If we just had flags (group.Command == ""), ranCommand remains false
 			}
-			return nil
+			return run(&commands.Call{Ctx: subCtx, Group: &group, State: &state, RestArgs: restArgs, Conf: &conf, Host: cliHost{}})
 		}
 
 		// Block action commands when someone else is currently editing the configuration.

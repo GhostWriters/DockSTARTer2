@@ -572,3 +572,21 @@ func HandleThemeTable(ctx context.Context) error {
 	console.PrintTableCtx(ctx, headers, data, conf.Appearance.ForConnType(console.ConnTypeFromContext(ctx)).LineCharacters)
 	return nil
 }
+
+func init() {
+	Handle(withGroup(HandleTheme), "-T", "--theme", "--theme-list")
+	Handle(withGroup(HandleThemeSettings),
+		"--theme-lines", "--theme-no-lines", "--theme-line", "--theme-no-line",
+		"--theme-borders", "--theme-no-borders", "--theme-border", "--theme-no-border",
+		"--theme-large-buttons", "--theme-no-large-buttons",
+		"--theme-shadows", "--theme-no-shadows", "--theme-shadow", "--theme-no-shadow", "--theme-shadow-level",
+		"--theme-large-titlebars", "--theme-no-large-titlebars",
+		"--theme-scrollbar", "--theme-no-scrollbar", "--theme-scrollbars", "--theme-no-scrollbars",
+		"--theme-spinner", "--theme-no-spinner", "--theme-spinners", "--theme-no-spinners",
+		"--theme-spinner-speed", "--theme-refresh-rate", "--theme-border-color",
+		"--theme-dialog-title", "--theme-submenu-title", "--theme-panel-title",
+		"--theme-checkbox-brackets", "--theme-radio-brackets", "--theme-menu-brackets", "--theme-no-menu-brackets",
+		"--theme-tab-layout", "--theme-markdown-hyperlinks", "--theme-hyperlinks", "--theme-show-preview", "--theme-no-show-preview", "--theme-pane-layout")
+	Handle(withCtx(HandleThemeTable), "--theme-table")
+	Handle(withGroup(HandleThemeExtract), "--theme-extract", "--theme-extract-all")
+}

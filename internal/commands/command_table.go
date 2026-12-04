@@ -276,16 +276,16 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--config-show", "--show-config"}, Def: Def{Title: "Show Configuration", ConsoleSafe: true}},
-			{Flags: []string{"--config-folder"}, Def: Def{Title: "Set Config Folder", SessionLocked: true, ConsoleSafe: true, ConfigChanging: true, RequiresSudo: true}},
-			{Flags: []string{"--config-compose-folder"}, Def: Def{Title: "Set Compose Folder", SessionLocked: true, ConsoleSafe: true, ConfigChanging: true, RequiresSudo: true}},
-			{Flags: []string{"--config-panel"}, Def: Def{Title: "Set Panel Mode", ConfigChanging: true, ConsoleBlocked: true}},
+			{Flags: []string{"--config-show", "--show-config"}, Def: Def{Title: "Show Configuration", ConsoleSafe: true, NoComposeCheck: true}},
+			{Flags: []string{"--config-folder"}, Def: Def{Title: "Set Config Folder", SessionLocked: true, ConsoleSafe: true, ConfigChanging: true, RequiresSudo: true, NoComposeCheck: true}},
+			{Flags: []string{"--config-compose-folder"}, Def: Def{Title: "Set Compose Folder", SessionLocked: true, ConsoleSafe: true, ConfigChanging: true, RequiresSudo: true, NoComposeCheck: true}},
+			{Flags: []string{"--config-panel"}, Def: Def{Title: "Set Panel Mode", ConfigChanging: true, ConsoleBlocked: true, NoComposeCheck: true}},
 			// Blocked from the console: a web session could otherwise let another
 			// site embed the terminal.
-			{Flags: []string{"--config-web-ancestors", "--config-web-frame-ancestors"}, Def: Def{Title: "Set Web Frame Ancestors", ConfigChanging: true, ConsoleBlocked: true}},
+			{Flags: []string{"--config-web-ancestors", "--config-web-frame-ancestors"}, Def: Def{Title: "Set Web Frame Ancestors", ConfigChanging: true, ConsoleBlocked: true, NoComposeCheck: true}},
 			// Blocked from the console: a web session could otherwise open the web
 			// server to other host names.
-			{Flags: []string{"--config-web-hosts", "--config-web-allowed-hosts"}, Def: Def{Title: "Set Web Allowed Hosts", ConfigChanging: true, ConsoleBlocked: true}},
+			{Flags: []string{"--config-web-hosts", "--config-web-allowed-hosts"}, Def: Def{Title: "Set Web Allowed Hosts", ConfigChanging: true, ConsoleBlocked: true, NoComposeCheck: true}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}--config-show{{[-]}}",
@@ -471,8 +471,8 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--env-edit"}, Def: Def{Title: "Edit Variable", SessionLocked: true, ConsoleSafe: true}},       // launches TUI editor
-			{Flags: []string{"--env-edit-lower"}, Def: Def{Title: "Edit Variable", SessionLocked: true, ConsoleSafe: true}}, // launches TUI editor
+			{Flags: []string{"--env-edit"}, Def: Def{Title: "Edit Variable", SessionLocked: true, ConsoleSafe: true, OwnProgram: true}},       // launches TUI editor
+			{Flags: []string{"--env-edit-lower"}, Def: Def{Title: "Edit Variable", SessionLocked: true, ConsoleSafe: true, OwnProgram: true}}, // launches TUI editor
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}--env-edit{{[-]}} {{|UsageVar|}}<var>{{[-]}}",
@@ -486,7 +486,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"-h", "--help"}, Def: Def{Title: "Help", ConsoleSafe: true}},
+			{Flags: []string{"-h", "--help"}, Def: Def{Title: "Help", ConsoleSafe: true, NoComposeCheck: true}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}-h --help{{[-]}}",
@@ -498,7 +498,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--man"}, Def: Def{Title: "Application Documentation", ConsoleSafe: true}},
+			{Flags: []string{"--man"}, Def: Def{Title: "Application Documentation", ConsoleSafe: true, NoComposeCheck: true}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}--man{{[-]}} {{|UsageApp|}}<app>{{[-]}}",
@@ -508,7 +508,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--env-appfiles"}, Def: Def{Title: "App Var Files", ConsoleSafe: true}},
+			{Flags: []string{"--env-appfiles"}, Def: Def{Title: "App Var Files", ConsoleSafe: true, NoComposeCheck: true}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}--env-appfiles{{[-]}} {{|UsageApp|}}<app>{{[-]}}",
@@ -549,7 +549,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--app-template-extract"}, Def: Def{Title: "Extract App Template", ConsoleSafe: true}},
+			{Flags: []string{"--app-template-extract"}, Def: Def{Title: "Extract App Template", ConsoleSafe: true, NoComposeCheck: true}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}--app-template-extract{{[-]}} {{|UsageApp|}}<appname>{{[-]}} {{|UsageOption|}}user:<subfolder>{{[-]}}",
@@ -559,7 +559,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--app-template-new"}, Def: Def{Title: "New App Template", ConsoleSafe: true}},
+			{Flags: []string{"--app-template-new"}, Def: Def{Title: "New App Template", ConsoleSafe: true, NoComposeCheck: true}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}--app-template-new{{[-]}} {{|UsageApp|}}<appname>{{[-]}} {{|UsageOption|}}user:<subfolder>{{[-]}}",
@@ -611,8 +611,8 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--server"}, Def: Def{Title: "Server Management", ConsoleBlocked: true}},
-			{Flags: []string{"--server-daemon"}, Def: Def{Title: "Server Daemon", ConsoleBlocked: true}},
+			{Flags: []string{"--server"}, Def: Def{Title: "Server Management", ConsoleBlocked: true, OwnProgram: true}},
+			{Flags: []string{"--server-daemon"}, Def: Def{Title: "Server Daemon", ConsoleBlocked: true, OwnProgram: true}},
 		},
 		Also: []string{"--disconnect"},
 		Lines: []string{
@@ -674,42 +674,42 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"-T", "--theme"}, Def: Def{Title: "Set Theme", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-list"}, Def: Def{Title: "List Themes", ConsoleSafe: true}},
-			{Flags: []string{"--theme-table"}, Def: Def{Title: "List Themes", ConsoleSafe: true}},
-			{Flags: []string{"--theme-lines", "--theme-line"}, Def: Def{Title: "Turning on line drawing characters.", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-no-lines", "--theme-no-line"}, Def: Def{Title: "Turning off line drawing characters.", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-borders", "--theme-border"}, Def: Def{Title: "Turning on borders.", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-no-borders", "--theme-no-border"}, Def: Def{Title: "Turning off borders.", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-large-buttons"}, Def: Def{Title: "Turning on large buttons.", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-no-large-buttons"}, Def: Def{Title: "Turning off large buttons.", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-large-titlebars"}, Def: Def{Title: "Turning on large title bars.", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-no-large-titlebars"}, Def: Def{Title: "Turning off large title bars.", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-shadows", "--theme-shadow"}, Def: Def{Title: "Turning on shadows.", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-no-shadows", "--theme-no-shadow"}, Def: Def{Title: "Turning off shadows.", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-shadow-level"}, Def: Def{Title: "Set Shadow Level", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-scrollbar", "--theme-scrollbars"}, Def: Def{Title: "Turning on scrollbars.", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-no-scrollbar", "--theme-no-scrollbars"}, Def: Def{Title: "Turning off scrollbars.", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-spinner", "--theme-spinners"}, Def: Def{Title: "Turning on spinners.", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-no-spinner", "--theme-no-spinners"}, Def: Def{Title: "Turning off spinners.", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-spinner-speed"}, Def: Def{Title: "Set Spinner Speed", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-refresh-rate"}, Def: Def{Title: "Set Refresh Rate", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-border-color"}, Def: Def{Title: "Set Border Color", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-dialog-title"}, Def: Def{Title: "Set Dialog Title Align", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-submenu-title"}, Def: Def{Title: "Set Submenu Title Align", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-panel-title"}, Def: Def{Title: "Set Panel Title Align", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-checkbox-brackets"}, Def: Def{Title: "Set Checkbox Brackets Mode", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-radio-brackets"}, Def: Def{Title: "Set Radio Brackets Mode", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-menu-brackets"}, Def: Def{Title: "Turning on menu brackets.", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-no-menu-brackets"}, Def: Def{Title: "Turning off menu brackets.", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-tab-layout"}, Def: Def{Title: "Set Tab Layout", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-markdown-hyperlinks"}, Def: Def{Title: "Set Markdown Hyperlinks Mode", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-hyperlinks"}, Def: Def{Title: "Set Hyperlinks Mode", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-show-preview"}, Def: Def{Title: "Showing the Appearance Settings preview panel by default.", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-no-show-preview"}, Def: Def{Title: "Hiding the Appearance Settings preview panel by default.", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-pane-layout"}, Def: Def{Title: "Set Theme/Tint Layout", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-extract"}, Def: Def{Title: "Extract Theme", ConsoleSafe: true}},
-			{Flags: []string{"--theme-extract-all"}, Def: Def{Title: "Extract All Themes", ConsoleSafe: true}},
+			{Flags: []string{"-T", "--theme"}, Def: Def{Title: "Set Theme", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-list"}, Def: Def{Title: "List Themes", ConsoleSafe: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-table"}, Def: Def{Title: "List Themes", ConsoleSafe: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-lines", "--theme-line"}, Def: Def{Title: "Turning on line drawing characters.", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-no-lines", "--theme-no-line"}, Def: Def{Title: "Turning off line drawing characters.", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-borders", "--theme-border"}, Def: Def{Title: "Turning on borders.", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-no-borders", "--theme-no-border"}, Def: Def{Title: "Turning off borders.", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-large-buttons"}, Def: Def{Title: "Turning on large buttons.", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-no-large-buttons"}, Def: Def{Title: "Turning off large buttons.", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-large-titlebars"}, Def: Def{Title: "Turning on large title bars.", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-no-large-titlebars"}, Def: Def{Title: "Turning off large title bars.", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-shadows", "--theme-shadow"}, Def: Def{Title: "Turning on shadows.", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-no-shadows", "--theme-no-shadow"}, Def: Def{Title: "Turning off shadows.", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-shadow-level"}, Def: Def{Title: "Set Shadow Level", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-scrollbar", "--theme-scrollbars"}, Def: Def{Title: "Turning on scrollbars.", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-no-scrollbar", "--theme-no-scrollbars"}, Def: Def{Title: "Turning off scrollbars.", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-spinner", "--theme-spinners"}, Def: Def{Title: "Turning on spinners.", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-no-spinner", "--theme-no-spinners"}, Def: Def{Title: "Turning off spinners.", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-spinner-speed"}, Def: Def{Title: "Set Spinner Speed", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-refresh-rate"}, Def: Def{Title: "Set Refresh Rate", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-border-color"}, Def: Def{Title: "Set Border Color", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-dialog-title"}, Def: Def{Title: "Set Dialog Title Align", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-submenu-title"}, Def: Def{Title: "Set Submenu Title Align", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-panel-title"}, Def: Def{Title: "Set Panel Title Align", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-checkbox-brackets"}, Def: Def{Title: "Set Checkbox Brackets Mode", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-radio-brackets"}, Def: Def{Title: "Set Radio Brackets Mode", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-menu-brackets"}, Def: Def{Title: "Turning on menu brackets.", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-no-menu-brackets"}, Def: Def{Title: "Turning off menu brackets.", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-tab-layout"}, Def: Def{Title: "Set Tab Layout", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-markdown-hyperlinks"}, Def: Def{Title: "Set Markdown Hyperlinks Mode", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-hyperlinks"}, Def: Def{Title: "Set Hyperlinks Mode", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-show-preview"}, Def: Def{Title: "Showing the Appearance Settings preview panel by default.", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-no-show-preview"}, Def: Def{Title: "Hiding the Appearance Settings preview panel by default.", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-pane-layout"}, Def: Def{Title: "Set Theme/Tint Layout", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-extract"}, Def: Def{Title: "Extract Theme", ConsoleSafe: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-extract-all"}, Def: Def{Title: "Extract All Themes", ConsoleSafe: true, NoComposeCheck: true}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]",
@@ -776,9 +776,9 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--tint"}, Def: Def{Title: "Set ANSI Palette Tint", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--tint-list"}, Def: Def{Title: "List Tint Schemes", ConsoleSafe: true}},
-			{Flags: []string{"--tint-table"}, Def: Def{Title: "Tint Schemes Table", ConsoleSafe: true}},
+			{Flags: []string{"--tint"}, Def: Def{Title: "Set ANSI Palette Tint", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--tint-list"}, Def: Def{Title: "List Tint Schemes", ConsoleSafe: true, NoComposeCheck: true}},
+			{Flags: []string{"--tint-table"}, Def: Def{Title: "Tint Schemes Table", ConsoleSafe: true, NoComposeCheck: true}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}--tint{{[-]}}",
@@ -801,8 +801,8 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--theme-tint"}, Def: Def{Title: "Enable ANSI Palette Tint", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-no-tint"}, Def: Def{Title: "Disable ANSI Palette Tint", ConsoleSafe: true, ConfigChanging: true}},
+			{Flags: []string{"--theme-tint"}, Def: Def{Title: "Enable ANSI Palette Tint", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-no-tint"}, Def: Def{Title: "Disable ANSI Palette Tint", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}--theme-tint{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}] [{{|UsageOption|}}<menu|programbox|cli|a,b,c>{{[-]}}]",
@@ -814,7 +814,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--ansi-override"}, Def: Def{Title: "Set ANSI Color Override", ConsoleSafe: true, ConfigChanging: true}},
+			{Flags: []string{"--ansi-override"}, Def: Def{Title: "Set ANSI Color Override", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}--ansi-override{{[-]}} {{|UsageOption|}}<slot>{{[-]}} {{|UsageOption|}}<value>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]",
@@ -825,8 +825,8 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--theme-ansi-override"}, Def: Def{Title: "Enable ANSI Color Overrides", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-no-ansi-override"}, Def: Def{Title: "Disable ANSI Color Overrides", ConsoleSafe: true, ConfigChanging: true}},
+			{Flags: []string{"--theme-ansi-override"}, Def: Def{Title: "Enable ANSI Color Overrides", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-no-ansi-override"}, Def: Def{Title: "Disable ANSI Color Overrides", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}--theme-ansi-override{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}] [{{|UsageOption|}}<menu|programbox|cli|a,b,c>{{[-]}}]",
@@ -881,7 +881,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"-V", "--version"}, Def: Def{Title: "Version", ConsoleSafe: true}},
+			{Flags: []string{"-V", "--version"}, Def: Def{Title: "Version", ConsoleSafe: true, NoComposeCheck: true}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}-V --version{{[-]}} [{{|UsageBranch|}}<AppBranch>{{[-]}} [{{|UsageBranch|}}<TemplateBranch>{{[-]}}]]",
@@ -891,7 +891,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--sysinfo"}, Def: Def{Title: "System Info", ConsoleSafe: true}},
+			{Flags: []string{"--sysinfo"}, Def: Def{Title: "System Info", ConsoleSafe: true, NoComposeCheck: true}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}--sysinfo{{[-]}}",
@@ -901,7 +901,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--print-version"}, Def: Def{Title: "Print Version", ConsoleSafe: true}},
+			{Flags: []string{"--print-version"}, Def: Def{Title: "Print Version", ConsoleSafe: true, NoComposeCheck: true}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}--print-version{{[-]}}",
@@ -911,7 +911,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--print-templates-version"}, Def: Def{Title: "Print Templates Version", ConsoleSafe: true}},
+			{Flags: []string{"--print-templates-version"}, Def: Def{Title: "Print Templates Version", ConsoleSafe: true, NoComposeCheck: true}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}--print-templates-version{{[-]}}",
@@ -944,8 +944,8 @@ var commandTable = []usageEntry{
 	{
 		Section: usageMenu,
 		Commands: []command{
-			{Flags: []string{"--edit-global"}, Def: Def{Title: "Edit Global Variables", ConsoleSafe: true}},       // launches TUI; edit lock handles conflicts
-			{Flags: []string{"--start-edit-global"}, Def: Def{Title: "Edit Global Variables", ConsoleSafe: true}}, // launches TUI; edit lock handles conflicts
+			{Flags: []string{"--edit-global"}, Def: Def{Title: "Edit Global Variables", ConsoleSafe: true, OwnProgram: true}},       // launches TUI; edit lock handles conflicts
+			{Flags: []string{"--start-edit-global"}, Def: Def{Title: "Edit Global Variables", ConsoleSafe: true, OwnProgram: true}}, // launches TUI; edit lock handles conflicts
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}--edit-global{{[-]}}",
@@ -957,8 +957,8 @@ var commandTable = []usageEntry{
 	{
 		Section: usageMenu,
 		Commands: []command{
-			{Flags: []string{"--edit-app"}, Def: Def{Title: "Edit App Variables", ConsoleSafe: true}},       // launches TUI; edit lock handles conflicts
-			{Flags: []string{"--start-edit-app"}, Def: Def{Title: "Edit App Variables", ConsoleSafe: true}}, // launches TUI; edit lock handles conflicts
+			{Flags: []string{"--edit-app"}, Def: Def{Title: "Edit App Variables", ConsoleSafe: true, OwnProgram: true}},       // launches TUI; edit lock handles conflicts
+			{Flags: []string{"--start-edit-app"}, Def: Def{Title: "Edit App Variables", ConsoleSafe: true, OwnProgram: true}}, // launches TUI; edit lock handles conflicts
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}--edit-app{{[-]}} {{|UsageApp|}}<app>{{[-]}}",
@@ -970,7 +970,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageMenu,
 		Commands: []command{
-			{Flags: []string{"-M", "--menu"}, Def: Def{Title: "Menu", ConsoleSafe: true}}, // launches TUI; edit lock handles conflicts
+			{Flags: []string{"-M", "--menu"}, Def: Def{Title: "Menu", ConsoleSafe: true, OwnProgram: true}}, // launches TUI; edit lock handles conflicts
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}-M --menu{{[-]}}",
@@ -987,8 +987,8 @@ var commandTable = []usageEntry{
 	{
 		Section: usageMenu,
 		Commands: []command{
-			{Flags: []string{"-S", "--select"}, Def: Def{Title: "Select Applications", ConsoleSafe: true}}, // launches TUI; edit lock handles conflicts
-			{Flags: []string{"--menu-config-app-select", "--menu-app-select"}},
+			{Flags: []string{"-S", "--select"}, Def: Def{Title: "Select Applications", ConsoleSafe: true, OwnProgram: true}}, // launches TUI; edit lock handles conflicts
+			{Flags: []string{"--menu-config-app-select", "--menu-app-select"}, Def: Def{OwnProgram: true}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}-S --select{{[-]}}",

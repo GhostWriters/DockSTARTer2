@@ -46,3 +46,7 @@ func HandleEnvAppFiles(ctx context.Context, group *CommandGroup) error {
 	}
 	return nil
 }
+
+func init() {
+	Handle(withGroup(HandleEnvAppFiles), "--env-appfiles")
+}
