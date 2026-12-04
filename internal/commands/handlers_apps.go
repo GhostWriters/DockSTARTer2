@@ -41,9 +41,13 @@ func HandlePrintTemplatesVersion(ctx context.Context) error {
 	return nil
 }
 
-// printRaw writes s to stdout as it is, for a script to capture, or under a TUI
-// session, whose screen stdout is, as a display line.
+// printRaw writes s as it is: to the session's output as a plain line, or to
+// stdout for a script to capture.
 func printRaw(ctx context.Context, s string) {
+	if w := console.GetTUIWriter(ctx); w != nil {
+		fmt.Fprintln(w, s)
+		return
+	}
 	if console.IsTUIEnabled() {
 		logger.Display(ctx, s)
 		return

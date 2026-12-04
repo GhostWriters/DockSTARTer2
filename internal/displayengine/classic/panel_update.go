@@ -52,7 +52,7 @@ func preloadPanelLog() tea.Msg {
 	for i, text := range all {
 		lines[i] = logger.LogLine{Text: text}
 	}
-	return PanelLinesMsg{Lines: lines}
+	return PanelLinesMsg{Lines: lines, Plain: true}
 }
 
 // waitForPanelLines blocks until the panel's own log subscription channel
@@ -606,7 +606,7 @@ func (m PanelModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		for _, line := range msg.Lines {
 			rows = append(rows, strings.Split(line.For(lineChars), "\n")...)
 		}
-		m.Sv.AppendLines(rows, panelRenderFn())
+		m.Sv.AppendLines(rows, msg.Plain, panelRenderFn())
 		return m, waitForPanelLines(m.logSub)
 
 	case ConsoleOutputReadyMsg:
@@ -625,7 +625,7 @@ func (m PanelModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.panelChanged = true
 			}
 			m.Sv.CommandRunning = true
-			m.Sv.AppendLines(it.Lines, panelRenderFn())
+			m.Sv.AppendLines(it.Lines, it.Plain, panelRenderFn())
 		}
 		if m.consoleOut == nil {
 			return m, nil
@@ -845,7 +845,7 @@ func (m PanelModel) updateInputFocused(msg tea.KeyPressMsg) (tea.Model, tea.Cmd)
 
 		// Show the submitted command in the scrollback, matching the input
 		// prompt's own "text starts immediately after >" spacing.
-		m.Sv.AppendLines([]string{">{{|RunningCommand|}}" + cmdStr + "{{[-]}}"}, panelRenderFn())
+		m.Sv.AppendLines([]string{">{{|RunningCommand|}}" + cmdStr + "{{[-]}}"}, false, panelRenderFn())
 
 		return m, m.submitConsoleCommand(cmdStr)
 	}

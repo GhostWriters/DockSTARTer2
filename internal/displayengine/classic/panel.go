@@ -25,7 +25,10 @@ const (
 // PanelLinesMsg carries new log lines: everything the subscription channel had
 // queued, each with any version without line characters, or the log file's
 // last lines when the panel opens.
-type PanelLinesMsg struct{ Lines []logger.LogLine }
+type PanelLinesMsg struct {
+	Lines []logger.LogLine
+	Plain bool // lines read back from the log file, already plain text
+}
 
 // TogglePanelMsg requests the log panel to expand or collapse.
 type TogglePanelMsg struct{}
@@ -199,12 +202,16 @@ func OutputConsoleStyle() lipgloss.Style {
 // panelRenderFn returns the render function for streamvp line rendering.
 // Renders under the "programbox" element's tint (see
 // console.ActivateTintForElement), the same as a ProgramBox's streamed
-// output.
-func panelRenderFn() func(string) string {
-	return func(raw string) string {
+// output. Plain lines are drawn as they are (RenderConsolePlain).
+func panelRenderFn() streamvp.RenderFunc {
+	return func(raw string, plain bool) string {
 		var rendered string
 		console.ActivateTintForElement("programbox", func() {
-			rendered = RenderConsoleText(raw, GetStyles().Console)
+			if plain {
+				rendered = RenderConsolePlain(raw, GetStyles().Console)
+			} else {
+				rendered = RenderConsoleText(raw, GetStyles().Console)
+			}
 		})
 		return rendered
 	}

@@ -138,6 +138,15 @@ func GetTUIWriter(ctx context.Context) io.Writer {
 	return nil
 }
 
+// StyledWriter returns w's writer for text with style tags to read, or w itself
+// for a writer without one. A TUI writer shows what's written to it as it is.
+func StyledWriter(w io.Writer) io.Writer {
+	if s, ok := w.(interface{ Styled() io.Writer }); ok {
+		return s.Styled()
+	}
+	return w
+}
+
 // ReplaceOutputLinesFn is set by the tui package to send a replaceOutputMsg to
 // the running program. compose calls this to do live in-place updates inside the
 // program box without cursor-movement ANSI sequences.

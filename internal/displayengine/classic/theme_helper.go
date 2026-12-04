@@ -278,6 +278,20 @@ func RenderConsoleTextCtx(text string, ctx StyleContext) string {
 	return final
 }
 
+// RenderConsolePlain renders outside text as it is, never reading it for style tags:
+// on defaultStyle's background, its own ANSI colors kept, the background restored
+// after each of their resets. Not cached, as such text is mostly seen once.
+func RenderConsolePlain(text string, defaultStyle lipgloss.Style) string {
+	if text == "" {
+		return ""
+	}
+	bgCode := strings.Split(defaultStyle.Render("_"), "_")[0]
+	if bgCode == "" {
+		bgCode = semstyle.CodeReset
+	}
+	return MaintainBackground(bgCode+text+semstyle.CodeReset, defaultStyle)
+}
+
 // CodeToStyle applies tview-style color codes (fg:bg:flags) to a lipgloss style.
 func CodeToStyle(style lipgloss.Style, resetStyle lipgloss.Style, styleCode string) lipgloss.Style {
 	return semstyle.CodeToStyle(styleCode, style, resetStyle)
