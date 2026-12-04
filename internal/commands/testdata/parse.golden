@@ -1,0 +1,3515 @@
+=== ["--add"]
+error at 0, command "--add": Command --add requires one or more application names.
+=== ["--add" "a"]
+flags [] command "--add" args ["a"]
+=== ["--add" "a" "b"]
+flags [] command "--add" args ["a" "b"]
+=== ["--add" "a" "b" "c" "d"]
+flags [] command "--add" args ["a" "b" "c" "d"]
+=== ["--add" "a" "-l"]
+flags [] command "--add" args ["a"]
+flags [] command "-l" args []
+=== ["--add" "-l"]
+error at 0, command "--add": Command --add requires one or more application names.
+=== ["--add=x"]
+error at 0, command "": Invalid option %o
+=== ["--add=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--add" "service:a"]
+error at 1, command "--add": %c doesn't support filters.
+=== ["--ansi-override"]
+error at 0, command "--ansi-override": Command --ansi-override requires a color slot name.
+=== ["--ansi-override" "a"]
+error at 1, command "--ansi-override": Command --ansi-override requires a value (a color, or "none" to clear).
+=== ["--ansi-override" "a" "b"]
+flags [] command "--ansi-override" args ["a" "b"]
+=== ["--ansi-override" "a" "b" "c" "d"]
+error at 4, command "--ansi-override": invalid option 'd'
+=== ["--ansi-override" "a" "-l"]
+error at 1, command "--ansi-override": Command --ansi-override requires a value (a color, or "none" to clear).
+=== ["--ansi-override" "-l"]
+error at 0, command "--ansi-override": Command --ansi-override requires a color slot name.
+=== ["--ansi-override=x"]
+error at 0, command "": Invalid option %o
+=== ["--ansi-override=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--ansi-override" "service:a"]
+error at 1, command "--ansi-override": Command --ansi-override requires a value (a color, or "none" to clear).
+=== ["--app-template-extract"]
+error at 0, command "--app-template-extract": Command --app-template-extract requires an app name.
+=== ["--app-template-extract" "a"]
+flags [] command "--app-template-extract" args ["a"]
+=== ["--app-template-extract" "a" "b"]
+flags [] command "--app-template-extract" args ["a" "b"]
+=== ["--app-template-extract" "a" "b" "c" "d"]
+error at 3, command "--app-template-extract": invalid option 'c'
+=== ["--app-template-extract" "a" "-l"]
+flags [] command "--app-template-extract" args ["a"]
+flags [] command "-l" args []
+=== ["--app-template-extract" "-l"]
+error at 0, command "--app-template-extract": Command --app-template-extract requires an app name.
+=== ["--app-template-extract=x"]
+error at 0, command "": Invalid option %o
+=== ["--app-template-extract=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--app-template-extract" "service:a"]
+flags [] command "--app-template-extract" args ["service:a"]
+=== ["--app-template-new"]
+error at 0, command "--app-template-new": Command --app-template-new requires an app name.
+=== ["--app-template-new" "a"]
+flags [] command "--app-template-new" args ["a"]
+=== ["--app-template-new" "a" "b"]
+flags [] command "--app-template-new" args ["a" "b"]
+=== ["--app-template-new" "a" "b" "c" "d"]
+error at 3, command "--app-template-new": invalid option 'c'
+=== ["--app-template-new" "a" "-l"]
+flags [] command "--app-template-new" args ["a"]
+flags [] command "-l" args []
+=== ["--app-template-new" "-l"]
+error at 0, command "--app-template-new": Command --app-template-new requires an app name.
+=== ["--app-template-new=x"]
+error at 0, command "": Invalid option %o
+=== ["--app-template-new=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--app-template-new" "service:a"]
+flags [] command "--app-template-new" args ["service:a"]
+=== ["--compose"]
+flags [] command "--compose" args []
+=== ["--compose" "a"]
+error at 1, command "--compose": Invalid compose option %o
+=== ["--compose" "a" "b"]
+error at 1, command "--compose": Invalid compose option %o
+=== ["--compose" "a" "b" "c" "d"]
+error at 1, command "--compose": Invalid compose option %o
+=== ["--compose" "a" "-l"]
+error at 1, command "--compose": Invalid compose option %o
+=== ["--compose" "-l"]
+flags [] command "--compose" args []
+flags [] command "-l" args []
+=== ["--compose=x"]
+error at 0, command "": Invalid option %o
+=== ["--compose=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--compose" "service:a"]
+error at 1, command "--compose": Invalid compose option %o
+=== ["--config-compose-folder"]
+error at 0, command "--config-compose-folder": Command --config-compose-folder requires an argument.
+=== ["--config-compose-folder" "a"]
+flags [] command "--config-compose-folder" args ["a"]
+=== ["--config-compose-folder" "a" "b"]
+error at 2, command "--config-compose-folder": invalid option 'b'
+=== ["--config-compose-folder" "a" "b" "c" "d"]
+error at 2, command "--config-compose-folder": invalid option 'b'
+=== ["--config-compose-folder" "a" "-l"]
+flags [] command "--config-compose-folder" args ["a"]
+flags [] command "-l" args []
+=== ["--config-compose-folder" "-l"]
+error at 0, command "--config-compose-folder": Command --config-compose-folder requires an argument.
+=== ["--config-compose-folder=x"]
+error at 0, command "": Invalid option %o
+=== ["--config-compose-folder=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--config-compose-folder" "service:a"]
+flags [] command "--config-compose-folder" args ["service:a"]
+=== ["--config-folder"]
+error at 0, command "--config-folder": Command --config-folder requires an argument.
+=== ["--config-folder" "a"]
+flags [] command "--config-folder" args ["a"]
+=== ["--config-folder" "a" "b"]
+error at 2, command "--config-folder": invalid option 'b'
+=== ["--config-folder" "a" "b" "c" "d"]
+error at 2, command "--config-folder": invalid option 'b'
+=== ["--config-folder" "a" "-l"]
+flags [] command "--config-folder" args ["a"]
+flags [] command "-l" args []
+=== ["--config-folder" "-l"]
+error at 0, command "--config-folder": Command --config-folder requires an argument.
+=== ["--config-folder=x"]
+error at 0, command "": Invalid option %o
+=== ["--config-folder=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--config-folder" "service:a"]
+flags [] command "--config-folder" args ["service:a"]
+=== ["--config-no-setcap"]
+flags [] command "--config-no-setcap" args []
+=== ["--config-no-setcap" "a"]
+error at 1, command "--config-no-setcap": invalid option 'a'
+=== ["--config-no-setcap" "a" "b"]
+error at 1, command "--config-no-setcap": invalid option 'a'
+=== ["--config-no-setcap" "a" "b" "c" "d"]
+error at 1, command "--config-no-setcap": invalid option 'a'
+=== ["--config-no-setcap" "a" "-l"]
+error at 1, command "--config-no-setcap": invalid option 'a'
+=== ["--config-no-setcap" "-l"]
+flags [] command "--config-no-setcap" args []
+flags [] command "-l" args []
+=== ["--config-no-setcap=x"]
+error at 0, command "": Invalid option %o
+=== ["--config-no-setcap=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--config-no-setcap" "service:a"]
+error at 1, command "--config-no-setcap": invalid option 'service:a'
+=== ["--config-panel"]
+flags [] command "--config-panel" args []
+=== ["--config-panel" "a"]
+flags [] command "--config-panel" args ["a"]
+=== ["--config-panel" "a" "b"]
+flags [] command "--config-panel" args ["a" "b"]
+=== ["--config-panel" "a" "b" "c" "d"]
+error at 3, command "--config-panel": invalid option 'c'
+=== ["--config-panel" "a" "-l"]
+flags [] command "--config-panel" args ["a"]
+flags [] command "-l" args []
+=== ["--config-panel" "-l"]
+flags [] command "--config-panel" args []
+flags [] command "-l" args []
+=== ["--config-panel=x"]
+error at 0, command "": Invalid option %o
+=== ["--config-panel=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--config-panel" "service:a"]
+flags [] command "--config-panel" args ["service:a"]
+=== ["--config-pm"]
+error at 0, command "--config-pm": Command --config-pm requires an argument.
+=== ["--config-pm" "a"]
+flags [] command "--config-pm" args ["a"]
+=== ["--config-pm" "a" "b"]
+error at 2, command "--config-pm": invalid option 'b'
+=== ["--config-pm" "a" "b" "c" "d"]
+error at 2, command "--config-pm": invalid option 'b'
+=== ["--config-pm" "a" "-l"]
+flags [] command "--config-pm" args ["a"]
+flags [] command "-l" args []
+=== ["--config-pm" "-l"]
+error at 0, command "--config-pm": Command --config-pm requires an argument.
+=== ["--config-pm=x"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm" "service:a"]
+flags [] command "--config-pm" args ["service:a"]
+=== ["--config-pm-auto"]
+flags [] command "--config-pm-auto" args []
+=== ["--config-pm-auto" "a"]
+error at 1, command "--config-pm-auto": invalid option 'a'
+=== ["--config-pm-auto" "a" "b"]
+error at 1, command "--config-pm-auto": invalid option 'a'
+=== ["--config-pm-auto" "a" "b" "c" "d"]
+error at 1, command "--config-pm-auto": invalid option 'a'
+=== ["--config-pm-auto" "a" "-l"]
+error at 1, command "--config-pm-auto": invalid option 'a'
+=== ["--config-pm-auto" "-l"]
+flags [] command "--config-pm-auto" args []
+flags [] command "-l" args []
+=== ["--config-pm-auto=x"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-auto=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-auto" "service:a"]
+error at 1, command "--config-pm-auto": invalid option 'service:a'
+=== ["--config-pm-existing-list"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-existing-list" "a"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-existing-list" "a" "b"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-existing-list" "a" "b" "c" "d"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-existing-list" "a" "-l"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-existing-list" "-l"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-existing-list=x"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-existing-list=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-existing-list" "service:a"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-existing-table"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-existing-table" "a"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-existing-table" "a" "b"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-existing-table" "a" "b" "c" "d"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-existing-table" "a" "-l"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-existing-table" "-l"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-existing-table=x"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-existing-table=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-existing-table" "service:a"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-list"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-list" "a"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-list" "a" "b"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-list" "a" "b" "c" "d"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-list" "a" "-l"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-list" "-l"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-list=x"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-list=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-list" "service:a"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-table"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-table" "a"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-table" "a" "b"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-table" "a" "b" "c" "d"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-table" "a" "-l"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-table" "-l"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-table=x"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-table=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--config-pm-table" "service:a"]
+error at 0, command "": Invalid option %o
+=== ["--config-setcap"]
+flags [] command "--config-setcap" args []
+=== ["--config-setcap" "a"]
+error at 1, command "--config-setcap": invalid option 'a'
+=== ["--config-setcap" "a" "b"]
+error at 1, command "--config-setcap": invalid option 'a'
+=== ["--config-setcap" "a" "b" "c" "d"]
+error at 1, command "--config-setcap": invalid option 'a'
+=== ["--config-setcap" "a" "-l"]
+error at 1, command "--config-setcap": invalid option 'a'
+=== ["--config-setcap" "-l"]
+flags [] command "--config-setcap" args []
+flags [] command "-l" args []
+=== ["--config-setcap=x"]
+error at 0, command "": Invalid option %o
+=== ["--config-setcap=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--config-setcap" "service:a"]
+error at 1, command "--config-setcap": invalid option 'service:a'
+=== ["--config-show"]
+flags [] command "--config-show" args []
+=== ["--config-show" "a"]
+error at 1, command "--config-show": invalid option 'a'
+=== ["--config-show" "a" "b"]
+error at 1, command "--config-show": invalid option 'a'
+=== ["--config-show" "a" "b" "c" "d"]
+error at 1, command "--config-show": invalid option 'a'
+=== ["--config-show" "a" "-l"]
+error at 1, command "--config-show": invalid option 'a'
+=== ["--config-show" "-l"]
+flags [] command "--config-show" args []
+flags [] command "-l" args []
+=== ["--config-show=x"]
+error at 0, command "": Invalid option %o
+=== ["--config-show=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--config-show" "service:a"]
+error at 1, command "--config-show": invalid option 'service:a'
+=== ["--config-web-allowed-hosts"]
+flags [] command "--config-web-allowed-hosts" args []
+=== ["--config-web-allowed-hosts" "a"]
+flags [] command "--config-web-allowed-hosts" args ["a"]
+=== ["--config-web-allowed-hosts" "a" "b"]
+flags [] command "--config-web-allowed-hosts" args ["a" "b"]
+=== ["--config-web-allowed-hosts" "a" "b" "c" "d"]
+flags [] command "--config-web-allowed-hosts" args ["a" "b" "c" "d"]
+=== ["--config-web-allowed-hosts" "a" "-l"]
+flags [] command "--config-web-allowed-hosts" args ["a"]
+flags [] command "-l" args []
+=== ["--config-web-allowed-hosts" "-l"]
+flags [] command "--config-web-allowed-hosts" args []
+flags [] command "-l" args []
+=== ["--config-web-allowed-hosts=x"]
+error at 0, command "": Invalid option %o
+=== ["--config-web-allowed-hosts=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--config-web-allowed-hosts" "service:a"]
+flags [] command "--config-web-allowed-hosts" args ["service:a"]
+=== ["--config-web-ancestors"]
+flags [] command "--config-web-ancestors" args []
+=== ["--config-web-ancestors" "a"]
+flags [] command "--config-web-ancestors" args ["a"]
+=== ["--config-web-ancestors" "a" "b"]
+flags [] command "--config-web-ancestors" args ["a" "b"]
+=== ["--config-web-ancestors" "a" "b" "c" "d"]
+flags [] command "--config-web-ancestors" args ["a" "b" "c" "d"]
+=== ["--config-web-ancestors" "a" "-l"]
+flags [] command "--config-web-ancestors" args ["a"]
+flags [] command "-l" args []
+=== ["--config-web-ancestors" "-l"]
+flags [] command "--config-web-ancestors" args []
+flags [] command "-l" args []
+=== ["--config-web-ancestors=x"]
+error at 0, command "": Invalid option %o
+=== ["--config-web-ancestors=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--config-web-ancestors" "service:a"]
+flags [] command "--config-web-ancestors" args ["service:a"]
+=== ["--config-web-frame-ancestors"]
+flags [] command "--config-web-frame-ancestors" args []
+=== ["--config-web-frame-ancestors" "a"]
+flags [] command "--config-web-frame-ancestors" args ["a"]
+=== ["--config-web-frame-ancestors" "a" "b"]
+flags [] command "--config-web-frame-ancestors" args ["a" "b"]
+=== ["--config-web-frame-ancestors" "a" "b" "c" "d"]
+flags [] command "--config-web-frame-ancestors" args ["a" "b" "c" "d"]
+=== ["--config-web-frame-ancestors" "a" "-l"]
+flags [] command "--config-web-frame-ancestors" args ["a"]
+flags [] command "-l" args []
+=== ["--config-web-frame-ancestors" "-l"]
+flags [] command "--config-web-frame-ancestors" args []
+flags [] command "-l" args []
+=== ["--config-web-frame-ancestors=x"]
+error at 0, command "": Invalid option %o
+=== ["--config-web-frame-ancestors=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--config-web-frame-ancestors" "service:a"]
+flags [] command "--config-web-frame-ancestors" args ["service:a"]
+=== ["--config-web-hosts"]
+flags [] command "--config-web-hosts" args []
+=== ["--config-web-hosts" "a"]
+flags [] command "--config-web-hosts" args ["a"]
+=== ["--config-web-hosts" "a" "b"]
+flags [] command "--config-web-hosts" args ["a" "b"]
+=== ["--config-web-hosts" "a" "b" "c" "d"]
+flags [] command "--config-web-hosts" args ["a" "b" "c" "d"]
+=== ["--config-web-hosts" "a" "-l"]
+flags [] command "--config-web-hosts" args ["a"]
+flags [] command "-l" args []
+=== ["--config-web-hosts" "-l"]
+flags [] command "--config-web-hosts" args []
+flags [] command "-l" args []
+=== ["--config-web-hosts=x"]
+error at 0, command "": Invalid option %o
+=== ["--config-web-hosts=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--config-web-hosts" "service:a"]
+flags [] command "--config-web-hosts" args ["service:a"]
+=== ["--debug"]
+flags ["--debug"] command "" args []
+=== ["--debug" "a"]
+error at 1, command "--debug": invalid option 'a'
+=== ["--debug" "a" "b"]
+error at 1, command "--debug": invalid option 'a'
+=== ["--debug" "a" "b" "c" "d"]
+error at 1, command "--debug": invalid option 'a'
+=== ["--debug" "a" "-l"]
+error at 1, command "--debug": invalid option 'a'
+=== ["--debug" "-l"]
+flags ["--debug"] command "-l" args []
+=== ["--debug=x"]
+error at 0, command "": Invalid option %o
+=== ["--debug=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--debug" "service:a"]
+error at 1, command "--debug": invalid option 'service:a'
+=== ["--deps"]
+flags ["--deps"] command "" args []
+=== ["--deps" "a"]
+error at 1, command "--deps": invalid option 'a'
+=== ["--deps" "a" "b"]
+error at 1, command "--deps": invalid option 'a'
+=== ["--deps" "a" "b" "c" "d"]
+error at 1, command "--deps": invalid option 'a'
+=== ["--deps" "a" "-l"]
+error at 1, command "--deps": invalid option 'a'
+=== ["--deps" "-l"]
+flags ["--deps"] command "-l" args []
+=== ["--deps=x"]
+error at 0, command "": Invalid option %o
+=== ["--deps=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--deps" "service:a"]
+error at 1, command "--deps": invalid option 'service:a'
+=== ["--disconnect"]
+flags [] command "--disconnect" args []
+=== ["--disconnect" "a"]
+flags [] command "--disconnect" args ["a"]
+=== ["--disconnect" "a" "b"]
+error at 2, command "--disconnect": invalid option 'b'
+=== ["--disconnect" "a" "b" "c" "d"]
+error at 2, command "--disconnect": invalid option 'b'
+=== ["--disconnect" "a" "-l"]
+flags [] command "--disconnect" args ["a"]
+flags [] command "-l" args []
+=== ["--disconnect" "-l"]
+flags [] command "--disconnect" args []
+flags [] command "-l" args []
+=== ["--disconnect=x"]
+error at 0, command "": Invalid option %o
+=== ["--disconnect=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--disconnect" "service:a"]
+flags [] command "--disconnect" args ["service:a"]
+=== ["--edit-app"]
+error at 0, command "--edit-app": Command --edit-app requires an argument.
+=== ["--edit-app" "a"]
+flags [] command "--edit-app" args ["a"]
+=== ["--edit-app" "a" "b"]
+error at 2, command "--edit-app": invalid option 'b'
+=== ["--edit-app" "a" "b" "c" "d"]
+error at 2, command "--edit-app": invalid option 'b'
+=== ["--edit-app" "a" "-l"]
+flags [] command "--edit-app" args ["a"]
+flags [] command "-l" args []
+=== ["--edit-app" "-l"]
+error at 0, command "--edit-app": Command --edit-app requires an argument.
+=== ["--edit-app=x"]
+error at 0, command "": Invalid option %o
+=== ["--edit-app=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--edit-app" "service:a"]
+flags [] command "--edit-app" args ["service:a"]
+=== ["--edit-global"]
+flags [] command "--edit-global" args []
+=== ["--edit-global" "a"]
+error at 1, command "--edit-global": invalid option 'a'
+=== ["--edit-global" "a" "b"]
+error at 1, command "--edit-global": invalid option 'a'
+=== ["--edit-global" "a" "b" "c" "d"]
+error at 1, command "--edit-global": invalid option 'a'
+=== ["--edit-global" "a" "-l"]
+error at 1, command "--edit-global": invalid option 'a'
+=== ["--edit-global" "-l"]
+flags [] command "--edit-global" args []
+flags [] command "-l" args []
+=== ["--edit-global=x"]
+error at 0, command "": Invalid option %o
+=== ["--edit-global=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--edit-global" "service:a"]
+error at 1, command "--edit-global": invalid option 'service:a'
+=== ["--env"]
+flags [] command "--env" args []
+=== ["--env" "a"]
+error at 1, command "--env": invalid option 'a'
+=== ["--env" "a" "b"]
+error at 1, command "--env": invalid option 'a'
+=== ["--env" "a" "b" "c" "d"]
+error at 1, command "--env": invalid option 'a'
+=== ["--env" "a" "-l"]
+error at 1, command "--env": invalid option 'a'
+=== ["--env" "-l"]
+flags [] command "--env" args []
+flags [] command "-l" args []
+=== ["--env=x"]
+error at 0, command "": Invalid option %o
+=== ["--env=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--env" "service:a"]
+error at 1, command "--env": invalid option 'service:a'
+=== ["--env-appfiles"]
+error at 0, command "--env-appfiles": Command --env-appfiles requires an argument.
+=== ["--env-appfiles" "a"]
+flags [] command "--env-appfiles" args ["a"]
+=== ["--env-appfiles" "a" "b"]
+error at 2, command "--env-appfiles": invalid option 'b'
+=== ["--env-appfiles" "a" "b" "c" "d"]
+error at 2, command "--env-appfiles": invalid option 'b'
+=== ["--env-appfiles" "a" "-l"]
+flags [] command "--env-appfiles" args ["a"]
+flags [] command "-l" args []
+=== ["--env-appfiles" "-l"]
+error at 0, command "--env-appfiles": Command --env-appfiles requires an argument.
+=== ["--env-appfiles=x"]
+error at 0, command "": Invalid option %o
+=== ["--env-appfiles=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--env-appfiles" "service:a"]
+flags [] command "--env-appfiles" args ["service:a"]
+=== ["--env-appvars"]
+error at 0, command "--env-appvars": Command --env-appvars requires one or more application names.
+=== ["--env-appvars" "a"]
+flags [] command "--env-appvars" args ["a"]
+=== ["--env-appvars" "a" "b"]
+flags [] command "--env-appvars" args ["a" "b"]
+=== ["--env-appvars" "a" "b" "c" "d"]
+flags [] command "--env-appvars" args ["a" "b" "c" "d"]
+=== ["--env-appvars" "a" "-l"]
+flags [] command "--env-appvars" args ["a"]
+flags [] command "-l" args []
+=== ["--env-appvars" "-l"]
+error at 0, command "--env-appvars": Command --env-appvars requires one or more application names.
+=== ["--env-appvars=x"]
+error at 0, command "": Invalid option %o
+=== ["--env-appvars=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--env-appvars" "service:a"]
+error at 1, command "--env-appvars": %c doesn't support filters.
+=== ["--env-appvars-lines"]
+error at 0, command "--env-appvars-lines": Command --env-appvars-lines requires one or more application names.
+=== ["--env-appvars-lines" "a"]
+flags [] command "--env-appvars-lines" args ["a"]
+=== ["--env-appvars-lines" "a" "b"]
+flags [] command "--env-appvars-lines" args ["a" "b"]
+=== ["--env-appvars-lines" "a" "b" "c" "d"]
+flags [] command "--env-appvars-lines" args ["a" "b" "c" "d"]
+=== ["--env-appvars-lines" "a" "-l"]
+flags [] command "--env-appvars-lines" args ["a"]
+flags [] command "-l" args []
+=== ["--env-appvars-lines" "-l"]
+error at 0, command "--env-appvars-lines": Command --env-appvars-lines requires one or more application names.
+=== ["--env-appvars-lines=x"]
+error at 0, command "": Invalid option %o
+=== ["--env-appvars-lines=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--env-appvars-lines" "service:a"]
+error at 1, command "--env-appvars-lines": %c doesn't support filters.
+=== ["--env-edit"]
+error at 0, command "--env-edit": Command --env-edit requires an argument.
+=== ["--env-edit" "a"]
+flags [] command "--env-edit" args ["a"]
+=== ["--env-edit" "a" "b"]
+error at 2, command "--env-edit": invalid option 'b'
+=== ["--env-edit" "a" "b" "c" "d"]
+error at 2, command "--env-edit": invalid option 'b'
+=== ["--env-edit" "a" "-l"]
+flags [] command "--env-edit" args ["a"]
+flags [] command "-l" args []
+=== ["--env-edit" "-l"]
+error at 0, command "--env-edit": Command --env-edit requires an argument.
+=== ["--env-edit=x"]
+error at 0, command "": Invalid option %o
+=== ["--env-edit=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--env-edit" "service:a"]
+flags [] command "--env-edit" args ["service:a"]
+=== ["--env-edit-lower"]
+error at 0, command "--env-edit-lower": Command --env-edit-lower requires an argument.
+=== ["--env-edit-lower" "a"]
+flags [] command "--env-edit-lower" args ["a"]
+=== ["--env-edit-lower" "a" "b"]
+error at 2, command "--env-edit-lower": invalid option 'b'
+=== ["--env-edit-lower" "a" "b" "c" "d"]
+error at 2, command "--env-edit-lower": invalid option 'b'
+=== ["--env-edit-lower" "a" "-l"]
+flags [] command "--env-edit-lower" args ["a"]
+flags [] command "-l" args []
+=== ["--env-edit-lower" "-l"]
+error at 0, command "--env-edit-lower": Command --env-edit-lower requires an argument.
+=== ["--env-edit-lower=x"]
+error at 0, command "": Invalid option %o
+=== ["--env-edit-lower=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--env-edit-lower" "service:a"]
+flags [] command "--env-edit-lower" args ["service:a"]
+=== ["--env-get"]
+error at 0, command "--env-get": Command --env-get requires one or more variable names.
+=== ["--env-get" "a"]
+flags [] command "--env-get" args ["a"]
+=== ["--env-get" "a" "b"]
+flags [] command "--env-get" args ["a" "b"]
+=== ["--env-get" "a" "b" "c" "d"]
+flags [] command "--env-get" args ["a" "b" "c" "d"]
+=== ["--env-get" "a" "-l"]
+flags [] command "--env-get" args ["a"]
+flags [] command "-l" args []
+=== ["--env-get" "-l"]
+error at 0, command "--env-get": Command --env-get requires one or more variable names.
+=== ["--env-get=x"]
+flags [] command "--env-get=x" args []
+=== ["--env-get=x,y" "b"]
+flags [] command "--env-get=x,y" args ["b"]
+=== ["--env-get" "service:a"]
+flags [] command "--env-get" args ["service:a"]
+=== ["--env-get-line"]
+error at 0, command "--env-get-line": Command --env-get-line requires one or more variable names.
+=== ["--env-get-line" "a"]
+flags [] command "--env-get-line" args ["a"]
+=== ["--env-get-line" "a" "b"]
+flags [] command "--env-get-line" args ["a" "b"]
+=== ["--env-get-line" "a" "b" "c" "d"]
+flags [] command "--env-get-line" args ["a" "b" "c" "d"]
+=== ["--env-get-line" "a" "-l"]
+flags [] command "--env-get-line" args ["a"]
+flags [] command "-l" args []
+=== ["--env-get-line" "-l"]
+error at 0, command "--env-get-line": Command --env-get-line requires one or more variable names.
+=== ["--env-get-line=x"]
+flags [] command "--env-get-line=x" args []
+=== ["--env-get-line=x,y" "b"]
+flags [] command "--env-get-line=x,y" args ["b"]
+=== ["--env-get-line" "service:a"]
+flags [] command "--env-get-line" args ["service:a"]
+=== ["--env-get-literal"]
+error at 0, command "--env-get-literal": Command --env-get-literal requires one or more variable names.
+=== ["--env-get-literal" "a"]
+flags [] command "--env-get-literal" args ["a"]
+=== ["--env-get-literal" "a" "b"]
+flags [] command "--env-get-literal" args ["a" "b"]
+=== ["--env-get-literal" "a" "b" "c" "d"]
+flags [] command "--env-get-literal" args ["a" "b" "c" "d"]
+=== ["--env-get-literal" "a" "-l"]
+flags [] command "--env-get-literal" args ["a"]
+flags [] command "-l" args []
+=== ["--env-get-literal" "-l"]
+error at 0, command "--env-get-literal": Command --env-get-literal requires one or more variable names.
+=== ["--env-get-literal=x"]
+flags [] command "--env-get-literal=x" args []
+=== ["--env-get-literal=x,y" "b"]
+flags [] command "--env-get-literal=x,y" args ["b"]
+=== ["--env-get-literal" "service:a"]
+flags [] command "--env-get-literal" args ["service:a"]
+=== ["--env-get-lower"]
+error at 0, command "--env-get-lower": Command --env-get-lower requires one or more variable names.
+=== ["--env-get-lower" "a"]
+flags [] command "--env-get-lower" args ["a"]
+=== ["--env-get-lower" "a" "b"]
+flags [] command "--env-get-lower" args ["a" "b"]
+=== ["--env-get-lower" "a" "b" "c" "d"]
+flags [] command "--env-get-lower" args ["a" "b" "c" "d"]
+=== ["--env-get-lower" "a" "-l"]
+flags [] command "--env-get-lower" args ["a"]
+flags [] command "-l" args []
+=== ["--env-get-lower" "-l"]
+error at 0, command "--env-get-lower": Command --env-get-lower requires one or more variable names.
+=== ["--env-get-lower=x"]
+flags [] command "--env-get-lower=x" args []
+=== ["--env-get-lower=x,y" "b"]
+flags [] command "--env-get-lower=x,y" args ["b"]
+=== ["--env-get-lower" "service:a"]
+flags [] command "--env-get-lower" args ["service:a"]
+=== ["--env-get-lower-line"]
+error at 0, command "--env-get-lower-line": Command --env-get-lower-line requires one or more variable names.
+=== ["--env-get-lower-line" "a"]
+flags [] command "--env-get-lower-line" args ["a"]
+=== ["--env-get-lower-line" "a" "b"]
+flags [] command "--env-get-lower-line" args ["a" "b"]
+=== ["--env-get-lower-line" "a" "b" "c" "d"]
+flags [] command "--env-get-lower-line" args ["a" "b" "c" "d"]
+=== ["--env-get-lower-line" "a" "-l"]
+flags [] command "--env-get-lower-line" args ["a"]
+flags [] command "-l" args []
+=== ["--env-get-lower-line" "-l"]
+error at 0, command "--env-get-lower-line": Command --env-get-lower-line requires one or more variable names.
+=== ["--env-get-lower-line=x"]
+flags [] command "--env-get-lower-line=x" args []
+=== ["--env-get-lower-line=x,y" "b"]
+flags [] command "--env-get-lower-line=x,y" args ["b"]
+=== ["--env-get-lower-line" "service:a"]
+flags [] command "--env-get-lower-line" args ["service:a"]
+=== ["--env-get-lower-literal"]
+error at 0, command "--env-get-lower-literal": Command --env-get-lower-literal requires one or more variable names.
+=== ["--env-get-lower-literal" "a"]
+flags [] command "--env-get-lower-literal" args ["a"]
+=== ["--env-get-lower-literal" "a" "b"]
+flags [] command "--env-get-lower-literal" args ["a" "b"]
+=== ["--env-get-lower-literal" "a" "b" "c" "d"]
+flags [] command "--env-get-lower-literal" args ["a" "b" "c" "d"]
+=== ["--env-get-lower-literal" "a" "-l"]
+flags [] command "--env-get-lower-literal" args ["a"]
+flags [] command "-l" args []
+=== ["--env-get-lower-literal" "-l"]
+error at 0, command "--env-get-lower-literal": Command --env-get-lower-literal requires one or more variable names.
+=== ["--env-get-lower-literal=x"]
+flags [] command "--env-get-lower-literal=x" args []
+=== ["--env-get-lower-literal=x,y" "b"]
+flags [] command "--env-get-lower-literal=x,y" args ["b"]
+=== ["--env-get-lower-literal" "service:a"]
+flags [] command "--env-get-lower-literal" args ["service:a"]
+=== ["--env-set"]
+flags [] command "--env-set" args []
+=== ["--env-set" "a"]
+flags [] command "--env-set" args ["a"]
+=== ["--env-set" "a" "b"]
+flags [] command "--env-set" args ["a" "b"]
+=== ["--env-set" "a" "b" "c" "d"]
+flags [] command "--env-set" args ["a" "b" "c" "d"]
+=== ["--env-set" "a" "-l"]
+flags [] command "--env-set" args ["a"]
+flags [] command "-l" args []
+=== ["--env-set" "-l"]
+flags [] command "--env-set" args []
+flags [] command "-l" args []
+=== ["--env-set=x"]
+flags [] command "--env-set=x" args []
+=== ["--env-set=x,y" "b"]
+flags [] command "--env-set=x,y" args ["b"]
+=== ["--env-set" "service:a"]
+flags [] command "--env-set" args ["service:a"]
+=== ["--env-set-literal"]
+flags [] command "--env-set-literal" args []
+=== ["--env-set-literal" "a"]
+flags [] command "--env-set-literal" args ["a"]
+=== ["--env-set-literal" "a" "b"]
+flags [] command "--env-set-literal" args ["a" "b"]
+=== ["--env-set-literal" "a" "b" "c" "d"]
+flags [] command "--env-set-literal" args ["a" "b" "c" "d"]
+=== ["--env-set-literal" "a" "-l"]
+flags [] command "--env-set-literal" args ["a"]
+flags [] command "-l" args []
+=== ["--env-set-literal" "-l"]
+flags [] command "--env-set-literal" args []
+flags [] command "-l" args []
+=== ["--env-set-literal=x"]
+flags [] command "--env-set-literal=x" args []
+=== ["--env-set-literal=x,y" "b"]
+flags [] command "--env-set-literal=x,y" args ["b"]
+=== ["--env-set-literal" "service:a"]
+flags [] command "--env-set-literal" args ["service:a"]
+=== ["--env-set-lower"]
+flags [] command "--env-set-lower" args []
+=== ["--env-set-lower" "a"]
+flags [] command "--env-set-lower" args ["a"]
+=== ["--env-set-lower" "a" "b"]
+flags [] command "--env-set-lower" args ["a" "b"]
+=== ["--env-set-lower" "a" "b" "c" "d"]
+flags [] command "--env-set-lower" args ["a" "b" "c" "d"]
+=== ["--env-set-lower" "a" "-l"]
+flags [] command "--env-set-lower" args ["a"]
+flags [] command "-l" args []
+=== ["--env-set-lower" "-l"]
+flags [] command "--env-set-lower" args []
+flags [] command "-l" args []
+=== ["--env-set-lower=x"]
+flags [] command "--env-set-lower=x" args []
+=== ["--env-set-lower=x,y" "b"]
+flags [] command "--env-set-lower=x,y" args ["b"]
+=== ["--env-set-lower" "service:a"]
+flags [] command "--env-set-lower" args ["service:a"]
+=== ["--env-set-lower-literal"]
+flags [] command "--env-set-lower-literal" args []
+=== ["--env-set-lower-literal" "a"]
+flags [] command "--env-set-lower-literal" args ["a"]
+=== ["--env-set-lower-literal" "a" "b"]
+flags [] command "--env-set-lower-literal" args ["a" "b"]
+=== ["--env-set-lower-literal" "a" "b" "c" "d"]
+flags [] command "--env-set-lower-literal" args ["a" "b" "c" "d"]
+=== ["--env-set-lower-literal" "a" "-l"]
+flags [] command "--env-set-lower-literal" args ["a"]
+flags [] command "-l" args []
+=== ["--env-set-lower-literal" "-l"]
+flags [] command "--env-set-lower-literal" args []
+flags [] command "-l" args []
+=== ["--env-set-lower-literal=x"]
+flags [] command "--env-set-lower-literal=x" args []
+=== ["--env-set-lower-literal=x,y" "b"]
+flags [] command "--env-set-lower-literal=x,y" args ["b"]
+=== ["--env-set-lower-literal" "service:a"]
+flags [] command "--env-set-lower-literal" args ["service:a"]
+=== ["--follow"]
+flags ["--follow"] command "" args []
+=== ["--follow" "a"]
+error at 1, command "--follow": invalid option 'a'
+=== ["--follow" "a" "b"]
+error at 1, command "--follow": invalid option 'a'
+=== ["--follow" "a" "b" "c" "d"]
+error at 1, command "--follow": invalid option 'a'
+=== ["--follow" "a" "-l"]
+error at 1, command "--follow": invalid option 'a'
+=== ["--follow" "-l"]
+flags ["--follow"] command "-l" args []
+=== ["--follow=x"]
+error at 0, command "": Invalid option %o
+=== ["--follow=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--follow" "service:a"]
+error at 1, command "--follow": invalid option 'service:a'
+=== ["--force"]
+flags ["--force"] command "" args []
+=== ["--force" "a"]
+error at 1, command "--force": invalid option 'a'
+=== ["--force" "a" "b"]
+error at 1, command "--force": invalid option 'a'
+=== ["--force" "a" "b" "c" "d"]
+error at 1, command "--force": invalid option 'a'
+=== ["--force" "a" "-l"]
+error at 1, command "--force": invalid option 'a'
+=== ["--force" "-l"]
+flags ["--force"] command "-l" args []
+=== ["--force=x"]
+error at 0, command "": Invalid option %o
+=== ["--force=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--force" "service:a"]
+error at 1, command "--force": invalid option 'service:a'
+=== ["--gui"]
+flags ["--gui"] command "" args []
+=== ["--gui" "a"]
+error at 1, command "--gui": invalid option 'a'
+=== ["--gui" "a" "b"]
+error at 1, command "--gui": invalid option 'a'
+=== ["--gui" "a" "b" "c" "d"]
+error at 1, command "--gui": invalid option 'a'
+=== ["--gui" "a" "-l"]
+error at 1, command "--gui": invalid option 'a'
+=== ["--gui" "-l"]
+flags ["--gui"] command "-l" args []
+=== ["--gui=x"]
+error at 0, command "": Invalid option %o
+=== ["--gui=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--gui" "service:a"]
+error at 1, command "--gui": invalid option 'service:a'
+=== ["--help"]
+flags [] command "--help" args []
+=== ["--help" "a"]
+error at 1, command "--help": invalid option 'a'
+=== ["--help" "a" "b"]
+error at 1, command "--help": invalid option 'a'
+=== ["--help" "a" "b" "c" "d"]
+error at 1, command "--help": invalid option 'a'
+=== ["--help" "a" "-l"]
+error at 1, command "--help": invalid option 'a'
+=== ["--help" "-l"]
+flags [] command "--help" args ["-l"]
+=== ["--help=x"]
+error at 0, command "": Invalid option %o
+=== ["--help=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--help" "service:a"]
+error at 1, command "--help": invalid option 'service:a'
+=== ["--install"]
+flags [] command "--install" args []
+=== ["--install" "a"]
+error at 1, command "--install": invalid option 'a'
+=== ["--install" "a" "b"]
+error at 1, command "--install": invalid option 'a'
+=== ["--install" "a" "b" "c" "d"]
+error at 1, command "--install": invalid option 'a'
+=== ["--install" "a" "-l"]
+error at 1, command "--install": invalid option 'a'
+=== ["--install" "-l"]
+flags [] command "--install" args []
+flags [] command "-l" args []
+=== ["--install=x"]
+error at 0, command "": Invalid option %o
+=== ["--install=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--install" "service:a"]
+error at 1, command "--install": invalid option 'service:a'
+=== ["--list"]
+flags [] command "--list" args []
+=== ["--list" "a"]
+error at 1, command "--list": invalid option 'a'
+=== ["--list" "a" "b"]
+error at 1, command "--list": invalid option 'a'
+=== ["--list" "a" "b" "c" "d"]
+error at 1, command "--list": invalid option 'a'
+=== ["--list" "a" "-l"]
+error at 1, command "--list": invalid option 'a'
+=== ["--list" "-l"]
+flags [] command "--list" args []
+flags [] command "-l" args []
+=== ["--list=x"]
+error at 0, command "": Invalid option %o
+=== ["--list=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--list" "service:a"]
+error at 1, command "--list": invalid option 'service:a'
+=== ["--list-added"]
+flags [] command "--list-added" args []
+=== ["--list-added" "a"]
+error at 1, command "--list-added": invalid option 'a'
+=== ["--list-added" "a" "b"]
+error at 1, command "--list-added": invalid option 'a'
+=== ["--list-added" "a" "b" "c" "d"]
+error at 1, command "--list-added": invalid option 'a'
+=== ["--list-added" "a" "-l"]
+error at 1, command "--list-added": invalid option 'a'
+=== ["--list-added" "-l"]
+flags [] command "--list-added" args []
+flags [] command "-l" args []
+=== ["--list-added=x"]
+error at 0, command "": Invalid option %o
+=== ["--list-added=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--list-added" "service:a"]
+error at 1, command "--list-added": invalid option 'service:a'
+=== ["--list-builtin"]
+flags [] command "--list-builtin" args []
+=== ["--list-builtin" "a"]
+error at 1, command "--list-builtin": invalid option 'a'
+=== ["--list-builtin" "a" "b"]
+error at 1, command "--list-builtin": invalid option 'a'
+=== ["--list-builtin" "a" "b" "c" "d"]
+error at 1, command "--list-builtin": invalid option 'a'
+=== ["--list-builtin" "a" "-l"]
+error at 1, command "--list-builtin": invalid option 'a'
+=== ["--list-builtin" "-l"]
+flags [] command "--list-builtin" args []
+flags [] command "-l" args []
+=== ["--list-builtin=x"]
+error at 0, command "": Invalid option %o
+=== ["--list-builtin=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--list-builtin" "service:a"]
+error at 1, command "--list-builtin": invalid option 'service:a'
+=== ["--list-deprecated"]
+flags [] command "--list-deprecated" args []
+=== ["--list-deprecated" "a"]
+error at 1, command "--list-deprecated": invalid option 'a'
+=== ["--list-deprecated" "a" "b"]
+error at 1, command "--list-deprecated": invalid option 'a'
+=== ["--list-deprecated" "a" "b" "c" "d"]
+error at 1, command "--list-deprecated": invalid option 'a'
+=== ["--list-deprecated" "a" "-l"]
+error at 1, command "--list-deprecated": invalid option 'a'
+=== ["--list-deprecated" "-l"]
+flags [] command "--list-deprecated" args []
+flags [] command "-l" args []
+=== ["--list-deprecated=x"]
+error at 0, command "": Invalid option %o
+=== ["--list-deprecated=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--list-deprecated" "service:a"]
+error at 1, command "--list-deprecated": invalid option 'service:a'
+=== ["--list-disabled"]
+flags [] command "--list-disabled" args []
+=== ["--list-disabled" "a"]
+error at 1, command "--list-disabled": invalid option 'a'
+=== ["--list-disabled" "a" "b"]
+error at 1, command "--list-disabled": invalid option 'a'
+=== ["--list-disabled" "a" "b" "c" "d"]
+error at 1, command "--list-disabled": invalid option 'a'
+=== ["--list-disabled" "a" "-l"]
+error at 1, command "--list-disabled": invalid option 'a'
+=== ["--list-disabled" "-l"]
+flags [] command "--list-disabled" args []
+flags [] command "-l" args []
+=== ["--list-disabled=x"]
+error at 0, command "": Invalid option %o
+=== ["--list-disabled=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--list-disabled" "service:a"]
+error at 1, command "--list-disabled": invalid option 'service:a'
+=== ["--list-enabled"]
+flags [] command "--list-enabled" args []
+=== ["--list-enabled" "a"]
+error at 1, command "--list-enabled": invalid option 'a'
+=== ["--list-enabled" "a" "b"]
+error at 1, command "--list-enabled": invalid option 'a'
+=== ["--list-enabled" "a" "b" "c" "d"]
+error at 1, command "--list-enabled": invalid option 'a'
+=== ["--list-enabled" "a" "-l"]
+error at 1, command "--list-enabled": invalid option 'a'
+=== ["--list-enabled" "-l"]
+flags [] command "--list-enabled" args []
+flags [] command "-l" args []
+=== ["--list-enabled=x"]
+error at 0, command "": Invalid option %o
+=== ["--list-enabled=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--list-enabled" "service:a"]
+error at 1, command "--list-enabled": invalid option 'service:a'
+=== ["--list-nondeprecated"]
+flags [] command "--list-nondeprecated" args []
+=== ["--list-nondeprecated" "a"]
+error at 1, command "--list-nondeprecated": invalid option 'a'
+=== ["--list-nondeprecated" "a" "b"]
+error at 1, command "--list-nondeprecated": invalid option 'a'
+=== ["--list-nondeprecated" "a" "b" "c" "d"]
+error at 1, command "--list-nondeprecated": invalid option 'a'
+=== ["--list-nondeprecated" "a" "-l"]
+error at 1, command "--list-nondeprecated": invalid option 'a'
+=== ["--list-nondeprecated" "-l"]
+flags [] command "--list-nondeprecated" args []
+flags [] command "-l" args []
+=== ["--list-nondeprecated=x"]
+error at 0, command "": Invalid option %o
+=== ["--list-nondeprecated=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--list-nondeprecated" "service:a"]
+error at 1, command "--list-nondeprecated": invalid option 'service:a'
+=== ["--list-referenced"]
+flags [] command "--list-referenced" args []
+=== ["--list-referenced" "a"]
+error at 1, command "--list-referenced": invalid option 'a'
+=== ["--list-referenced" "a" "b"]
+error at 1, command "--list-referenced": invalid option 'a'
+=== ["--list-referenced" "a" "b" "c" "d"]
+error at 1, command "--list-referenced": invalid option 'a'
+=== ["--list-referenced" "a" "-l"]
+error at 1, command "--list-referenced": invalid option 'a'
+=== ["--list-referenced" "-l"]
+flags [] command "--list-referenced" args []
+flags [] command "-l" args []
+=== ["--list-referenced=x"]
+error at 0, command "": Invalid option %o
+=== ["--list-referenced=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--list-referenced" "service:a"]
+error at 1, command "--list-referenced": invalid option 'service:a'
+=== ["--logs"]
+error at 0, command "--logs": Command --logs requires a container name.
+=== ["--logs" "a"]
+flags [] command "--logs" args ["a"]
+=== ["--logs" "a" "b"]
+error at 2, command "--logs": invalid option 'b'
+=== ["--logs" "a" "b" "c" "d"]
+error at 2, command "--logs": invalid option 'b'
+=== ["--logs" "a" "-l"]
+flags [] command "--logs" args ["a"]
+flags [] command "-l" args []
+=== ["--logs" "-l"]
+error at 0, command "--logs": Command --logs requires a container name.
+=== ["--logs=x"]
+error at 0, command "": Invalid option %o
+=== ["--logs=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--logs" "service:a"]
+error at 1, command "--logs": %c doesn't support filters.
+=== ["--man"]
+error at 0, command "--man": Command --man requires an argument.
+=== ["--man" "a"]
+flags [] command "--man" args ["a"]
+=== ["--man" "a" "b"]
+error at 2, command "--man": invalid option 'b'
+=== ["--man" "a" "b" "c" "d"]
+error at 2, command "--man": invalid option 'b'
+=== ["--man" "a" "-l"]
+flags [] command "--man" args ["a"]
+flags [] command "-l" args []
+=== ["--man" "-l"]
+error at 0, command "--man": Command --man requires an argument.
+=== ["--man=x"]
+error at 0, command "": Invalid option %o
+=== ["--man=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--man" "service:a"]
+flags [] command "--man" args ["service:a"]
+=== ["--menu"]
+flags [] command "--menu" args []
+=== ["--menu" "a"]
+error at 1, command "--menu": Invalid option %o
+=== ["--menu" "a" "b"]
+error at 1, command "--menu": Invalid option %o
+=== ["--menu" "a" "b" "c" "d"]
+error at 1, command "--menu": Invalid option %o
+=== ["--menu" "a" "-l"]
+error at 1, command "--menu": Invalid option %o
+=== ["--menu" "-l"]
+flags [] command "--menu" args []
+flags [] command "-l" args []
+=== ["--menu=x"]
+error at 0, command "": Invalid option %o
+=== ["--menu=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--menu" "service:a"]
+error at 1, command "--menu": Invalid option %o
+=== ["--menu-app-select"]
+error at 0, command "": Invalid option %o
+=== ["--menu-app-select" "a"]
+error at 0, command "": Invalid option %o
+=== ["--menu-app-select" "a" "b"]
+error at 0, command "": Invalid option %o
+=== ["--menu-app-select" "a" "b" "c" "d"]
+error at 0, command "": Invalid option %o
+=== ["--menu-app-select" "a" "-l"]
+error at 0, command "": Invalid option %o
+=== ["--menu-app-select" "-l"]
+error at 0, command "": Invalid option %o
+=== ["--menu-app-select=x"]
+error at 0, command "": Invalid option %o
+=== ["--menu-app-select=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--menu-app-select" "service:a"]
+error at 0, command "": Invalid option %o
+=== ["--menu-config-app-select"]
+error at 0, command "": Invalid option %o
+=== ["--menu-config-app-select" "a"]
+error at 0, command "": Invalid option %o
+=== ["--menu-config-app-select" "a" "b"]
+error at 0, command "": Invalid option %o
+=== ["--menu-config-app-select" "a" "b" "c" "d"]
+error at 0, command "": Invalid option %o
+=== ["--menu-config-app-select" "a" "-l"]
+error at 0, command "": Invalid option %o
+=== ["--menu-config-app-select" "-l"]
+error at 0, command "": Invalid option %o
+=== ["--menu-config-app-select=x"]
+error at 0, command "": Invalid option %o
+=== ["--menu-config-app-select=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--menu-config-app-select" "service:a"]
+error at 0, command "": Invalid option %o
+=== ["--no-deps"]
+flags ["--no-deps"] command "" args []
+=== ["--no-deps" "a"]
+error at 1, command "--no-deps": invalid option 'a'
+=== ["--no-deps" "a" "b"]
+error at 1, command "--no-deps": invalid option 'a'
+=== ["--no-deps" "a" "b" "c" "d"]
+error at 1, command "--no-deps": invalid option 'a'
+=== ["--no-deps" "a" "-l"]
+error at 1, command "--no-deps": invalid option 'a'
+=== ["--no-deps" "-l"]
+flags ["--no-deps"] command "-l" args []
+=== ["--no-deps=x"]
+error at 0, command "": Invalid option %o
+=== ["--no-deps=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--no-deps" "service:a"]
+error at 1, command "--no-deps": invalid option 'service:a'
+=== ["--print-templates-version"]
+error at 0, command "": Invalid option %o
+=== ["--print-templates-version" "a"]
+error at 0, command "": Invalid option %o
+=== ["--print-templates-version" "a" "b"]
+error at 0, command "": Invalid option %o
+=== ["--print-templates-version" "a" "b" "c" "d"]
+error at 0, command "": Invalid option %o
+=== ["--print-templates-version" "a" "-l"]
+error at 0, command "": Invalid option %o
+=== ["--print-templates-version" "-l"]
+error at 0, command "": Invalid option %o
+=== ["--print-templates-version=x"]
+error at 0, command "": Invalid option %o
+=== ["--print-templates-version=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--print-templates-version" "service:a"]
+error at 0, command "": Invalid option %o
+=== ["--print-version"]
+error at 0, command "": Invalid option %o
+=== ["--print-version" "a"]
+error at 0, command "": Invalid option %o
+=== ["--print-version" "a" "b"]
+error at 0, command "": Invalid option %o
+=== ["--print-version" "a" "b" "c" "d"]
+error at 0, command "": Invalid option %o
+=== ["--print-version" "a" "-l"]
+error at 0, command "": Invalid option %o
+=== ["--print-version" "-l"]
+error at 0, command "": Invalid option %o
+=== ["--print-version=x"]
+error at 0, command "": Invalid option %o
+=== ["--print-version=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--print-version" "service:a"]
+error at 0, command "": Invalid option %o
+=== ["--prune"]
+flags [] command "--prune" args []
+=== ["--prune" "a"]
+error at 1, command "--prune": invalid option 'a'
+=== ["--prune" "a" "b"]
+error at 1, command "--prune": invalid option 'a'
+=== ["--prune" "a" "b" "c" "d"]
+error at 1, command "--prune": invalid option 'a'
+=== ["--prune" "a" "-l"]
+error at 1, command "--prune": invalid option 'a'
+=== ["--prune" "-l"]
+flags [] command "--prune" args []
+flags [] command "-l" args []
+=== ["--prune=x"]
+error at 0, command "": Invalid option %o
+=== ["--prune=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--prune" "service:a"]
+error at 1, command "--prune": invalid option 'service:a'
+=== ["--remove"]
+flags [] command "--remove" args []
+=== ["--remove" "a"]
+flags [] command "--remove" args ["a"]
+=== ["--remove" "a" "b"]
+flags [] command "--remove" args ["a" "b"]
+=== ["--remove" "a" "b" "c" "d"]
+flags [] command "--remove" args ["a" "b" "c" "d"]
+=== ["--remove" "a" "-l"]
+flags [] command "--remove" args ["a"]
+flags [] command "-l" args []
+=== ["--remove" "-l"]
+flags [] command "--remove" args []
+flags [] command "-l" args []
+=== ["--remove=x"]
+error at 0, command "": Invalid option %o
+=== ["--remove=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--remove" "service:a"]
+error at 1, command "--remove": %c doesn't support filters.
+=== ["--reset"]
+flags [] command "--reset" args []
+=== ["--reset" "a"]
+error at 1, command "--reset": invalid option 'a'
+=== ["--reset" "a" "b"]
+error at 1, command "--reset": invalid option 'a'
+=== ["--reset" "a" "b" "c" "d"]
+error at 1, command "--reset": invalid option 'a'
+=== ["--reset" "a" "-l"]
+error at 1, command "--reset": invalid option 'a'
+=== ["--reset" "-l"]
+flags [] command "--reset" args []
+flags [] command "-l" args []
+=== ["--reset=x"]
+error at 0, command "": Invalid option %o
+=== ["--reset=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--reset" "service:a"]
+error at 1, command "--reset": invalid option 'service:a'
+=== ["--restart"]
+error at 0, command "--restart": Command --restart requires at least one container name.
+=== ["--restart" "a"]
+flags [] command "--restart" args ["a"]
+=== ["--restart" "a" "b"]
+flags [] command "--restart" args ["a" "b"]
+=== ["--restart" "a" "b" "c" "d"]
+flags [] command "--restart" args ["a" "b" "c" "d"]
+=== ["--restart" "a" "-l"]
+flags [] command "--restart" args ["a"]
+flags [] command "-l" args []
+=== ["--restart" "-l"]
+error at 0, command "--restart": Command --restart requires at least one container name.
+=== ["--restart=x"]
+error at 0, command "": Invalid option %o
+=== ["--restart=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--restart" "service:a"]
+error at 1, command "--restart": %c doesn't support filters.
+=== ["--restart-all"]
+flags [] command "--restart-all" args []
+=== ["--restart-all" "a"]
+error at 1, command "--restart-all": invalid option 'a'
+=== ["--restart-all" "a" "b"]
+error at 1, command "--restart-all": invalid option 'a'
+=== ["--restart-all" "a" "b" "c" "d"]
+error at 1, command "--restart-all": invalid option 'a'
+=== ["--restart-all" "a" "-l"]
+error at 1, command "--restart-all": invalid option 'a'
+=== ["--restart-all" "-l"]
+flags [] command "--restart-all" args []
+flags [] command "-l" args []
+=== ["--restart-all=x"]
+error at 0, command "": Invalid option %o
+=== ["--restart-all=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--restart-all" "service:a"]
+error at 1, command "--restart-all": invalid option 'service:a'
+=== ["--restart-started"]
+flags [] command "--restart-started" args []
+=== ["--restart-started" "a"]
+error at 1, command "--restart-started": invalid option 'a'
+=== ["--restart-started" "a" "b"]
+error at 1, command "--restart-started": invalid option 'a'
+=== ["--restart-started" "a" "b" "c" "d"]
+error at 1, command "--restart-started": invalid option 'a'
+=== ["--restart-started" "a" "-l"]
+error at 1, command "--restart-started": invalid option 'a'
+=== ["--restart-started" "-l"]
+flags [] command "--restart-started" args []
+flags [] command "-l" args []
+=== ["--restart-started=x"]
+error at 0, command "": Invalid option %o
+=== ["--restart-started=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--restart-started" "service:a"]
+error at 1, command "--restart-started": invalid option 'service:a'
+=== ["--select"]
+flags [] command "--select" args []
+=== ["--select" "a"]
+flags [] command "--select" args ["a"]
+=== ["--select" "a" "b"]
+error at 2, command "--select": invalid option 'b'
+=== ["--select" "a" "b" "c" "d"]
+error at 2, command "--select": invalid option 'b'
+=== ["--select" "a" "-l"]
+flags [] command "--select" args ["a"]
+flags [] command "-l" args []
+=== ["--select" "-l"]
+flags [] command "--select" args []
+flags [] command "-l" args []
+=== ["--select=x"]
+error at 0, command "": Invalid option %o
+=== ["--select=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--select" "service:a"]
+flags [] command "--select" args ["service:a"]
+=== ["--server"]
+flags [] command "--server" args []
+=== ["--server" "a"]
+error at 1, command "--server": Invalid option %o
+=== ["--server" "a" "b"]
+error at 1, command "--server": Invalid option %o
+=== ["--server" "a" "b" "c" "d"]
+error at 1, command "--server": Invalid option %o
+=== ["--server" "a" "-l"]
+error at 1, command "--server": Invalid option %o
+=== ["--server" "-l"]
+flags [] command "--server" args []
+flags [] command "-l" args []
+=== ["--server=x"]
+error at 0, command "": Invalid option %o
+=== ["--server=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--server" "service:a"]
+error at 1, command "--server": Invalid option %o
+=== ["--server-daemon"]
+flags [] command "--server-daemon" args []
+=== ["--server-daemon" "a"]
+flags [] command "--server-daemon" args ["a"]
+=== ["--server-daemon" "a" "b"]
+flags [] command "--server-daemon" args ["a" "b"]
+=== ["--server-daemon" "a" "b" "c" "d"]
+flags [] command "--server-daemon" args ["a" "b" "c" "d"]
+=== ["--server-daemon" "a" "-l"]
+flags [] command "--server-daemon" args ["a" "-l"]
+=== ["--server-daemon" "-l"]
+flags [] command "--server-daemon" args ["-l"]
+=== ["--server-daemon=x"]
+error at 0, command "": Invalid option %o
+=== ["--server-daemon=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--server-daemon" "service:a"]
+flags [] command "--server-daemon" args ["service:a"]
+=== ["--setcap"]
+flags [] command "--setcap" args []
+=== ["--setcap" "a"]
+error at 1, command "--setcap": invalid option 'a'
+=== ["--setcap" "a" "b"]
+error at 1, command "--setcap": invalid option 'a'
+=== ["--setcap" "a" "b" "c" "d"]
+error at 1, command "--setcap": invalid option 'a'
+=== ["--setcap" "a" "-l"]
+error at 1, command "--setcap": invalid option 'a'
+=== ["--setcap" "-l"]
+flags [] command "--setcap" args []
+flags [] command "-l" args []
+=== ["--setcap=x"]
+error at 0, command "": Invalid option %o
+=== ["--setcap=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--setcap" "service:a"]
+error at 1, command "--setcap": invalid option 'service:a'
+=== ["--show-config"]
+flags [] command "--show-config" args []
+=== ["--show-config" "a"]
+error at 1, command "--show-config": invalid option 'a'
+=== ["--show-config" "a" "b"]
+error at 1, command "--show-config": invalid option 'a'
+=== ["--show-config" "a" "b" "c" "d"]
+error at 1, command "--show-config": invalid option 'a'
+=== ["--show-config" "a" "-l"]
+error at 1, command "--show-config": invalid option 'a'
+=== ["--show-config" "-l"]
+flags [] command "--show-config" args []
+flags [] command "-l" args []
+=== ["--show-config=x"]
+error at 0, command "": Invalid option %o
+=== ["--show-config=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--show-config" "service:a"]
+error at 1, command "--show-config": invalid option 'service:a'
+=== ["--start"]
+error at 0, command "--start": Command --start requires at least one container name.
+=== ["--start" "a"]
+flags [] command "--start" args ["a"]
+=== ["--start" "a" "b"]
+flags [] command "--start" args ["a" "b"]
+=== ["--start" "a" "b" "c" "d"]
+flags [] command "--start" args ["a" "b" "c" "d"]
+=== ["--start" "a" "-l"]
+flags [] command "--start" args ["a"]
+flags [] command "-l" args []
+=== ["--start" "-l"]
+error at 0, command "--start": Command --start requires at least one container name.
+=== ["--start=x"]
+error at 0, command "": Invalid option %o
+=== ["--start=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--start" "service:a"]
+error at 1, command "--start": %c doesn't support filters.
+=== ["--start-all"]
+flags [] command "--start-all" args []
+=== ["--start-all" "a"]
+error at 1, command "--start-all": invalid option 'a'
+=== ["--start-all" "a" "b"]
+error at 1, command "--start-all": invalid option 'a'
+=== ["--start-all" "a" "b" "c" "d"]
+error at 1, command "--start-all": invalid option 'a'
+=== ["--start-all" "a" "-l"]
+error at 1, command "--start-all": invalid option 'a'
+=== ["--start-all" "-l"]
+flags [] command "--start-all" args []
+flags [] command "-l" args []
+=== ["--start-all=x"]
+error at 0, command "": Invalid option %o
+=== ["--start-all=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--start-all" "service:a"]
+error at 1, command "--start-all": invalid option 'service:a'
+=== ["--start-edit-app"]
+error at 0, command "--start-edit-app": Command --start-edit-app requires an argument.
+=== ["--start-edit-app" "a"]
+flags [] command "--start-edit-app" args ["a"]
+=== ["--start-edit-app" "a" "b"]
+error at 2, command "--start-edit-app": invalid option 'b'
+=== ["--start-edit-app" "a" "b" "c" "d"]
+error at 2, command "--start-edit-app": invalid option 'b'
+=== ["--start-edit-app" "a" "-l"]
+flags [] command "--start-edit-app" args ["a"]
+flags [] command "-l" args []
+=== ["--start-edit-app" "-l"]
+error at 0, command "--start-edit-app": Command --start-edit-app requires an argument.
+=== ["--start-edit-app=x"]
+error at 0, command "": Invalid option %o
+=== ["--start-edit-app=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--start-edit-app" "service:a"]
+flags [] command "--start-edit-app" args ["service:a"]
+=== ["--start-edit-global"]
+flags [] command "--start-edit-global" args []
+=== ["--start-edit-global" "a"]
+error at 1, command "--start-edit-global": invalid option 'a'
+=== ["--start-edit-global" "a" "b"]
+error at 1, command "--start-edit-global": invalid option 'a'
+=== ["--start-edit-global" "a" "b" "c" "d"]
+error at 1, command "--start-edit-global": invalid option 'a'
+=== ["--start-edit-global" "a" "-l"]
+error at 1, command "--start-edit-global": invalid option 'a'
+=== ["--start-edit-global" "-l"]
+flags [] command "--start-edit-global" args []
+flags [] command "-l" args []
+=== ["--start-edit-global=x"]
+error at 0, command "": Invalid option %o
+=== ["--start-edit-global=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--start-edit-global" "service:a"]
+error at 1, command "--start-edit-global": invalid option 'service:a'
+=== ["--start-stopped"]
+flags [] command "--start-stopped" args []
+=== ["--start-stopped" "a"]
+error at 1, command "--start-stopped": invalid option 'a'
+=== ["--start-stopped" "a" "b"]
+error at 1, command "--start-stopped": invalid option 'a'
+=== ["--start-stopped" "a" "b" "c" "d"]
+error at 1, command "--start-stopped": invalid option 'a'
+=== ["--start-stopped" "a" "-l"]
+error at 1, command "--start-stopped": invalid option 'a'
+=== ["--start-stopped" "-l"]
+flags [] command "--start-stopped" args []
+flags [] command "-l" args []
+=== ["--start-stopped=x"]
+error at 0, command "": Invalid option %o
+=== ["--start-stopped=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--start-stopped" "service:a"]
+error at 1, command "--start-stopped": invalid option 'service:a'
+=== ["--status"]
+error at 0, command "--status": Command --status requires one or more application names.
+=== ["--status" "a"]
+flags [] command "--status" args ["a"]
+=== ["--status" "a" "b"]
+flags [] command "--status" args ["a" "b"]
+=== ["--status" "a" "b" "c" "d"]
+flags [] command "--status" args ["a" "b" "c" "d"]
+=== ["--status" "a" "-l"]
+flags [] command "--status" args ["a"]
+flags [] command "-l" args []
+=== ["--status" "-l"]
+error at 0, command "--status": Command --status requires one or more application names.
+=== ["--status=x"]
+error at 0, command "": Invalid option %o
+=== ["--status=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--status" "service:a"]
+error at 1, command "--status": %c doesn't support filters.
+=== ["--status-disable"]
+error at 0, command "--status-disable": Command --status-disable requires one or more application names.
+=== ["--status-disable" "a"]
+flags [] command "--status-disable" args ["a"]
+=== ["--status-disable" "a" "b"]
+flags [] command "--status-disable" args ["a" "b"]
+=== ["--status-disable" "a" "b" "c" "d"]
+flags [] command "--status-disable" args ["a" "b" "c" "d"]
+=== ["--status-disable" "a" "-l"]
+flags [] command "--status-disable" args ["a"]
+flags [] command "-l" args []
+=== ["--status-disable" "-l"]
+error at 0, command "--status-disable": Command --status-disable requires one or more application names.
+=== ["--status-disable=x"]
+error at 0, command "": Invalid option %o
+=== ["--status-disable=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--status-disable" "service:a"]
+error at 1, command "--status-disable": %c doesn't support filters.
+=== ["--status-enable"]
+error at 0, command "--status-enable": Command --status-enable requires one or more application names.
+=== ["--status-enable" "a"]
+flags [] command "--status-enable" args ["a"]
+=== ["--status-enable" "a" "b"]
+flags [] command "--status-enable" args ["a" "b"]
+=== ["--status-enable" "a" "b" "c" "d"]
+flags [] command "--status-enable" args ["a" "b" "c" "d"]
+=== ["--status-enable" "a" "-l"]
+flags [] command "--status-enable" args ["a"]
+flags [] command "-l" args []
+=== ["--status-enable" "-l"]
+error at 0, command "--status-enable": Command --status-enable requires one or more application names.
+=== ["--status-enable=x"]
+error at 0, command "": Invalid option %o
+=== ["--status-enable=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--status-enable" "service:a"]
+error at 1, command "--status-enable": %c doesn't support filters.
+=== ["--stop"]
+error at 0, command "--stop": Command --stop requires at least one container name.
+=== ["--stop" "a"]
+flags [] command "--stop" args ["a"]
+=== ["--stop" "a" "b"]
+flags [] command "--stop" args ["a" "b"]
+=== ["--stop" "a" "b" "c" "d"]
+flags [] command "--stop" args ["a" "b" "c" "d"]
+=== ["--stop" "a" "-l"]
+flags [] command "--stop" args ["a"]
+flags [] command "-l" args []
+=== ["--stop" "-l"]
+error at 0, command "--stop": Command --stop requires at least one container name.
+=== ["--stop=x"]
+error at 0, command "": Invalid option %o
+=== ["--stop=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--stop" "service:a"]
+error at 1, command "--stop": %c doesn't support filters.
+=== ["--stop-all"]
+flags [] command "--stop-all" args []
+=== ["--stop-all" "a"]
+error at 1, command "--stop-all": invalid option 'a'
+=== ["--stop-all" "a" "b"]
+error at 1, command "--stop-all": invalid option 'a'
+=== ["--stop-all" "a" "b" "c" "d"]
+error at 1, command "--stop-all": invalid option 'a'
+=== ["--stop-all" "a" "-l"]
+error at 1, command "--stop-all": invalid option 'a'
+=== ["--stop-all" "-l"]
+flags [] command "--stop-all" args []
+flags [] command "-l" args []
+=== ["--stop-all=x"]
+error at 0, command "": Invalid option %o
+=== ["--stop-all=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--stop-all" "service:a"]
+error at 1, command "--stop-all": invalid option 'service:a'
+=== ["--stop-started"]
+flags [] command "--stop-started" args []
+=== ["--stop-started" "a"]
+error at 1, command "--stop-started": invalid option 'a'
+=== ["--stop-started" "a" "b"]
+error at 1, command "--stop-started": invalid option 'a'
+=== ["--stop-started" "a" "b" "c" "d"]
+error at 1, command "--stop-started": invalid option 'a'
+=== ["--stop-started" "a" "-l"]
+error at 1, command "--stop-started": invalid option 'a'
+=== ["--stop-started" "-l"]
+flags [] command "--stop-started" args []
+flags [] command "-l" args []
+=== ["--stop-started=x"]
+error at 0, command "": Invalid option %o
+=== ["--stop-started=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--stop-started" "service:a"]
+error at 1, command "--stop-started": invalid option 'service:a'
+=== ["--sysinfo"]
+flags [] command "--sysinfo" args []
+=== ["--sysinfo" "a"]
+error at 1, command "--sysinfo": invalid option 'a'
+=== ["--sysinfo" "a" "b"]
+error at 1, command "--sysinfo": invalid option 'a'
+=== ["--sysinfo" "a" "b" "c" "d"]
+error at 1, command "--sysinfo": invalid option 'a'
+=== ["--sysinfo" "a" "-l"]
+error at 1, command "--sysinfo": invalid option 'a'
+=== ["--sysinfo" "-l"]
+flags [] command "--sysinfo" args []
+flags [] command "-l" args []
+=== ["--sysinfo=x"]
+error at 0, command "": Invalid option %o
+=== ["--sysinfo=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--sysinfo" "service:a"]
+error at 1, command "--sysinfo": invalid option 'service:a'
+=== ["--test"]
+error at 0, command "--test": Command --test requires an argument.
+=== ["--test" "a"]
+flags [] command "--test" args ["a"]
+=== ["--test" "a" "b"]
+error at 2, command "--test": invalid option 'b'
+=== ["--test" "a" "b" "c" "d"]
+error at 2, command "--test": invalid option 'b'
+=== ["--test" "a" "-l"]
+flags [] command "--test" args ["a"]
+flags [] command "-l" args []
+=== ["--test" "-l"]
+error at 0, command "--test": Command --test requires an argument.
+=== ["--test=x"]
+error at 0, command "": Invalid option %o
+=== ["--test=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--test" "service:a"]
+flags [] command "--test" args ["service:a"]
+=== ["--theme"]
+flags [] command "--theme" args []
+=== ["--theme" "a"]
+flags [] command "--theme" args ["a"]
+=== ["--theme" "a" "b"]
+flags [] command "--theme" args ["a" "b"]
+=== ["--theme" "a" "b" "c" "d"]
+error at 3, command "--theme": invalid option 'c'
+=== ["--theme" "a" "-l"]
+flags [] command "--theme" args ["a"]
+flags [] command "-l" args []
+=== ["--theme" "-l"]
+flags [] command "--theme" args []
+flags [] command "-l" args []
+=== ["--theme=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme" "service:a"]
+flags [] command "--theme" args ["service:a"]
+=== ["--theme-ansi-override"]
+flags [] command "--theme-ansi-override" args []
+=== ["--theme-ansi-override" "a"]
+flags [] command "--theme-ansi-override" args ["a"]
+=== ["--theme-ansi-override" "a" "b"]
+flags [] command "--theme-ansi-override" args ["a" "b"]
+=== ["--theme-ansi-override" "a" "b" "c" "d"]
+error at 3, command "--theme-ansi-override": invalid option 'c'
+=== ["--theme-ansi-override" "a" "-l"]
+flags [] command "--theme-ansi-override" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-ansi-override" "-l"]
+flags [] command "--theme-ansi-override" args []
+flags [] command "-l" args []
+=== ["--theme-ansi-override=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-ansi-override=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-ansi-override" "service:a"]
+flags [] command "--theme-ansi-override" args ["service:a"]
+=== ["--theme-border"]
+flags [] command "--theme-border" args []
+=== ["--theme-border" "a"]
+flags [] command "--theme-border" args ["a"]
+=== ["--theme-border" "a" "b"]
+error at 2, command "--theme-border": invalid option 'b'
+=== ["--theme-border" "a" "b" "c" "d"]
+error at 2, command "--theme-border": invalid option 'b'
+=== ["--theme-border" "a" "-l"]
+flags [] command "--theme-border" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-border" "-l"]
+flags [] command "--theme-border" args []
+flags [] command "-l" args []
+=== ["--theme-border=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-border=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-border" "service:a"]
+flags [] command "--theme-border" args ["service:a"]
+=== ["--theme-border-color"]
+flags [] command "--theme-border-color" args []
+=== ["--theme-border-color" "a"]
+flags [] command "--theme-border-color" args ["a"]
+=== ["--theme-border-color" "a" "b"]
+flags [] command "--theme-border-color" args ["a" "b"]
+=== ["--theme-border-color" "a" "b" "c" "d"]
+error at 3, command "--theme-border-color": invalid option 'c'
+=== ["--theme-border-color" "a" "-l"]
+flags [] command "--theme-border-color" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-border-color" "-l"]
+flags [] command "--theme-border-color" args []
+flags [] command "-l" args []
+=== ["--theme-border-color=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-border-color=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-border-color" "service:a"]
+flags [] command "--theme-border-color" args ["service:a"]
+=== ["--theme-borders"]
+flags [] command "--theme-borders" args []
+=== ["--theme-borders" "a"]
+flags [] command "--theme-borders" args ["a"]
+=== ["--theme-borders" "a" "b"]
+error at 2, command "--theme-borders": invalid option 'b'
+=== ["--theme-borders" "a" "b" "c" "d"]
+error at 2, command "--theme-borders": invalid option 'b'
+=== ["--theme-borders" "a" "-l"]
+flags [] command "--theme-borders" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-borders" "-l"]
+flags [] command "--theme-borders" args []
+flags [] command "-l" args []
+=== ["--theme-borders=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-borders=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-borders" "service:a"]
+flags [] command "--theme-borders" args ["service:a"]
+=== ["--theme-checkbox-brackets"]
+flags [] command "--theme-checkbox-brackets" args []
+=== ["--theme-checkbox-brackets" "a"]
+flags [] command "--theme-checkbox-brackets" args ["a"]
+=== ["--theme-checkbox-brackets" "a" "b"]
+flags [] command "--theme-checkbox-brackets" args ["a" "b"]
+=== ["--theme-checkbox-brackets" "a" "b" "c" "d"]
+error at 3, command "--theme-checkbox-brackets": invalid option 'c'
+=== ["--theme-checkbox-brackets" "a" "-l"]
+flags [] command "--theme-checkbox-brackets" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-checkbox-brackets" "-l"]
+flags [] command "--theme-checkbox-brackets" args []
+flags [] command "-l" args []
+=== ["--theme-checkbox-brackets=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-checkbox-brackets=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-checkbox-brackets" "service:a"]
+flags [] command "--theme-checkbox-brackets" args ["service:a"]
+=== ["--theme-dialog-title"]
+flags [] command "--theme-dialog-title" args []
+=== ["--theme-dialog-title" "a"]
+flags [] command "--theme-dialog-title" args ["a"]
+=== ["--theme-dialog-title" "a" "b"]
+flags [] command "--theme-dialog-title" args ["a" "b"]
+=== ["--theme-dialog-title" "a" "b" "c" "d"]
+error at 3, command "--theme-dialog-title": invalid option 'c'
+=== ["--theme-dialog-title" "a" "-l"]
+flags [] command "--theme-dialog-title" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-dialog-title" "-l"]
+flags [] command "--theme-dialog-title" args []
+flags [] command "-l" args []
+=== ["--theme-dialog-title=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-dialog-title=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-dialog-title" "service:a"]
+flags [] command "--theme-dialog-title" args ["service:a"]
+=== ["--theme-extract"]
+error at 0, command "--theme-extract": Command --theme-extract requires a theme name.
+=== ["--theme-extract" "a"]
+flags [] command "--theme-extract" args ["a"]
+=== ["--theme-extract" "a" "b"]
+flags [] command "--theme-extract" args ["a" "b"]
+=== ["--theme-extract" "a" "b" "c" "d"]
+error at 4, command "--theme-extract": invalid option 'd'
+=== ["--theme-extract" "a" "-l"]
+flags [] command "--theme-extract" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-extract" "-l"]
+error at 0, command "--theme-extract": Command --theme-extract requires a theme name.
+=== ["--theme-extract=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-extract=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-extract" "service:a"]
+flags [] command "--theme-extract" args ["service:a"]
+=== ["--theme-extract-all"]
+flags [] command "--theme-extract-all" args []
+=== ["--theme-extract-all" "a"]
+flags [] command "--theme-extract-all" args ["a"]
+=== ["--theme-extract-all" "a" "b"]
+error at 2, command "--theme-extract-all": invalid option 'b'
+=== ["--theme-extract-all" "a" "b" "c" "d"]
+error at 2, command "--theme-extract-all": invalid option 'b'
+=== ["--theme-extract-all" "a" "-l"]
+flags [] command "--theme-extract-all" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-extract-all" "-l"]
+flags [] command "--theme-extract-all" args []
+flags [] command "-l" args []
+=== ["--theme-extract-all=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-extract-all=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-extract-all" "service:a"]
+flags [] command "--theme-extract-all" args ["service:a"]
+=== ["--theme-hyperlinks"]
+flags [] command "--theme-hyperlinks" args []
+=== ["--theme-hyperlinks" "a"]
+flags [] command "--theme-hyperlinks" args ["a"]
+=== ["--theme-hyperlinks" "a" "b"]
+flags [] command "--theme-hyperlinks" args ["a" "b"]
+=== ["--theme-hyperlinks" "a" "b" "c" "d"]
+error at 3, command "--theme-hyperlinks": invalid option 'c'
+=== ["--theme-hyperlinks" "a" "-l"]
+flags [] command "--theme-hyperlinks" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-hyperlinks" "-l"]
+flags [] command "--theme-hyperlinks" args []
+flags [] command "-l" args []
+=== ["--theme-hyperlinks=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-hyperlinks=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-hyperlinks" "service:a"]
+flags [] command "--theme-hyperlinks" args ["service:a"]
+=== ["--theme-large-buttons"]
+flags [] command "--theme-large-buttons" args []
+=== ["--theme-large-buttons" "a"]
+flags [] command "--theme-large-buttons" args ["a"]
+=== ["--theme-large-buttons" "a" "b"]
+error at 2, command "--theme-large-buttons": invalid option 'b'
+=== ["--theme-large-buttons" "a" "b" "c" "d"]
+error at 2, command "--theme-large-buttons": invalid option 'b'
+=== ["--theme-large-buttons" "a" "-l"]
+flags [] command "--theme-large-buttons" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-large-buttons" "-l"]
+flags [] command "--theme-large-buttons" args []
+flags [] command "-l" args []
+=== ["--theme-large-buttons=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-large-buttons=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-large-buttons" "service:a"]
+flags [] command "--theme-large-buttons" args ["service:a"]
+=== ["--theme-large-titlebars"]
+flags [] command "--theme-large-titlebars" args []
+=== ["--theme-large-titlebars" "a"]
+flags [] command "--theme-large-titlebars" args ["a"]
+=== ["--theme-large-titlebars" "a" "b"]
+error at 2, command "--theme-large-titlebars": invalid option 'b'
+=== ["--theme-large-titlebars" "a" "b" "c" "d"]
+error at 2, command "--theme-large-titlebars": invalid option 'b'
+=== ["--theme-large-titlebars" "a" "-l"]
+flags [] command "--theme-large-titlebars" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-large-titlebars" "-l"]
+flags [] command "--theme-large-titlebars" args []
+flags [] command "-l" args []
+=== ["--theme-large-titlebars=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-large-titlebars=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-large-titlebars" "service:a"]
+flags [] command "--theme-large-titlebars" args ["service:a"]
+=== ["--theme-line"]
+flags [] command "--theme-line" args []
+=== ["--theme-line" "a"]
+flags [] command "--theme-line" args ["a"]
+=== ["--theme-line" "a" "b"]
+error at 2, command "--theme-line": invalid option 'b'
+=== ["--theme-line" "a" "b" "c" "d"]
+error at 2, command "--theme-line": invalid option 'b'
+=== ["--theme-line" "a" "-l"]
+flags [] command "--theme-line" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-line" "-l"]
+flags [] command "--theme-line" args []
+flags [] command "-l" args []
+=== ["--theme-line=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-line=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-line" "service:a"]
+flags [] command "--theme-line" args ["service:a"]
+=== ["--theme-lines"]
+flags [] command "--theme-lines" args []
+=== ["--theme-lines" "a"]
+flags [] command "--theme-lines" args ["a"]
+=== ["--theme-lines" "a" "b"]
+error at 2, command "--theme-lines": invalid option 'b'
+=== ["--theme-lines" "a" "b" "c" "d"]
+error at 2, command "--theme-lines": invalid option 'b'
+=== ["--theme-lines" "a" "-l"]
+flags [] command "--theme-lines" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-lines" "-l"]
+flags [] command "--theme-lines" args []
+flags [] command "-l" args []
+=== ["--theme-lines=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-lines=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-lines" "service:a"]
+flags [] command "--theme-lines" args ["service:a"]
+=== ["--theme-list"]
+flags [] command "--theme-list" args []
+=== ["--theme-list" "a"]
+error at 1, command "--theme-list": invalid option 'a'
+=== ["--theme-list" "a" "b"]
+error at 1, command "--theme-list": invalid option 'a'
+=== ["--theme-list" "a" "b" "c" "d"]
+error at 1, command "--theme-list": invalid option 'a'
+=== ["--theme-list" "a" "-l"]
+error at 1, command "--theme-list": invalid option 'a'
+=== ["--theme-list" "-l"]
+flags [] command "--theme-list" args []
+flags [] command "-l" args []
+=== ["--theme-list=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-list=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-list" "service:a"]
+error at 1, command "--theme-list": invalid option 'service:a'
+=== ["--theme-markdown-hyperlinks"]
+flags [] command "--theme-markdown-hyperlinks" args []
+=== ["--theme-markdown-hyperlinks" "a"]
+flags [] command "--theme-markdown-hyperlinks" args ["a"]
+=== ["--theme-markdown-hyperlinks" "a" "b"]
+flags [] command "--theme-markdown-hyperlinks" args ["a" "b"]
+=== ["--theme-markdown-hyperlinks" "a" "b" "c" "d"]
+error at 3, command "--theme-markdown-hyperlinks": invalid option 'c'
+=== ["--theme-markdown-hyperlinks" "a" "-l"]
+flags [] command "--theme-markdown-hyperlinks" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-markdown-hyperlinks" "-l"]
+flags [] command "--theme-markdown-hyperlinks" args []
+flags [] command "-l" args []
+=== ["--theme-markdown-hyperlinks=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-markdown-hyperlinks=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-markdown-hyperlinks" "service:a"]
+flags [] command "--theme-markdown-hyperlinks" args ["service:a"]
+=== ["--theme-menu-brackets"]
+flags [] command "--theme-menu-brackets" args []
+=== ["--theme-menu-brackets" "a"]
+flags [] command "--theme-menu-brackets" args ["a"]
+=== ["--theme-menu-brackets" "a" "b"]
+error at 2, command "--theme-menu-brackets": invalid option 'b'
+=== ["--theme-menu-brackets" "a" "b" "c" "d"]
+error at 2, command "--theme-menu-brackets": invalid option 'b'
+=== ["--theme-menu-brackets" "a" "-l"]
+flags [] command "--theme-menu-brackets" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-menu-brackets" "-l"]
+flags [] command "--theme-menu-brackets" args []
+flags [] command "-l" args []
+=== ["--theme-menu-brackets=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-menu-brackets=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-menu-brackets" "service:a"]
+flags [] command "--theme-menu-brackets" args ["service:a"]
+=== ["--theme-no-ansi-override"]
+flags [] command "--theme-no-ansi-override" args []
+=== ["--theme-no-ansi-override" "a"]
+flags [] command "--theme-no-ansi-override" args ["a"]
+=== ["--theme-no-ansi-override" "a" "b"]
+flags [] command "--theme-no-ansi-override" args ["a" "b"]
+=== ["--theme-no-ansi-override" "a" "b" "c" "d"]
+error at 3, command "--theme-no-ansi-override": invalid option 'c'
+=== ["--theme-no-ansi-override" "a" "-l"]
+flags [] command "--theme-no-ansi-override" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-no-ansi-override" "-l"]
+flags [] command "--theme-no-ansi-override" args []
+flags [] command "-l" args []
+=== ["--theme-no-ansi-override=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-ansi-override=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-ansi-override" "service:a"]
+flags [] command "--theme-no-ansi-override" args ["service:a"]
+=== ["--theme-no-border"]
+flags [] command "--theme-no-border" args []
+=== ["--theme-no-border" "a"]
+flags [] command "--theme-no-border" args ["a"]
+=== ["--theme-no-border" "a" "b"]
+error at 2, command "--theme-no-border": invalid option 'b'
+=== ["--theme-no-border" "a" "b" "c" "d"]
+error at 2, command "--theme-no-border": invalid option 'b'
+=== ["--theme-no-border" "a" "-l"]
+flags [] command "--theme-no-border" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-no-border" "-l"]
+flags [] command "--theme-no-border" args []
+flags [] command "-l" args []
+=== ["--theme-no-border=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-border=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-border" "service:a"]
+flags [] command "--theme-no-border" args ["service:a"]
+=== ["--theme-no-borders"]
+flags [] command "--theme-no-borders" args []
+=== ["--theme-no-borders" "a"]
+flags [] command "--theme-no-borders" args ["a"]
+=== ["--theme-no-borders" "a" "b"]
+error at 2, command "--theme-no-borders": invalid option 'b'
+=== ["--theme-no-borders" "a" "b" "c" "d"]
+error at 2, command "--theme-no-borders": invalid option 'b'
+=== ["--theme-no-borders" "a" "-l"]
+flags [] command "--theme-no-borders" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-no-borders" "-l"]
+flags [] command "--theme-no-borders" args []
+flags [] command "-l" args []
+=== ["--theme-no-borders=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-borders=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-borders" "service:a"]
+flags [] command "--theme-no-borders" args ["service:a"]
+=== ["--theme-no-large-buttons"]
+flags [] command "--theme-no-large-buttons" args []
+=== ["--theme-no-large-buttons" "a"]
+flags [] command "--theme-no-large-buttons" args ["a"]
+=== ["--theme-no-large-buttons" "a" "b"]
+error at 2, command "--theme-no-large-buttons": invalid option 'b'
+=== ["--theme-no-large-buttons" "a" "b" "c" "d"]
+error at 2, command "--theme-no-large-buttons": invalid option 'b'
+=== ["--theme-no-large-buttons" "a" "-l"]
+flags [] command "--theme-no-large-buttons" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-no-large-buttons" "-l"]
+flags [] command "--theme-no-large-buttons" args []
+flags [] command "-l" args []
+=== ["--theme-no-large-buttons=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-large-buttons=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-large-buttons" "service:a"]
+flags [] command "--theme-no-large-buttons" args ["service:a"]
+=== ["--theme-no-large-titlebars"]
+flags [] command "--theme-no-large-titlebars" args []
+=== ["--theme-no-large-titlebars" "a"]
+flags [] command "--theme-no-large-titlebars" args ["a"]
+=== ["--theme-no-large-titlebars" "a" "b"]
+error at 2, command "--theme-no-large-titlebars": invalid option 'b'
+=== ["--theme-no-large-titlebars" "a" "b" "c" "d"]
+error at 2, command "--theme-no-large-titlebars": invalid option 'b'
+=== ["--theme-no-large-titlebars" "a" "-l"]
+flags [] command "--theme-no-large-titlebars" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-no-large-titlebars" "-l"]
+flags [] command "--theme-no-large-titlebars" args []
+flags [] command "-l" args []
+=== ["--theme-no-large-titlebars=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-large-titlebars=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-large-titlebars" "service:a"]
+flags [] command "--theme-no-large-titlebars" args ["service:a"]
+=== ["--theme-no-line"]
+flags [] command "--theme-no-line" args []
+=== ["--theme-no-line" "a"]
+flags [] command "--theme-no-line" args ["a"]
+=== ["--theme-no-line" "a" "b"]
+error at 2, command "--theme-no-line": invalid option 'b'
+=== ["--theme-no-line" "a" "b" "c" "d"]
+error at 2, command "--theme-no-line": invalid option 'b'
+=== ["--theme-no-line" "a" "-l"]
+flags [] command "--theme-no-line" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-no-line" "-l"]
+flags [] command "--theme-no-line" args []
+flags [] command "-l" args []
+=== ["--theme-no-line=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-line=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-line" "service:a"]
+flags [] command "--theme-no-line" args ["service:a"]
+=== ["--theme-no-lines"]
+flags [] command "--theme-no-lines" args []
+=== ["--theme-no-lines" "a"]
+flags [] command "--theme-no-lines" args ["a"]
+=== ["--theme-no-lines" "a" "b"]
+error at 2, command "--theme-no-lines": invalid option 'b'
+=== ["--theme-no-lines" "a" "b" "c" "d"]
+error at 2, command "--theme-no-lines": invalid option 'b'
+=== ["--theme-no-lines" "a" "-l"]
+flags [] command "--theme-no-lines" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-no-lines" "-l"]
+flags [] command "--theme-no-lines" args []
+flags [] command "-l" args []
+=== ["--theme-no-lines=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-lines=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-lines" "service:a"]
+flags [] command "--theme-no-lines" args ["service:a"]
+=== ["--theme-no-menu-brackets"]
+flags [] command "--theme-no-menu-brackets" args []
+=== ["--theme-no-menu-brackets" "a"]
+flags [] command "--theme-no-menu-brackets" args ["a"]
+=== ["--theme-no-menu-brackets" "a" "b"]
+error at 2, command "--theme-no-menu-brackets": invalid option 'b'
+=== ["--theme-no-menu-brackets" "a" "b" "c" "d"]
+error at 2, command "--theme-no-menu-brackets": invalid option 'b'
+=== ["--theme-no-menu-brackets" "a" "-l"]
+flags [] command "--theme-no-menu-brackets" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-no-menu-brackets" "-l"]
+flags [] command "--theme-no-menu-brackets" args []
+flags [] command "-l" args []
+=== ["--theme-no-menu-brackets=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-menu-brackets=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-menu-brackets" "service:a"]
+flags [] command "--theme-no-menu-brackets" args ["service:a"]
+=== ["--theme-no-scrollbar"]
+flags [] command "--theme-no-scrollbar" args []
+=== ["--theme-no-scrollbar" "a"]
+flags [] command "--theme-no-scrollbar" args ["a"]
+=== ["--theme-no-scrollbar" "a" "b"]
+error at 2, command "--theme-no-scrollbar": invalid option 'b'
+=== ["--theme-no-scrollbar" "a" "b" "c" "d"]
+error at 2, command "--theme-no-scrollbar": invalid option 'b'
+=== ["--theme-no-scrollbar" "a" "-l"]
+flags [] command "--theme-no-scrollbar" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-no-scrollbar" "-l"]
+flags [] command "--theme-no-scrollbar" args []
+flags [] command "-l" args []
+=== ["--theme-no-scrollbar=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-scrollbar=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-scrollbar" "service:a"]
+flags [] command "--theme-no-scrollbar" args ["service:a"]
+=== ["--theme-no-scrollbars"]
+flags [] command "--theme-no-scrollbars" args []
+=== ["--theme-no-scrollbars" "a"]
+flags [] command "--theme-no-scrollbars" args ["a"]
+=== ["--theme-no-scrollbars" "a" "b"]
+error at 2, command "--theme-no-scrollbars": invalid option 'b'
+=== ["--theme-no-scrollbars" "a" "b" "c" "d"]
+error at 2, command "--theme-no-scrollbars": invalid option 'b'
+=== ["--theme-no-scrollbars" "a" "-l"]
+flags [] command "--theme-no-scrollbars" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-no-scrollbars" "-l"]
+flags [] command "--theme-no-scrollbars" args []
+flags [] command "-l" args []
+=== ["--theme-no-scrollbars=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-scrollbars=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-scrollbars" "service:a"]
+flags [] command "--theme-no-scrollbars" args ["service:a"]
+=== ["--theme-no-shadow"]
+flags [] command "--theme-no-shadow" args []
+=== ["--theme-no-shadow" "a"]
+flags [] command "--theme-no-shadow" args ["a"]
+=== ["--theme-no-shadow" "a" "b"]
+error at 2, command "--theme-no-shadow": invalid option 'b'
+=== ["--theme-no-shadow" "a" "b" "c" "d"]
+error at 2, command "--theme-no-shadow": invalid option 'b'
+=== ["--theme-no-shadow" "a" "-l"]
+flags [] command "--theme-no-shadow" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-no-shadow" "-l"]
+flags [] command "--theme-no-shadow" args []
+flags [] command "-l" args []
+=== ["--theme-no-shadow=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-shadow=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-shadow" "service:a"]
+flags [] command "--theme-no-shadow" args ["service:a"]
+=== ["--theme-no-shadows"]
+flags [] command "--theme-no-shadows" args []
+=== ["--theme-no-shadows" "a"]
+flags [] command "--theme-no-shadows" args ["a"]
+=== ["--theme-no-shadows" "a" "b"]
+error at 2, command "--theme-no-shadows": invalid option 'b'
+=== ["--theme-no-shadows" "a" "b" "c" "d"]
+error at 2, command "--theme-no-shadows": invalid option 'b'
+=== ["--theme-no-shadows" "a" "-l"]
+flags [] command "--theme-no-shadows" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-no-shadows" "-l"]
+flags [] command "--theme-no-shadows" args []
+flags [] command "-l" args []
+=== ["--theme-no-shadows=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-shadows=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-shadows" "service:a"]
+flags [] command "--theme-no-shadows" args ["service:a"]
+=== ["--theme-no-show-preview"]
+flags [] command "--theme-no-show-preview" args []
+=== ["--theme-no-show-preview" "a"]
+flags [] command "--theme-no-show-preview" args ["a"]
+=== ["--theme-no-show-preview" "a" "b"]
+error at 2, command "--theme-no-show-preview": invalid option 'b'
+=== ["--theme-no-show-preview" "a" "b" "c" "d"]
+error at 2, command "--theme-no-show-preview": invalid option 'b'
+=== ["--theme-no-show-preview" "a" "-l"]
+flags [] command "--theme-no-show-preview" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-no-show-preview" "-l"]
+flags [] command "--theme-no-show-preview" args []
+flags [] command "-l" args []
+=== ["--theme-no-show-preview=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-show-preview=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-show-preview" "service:a"]
+flags [] command "--theme-no-show-preview" args ["service:a"]
+=== ["--theme-no-spinner"]
+flags [] command "--theme-no-spinner" args []
+=== ["--theme-no-spinner" "a"]
+flags [] command "--theme-no-spinner" args ["a"]
+=== ["--theme-no-spinner" "a" "b"]
+error at 2, command "--theme-no-spinner": invalid option 'b'
+=== ["--theme-no-spinner" "a" "b" "c" "d"]
+error at 2, command "--theme-no-spinner": invalid option 'b'
+=== ["--theme-no-spinner" "a" "-l"]
+flags [] command "--theme-no-spinner" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-no-spinner" "-l"]
+flags [] command "--theme-no-spinner" args []
+flags [] command "-l" args []
+=== ["--theme-no-spinner=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-spinner=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-spinner" "service:a"]
+flags [] command "--theme-no-spinner" args ["service:a"]
+=== ["--theme-no-spinners"]
+flags [] command "--theme-no-spinners" args []
+=== ["--theme-no-spinners" "a"]
+flags [] command "--theme-no-spinners" args ["a"]
+=== ["--theme-no-spinners" "a" "b"]
+error at 2, command "--theme-no-spinners": invalid option 'b'
+=== ["--theme-no-spinners" "a" "b" "c" "d"]
+error at 2, command "--theme-no-spinners": invalid option 'b'
+=== ["--theme-no-spinners" "a" "-l"]
+flags [] command "--theme-no-spinners" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-no-spinners" "-l"]
+flags [] command "--theme-no-spinners" args []
+flags [] command "-l" args []
+=== ["--theme-no-spinners=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-spinners=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-spinners" "service:a"]
+flags [] command "--theme-no-spinners" args ["service:a"]
+=== ["--theme-no-tint"]
+flags [] command "--theme-no-tint" args []
+=== ["--theme-no-tint" "a"]
+flags [] command "--theme-no-tint" args ["a"]
+=== ["--theme-no-tint" "a" "b"]
+flags [] command "--theme-no-tint" args ["a" "b"]
+=== ["--theme-no-tint" "a" "b" "c" "d"]
+error at 3, command "--theme-no-tint": invalid option 'c'
+=== ["--theme-no-tint" "a" "-l"]
+flags [] command "--theme-no-tint" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-no-tint" "-l"]
+flags [] command "--theme-no-tint" args []
+flags [] command "-l" args []
+=== ["--theme-no-tint=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-tint=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-no-tint" "service:a"]
+flags [] command "--theme-no-tint" args ["service:a"]
+=== ["--theme-pane-layout"]
+flags [] command "--theme-pane-layout" args []
+=== ["--theme-pane-layout" "a"]
+flags [] command "--theme-pane-layout" args ["a"]
+=== ["--theme-pane-layout" "a" "b"]
+flags [] command "--theme-pane-layout" args ["a" "b"]
+=== ["--theme-pane-layout" "a" "b" "c" "d"]
+error at 3, command "--theme-pane-layout": invalid option 'c'
+=== ["--theme-pane-layout" "a" "-l"]
+flags [] command "--theme-pane-layout" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-pane-layout" "-l"]
+flags [] command "--theme-pane-layout" args []
+flags [] command "-l" args []
+=== ["--theme-pane-layout=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-pane-layout=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-pane-layout" "service:a"]
+flags [] command "--theme-pane-layout" args ["service:a"]
+=== ["--theme-panel-title"]
+error at 0, command "": Invalid option %o
+=== ["--theme-panel-title" "a"]
+error at 0, command "": Invalid option %o
+=== ["--theme-panel-title" "a" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-panel-title" "a" "b" "c" "d"]
+error at 0, command "": Invalid option %o
+=== ["--theme-panel-title" "a" "-l"]
+error at 0, command "": Invalid option %o
+=== ["--theme-panel-title" "-l"]
+error at 0, command "": Invalid option %o
+=== ["--theme-panel-title=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-panel-title=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-panel-title" "service:a"]
+error at 0, command "": Invalid option %o
+=== ["--theme-radio-brackets"]
+flags [] command "--theme-radio-brackets" args []
+=== ["--theme-radio-brackets" "a"]
+flags [] command "--theme-radio-brackets" args ["a"]
+=== ["--theme-radio-brackets" "a" "b"]
+flags [] command "--theme-radio-brackets" args ["a" "b"]
+=== ["--theme-radio-brackets" "a" "b" "c" "d"]
+error at 3, command "--theme-radio-brackets": invalid option 'c'
+=== ["--theme-radio-brackets" "a" "-l"]
+flags [] command "--theme-radio-brackets" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-radio-brackets" "-l"]
+flags [] command "--theme-radio-brackets" args []
+flags [] command "-l" args []
+=== ["--theme-radio-brackets=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-radio-brackets=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-radio-brackets" "service:a"]
+flags [] command "--theme-radio-brackets" args ["service:a"]
+=== ["--theme-refresh-rate"]
+flags [] command "--theme-refresh-rate" args []
+=== ["--theme-refresh-rate" "a"]
+flags [] command "--theme-refresh-rate" args ["a"]
+=== ["--theme-refresh-rate" "a" "b"]
+flags [] command "--theme-refresh-rate" args ["a" "b"]
+=== ["--theme-refresh-rate" "a" "b" "c" "d"]
+error at 3, command "--theme-refresh-rate": invalid option 'c'
+=== ["--theme-refresh-rate" "a" "-l"]
+flags [] command "--theme-refresh-rate" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-refresh-rate" "-l"]
+flags [] command "--theme-refresh-rate" args []
+flags [] command "-l" args []
+=== ["--theme-refresh-rate=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-refresh-rate=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-refresh-rate" "service:a"]
+flags [] command "--theme-refresh-rate" args ["service:a"]
+=== ["--theme-scrollbar"]
+flags [] command "--theme-scrollbar" args []
+=== ["--theme-scrollbar" "a"]
+flags [] command "--theme-scrollbar" args ["a"]
+=== ["--theme-scrollbar" "a" "b"]
+error at 2, command "--theme-scrollbar": invalid option 'b'
+=== ["--theme-scrollbar" "a" "b" "c" "d"]
+error at 2, command "--theme-scrollbar": invalid option 'b'
+=== ["--theme-scrollbar" "a" "-l"]
+flags [] command "--theme-scrollbar" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-scrollbar" "-l"]
+flags [] command "--theme-scrollbar" args []
+flags [] command "-l" args []
+=== ["--theme-scrollbar=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-scrollbar=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-scrollbar" "service:a"]
+flags [] command "--theme-scrollbar" args ["service:a"]
+=== ["--theme-scrollbars"]
+flags [] command "--theme-scrollbars" args []
+=== ["--theme-scrollbars" "a"]
+flags [] command "--theme-scrollbars" args ["a"]
+=== ["--theme-scrollbars" "a" "b"]
+error at 2, command "--theme-scrollbars": invalid option 'b'
+=== ["--theme-scrollbars" "a" "b" "c" "d"]
+error at 2, command "--theme-scrollbars": invalid option 'b'
+=== ["--theme-scrollbars" "a" "-l"]
+flags [] command "--theme-scrollbars" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-scrollbars" "-l"]
+flags [] command "--theme-scrollbars" args []
+flags [] command "-l" args []
+=== ["--theme-scrollbars=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-scrollbars=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-scrollbars" "service:a"]
+flags [] command "--theme-scrollbars" args ["service:a"]
+=== ["--theme-shadow"]
+flags [] command "--theme-shadow" args []
+=== ["--theme-shadow" "a"]
+flags [] command "--theme-shadow" args ["a"]
+=== ["--theme-shadow" "a" "b"]
+error at 2, command "--theme-shadow": invalid option 'b'
+=== ["--theme-shadow" "a" "b" "c" "d"]
+error at 2, command "--theme-shadow": invalid option 'b'
+=== ["--theme-shadow" "a" "-l"]
+flags [] command "--theme-shadow" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-shadow" "-l"]
+flags [] command "--theme-shadow" args []
+flags [] command "-l" args []
+=== ["--theme-shadow=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-shadow=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-shadow" "service:a"]
+flags [] command "--theme-shadow" args ["service:a"]
+=== ["--theme-shadow-level"]
+flags [] command "--theme-shadow-level" args []
+=== ["--theme-shadow-level" "a"]
+flags [] command "--theme-shadow-level" args ["a"]
+=== ["--theme-shadow-level" "a" "b"]
+flags [] command "--theme-shadow-level" args ["a" "b"]
+=== ["--theme-shadow-level" "a" "b" "c" "d"]
+error at 3, command "--theme-shadow-level": invalid option 'c'
+=== ["--theme-shadow-level" "a" "-l"]
+flags [] command "--theme-shadow-level" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-shadow-level" "-l"]
+flags [] command "--theme-shadow-level" args []
+flags [] command "-l" args []
+=== ["--theme-shadow-level=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-shadow-level=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-shadow-level" "service:a"]
+flags [] command "--theme-shadow-level" args ["service:a"]
+=== ["--theme-shadows"]
+flags [] command "--theme-shadows" args []
+=== ["--theme-shadows" "a"]
+flags [] command "--theme-shadows" args ["a"]
+=== ["--theme-shadows" "a" "b"]
+error at 2, command "--theme-shadows": invalid option 'b'
+=== ["--theme-shadows" "a" "b" "c" "d"]
+error at 2, command "--theme-shadows": invalid option 'b'
+=== ["--theme-shadows" "a" "-l"]
+flags [] command "--theme-shadows" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-shadows" "-l"]
+flags [] command "--theme-shadows" args []
+flags [] command "-l" args []
+=== ["--theme-shadows=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-shadows=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-shadows" "service:a"]
+flags [] command "--theme-shadows" args ["service:a"]
+=== ["--theme-show-preview"]
+flags [] command "--theme-show-preview" args []
+=== ["--theme-show-preview" "a"]
+flags [] command "--theme-show-preview" args ["a"]
+=== ["--theme-show-preview" "a" "b"]
+error at 2, command "--theme-show-preview": invalid option 'b'
+=== ["--theme-show-preview" "a" "b" "c" "d"]
+error at 2, command "--theme-show-preview": invalid option 'b'
+=== ["--theme-show-preview" "a" "-l"]
+flags [] command "--theme-show-preview" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-show-preview" "-l"]
+flags [] command "--theme-show-preview" args []
+flags [] command "-l" args []
+=== ["--theme-show-preview=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-show-preview=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-show-preview" "service:a"]
+flags [] command "--theme-show-preview" args ["service:a"]
+=== ["--theme-spinner"]
+flags [] command "--theme-spinner" args []
+=== ["--theme-spinner" "a"]
+flags [] command "--theme-spinner" args ["a"]
+=== ["--theme-spinner" "a" "b"]
+error at 2, command "--theme-spinner": invalid option 'b'
+=== ["--theme-spinner" "a" "b" "c" "d"]
+error at 2, command "--theme-spinner": invalid option 'b'
+=== ["--theme-spinner" "a" "-l"]
+flags [] command "--theme-spinner" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-spinner" "-l"]
+flags [] command "--theme-spinner" args []
+flags [] command "-l" args []
+=== ["--theme-spinner=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-spinner=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-spinner" "service:a"]
+flags [] command "--theme-spinner" args ["service:a"]
+=== ["--theme-spinner-speed"]
+flags [] command "--theme-spinner-speed" args []
+=== ["--theme-spinner-speed" "a"]
+flags [] command "--theme-spinner-speed" args ["a"]
+=== ["--theme-spinner-speed" "a" "b"]
+flags [] command "--theme-spinner-speed" args ["a" "b"]
+=== ["--theme-spinner-speed" "a" "b" "c" "d"]
+error at 3, command "--theme-spinner-speed": invalid option 'c'
+=== ["--theme-spinner-speed" "a" "-l"]
+flags [] command "--theme-spinner-speed" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-spinner-speed" "-l"]
+flags [] command "--theme-spinner-speed" args []
+flags [] command "-l" args []
+=== ["--theme-spinner-speed=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-spinner-speed=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-spinner-speed" "service:a"]
+flags [] command "--theme-spinner-speed" args ["service:a"]
+=== ["--theme-spinners"]
+flags [] command "--theme-spinners" args []
+=== ["--theme-spinners" "a"]
+flags [] command "--theme-spinners" args ["a"]
+=== ["--theme-spinners" "a" "b"]
+error at 2, command "--theme-spinners": invalid option 'b'
+=== ["--theme-spinners" "a" "b" "c" "d"]
+error at 2, command "--theme-spinners": invalid option 'b'
+=== ["--theme-spinners" "a" "-l"]
+flags [] command "--theme-spinners" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-spinners" "-l"]
+flags [] command "--theme-spinners" args []
+flags [] command "-l" args []
+=== ["--theme-spinners=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-spinners=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-spinners" "service:a"]
+flags [] command "--theme-spinners" args ["service:a"]
+=== ["--theme-submenu-title"]
+flags [] command "--theme-submenu-title" args []
+=== ["--theme-submenu-title" "a"]
+flags [] command "--theme-submenu-title" args ["a"]
+=== ["--theme-submenu-title" "a" "b"]
+flags [] command "--theme-submenu-title" args ["a" "b"]
+=== ["--theme-submenu-title" "a" "b" "c" "d"]
+error at 3, command "--theme-submenu-title": invalid option 'c'
+=== ["--theme-submenu-title" "a" "-l"]
+flags [] command "--theme-submenu-title" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-submenu-title" "-l"]
+flags [] command "--theme-submenu-title" args []
+flags [] command "-l" args []
+=== ["--theme-submenu-title=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-submenu-title=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-submenu-title" "service:a"]
+flags [] command "--theme-submenu-title" args ["service:a"]
+=== ["--theme-tab-layout"]
+flags [] command "--theme-tab-layout" args []
+=== ["--theme-tab-layout" "a"]
+flags [] command "--theme-tab-layout" args ["a"]
+=== ["--theme-tab-layout" "a" "b"]
+flags [] command "--theme-tab-layout" args ["a" "b"]
+=== ["--theme-tab-layout" "a" "b" "c" "d"]
+error at 3, command "--theme-tab-layout": invalid option 'c'
+=== ["--theme-tab-layout" "a" "-l"]
+flags [] command "--theme-tab-layout" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-tab-layout" "-l"]
+flags [] command "--theme-tab-layout" args []
+flags [] command "-l" args []
+=== ["--theme-tab-layout=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-tab-layout=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-tab-layout" "service:a"]
+flags [] command "--theme-tab-layout" args ["service:a"]
+=== ["--theme-table"]
+flags [] command "--theme-table" args []
+=== ["--theme-table" "a"]
+error at 1, command "--theme-table": invalid option 'a'
+=== ["--theme-table" "a" "b"]
+error at 1, command "--theme-table": invalid option 'a'
+=== ["--theme-table" "a" "b" "c" "d"]
+error at 1, command "--theme-table": invalid option 'a'
+=== ["--theme-table" "a" "-l"]
+error at 1, command "--theme-table": invalid option 'a'
+=== ["--theme-table" "-l"]
+flags [] command "--theme-table" args []
+flags [] command "-l" args []
+=== ["--theme-table=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-table=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-table" "service:a"]
+error at 1, command "--theme-table": invalid option 'service:a'
+=== ["--theme-tint"]
+flags [] command "--theme-tint" args []
+=== ["--theme-tint" "a"]
+flags [] command "--theme-tint" args ["a"]
+=== ["--theme-tint" "a" "b"]
+flags [] command "--theme-tint" args ["a" "b"]
+=== ["--theme-tint" "a" "b" "c" "d"]
+error at 3, command "--theme-tint": invalid option 'c'
+=== ["--theme-tint" "a" "-l"]
+flags [] command "--theme-tint" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-tint" "-l"]
+flags [] command "--theme-tint" args []
+flags [] command "-l" args []
+=== ["--theme-tint=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-tint=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-tint" "service:a"]
+flags [] command "--theme-tint" args ["service:a"]
+=== ["--tint"]
+flags [] command "--tint" args []
+=== ["--tint" "a"]
+flags [] command "--tint" args ["a"]
+=== ["--tint" "a" "b"]
+flags [] command "--tint" args ["a" "b"]
+=== ["--tint" "a" "b" "c" "d"]
+error at 4, command "--tint": invalid option 'd'
+=== ["--tint" "a" "-l"]
+flags [] command "--tint" args ["a"]
+flags [] command "-l" args []
+=== ["--tint" "-l"]
+flags [] command "--tint" args []
+flags [] command "-l" args []
+=== ["--tint=x"]
+error at 0, command "": Invalid option %o
+=== ["--tint=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--tint" "service:a"]
+flags [] command "--tint" args ["service:a"]
+=== ["--tint-list"]
+flags [] command "--tint-list" args []
+=== ["--tint-list" "a"]
+flags [] command "--tint-list" args ["a"]
+=== ["--tint-list" "a" "b"]
+flags [] command "--tint-list" args ["a" "b"]
+=== ["--tint-list" "a" "b" "c" "d"]
+flags [] command "--tint-list" args ["a" "b" "c" "d"]
+=== ["--tint-list" "a" "-l"]
+flags [] command "--tint-list" args ["a"]
+flags [] command "-l" args []
+=== ["--tint-list" "-l"]
+flags [] command "--tint-list" args []
+flags [] command "-l" args []
+=== ["--tint-list=x"]
+error at 0, command "": Invalid option %o
+=== ["--tint-list=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--tint-list" "service:a"]
+flags [] command "--tint-list" args ["service:a"]
+=== ["--tint-table"]
+flags [] command "--tint-table" args []
+=== ["--tint-table" "a"]
+flags [] command "--tint-table" args ["a"]
+=== ["--tint-table" "a" "b"]
+flags [] command "--tint-table" args ["a" "b"]
+=== ["--tint-table" "a" "b" "c" "d"]
+flags [] command "--tint-table" args ["a" "b" "c" "d"]
+=== ["--tint-table" "a" "-l"]
+flags [] command "--tint-table" args ["a"]
+flags [] command "-l" args []
+=== ["--tint-table" "-l"]
+flags [] command "--tint-table" args []
+flags [] command "-l" args []
+=== ["--tint-table=x"]
+error at 0, command "": Invalid option %o
+=== ["--tint-table=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--tint-table" "service:a"]
+flags [] command "--tint-table" args ["service:a"]
+=== ["--uninstall"]
+flags [] command "--uninstall" args []
+=== ["--uninstall" "a"]
+error at 1, command "--uninstall": invalid option 'a'
+=== ["--uninstall" "a" "b"]
+error at 1, command "--uninstall": invalid option 'a'
+=== ["--uninstall" "a" "b" "c" "d"]
+error at 1, command "--uninstall": invalid option 'a'
+=== ["--uninstall" "a" "-l"]
+error at 1, command "--uninstall": invalid option 'a'
+=== ["--uninstall" "-l"]
+flags [] command "--uninstall" args []
+flags [] command "-l" args []
+=== ["--uninstall=x"]
+error at 0, command "": Invalid option %o
+=== ["--uninstall=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--uninstall" "service:a"]
+error at 1, command "--uninstall": invalid option 'service:a'
+=== ["--update"]
+flags [] command "--update" args []
+=== ["--update" "a"]
+flags [] command "--update" args ["a"]
+=== ["--update" "a" "b"]
+flags [] command "--update" args ["a" "b"]
+=== ["--update" "a" "b" "c" "d"]
+error at 3, command "--update": invalid option 'c'
+=== ["--update" "a" "-l"]
+flags [] command "--update" args ["a"]
+flags [] command "-l" args []
+=== ["--update" "-l"]
+flags [] command "--update" args []
+flags [] command "-l" args []
+=== ["--update=x"]
+error at 0, command "": Invalid option %o
+=== ["--update=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--update" "service:a"]
+flags [] command "--update" args ["service:a"]
+=== ["--update-app"]
+flags [] command "--update-app" args []
+=== ["--update-app" "a"]
+flags [] command "--update-app" args ["a"]
+=== ["--update-app" "a" "b"]
+flags [] command "--update-app" args ["a" "b"]
+=== ["--update-app" "a" "b" "c" "d"]
+error at 3, command "--update-app": invalid option 'c'
+=== ["--update-app" "a" "-l"]
+flags [] command "--update-app" args ["a"]
+flags [] command "-l" args []
+=== ["--update-app" "-l"]
+flags [] command "--update-app" args []
+flags [] command "-l" args []
+=== ["--update-app=x"]
+error at 0, command "": Invalid option %o
+=== ["--update-app=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--update-app" "service:a"]
+flags [] command "--update-app" args ["service:a"]
+=== ["--update-templates"]
+flags [] command "--update-templates" args []
+=== ["--update-templates" "a"]
+flags [] command "--update-templates" args ["a"]
+=== ["--update-templates" "a" "b"]
+flags [] command "--update-templates" args ["a" "b"]
+=== ["--update-templates" "a" "b" "c" "d"]
+error at 3, command "--update-templates": invalid option 'c'
+=== ["--update-templates" "a" "-l"]
+flags [] command "--update-templates" args ["a"]
+flags [] command "-l" args []
+=== ["--update-templates" "-l"]
+flags [] command "--update-templates" args []
+flags [] command "-l" args []
+=== ["--update-templates=x"]
+error at 0, command "": Invalid option %o
+=== ["--update-templates=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--update-templates" "service:a"]
+flags [] command "--update-templates" args ["service:a"]
+=== ["--verbose"]
+flags ["--verbose"] command "" args []
+=== ["--verbose" "a"]
+error at 1, command "--verbose": invalid option 'a'
+=== ["--verbose" "a" "b"]
+error at 1, command "--verbose": invalid option 'a'
+=== ["--verbose" "a" "b" "c" "d"]
+error at 1, command "--verbose": invalid option 'a'
+=== ["--verbose" "a" "-l"]
+error at 1, command "--verbose": invalid option 'a'
+=== ["--verbose" "-l"]
+flags ["--verbose"] command "-l" args []
+=== ["--verbose=x"]
+error at 0, command "": Invalid option %o
+=== ["--verbose=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--verbose" "service:a"]
+error at 1, command "--verbose": invalid option 'service:a'
+=== ["--version"]
+flags [] command "--version" args []
+=== ["--version" "a"]
+flags [] command "--version" args ["a"]
+=== ["--version" "a" "b"]
+flags [] command "--version" args ["a" "b"]
+=== ["--version" "a" "b" "c" "d"]
+error at 3, command "--version": invalid option 'c'
+=== ["--version" "a" "-l"]
+flags [] command "--version" args ["a"]
+flags [] command "-l" args []
+=== ["--version" "-l"]
+flags [] command "--version" args []
+flags [] command "-l" args []
+=== ["--version=x"]
+error at 0, command "": Invalid option %o
+=== ["--version=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--version" "service:a"]
+flags [] command "--version" args ["service:a"]
+=== ["--yes"]
+flags ["--yes"] command "" args []
+=== ["--yes" "a"]
+error at 1, command "--yes": invalid option 'a'
+=== ["--yes" "a" "b"]
+error at 1, command "--yes": invalid option 'a'
+=== ["--yes" "a" "b" "c" "d"]
+error at 1, command "--yes": invalid option 'a'
+=== ["--yes" "a" "-l"]
+error at 1, command "--yes": invalid option 'a'
+=== ["--yes" "-l"]
+flags ["--yes"] command "-l" args []
+=== ["--yes=x"]
+error at 0, command "": Invalid option %o
+=== ["--yes=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--yes" "service:a"]
+error at 1, command "--yes": invalid option 'service:a'
+=== ["-D"]
+flags ["-D"] command "" args []
+=== ["-D" "a"]
+error at 1, command "-D": invalid option 'a'
+=== ["-D" "a" "b"]
+error at 1, command "-D": invalid option 'a'
+=== ["-D" "a" "b" "c" "d"]
+error at 1, command "-D": invalid option 'a'
+=== ["-D" "a" "-l"]
+error at 1, command "-D": invalid option 'a'
+=== ["-D" "-l"]
+flags ["-D"] command "-l" args []
+=== ["-D=x"]
+error at 0, command "": Invalid option %o
+=== ["-D=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["-D" "service:a"]
+error at 1, command "-D": invalid option 'service:a'
+=== ["-F"]
+flags ["-F"] command "" args []
+=== ["-F" "a"]
+error at 1, command "-F": invalid option 'a'
+=== ["-F" "a" "b"]
+error at 1, command "-F": invalid option 'a'
+=== ["-F" "a" "b" "c" "d"]
+error at 1, command "-F": invalid option 'a'
+=== ["-F" "a" "-l"]
+error at 1, command "-F": invalid option 'a'
+=== ["-F" "-l"]
+flags ["-F"] command "-l" args []
+=== ["-F=x"]
+error at 0, command "": Invalid option %o
+=== ["-F=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["-F" "service:a"]
+error at 1, command "-F": invalid option 'service:a'
+=== ["-M"]
+flags [] command "-M" args []
+=== ["-M" "a"]
+error at 1, command "-M": Invalid option %o
+=== ["-M" "a" "b"]
+error at 1, command "-M": Invalid option %o
+=== ["-M" "a" "b" "c" "d"]
+error at 1, command "-M": Invalid option %o
+=== ["-M" "a" "-l"]
+error at 1, command "-M": Invalid option %o
+=== ["-M" "-l"]
+flags [] command "-M" args []
+flags [] command "-l" args []
+=== ["-M=x"]
+error at 0, command "": Invalid option %o
+=== ["-M=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["-M" "service:a"]
+error at 1, command "-M": Invalid option %o
+=== ["-R"]
+flags [] command "-R" args []
+=== ["-R" "a"]
+error at 1, command "-R": invalid option 'a'
+=== ["-R" "a" "b"]
+error at 1, command "-R": invalid option 'a'
+=== ["-R" "a" "b" "c" "d"]
+error at 1, command "-R": invalid option 'a'
+=== ["-R" "a" "-l"]
+error at 1, command "-R": invalid option 'a'
+=== ["-R" "-l"]
+flags [] command "-R" args []
+flags [] command "-l" args []
+=== ["-R=x"]
+error at 0, command "": Invalid option %o
+=== ["-R=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["-R" "service:a"]
+error at 1, command "-R": invalid option 'service:a'
+=== ["-S"]
+flags [] command "-S" args []
+=== ["-S" "a"]
+flags [] command "-S" args ["a"]
+=== ["-S" "a" "b"]
+error at 2, command "-S": invalid option 'b'
+=== ["-S" "a" "b" "c" "d"]
+error at 2, command "-S": invalid option 'b'
+=== ["-S" "a" "-l"]
+flags [] command "-S" args ["a"]
+flags [] command "-l" args []
+=== ["-S" "-l"]
+flags [] command "-S" args []
+flags [] command "-l" args []
+=== ["-S=x"]
+error at 0, command "": Invalid option %o
+=== ["-S=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["-S" "service:a"]
+flags [] command "-S" args ["service:a"]
+=== ["-T"]
+flags [] command "-T" args []
+=== ["-T" "a"]
+flags [] command "-T" args ["a"]
+=== ["-T" "a" "b"]
+flags [] command "-T" args ["a" "b"]
+=== ["-T" "a" "b" "c" "d"]
+error at 3, command "-T": invalid option 'c'
+=== ["-T" "a" "-l"]
+flags [] command "-T" args ["a"]
+flags [] command "-l" args []
+=== ["-T" "-l"]
+flags [] command "-T" args []
+flags [] command "-l" args []
+=== ["-T=x"]
+error at 0, command "": Invalid option %o
+=== ["-T=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["-T" "service:a"]
+flags [] command "-T" args ["service:a"]
+=== ["-V"]
+flags [] command "-V" args []
+=== ["-V" "a"]
+flags [] command "-V" args ["a"]
+=== ["-V" "a" "b"]
+flags [] command "-V" args ["a" "b"]
+=== ["-V" "a" "b" "c" "d"]
+error at 3, command "-V": invalid option 'c'
+=== ["-V" "a" "-l"]
+flags [] command "-V" args ["a"]
+flags [] command "-l" args []
+=== ["-V" "-l"]
+flags [] command "-V" args []
+flags [] command "-l" args []
+=== ["-V=x"]
+error at 0, command "": Invalid option %o
+=== ["-V=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["-V" "service:a"]
+flags [] command "-V" args ["service:a"]
+=== ["-a"]
+error at 0, command "-a": Command -a requires one or more application names.
+=== ["-a" "a"]
+flags [] command "-a" args ["a"]
+=== ["-a" "a" "b"]
+flags [] command "-a" args ["a" "b"]
+=== ["-a" "a" "b" "c" "d"]
+flags [] command "-a" args ["a" "b" "c" "d"]
+=== ["-a" "a" "-l"]
+flags [] command "-a" args ["a"]
+flags [] command "-l" args []
+=== ["-a" "-l"]
+error at 0, command "-a": Command -a requires one or more application names.
+=== ["-a=x"]
+error at 0, command "": Invalid option %o
+=== ["-a=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["-a" "service:a"]
+error at 1, command "-a": %c doesn't support filters.
+=== ["-c"]
+flags [] command "-c" args []
+=== ["-c" "a"]
+error at 1, command "-c": Invalid compose option %o
+=== ["-c" "a" "b"]
+error at 1, command "-c": Invalid compose option %o
+=== ["-c" "a" "b" "c" "d"]
+error at 1, command "-c": Invalid compose option %o
+=== ["-c" "a" "-l"]
+error at 1, command "-c": Invalid compose option %o
+=== ["-c" "-l"]
+flags [] command "-c" args []
+flags [] command "-l" args []
+=== ["-c=x"]
+error at 0, command "": Invalid option %o
+=== ["-c=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["-c" "service:a"]
+error at 1, command "-c": Invalid compose option %o
+=== ["-e"]
+flags [] command "-e" args []
+=== ["-e" "a"]
+error at 1, command "-e": invalid option 'a'
+=== ["-e" "a" "b"]
+error at 1, command "-e": invalid option 'a'
+=== ["-e" "a" "b" "c" "d"]
+error at 1, command "-e": invalid option 'a'
+=== ["-e" "a" "-l"]
+error at 1, command "-e": invalid option 'a'
+=== ["-e" "-l"]
+flags [] command "-e" args []
+flags [] command "-l" args []
+=== ["-e=x"]
+error at 0, command "": Invalid option %o
+=== ["-e=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["-e" "service:a"]
+error at 1, command "-e": invalid option 'service:a'
+=== ["-f"]
+flags ["-f"] command "" args []
+=== ["-f" "a"]
+error at 1, command "-f": invalid option 'a'
+=== ["-f" "a" "b"]
+error at 1, command "-f": invalid option 'a'
+=== ["-f" "a" "b" "c" "d"]
+error at 1, command "-f": invalid option 'a'
+=== ["-f" "a" "-l"]
+error at 1, command "-f": invalid option 'a'
+=== ["-f" "-l"]
+flags ["-f"] command "-l" args []
+=== ["-f=x"]
+error at 0, command "": Invalid option %o
+=== ["-f=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["-f" "service:a"]
+error at 1, command "-f": invalid option 'service:a'
+=== ["-g"]
+flags ["-g"] command "" args []
+=== ["-g" "a"]
+error at 1, command "-g": invalid option 'a'
+=== ["-g" "a" "b"]
+error at 1, command "-g": invalid option 'a'
+=== ["-g" "a" "b" "c" "d"]
+error at 1, command "-g": invalid option 'a'
+=== ["-g" "a" "-l"]
+error at 1, command "-g": invalid option 'a'
+=== ["-g" "-l"]
+flags ["-g"] command "-l" args []
+=== ["-g=x"]
+error at 0, command "": Invalid option %o
+=== ["-g=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["-g" "service:a"]
+error at 1, command "-g": invalid option 'service:a'
+=== ["-h"]
+flags [] command "-h" args []
+=== ["-h" "a"]
+error at 1, command "-h": invalid option 'a'
+=== ["-h" "a" "b"]
+error at 1, command "-h": invalid option 'a'
+=== ["-h" "a" "b" "c" "d"]
+error at 1, command "-h": invalid option 'a'
+=== ["-h" "a" "-l"]
+error at 1, command "-h": invalid option 'a'
+=== ["-h" "-l"]
+flags [] command "-h" args ["-l"]
+=== ["-h=x"]
+error at 0, command "": Invalid option %o
+=== ["-h=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["-h" "service:a"]
+error at 1, command "-h": invalid option 'service:a'
+=== ["-i"]
+flags [] command "-i" args []
+=== ["-i" "a"]
+error at 1, command "-i": invalid option 'a'
+=== ["-i" "a" "b"]
+error at 1, command "-i": invalid option 'a'
+=== ["-i" "a" "b" "c" "d"]
+error at 1, command "-i": invalid option 'a'
+=== ["-i" "a" "-l"]
+error at 1, command "-i": invalid option 'a'
+=== ["-i" "-l"]
+flags [] command "-i" args []
+flags [] command "-l" args []
+=== ["-i=x"]
+error at 0, command "": Invalid option %o
+=== ["-i=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["-i" "service:a"]
+error at 1, command "-i": invalid option 'service:a'
+=== ["-l"]
+flags [] command "-l" args []
+=== ["-l" "a"]
+error at 1, command "-l": invalid option 'a'
+=== ["-l" "a" "b"]
+error at 1, command "-l": invalid option 'a'
+=== ["-l" "a" "b" "c" "d"]
+error at 1, command "-l": invalid option 'a'
+=== ["-l" "a" "-l"]
+error at 1, command "-l": invalid option 'a'
+=== ["-l" "-l"]
+flags [] command "-l" args []
+flags [] command "-l" args []
+=== ["-l=x"]
+error at 0, command "": Invalid option %o
+=== ["-l=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["-l" "service:a"]
+error at 1, command "-l": invalid option 'service:a'
+=== ["-p"]
+flags [] command "-p" args []
+=== ["-p" "a"]
+error at 1, command "-p": invalid option 'a'
+=== ["-p" "a" "b"]
+error at 1, command "-p": invalid option 'a'
+=== ["-p" "a" "b" "c" "d"]
+error at 1, command "-p": invalid option 'a'
+=== ["-p" "a" "-l"]
+error at 1, command "-p": invalid option 'a'
+=== ["-p" "-l"]
+flags [] command "-p" args []
+flags [] command "-l" args []
+=== ["-p=x"]
+error at 0, command "": Invalid option %o
+=== ["-p=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["-p" "service:a"]
+error at 1, command "-p": invalid option 'service:a'
+=== ["-r"]
+flags [] command "-r" args []
+=== ["-r" "a"]
+flags [] command "-r" args ["a"]
+=== ["-r" "a" "b"]
+flags [] command "-r" args ["a" "b"]
+=== ["-r" "a" "b" "c" "d"]
+flags [] command "-r" args ["a" "b" "c" "d"]
+=== ["-r" "a" "-l"]
+flags [] command "-r" args ["a"]
+flags [] command "-l" args []
+=== ["-r" "-l"]
+flags [] command "-r" args []
+flags [] command "-l" args []
+=== ["-r=x"]
+error at 0, command "": Invalid option %o
+=== ["-r=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["-r" "service:a"]
+error at 1, command "-r": %c doesn't support filters.
+=== ["-s"]
+error at 0, command "-s": Command -s requires one or more application names.
+=== ["-s" "a"]
+flags [] command "-s" args ["a"]
+=== ["-s" "a" "b"]
+flags [] command "-s" args ["a" "b"]
+=== ["-s" "a" "b" "c" "d"]
+flags [] command "-s" args ["a" "b" "c" "d"]
+=== ["-s" "a" "-l"]
+flags [] command "-s" args ["a"]
+flags [] command "-l" args []
+=== ["-s" "-l"]
+error at 0, command "-s": Command -s requires one or more application names.
+=== ["-s=x"]
+error at 0, command "": Invalid option %o
+=== ["-s=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["-s" "service:a"]
+error at 1, command "-s": %c doesn't support filters.
+=== ["-t"]
+error at 0, command "-t": Command -t requires an argument.
+=== ["-t" "a"]
+flags [] command "-t" args ["a"]
+=== ["-t" "a" "b"]
+error at 2, command "-t": invalid option 'b'
+=== ["-t" "a" "b" "c" "d"]
+error at 2, command "-t": invalid option 'b'
+=== ["-t" "a" "-l"]
+flags [] command "-t" args ["a"]
+flags [] command "-l" args []
+=== ["-t" "-l"]
+error at 0, command "-t": Command -t requires an argument.
+=== ["-t=x"]
+error at 0, command "": Invalid option %o
+=== ["-t=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["-t" "service:a"]
+flags [] command "-t" args ["service:a"]
+=== ["-u"]
+flags [] command "-u" args []
+=== ["-u" "a"]
+flags [] command "-u" args ["a"]
+=== ["-u" "a" "b"]
+flags [] command "-u" args ["a" "b"]
+=== ["-u" "a" "b" "c" "d"]
+error at 3, command "-u": invalid option 'c'
+=== ["-u" "a" "-l"]
+flags [] command "-u" args ["a"]
+flags [] command "-l" args []
+=== ["-u" "-l"]
+flags [] command "-u" args []
+flags [] command "-l" args []
+=== ["-u=x"]
+error at 0, command "": Invalid option %o
+=== ["-u=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["-u" "service:a"]
+flags [] command "-u" args ["service:a"]
+=== ["-v"]
+flags ["-v"] command "" args []
+=== ["-v" "a"]
+error at 1, command "-v": invalid option 'a'
+=== ["-v" "a" "b"]
+error at 1, command "-v": invalid option 'a'
+=== ["-v" "a" "b" "c" "d"]
+error at 1, command "-v": invalid option 'a'
+=== ["-v" "a" "-l"]
+error at 1, command "-v": invalid option 'a'
+=== ["-v" "-l"]
+flags ["-v"] command "-l" args []
+=== ["-v=x"]
+error at 0, command "": Invalid option %o
+=== ["-v=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["-v" "service:a"]
+error at 1, command "-v": invalid option 'service:a'
+=== ["-x"]
+flags ["-x"] command "" args []
+=== ["-x" "a"]
+error at 1, command "-x": invalid option 'a'
+=== ["-x" "a" "b"]
+error at 1, command "-x": invalid option 'a'
+=== ["-x" "a" "b" "c" "d"]
+error at 1, command "-x": invalid option 'a'
+=== ["-x" "a" "-l"]
+error at 1, command "-x": invalid option 'a'
+=== ["-x" "-l"]
+flags ["-x"] command "-l" args []
+=== ["-x=x"]
+error at 0, command "": Invalid option %o
+=== ["-x=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["-x" "service:a"]
+error at 1, command "-x": invalid option 'service:a'
+=== ["-y"]
+flags ["-y"] command "" args []
+=== ["-y" "a"]
+error at 1, command "-y": invalid option 'a'
+=== ["-y" "a" "b"]
+error at 1, command "-y": invalid option 'a'
+=== ["-y" "a" "b" "c" "d"]
+error at 1, command "-y": invalid option 'a'
+=== ["-y" "a" "-l"]
+error at 1, command "-y": invalid option 'a'
+=== ["-y" "-l"]
+flags ["-y"] command "-l" args []
+=== ["-y=x"]
+error at 0, command "": Invalid option %o
+=== ["-y=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["-y" "service:a"]
+error at 1, command "-y": invalid option 'service:a'
+=== ["-c" "pull" "a" "b"]
+flags [] command "-c" args ["pull" "a" "b"]
+=== ["-c" "pull" "-l"]
+flags [] command "-c" args ["pull"]
+flags [] command "-l" args []
+=== ["-c" "up" "a" "b"]
+flags [] command "-c" args ["up" "a" "b"]
+=== ["-c" "up" "-l"]
+flags [] command "-c" args ["up"]
+flags [] command "-l" args []
+=== ["-c" "down" "a" "b"]
+flags [] command "-c" args ["down" "a" "b"]
+=== ["-c" "down" "-l"]
+flags [] command "-c" args ["down"]
+flags [] command "-l" args []
+=== ["-c" "stop" "a" "b"]
+flags [] command "-c" args ["stop" "a" "b"]
+=== ["-c" "stop" "-l"]
+flags [] command "-c" args ["stop"]
+flags [] command "-l" args []
+=== ["-c" "start" "a" "b"]
+flags [] command "-c" args ["start" "a" "b"]
+=== ["-c" "start" "-l"]
+flags [] command "-c" args ["start"]
+flags [] command "-l" args []
+=== ["-c" "restart" "a" "b"]
+flags [] command "-c" args ["restart" "a" "b"]
+=== ["-c" "restart" "-l"]
+flags [] command "-c" args ["restart"]
+flags [] command "-l" args []
+=== ["-c" "update" "a" "b"]
+flags [] command "-c" args ["update" "a" "b"]
+=== ["-c" "update" "-l"]
+flags [] command "-c" args ["update"]
+flags [] command "-l" args []
+=== ["-c" "create" "a" "b"]
+flags [] command "-c" args ["create" "a" "b"]
+=== ["-c" "create" "-l"]
+flags [] command "-c" args ["create"]
+flags [] command "-l" args []
+=== ["-c" "kill" "a" "b"]
+flags [] command "-c" args ["kill" "a" "b"]
+=== ["-c" "kill" "-l"]
+flags [] command "-c" args ["kill"]
+flags [] command "-l" args []
+=== ["-c" "pause" "a" "b"]
+flags [] command "-c" args ["pause" "a" "b"]
+=== ["-c" "pause" "-l"]
+flags [] command "-c" args ["pause"]
+flags [] command "-l" args []
+=== ["-c" "unpause" "a" "b"]
+flags [] command "-c" args ["unpause" "a" "b"]
+=== ["-c" "unpause" "-l"]
+flags [] command "-c" args ["unpause"]
+flags [] command "-l" args []
+=== ["-c" "rm" "a" "b"]
+flags [] command "-c" args ["rm" "a" "b"]
+=== ["-c" "rm" "-l"]
+flags [] command "-c" args ["rm"]
+flags [] command "-l" args []
+=== ["-c" "run" "a" "b"]
+flags [] command "-c" args ["run" "a" "b"]
+=== ["-c" "run" "-l"]
+flags [] command "-c" args ["run"]
+flags [] command "-l" args []
+=== ["-c" "status" "a" "b"]
+flags [] command "-c" args ["status" "a" "b"]
+=== ["-c" "status" "-l"]
+flags [] command "-c" args ["status"]
+flags [] command "-l" args []
+=== ["-c" "generate" "a" "b"]
+error at 2, command "-c": invalid option 'a'
+=== ["-c" "generate" "-l"]
+flags [] command "-c" args ["generate"]
+flags [] command "-l" args []
+=== ["-c" "merge" "a" "b"]
+error at 2, command "-c": invalid option 'a'
+=== ["-c" "merge" "-l"]
+flags [] command "-c" args ["merge"]
+flags [] command "-l" args []
+=== ["-c" "nope" "a" "b"]
+error at 1, command "-c": Invalid compose option %o
+=== ["-c" "nope" "-l"]
+error at 1, command "-c": Invalid compose option %o
+=== ["-M" "main" "-l"]
+flags [] command "-M" args ["main"]
+flags [] command "-l" args []
+=== ["-M" "config" "-l"]
+flags [] command "-M" args ["config"]
+flags [] command "-l" args []
+=== ["-M" "options" "-l"]
+flags [] command "-M" args ["options"]
+flags [] command "-l" args []
+=== ["-M" "options-display" "-l"]
+flags [] command "-M" args ["options-display"]
+flags [] command "-l" args []
+=== ["-M" "display" "-l"]
+flags [] command "-M" args ["display"]
+flags [] command "-l" args []
+=== ["-M" "options-theme" "-l"]
+flags [] command "-M" args ["options-theme"]
+flags [] command "-l" args []
+=== ["-M" "theme" "-l"]
+flags [] command "-M" args ["theme"]
+flags [] command "-l" args []
+=== ["-M" "appearance" "-l"]
+flags [] command "-M" args ["appearance"]
+flags [] command "-l" args []
+=== ["-M" "config-app-select" "-l"]
+flags [] command "-M" args ["config-app-select"]
+flags [] command "-l" args []
+=== ["-M" "app-select" "-l"]
+flags [] command "-M" args ["app-select"]
+flags [] command "-l" args []
+=== ["-M" "select" "-l"]
+flags [] command "-M" args ["select"]
+flags [] command "-l" args []
+=== ["-M" "start-config" "-l"]
+flags [] command "-M" args ["start-config"]
+flags [] command "-l" args []
+=== ["-M" "start-nope" "-l"]
+error at 1, command "-M": Invalid option %o
+=== ["-M" "nope" "-l"]
+error at 1, command "-M": Invalid option %o
+=== ["--server" "status" "1" "" "3" "4" "-l"]
+error at 4, command "--server": invalid option '3'
+=== ["--server" "status" "x" "-l"]
+error at 2, command "--server": invalid option 'x'
+=== ["--server" "start" "1" "" "3" "4" "-l"]
+error at 4, command "--server": invalid option '3'
+=== ["--server" "start" "x" "-l"]
+error at 2, command "--server": invalid option 'x'
+=== ["--server" "start-ssh" "1" "" "3" "4" "-l"]
+error at 4, command "--server": invalid option '3'
+=== ["--server" "start-ssh" "x" "-l"]
+error at 2, command "--server": invalid option 'x'
+=== ["--server" "start-web" "1" "" "3" "4" "-l"]
+error at 4, command "--server": invalid option '3'
+=== ["--server" "start-web" "x" "-l"]
+error at 2, command "--server": invalid option 'x'
+=== ["--server" "stop" "1" "" "3" "4" "-l"]
+error at 4, command "--server": invalid option '3'
+=== ["--server" "stop" "x" "-l"]
+error at 2, command "--server": invalid option 'x'
+=== ["--server" "restart" "1" "" "3" "4" "-l"]
+error at 5, command "--server": invalid option '4'
+=== ["--server" "restart" "x" "-l"]
+error at 2, command "--server": invalid option 'x'
+=== ["--server" "disconnect" "1" "" "3" "4" "-l"]
+error at 5, command "--server": invalid option '4'
+=== ["--server" "disconnect" "x" "-l"]
+flags [] command "--server" args ["disconnect" "x"]
+flags [] command "-l" args []
+=== ["--server" "install" "1" "" "3" "4" "-l"]
+error at 4, command "--server": invalid option '3'
+=== ["--server" "install" "x" "-l"]
+error at 2, command "--server": invalid option 'x'
+=== ["--server" "uninstall" "1" "" "3" "4" "-l"]
+error at 4, command "--server": invalid option '3'
+=== ["--server" "uninstall" "x" "-l"]
+error at 2, command "--server": invalid option 'x'
+=== ["--server" "enable" "1" "" "3" "4" "-l"]
+error at 4, command "--server": invalid option '3'
+=== ["--server" "enable" "x" "-l"]
+error at 2, command "--server": invalid option 'x'
+=== ["--server" "disable" "1" "" "3" "4" "-l"]
+error at 4, command "--server": invalid option '3'
+=== ["--server" "disable" "x" "-l"]
+error at 2, command "--server": invalid option 'x'
+=== ["--server" "nope" "1" "" "3" "4" "-l"]
+error at 1, command "--server": Invalid option %o
+=== ["--server" "nope" "x" "-l"]
+error at 1, command "--server": Invalid option %o
+=== ["--server" "disconnect" "1" "web" "-l"]
+flags [] command "--server" args ["disconnect" "1" "web"]
+flags [] command "-l" args []
+=== ["-h" "-a"]
+flags [] command "-h" args ["-a"]
+=== ["-h" "--env-get"]
+flags [] command "-h" args ["--env-get"]
+=== ["-h" "-a" "-l"]
+flags [] command "-h" args ["-a"]
+flags [] command "-l" args []
+=== ["--server-daemon" "-a" "b" "--x"]
+flags [] command "--server-daemon" args ["-a" "b" "--x"]
+=== ["-xv=2" "-ya"]
+error at 3, command "-a": Command -a requires one or more application names.
+=== ["-fyc" "up"]
+flags ["-f" "-y"] command "-c" args ["up"]
+=== ["-v:3" "-l"]
+flags ["-v:3"] command "-l" args []
+=== ["--verbose=2" "-l"]
+flags ["--verbose=2"] command "-l" args []
+=== ["-v=x" "-l"]
+error at 0, command "": Invalid option %o
+=== ["-y"]
+flags ["-y"] command "" args []
+=== ["-y" "-v"]
+flags ["-y" "-v"] command "" args []
+=== ["-l" "-y"]
+flags [] command "-l" args []
+flags ["-y"] command "" args []
+=== ["a"]
+error at 0, command "": invalid option 'a'
+=== ["-l" "a"]
+error at 1, command "-l": invalid option 'a'
+=== ["--nope"]
+error at 0, command "": Invalid option %o
+=== ["-Q"]
+error at 0, command "": Invalid option %o
+=== ["-"]
+error at 0, command "": invalid option '-'
+=== ["--tint" "embedded:ansi" "web" "menu:"]
+flags [] command "--tint" args ["embedded:ansi" "web" "menu:"]
+=== ["--tint" "embedded:ansi" "web" "cli:"]
+error at 2, command "--tint": "cli" only applies to local (a bare CLI invocation is always a local shell process) -- "web" was explicitly given; omit the connection-type argument (defaults to all) or use "all" instead
+=== ["--tint" "embedded:ansi" "nope"]
+flags [] command "--tint" args ["embedded:ansi" "nope"]
+=== ["--theme-tint" "web" "cli:"]
+error at 1, command "--theme-tint": "cli" only applies to local (a bare CLI invocation is always a local shell process) -- "web" was explicitly given; omit the connection-type argument (defaults to all) or use "all" instead
+=== ["--theme-ansi-override" "nope"]
+flags [] command "--theme-ansi-override" args ["nope"]
+=== ["--tint-list" "a:" "b" "c:" "-l"]
+flags [] command "--tint-list" args ["a:" "b" "c:"]
+flags [] command "-l" args []
+=== ["-c" "update" "-" "sonarr" "+" "service:radarr" "-v"]
+flags [] command "-c" args ["update" "-" "sonarr" "+" "service:radarr"]
+flags ["-v"] command "" args []
+=== ["-r" "-"]
+error at 1, command "-r": %c doesn't support filters.
+=== ["-a" "sonarr" "+" "radarr"]
+error at 2, command "-a": %c doesn't support filters.
+=== ["--env-set" "A=1" "B=2" "-l"]
+flags [] command "--env-set" args ["A=1" "B=2"]
+flags [] command "-l" args []
+=== ["--env-set=A,1,2" "-l"]
+flags [] command "--env-set=A,1,2" args []
+flags [] command "-l" args []
+=== ["--env-get=A" "B" "-l"]
+flags [] command "--env-get=A" args ["B"]
+flags [] command "-l" args []
+=== ["--env-get-lower=a"]
+flags [] command "--env-get-lower=a" args []
