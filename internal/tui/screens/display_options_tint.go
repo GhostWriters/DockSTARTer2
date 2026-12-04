@@ -11,6 +11,7 @@ import (
 
 	"DockSTARTer2/internal/commands"
 	"DockSTARTer2/internal/config"
+	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/displayengine"
 	"DockSTARTer2/internal/tui"
 )
@@ -242,9 +243,10 @@ func (s *DisplayOptionsScreen) tintListItems() []displayengine.MenuItem {
 			continue
 		}
 		s.tintFound++
-		name := e.Name
+		// Scheme files are outside text, never read for style tags.
+		name := console.Literal(e.Name)
 		if name == "" {
-			name = e.Slug
+			name = console.Literal(e.Slug)
 		}
 		descTag := "{{|ItemList|}}"
 		if e.Source == "user" {
@@ -252,7 +254,7 @@ func (s *DisplayOptionsScreen) tintListItems() []displayengine.MenuItem {
 		}
 		author := ""
 		if a := authorName(e.Author); a != "" {
-			author = " [by " + a + "]"
+			author = " [by " + console.Literal(a) + "]"
 		}
 		// A row picks the file the Base filter names. A scheme with both
 		// files, one of them applied, gets a row for each with no Base
@@ -277,7 +279,7 @@ func (s *DisplayOptionsScreen) tintListItems() []displayengine.MenuItem {
 			}
 			g := groups[e.Source]
 			g.Items = append(g.Items, displayengine.MenuItem{
-				Tag:           e.Slug,
+				Tag:           console.Literal(e.Slug),
 				Desc:          markup + label + author,
 				Help:          name + label + author,
 				IsRadioButton: true,
@@ -307,7 +309,7 @@ func (s *DisplayOptionsScreen) tintListItems() []displayengine.MenuItem {
 	var currentGroup []displayengine.MenuItem
 	if !found {
 		currentGroup = append(currentGroup, displayengine.MenuItem{
-			Tag:           current,
+			Tag:           console.Literal(current),
 			Desc:          "{{|ItemListUserDefined|}}Not in the list above",
 			Help:          "The configured tint isn't one of the listed schemes.",
 			IsRadioButton: true,

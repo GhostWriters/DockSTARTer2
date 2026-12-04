@@ -1503,7 +1503,7 @@ func editLockBusyMsg(info sessionlocks.SessionInfo, attempted string) string {
 	}
 	closing := "Configuration is currently being edited."
 	if attempted != "" {
-		closing = fmt.Sprintf("Cannot open '{{|UserCommand|}}%s{{[-]}}' while the configuration is being edited.", attempted)
+		closing = fmt.Sprintf("Cannot open '{{|UserCommand|}}%s{{[-]}}' while the configuration is being edited.", console.Literal(attempted))
 	}
 	if msg != "" {
 		msg += "\n\n"

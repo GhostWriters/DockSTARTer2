@@ -281,7 +281,7 @@ func (s *DisplayOptionsScreen) promptOverride(slot overrideSlot, current string)
 		if value != "" && !validOverrideColor(value) {
 			return tui.ShowMessageDialogMsg{
 				Title:   "Invalid Color",
-				Message: "\"" + value + "\" isn't a color: use a hex value like #ff8800 or a color name.",
+				Message: "\"" + console.Literal(value) + "\" isn't a color: use a hex value like #ff8800 or a color name.",
 				Type:    tui.MessageError,
 			}
 		}

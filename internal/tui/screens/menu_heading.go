@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/strutil"
 )
 
@@ -120,7 +121,7 @@ func FormatMenuHeading(p MenuHeadingParams, contentWidth int) string {
 	if p.FilePath != "" {
 		sb.WriteString(label("File: "))
 		sb.WriteString(colorFor("FilePath"))
-		sb.WriteString(p.FilePath)
+		sb.WriteString(console.Literal(p.FilePath))
 		sb.WriteString("{{[-]}}\n")
 	}
 
@@ -141,7 +142,7 @@ func FormatMenuHeading(p MenuHeadingParams, contentWidth int) string {
 		sb.WriteString("\n")
 		sb.WriteString(label("Original Value: "))
 		sb.WriteString(colorFor("OriginalValue"))
-		sb.WriteString(p.OriginalValue)
+		sb.WriteString(console.Literal(p.OriginalValue))
 		sb.WriteString("{{[-]}}\n")
 	}
 
@@ -149,7 +150,7 @@ func FormatMenuHeading(p MenuHeadingParams, contentWidth int) string {
 	if p.CurrentValue != "" {
 		sb.WriteString(label("Current Value: "))
 		sb.WriteString(colorFor("CurrentValue"))
-		sb.WriteString(p.CurrentValue)
+		sb.WriteString(console.Literal(p.CurrentValue))
 		sb.WriteString("{{[-]}}\n")
 	}
 

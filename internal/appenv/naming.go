@@ -281,7 +281,7 @@ func GetDescription(ctx context.Context, appName string, envFile string) string 
 
 	for _, service := range labels.Services {
 		if desc, ok := service.Labels["com.dockstarter.appinfo.description"]; ok {
-			return strings.Trim(desc, `"' `)
+			return console.Literal(strings.Trim(desc, `"' `))
 		}
 	}
 
@@ -312,7 +312,7 @@ func GetDescriptionFromLines(ctx context.Context, appName string, lines []string
 	}
 	for _, service := range labels.Services {
 		if desc, ok := service.Labels["com.dockstarter.appinfo.description"]; ok {
-			return strings.Trim(desc, `"' `)
+			return console.Literal(strings.Trim(desc, `"' `))
 		}
 	}
 	return "! Missing description !"
@@ -348,7 +348,7 @@ func GetDescriptionFromTemplate(ctx context.Context, appName string, envFile str
 
 	for _, service := range labels.Services {
 		if desc, ok := service.Labels["com.dockstarter.appinfo.description"]; ok {
-			return strings.Trim(desc, `"' `)
+			return console.Literal(strings.Trim(desc, `"' `))
 		}
 	}
 
