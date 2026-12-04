@@ -17,6 +17,7 @@ import (
 	sip "github.com/Gaurav-Gosain/sip"
 
 	"DockSTARTer2/internal/config"
+	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/logger"
 	"DockSTARTer2/internal/sessionlocks"
 	"DockSTARTer2/internal/tui"
@@ -149,7 +150,7 @@ func webHostCheckMiddleware(ctx context.Context, hosts, configured []string) sip
 					}
 					allow := strings.Join(append(slices.Clone(configured), host), " ")
 					logger.Warn(ctx, "Refused a web session for host name '{{|Var|}}%s{{[-]}}' from %s%s. Allow it with '{{|UserCommand|}}%s --config-web-hosts %s{{[-]}}'.",
-						host, r.RemoteAddr, more, version.CommandName, allow)
+						console.Literal(host), r.RemoteAddr, more, version.CommandName, console.Literal(allow))
 				}
 				return &sip.ConnectError{
 					Status: http.StatusForbidden,

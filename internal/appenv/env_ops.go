@@ -332,7 +332,7 @@ func SanitizeEnv(ctx context.Context, file string, conf config.AppConfig) error 
 		logger.Notice(ctx, "Setting variables in '"+console.FormatFilePath(file)+"':")
 		for _, key := range updatedVars {
 			val := updates[key]
-			logger.Notice(ctx, "\t{{|Var|}}%s=%s{{[-]}}", key, val)
+			logger.Notice(ctx, "\t{{|Var|}}%s=%s{{[-]}}", key, console.Literal(val))
 			if err := SetLiteral(ctx, key, val, file); err != nil {
 				return err
 			}

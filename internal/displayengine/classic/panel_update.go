@@ -322,7 +322,7 @@ func (m *PanelModel) submitConsoleCommand(cmdStr string) tea.Cmd {
 func (m *PanelModel) dispatchDS2Command(cmdStr, trimmed string) tea.Cmd {
 	tokens, err := commands.SplitLine(trimmed)
 	if err != nil {
-		logger.Error(context.Background(), "Error in command line '{{|UserCommand|}}%s{{[-]}}': %v.", trimmed, err)
+		logger.Error(context.Background(), "Error in command line '{{|UserCommand|}}%s{{[-]}}': %v.", console.Literal(trimmed), err)
 		return func() tea.Msg { return ConsoleDoneMsg{} }
 	}
 	args := tokens
@@ -371,7 +371,7 @@ func (m *PanelModel) dispatchDS2Command(cmdStr, trimmed string) tea.Cmd {
 	if requiresSudo && console.RequiresRemoteSudoGate() {
 		run := func() tea.Cmd { return m.runDS2Groups(cmdStr, groups) }
 		return func() tea.Msg {
-			if err := m.verifySudo("Confirm sudo access to run:\n  {{|UserCommand|}}" + cmdStr + "{{[-]}}"); err != nil {
+			if err := m.verifySudo("Confirm sudo access to run:\n  {{|UserCommand|}}" + console.Literal(cmdStr) + "{{[-]}}"); err != nil {
 				if err == console.ErrUserAborted {
 					return ConsoleDoneMsg{}
 				}
@@ -455,9 +455,9 @@ func (m *PanelModel) runDS2Groups(cmdStr string, groups []commands.CommandGroup)
 	go func() {
 		// Log the command header into the queue first
 		if m.PanelMode == "system" {
-			logger.Notice(cmdCtx, "System Console command: '{{|UserCommand|}}%s{{[-]}}'", cmdStr)
+			logger.Notice(cmdCtx, "System Console command: '{{|UserCommand|}}%s{{[-]}}'", console.Literal(cmdStr))
 		} else {
-			logger.Notice(cmdCtx, "Console command: '{{|UserCommand|}}%s{{[-]}}'", cmdStr)
+			logger.Notice(cmdCtx, "Console command: '{{|UserCommand|}}%s{{[-]}}'", console.Literal(cmdStr))
 		}
 
 		commands.Execute(cmdCtx, groups, m.clientIP, m.connType, m.sessionKey, m.graphicsSupported)
@@ -491,7 +491,7 @@ func (m *PanelModel) runShellConsoleCommand(cmdStr, rawCmd string) tea.Cmd {
 	// access.
 	if console.RequiresRemoteSudoGate() {
 		return func() tea.Msg {
-			if err := m.verifySudo("Confirm sudo access to run:\n  {{|UserCommand|}}" + rawCmd + "{{[-]}}"); err != nil {
+			if err := m.verifySudo("Confirm sudo access to run:\n  {{|UserCommand|}}" + console.Literal(rawCmd) + "{{[-]}}"); err != nil {
 				if err == console.ErrUserAborted {
 					return ConsoleDoneMsg{}
 				}
@@ -501,7 +501,7 @@ func (m *PanelModel) runShellConsoleCommand(cmdStr, rawCmd string) tea.Cmd {
 			out := linebatch.New()
 			cmdCtx := console.WithPanelWriter(ctx, out)
 			go func() {
-				logger.Notice(cmdCtx, "System Console command: '{{|UserCommand|}}%s{{[-]}}'", cmdStr)
+				logger.Notice(cmdCtx, "System Console command: '{{|UserCommand|}}%s{{[-]}}'", console.Literal(cmdStr))
 				err := runShellCmd(ctx, rawCmd, out, "")
 				out.CloseWithError(err)
 			}()
@@ -513,7 +513,7 @@ func (m *PanelModel) runShellConsoleCommand(cmdStr, rawCmd string) tea.Cmd {
 	out := linebatch.New()
 	cmdCtx := console.WithPanelWriter(ctx, out)
 	go func() {
-		logger.Notice(cmdCtx, "System Console command: '{{|UserCommand|}}%s{{[-]}}'", cmdStr)
+		logger.Notice(cmdCtx, "System Console command: '{{|UserCommand|}}%s{{[-]}}'", console.Literal(cmdStr))
 		err := runShellCmd(ctx, rawCmd, out, "")
 		out.CloseWithError(err)
 	}()
@@ -561,7 +561,7 @@ func (m *PanelModel) runSudoShellCommand(cmdStr, rawCmd string) tea.Cmd {
 		cmdCtx := console.WithPanelWriter(ctx, out)
 		go func() {
 			// Log the command header into the queue first
-			logger.Notice(cmdCtx, "System Console command: '{{|UserCommand|}}%s{{[-]}}'", cmdStr)
+			logger.Notice(cmdCtx, "System Console command: '{{|UserCommand|}}%s{{[-]}}'", console.Literal(cmdStr))
 			// sudo prints its own "Sorry, try again"/exit reason as part of
 			// its output on a bad password, so no special-case error
 			// relabeling is needed here.
@@ -845,7 +845,7 @@ func (m PanelModel) updateInputFocused(msg tea.KeyPressMsg) (tea.Model, tea.Cmd)
 
 		// Show the submitted command in the scrollback, matching the input
 		// prompt's own "text starts immediately after >" spacing.
-		m.Sv.AppendLines([]string{">{{|RunningCommand|}}" + cmdStr + "{{[-]}}"}, false, panelRenderFn())
+		m.Sv.AppendLines([]string{">{{|RunningCommand|}}" + console.Literal(cmdStr) + "{{[-]}}"}, false, panelRenderFn())
 
 		return m, m.submitConsoleCommand(cmdStr)
 	}

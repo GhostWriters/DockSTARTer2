@@ -25,8 +25,8 @@ func ToProfile(s string) string {
 }
 
 // ForTerminal readies ANSI text for this process's own terminal: its tint
-// placeholders filled in (see ResolveTerminalTints), then its colors
-// converted to the detected profile (see ToProfile).
+// placeholders filled in (see ResolveTerminalTints), its colors converted to
+// the detected profile (see ToProfile), and Literal undone, as it's final.
 func ForTerminal(s string) string {
-	return ToProfile(ResolveTerminalTints(s))
+	return Unliteral(ToProfile(ResolveTerminalTints(s)))
 }

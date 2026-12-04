@@ -8,6 +8,7 @@ import (
 
 	"DockSTARTer2/internal/appenv"
 	"DockSTARTer2/internal/config"
+	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/constants"
 	"DockSTARTer2/internal/logger"
 )
@@ -31,7 +32,7 @@ func EnvEditArgs(ctx context.Context, group *CommandGroup, conf config.AppConfig
 	}
 	varName, file = ResolveEnvVar(arg, conf)
 	if !appenv.VarNameIsValid(varName, "") {
-		logger.Error(ctx, "'{{|Var|}}%s{{[-]}}' is an invalid variable name.", varName)
+		logger.Error(ctx, "'{{|Var|}}%s{{[-]}}' is an invalid variable name.", console.Literal(varName))
 		return "", "", "", fmt.Errorf("invalid variable name: %s", varName)
 	}
 	if app, _, ok := strings.Cut(arg, ":"); ok {
@@ -61,7 +62,7 @@ func HandleEnvGet(ctx context.Context, group *CommandGroup) error {
 
 	for _, arg := range group.Args {
 		if !appenv.VarNameIsValid(arg, "") {
-			logger.Error(ctx, "'{{|Var|}}%s{{[-]}}' is an invalid variable name.", arg)
+			logger.Error(ctx, "'{{|Var|}}%s{{[-]}}' is an invalid variable name.", console.Literal(arg))
 			continue
 		}
 		key, file := ResolveEnvVar(arg, conf)
@@ -114,7 +115,7 @@ func HandleEnvSet(ctx context.Context, group *CommandGroup) error {
 		if name, val, ok := strings.Cut(arg, "="); ok {
 			pairs = append(pairs, kv{name, val})
 		} else {
-			logger.Error(ctx, "Argument %s missing '='", arg)
+			logger.Error(ctx, "Argument %s missing '='", console.Literal(arg))
 		}
 	}
 
@@ -123,7 +124,7 @@ func HandleEnvSet(ctx context.Context, group *CommandGroup) error {
 
 	for _, p := range pairs {
 		if !appenv.VarNameIsValid(p.key, "") {
-			logger.Error(ctx, "'{{|Var|}}%s{{[-]}}' is an invalid variable name.", p.key)
+			logger.Error(ctx, "'{{|Var|}}%s{{[-]}}' is an invalid variable name.", console.Literal(p.key))
 			continue
 		}
 		varName, file := ResolveEnvVar(p.key, conf)
@@ -146,7 +147,7 @@ func HandleEnvSet(ctx context.Context, group *CommandGroup) error {
 			logger.Error(ctx, "Error setting %s: %v", p.key, err)
 			retErr = err
 		} else {
-			logger.Debug(ctx, "Set %s=%s in %s", varName, p.val, file)
+			logger.Debug(ctx, "Set %s=%s in %s", varName, console.Literal(p.val), file)
 		}
 	}
 	return retErr

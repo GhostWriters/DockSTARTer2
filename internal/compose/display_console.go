@@ -168,7 +168,7 @@ func stripControl(s string) string {
 		}
 		return r
 	}, s)
-	return strings.NewReplacer("{{[", "{\u2060{[", "{{|", "{\u2060{|").Replace(s)
+	return console.Literal(s)
 }
 
 // markWork records an event's effect on the task's work span.
@@ -581,7 +581,7 @@ func (p *consoleEventProcessor) Done(_ string, success bool) {
 		lines := p.buildLines(termW, p.verbosity)
 		p.mtx.Unlock()
 		for _, line := range lines {
-			fmt.Fprintln(p.out, console.ToProfile(semstyle.ToANSI(line)))
+			fmt.Fprintln(p.out, console.Unliteral(console.ToProfile(semstyle.ToANSI(line))))
 		}
 		p.logSummary()
 		return

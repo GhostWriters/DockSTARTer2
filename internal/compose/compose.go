@@ -1081,7 +1081,7 @@ func reportFailures(ctx context.Context, bus api.EventProcessor, err error) erro
 		// No row failed itself (a depends_on wait did, which has no row), so the
 		// operation's error is the failure.
 		logger.Error(ctx, "Compose failed:")
-		for _, line := range wrapStyled(err.Error(), wrapW+2) {
+		for _, line := range wrapStyled(console.Literal(err.Error()), wrapW+2) {
 			logger.Error(ctx, "  %s", line)
 		}
 		reportJobsHint(ctx, err, wrapW+2)
@@ -1097,7 +1097,7 @@ func reportFailures(ctx context.Context, bus api.EventProcessor, err error) erro
 	}
 	// A condition failure's message covers compose's "dependency failed to start: …" error.
 	if !covered && !p.hasConditionErr() {
-		for _, line := range wrapStyled(err.Error(), wrapW+2) {
+		for _, line := range wrapStyled(console.Literal(err.Error()), wrapW+2) {
 			logger.Error(ctx, "  %s", line)
 		}
 	}
