@@ -184,7 +184,7 @@ func Parse(args []string) ([]CommandGroup, error) {
 		if hasEqualsValue {
 			if spec.EqualsPair {
 				name, val, ok := strings.Cut(value, ",")
-				if !ok {
+				if !ok || strings.Contains(name, "=") {
 					return nil, &ParseError{Args: expandedArgs, Index: i - 1, FailingCommand: cmd, Message: fmt.Sprintf("Command %s requires a variable name and a value, separated by a comma.", cmd)}
 				}
 				value = name + "=" + val

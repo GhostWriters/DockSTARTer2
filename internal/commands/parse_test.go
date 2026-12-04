@@ -146,3 +146,13 @@ func TestParseEnvSetForms(t *testing.T) {
 		}
 	}
 }
+
+// --env-set=name,value refuses a name with = in it: the name=value form given to
+// the comma form.
+func TestParseEnvSetRefusesEqualsInName(t *testing.T) {
+	for _, arg := range []string{"--env-set=A=x,y", "--env-set=A=x"} {
+		if _, err := Parse([]string{arg}); err == nil {
+			t.Errorf("Parse(%q) parsed, want an error", arg)
+		}
+	}
+}
