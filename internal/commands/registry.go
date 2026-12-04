@@ -17,9 +17,9 @@ var envShorthandCommands = map[string]bool{
 }
 
 // BaseCommand strips a "=value" shorthand suffix (e.g. "--env-get=VAR") off
-// a raw flag argument, returning just the flag name -- every Registry
-// lookup and top-level dispatch switch must compare against this, not the
-// raw argument, for the handful of flags in envShorthandCommands, which are
+// a raw flag argument, returning just the flag name -- every Registry and
+// handler lookup must compare against this, not the raw argument, for the
+// handful of flags in envShorthandCommands, which are
 // stored with the value still attached in CommandGroup.Command for their
 // own handlers to split back out. Any other flag is returned unchanged.
 func BaseCommand(s string) string {
@@ -36,16 +36,14 @@ func BaseCommand(s string) string {
 
 // Def holds metadata for a command, shared by its flags.
 // SessionLocked: blocks the command when a TUI session is active.
-// ConsoleSafe: the command can be run from the restricted console panel
-// input bar (unenforced in System Console, which allows any ds2 command).
+// ConsoleSafe: the command can be run from the console panel input bar, in
+// both Console and System Console mode (Execute refuses any other).
 // ConsoleBlocked: the command can never be run from EITHER console panel
 // mode, System Console included, regardless of sudo -- for commands that
 // would disrupt or restart the very process serving the console session
 // (re-exec, launching another daemon, etc.), not just ones that need
-// elevated trust. Currently these have no commands.Execute dispatch case at
-// all (they're handled elsewhere, e.g. cmd/executor.go's startup-flag path),
-// so this is a deliberate guard against a future case being added there
-// without anyone reconsidering console-safety.
+// elevated trust. Some have handlers in this package (--uninstall, --setcap),
+// so this, not a missing handler, keeps them out of the console.
 // RequiresSudo: the command requires a fresh sudo re-verification when run
 // from a remote System Console session (local sessions and the restricted
 // Console mode are unaffected -- ConsoleSafe already gates the latter). For
@@ -56,6 +54,10 @@ func BaseCommand(s string) string {
 // already permit freely.
 // ConfigChanging: after running, the TUI should reload config/styles (ConfigChangedMsg).
 // AppsChanging: after running, the TUI should refresh the app list (RefreshAppsListMsg).
+// NoComposeCheck: the command reads or changes only DS2's own settings, help or
+// versions, so a run of nothing else skips the compose override check.
+// OwnProgram: on the command line, the command starts its own Bubble Tea program,
+// so the cli tint is released before it runs.
 type Def struct {
 	Title          string
 	SessionLocked  bool
@@ -64,6 +66,8 @@ type Def struct {
 	RequiresSudo   bool
 	ConfigChanging bool
 	AppsChanging   bool
+	NoComposeCheck bool
+	OwnProgram     bool
 }
 
 // Registry maps CLI flag strings to their definitions, built from commandTable.
@@ -71,37 +75,9 @@ type Def struct {
 // DockSTARTer/includes/cmdline.sh.
 var Registry = buildRegistry()
 
-// composeCheckSkipped is every command that reads or changes only DS2's own settings,
-// help or versions, so a run of nothing else skips the compose override check.
-var composeCheckSkipped = map[string]bool{
-	"--ansi-override": true, "--app-template-extract": true, "--app-template-new": true,
-	"--config-compose-folder": true, "--config-folder": true, "--config-panel": true,
-	"--config-show": true, "--config-web-allowed-hosts": true, "--config-web-ancestors": true,
-	"--config-web-frame-ancestors": true, "--config-web-hosts": true, "--env-appfiles": true,
-	"--help": true, "--man": true, "--print-templates-version": true, "--print-version": true,
-	"--show-config": true, "--sysinfo": true, "--theme": true, "--theme-ansi-override": true,
-	"--theme-border": true, "--theme-border-color": true, "--theme-borders": true,
-	"--theme-checkbox-brackets": true, "--theme-dialog-title": true, "--theme-extract": true,
-	"--theme-extract-all": true, "--theme-hyperlinks": true, "--theme-large-buttons": true,
-	"--theme-large-titlebars": true, "--theme-line": true, "--theme-lines": true,
-	"--theme-list": true, "--theme-markdown-hyperlinks": true, "--theme-menu-brackets": true,
-	"--theme-no-ansi-override": true, "--theme-no-border": true, "--theme-no-borders": true,
-	"--theme-no-large-buttons": true, "--theme-no-large-titlebars": true, "--theme-no-line": true,
-	"--theme-no-lines": true, "--theme-no-menu-brackets": true, "--theme-no-scrollbar": true,
-	"--theme-no-scrollbars": true, "--theme-no-shadow": true, "--theme-no-shadows": true,
-	"--theme-no-show-preview": true, "--theme-no-spinner": true, "--theme-no-spinners": true,
-	"--theme-no-tint": true, "--theme-pane-layout": true, "--theme-panel-title": true,
-	"--theme-radio-brackets": true, "--theme-refresh-rate": true, "--theme-scrollbar": true,
-	"--theme-scrollbars": true, "--theme-shadow": true, "--theme-shadow-level": true,
-	"--theme-shadows": true, "--theme-show-preview": true, "--theme-spinner": true,
-	"--theme-spinner-speed": true, "--theme-spinners": true, "--theme-submenu-title": true,
-	"--theme-tab-layout": true, "--theme-table": true, "--theme-tint": true, "--tint": true,
-	"--tint-list": true, "--tint-table": true, "--version": true, "-T": true, "-V": true, "-h": true,
-}
-
 // SkipsComposeCheck reports whether flag's command skips the compose override check.
 func SkipsComposeCheck(flag string) bool {
-	return composeCheckSkipped[BaseCommand(flag)]
+	return Registry[BaseCommand(flag)].NoComposeCheck
 }
 
 // IsConsoleSafe reports whether a command flag is safe to run from the console panel.

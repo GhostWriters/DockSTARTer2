@@ -234,3 +234,16 @@ func logStreamEnd(streamCtx context.Context, copyErr error) error {
 	}
 	return copyErr
 }
+
+func init() {
+	Handle(withGroupState(HandleContainerStart), "--start")
+	Handle(withGroupState(HandleContainerStop), "--stop")
+	Handle(withGroupState(HandleContainerRestart), "--restart")
+	Handle(withGroupState(HandleContainerStartAll), "--start-all")
+	Handle(withGroupState(HandleContainerStopAll), "--stop-all")
+	Handle(withGroupState(HandleContainerRestartAll), "--restart-all")
+	Handle(withGroupState(HandleContainerStartStopped), "--start-stopped")
+	Handle(withGroupState(HandleContainerStopStarted), "--stop-started")
+	Handle(withGroupState(HandleContainerRestartStarted), "--restart-started")
+	Handle(withGroupState(HandleContainerLogs), "--logs")
+}

@@ -8,6 +8,7 @@ import (
 	"DockSTARTer2/internal/appenv"
 	"DockSTARTer2/internal/config"
 	"DockSTARTer2/internal/console"
+	"DockSTARTer2/internal/graphics"
 	"DockSTARTer2/internal/logger"
 	"DockSTARTer2/internal/sessionlocks"
 	"DockSTARTer2/internal/theme"
@@ -38,6 +39,46 @@ type UIProvider interface {
 }
 
 var GlobalUIProvider UIProvider
+
+// consoleHost opens a console command's screens in the session that owns the panel.
+type consoleHost struct{ graphicsSupported bool }
+
+func (consoleHost) Menu(ctx context.Context, target string) error {
+	if GlobalUIProvider == nil {
+		return nil
+	}
+	return GlobalUIProvider.Navigate(ctx, target)
+}
+
+func (consoleHost) AppSelect(ctx context.Context) error {
+	if GlobalUIProvider == nil {
+		return nil
+	}
+	return GlobalUIProvider.AppSelect(ctx)
+}
+
+// EditVars opens the editor over the current screen; root applies only to the
+// command line's own program.
+func (consoleHost) EditVars(ctx context.Context, appName string, _ bool) error {
+	if GlobalUIProvider == nil {
+		return nil
+	}
+	if appName == "" {
+		return GlobalUIProvider.ValueEdit(ctx, "", "", "", "global")
+	}
+	return GlobalUIProvider.ValueEdit(ctx, appName, "", "", "app")
+}
+
+func (consoleHost) EditValue(ctx context.Context, appName, varName, file string) error {
+	if GlobalUIProvider == nil {
+		return nil
+	}
+	return GlobalUIProvider.EditValue(ctx, appName, varName, file)
+}
+
+func (h consoleHost) ManProtocol(context.Context) graphics.Protocol {
+	return manProtocol(h.graphicsSupported)
+}
 
 func SetUIProvider(p UIProvider) {
 	GlobalUIProvider = p
@@ -166,152 +207,11 @@ func Execute(ctx context.Context, groups []CommandGroup, clientIP, connType, ses
 
 		// Execute logic
 		runWithUI := func(innerCtx context.Context) error {
-			switch BaseCommand(group.Command) {
-			case "-h", "--help":
-				return HandleHelp(innerCtx, &group)
-			case "-V", "--version":
-				return HandleVersion(innerCtx)
-			case "--sysinfo":
-				return HandleSysInfo(innerCtx)
-			case "--print-version":
-				return HandlePrintVersion(innerCtx)
-			case "--print-templates-version":
-				return HandlePrintTemplatesVersion(innerCtx)
-			case "--man":
-				return HandleMan(innerCtx, &group, manProtocol(graphicsSupported))
-			case "--env-appfiles":
-				return HandleEnvAppFiles(innerCtx, &group)
-			case "-i", "--install":
-				return HandleInstall(innerCtx, &group, &state)
-			case "-u", "--update", "--update-app", "--update-templates":
-				return HandleUpdate(innerCtx, &group, &state, restArgs)
-			case "-a", "--add":
-				return HandleAppVarsCreate(innerCtx, &group, &state)
-			case "-S", "--select":
-				if GlobalUIProvider != nil {
-					return GlobalUIProvider.AppSelect(innerCtx)
-				}
+			run := Handler(group.Command)
+			if run == nil {
 				return nil
-			case "-M", "--menu":
-				if GlobalUIProvider != nil {
-					target := ""
-					if len(group.Args) > 0 {
-						target = group.Args[0]
-					}
-					return GlobalUIProvider.Navigate(innerCtx, target)
-				}
-				return nil
-			case "--env-edit", "--env-edit-lower":
-				if GlobalUIProvider != nil {
-					appName, varName, file, err := EnvEditArgs(innerCtx, &group, conf)
-					if err != nil {
-						return err
-					}
-					return GlobalUIProvider.EditValue(innerCtx, appName, varName, file)
-				}
-				return nil
-			case "--edit-global", "--start-edit-global":
-				if GlobalUIProvider != nil {
-					return GlobalUIProvider.ValueEdit(innerCtx, "", "", "", "global")
-				}
-				return nil
-			case "--edit-app", "--start-edit-app":
-				if GlobalUIProvider != nil {
-					arg := ""
-					if len(group.Args) > 0 {
-						arg = group.Args[0]
-					}
-					return GlobalUIProvider.ValueEdit(innerCtx, arg, "", "", "app")
-				}
-				return nil
-			case "-e", "--env":
-				return HandleAppVarsCreateAll(innerCtx, &group, &state)
-			case "-l", "--list", "--list-added", "--list-builtin", "--list-deprecated", "--list-enabled", "--list-disabled", "--list-nondeprecated", "--list-referenced":
-				return HandleList(innerCtx, &group)
-			case "-s", "--status":
-				return HandleStatus(innerCtx, &group)
-			case "--config-pm", "--config-pm-auto", "--config-pm-list", "--config-pm-table", "--config-pm-existing-list", "--config-pm-existing-table":
-				return HandleConfigPm(innerCtx, &group)
-			case "--status-enable", "--status-disable":
-				return HandleStatusChange(innerCtx, &group)
-			case "-r", "--remove":
-				return HandleRemove(innerCtx, &group, &state)
-			case "-t", "--test":
-				return HandleTest(innerCtx, &group)
-			case "--env-appvars":
-				return HandleEnvAppVars(innerCtx, &group)
-			case "--env-appvars-lines":
-				return HandleEnvAppVarsLines(innerCtx, &group)
-			case "--env-get", "--env-get-line", "--env-get-literal", "--env-get-lower", "--env-get-lower-line", "--env-get-lower-literal":
-				return HandleEnvGet(innerCtx, &group)
-			case "--env-set", "--env-set-lower", "--env-set-literal", "--env-set-lower-literal":
-				return HandleEnvSet(innerCtx, &group)
-			case "--config-show", "--show-config":
-				return HandleConfigShow(innerCtx, &conf)
-			case "--config-folder", "--config-compose-folder":
-				return HandleConfigSettings(innerCtx, &group)
-			case "-T", "--theme", "--theme-list":
-				return HandleTheme(innerCtx, &group)
-			case "--theme-lines", "--theme-no-lines", "--theme-line", "--theme-no-line",
-				"--theme-borders", "--theme-no-borders", "--theme-border", "--theme-no-border",
-				"--theme-large-buttons", "--theme-no-large-buttons",
-				"--theme-shadows", "--theme-no-shadows", "--theme-shadow", "--theme-no-shadow", "--theme-shadow-level",
-				"--theme-large-titlebars", "--theme-no-large-titlebars",
-				"--theme-scrollbar", "--theme-no-scrollbar", "--theme-scrollbars", "--theme-no-scrollbars",
-				"--theme-spinner", "--theme-no-spinner", "--theme-spinners", "--theme-no-spinners",
-				"--theme-spinner-speed", "--theme-refresh-rate", "--theme-border-color",
-				"--theme-dialog-title", "--theme-submenu-title", "--theme-panel-title",
-				"--theme-checkbox-brackets", "--theme-radio-brackets", "--theme-menu-brackets", "--theme-no-menu-brackets",
-				"--theme-tab-layout", "--theme-markdown-hyperlinks", "--theme-hyperlinks", "--theme-show-preview", "--theme-no-show-preview", "--theme-pane-layout":
-				return HandleThemeSettings(innerCtx, &group)
-			case "-c", "--compose":
-				return HandleCompose(innerCtx, &group, &state)
-			case "-p", "--prune":
-				return HandlePrune(innerCtx, &state)
-			case "--start":
-				return HandleContainerStart(innerCtx, &group, &state)
-			case "--stop":
-				return HandleContainerStop(innerCtx, &group, &state)
-			case "--restart":
-				return HandleContainerRestart(innerCtx, &group, &state)
-			case "--start-all":
-				return HandleContainerStartAll(innerCtx, &group, &state)
-			case "--stop-all":
-				return HandleContainerStopAll(innerCtx, &group, &state)
-			case "--restart-all":
-				return HandleContainerRestartAll(innerCtx, &group, &state)
-			case "--start-stopped":
-				return HandleContainerStartStopped(innerCtx, &group, &state)
-			case "--stop-started":
-				return HandleContainerStopStarted(innerCtx, &group, &state)
-			case "--restart-started":
-				return HandleContainerRestartStarted(innerCtx, &group, &state)
-			case "--logs":
-				return HandleContainerLogs(innerCtx, &group, &state)
-			case "-R", "--reset":
-				return HandleReset(innerCtx)
-			case "--theme-table":
-				return HandleThemeTable(innerCtx)
-			case "--theme-extract", "--theme-extract-all":
-				return HandleThemeExtract(innerCtx, &group)
-			case "--tint":
-				return HandleTint(innerCtx, &group)
-			case "--tint-list":
-				return HandleTintList(innerCtx, &group)
-			case "--tint-table":
-				return HandleTintTable(innerCtx, &group)
-			case "--theme-tint", "--theme-no-tint":
-				return HandleThemeTintOnOff(innerCtx, &group)
-			case "--ansi-override":
-				return HandleAnsiOverride(innerCtx, &group)
-			case "--theme-ansi-override", "--theme-no-ansi-override":
-				return HandleThemeAnsiOverrideOnOff(innerCtx, &group)
-			case "--app-template-extract":
-				return HandleAppTemplateExtract(innerCtx, &group)
-			case "--app-template-new":
-				return HandleAppTemplateNew(innerCtx, &group)
 			}
-			return nil
+			return run(&Call{Ctx: innerCtx, Group: &group, State: &state, RestArgs: restArgs, Conf: &conf, Host: consoleHost{graphicsSupported}})
 		}
 
 		var err error

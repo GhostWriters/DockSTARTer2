@@ -21,3 +21,13 @@ func TestEveryCommandHasHelp(t *testing.T) {
 		}
 	}
 }
+
+// TestConsoleSafeCommandsHaveHandlers checks that each console-safe command runs a
+// handler registered in this package, which the console panel uses without cmd's.
+func TestConsoleSafeCommandsHaveHandlers(t *testing.T) {
+	for _, f := range CommandFlags() {
+		if IsConsoleSafe(f) && Handler(f) == nil {
+			t.Errorf("%s: console-safe with no handler", f)
+		}
+	}
+}

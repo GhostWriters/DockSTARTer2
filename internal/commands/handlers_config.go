@@ -33,3 +33,7 @@ func HandleConfigSettings(ctx context.Context, group *CommandGroup) error {
 	logger.Notice(ctx, "Configuration updated successfully.")
 	return nil
 }
+
+func init() {
+	Handle(withGroup(HandleConfigSettings), "--config-folder", "--config-compose-folder")
+}

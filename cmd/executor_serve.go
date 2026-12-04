@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"DockSTARTer2/internal/commands"
 	"DockSTARTer2/internal/config"
 	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/logger"
@@ -361,4 +362,20 @@ func handleServerDisable(ctx context.Context) error {
 	}
 	logger.Notice(ctx, "Service disabled — the server will no longer start automatically at boot.")
 	return nil
+}
+
+func init() {
+	commands.Handle(func(c *commands.Call) error {
+		return handleServer(c.Ctx, c.Group, c.State, c.Conf)
+	}, "--server")
+	commands.Handle(func(c *commands.Call) error {
+		return handleServeDaemon(c.Ctx, c.Group, c.Conf)
+	}, "--server-daemon")
+	commands.Handle(func(c *commands.Call) error {
+		target := ""
+		if len(c.Group.Args) > 0 {
+			target = c.Group.Args[0]
+		}
+		return handleDisconnect(c.Ctx, c.State, target)
+	}, "--disconnect")
 }

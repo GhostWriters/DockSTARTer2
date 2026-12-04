@@ -242,3 +242,8 @@ func HandleAppTemplateNew(ctx context.Context, group *CommandGroup) error {
 	logger.Notice(ctx, "Fill in the compose snippet and defaults, then enable '%s' to test it.", appenv.StyledAppName(ctx, lower))
 	return nil
 }
+
+func init() {
+	Handle(withGroup(HandleAppTemplateExtract), "--app-template-extract")
+	Handle(withGroup(HandleAppTemplateNew), "--app-template-new")
+}

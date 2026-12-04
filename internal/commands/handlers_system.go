@@ -367,3 +367,15 @@ func describeWebHosts(hosts []string) string {
 	}
 	return strings.Join(hosts, " ")
 }
+
+func init() {
+	Handle(withGroupState(HandleCompose), "-c", "--compose")
+	Handle(withState(HandlePrune), "-p", "--prune")
+	Handle(withCtx(HandleReset), "-R", "--reset")
+	Handle(withGroup(HandleTest), "-t", "--test")
+	Handle(withGroup(HandleList), "-l", "--list", "--list-added", "--list-builtin", "--list-deprecated", "--list-enabled", "--list-disabled", "--list-nondeprecated", "--list-referenced")
+	Handle(withCtx(HandleSetcap), "--setcap")
+	Handle(withGroup(HandleConfigPanel), "--config-panel")
+	Handle(withGroup(HandleConfigWebAncestors), "--config-web-ancestors", "--config-web-frame-ancestors")
+	Handle(withGroup(HandleConfigWebHosts), "--config-web-hosts", "--config-web-allowed-hosts")
+}

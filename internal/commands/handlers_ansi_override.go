@@ -176,3 +176,8 @@ func HandleThemeAnsiOverrideOnOff(ctx context.Context, group *CommandGroup) erro
 	}
 	return nil
 }
+
+func init() {
+	Handle(withGroup(HandleAnsiOverride), "--ansi-override")
+	Handle(withGroup(HandleThemeAnsiOverrideOnOff), "--theme-ansi-override", "--theme-no-ansi-override")
+}
