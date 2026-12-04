@@ -125,7 +125,7 @@ func Execute(ctx context.Context, groups []CommandGroup, clientIP, connType, ses
 		}
 
 		// Block non-consoleSafe commands.
-		def := Registry[BaseCommand(group.Command)]
+		def := Registry[group.Command]
 		if group.Command != "" && !def.ConsoleSafe {
 			logger.Warn(ctx, fmt.Sprintf("'{{|UserCommand|}}%s{{[-]}}' cannot be run from the console panel.", group.Command))
 			continue

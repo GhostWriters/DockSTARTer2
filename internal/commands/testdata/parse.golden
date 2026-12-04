@@ -208,77 +208,81 @@ error at 0, command "": Invalid option %o
 === ["--config-pm-auto" "service:a"]
 error at 1, command "--config-pm-auto": invalid option 'service:a'
 === ["--config-pm-existing-list"]
-error at 0, command "": Invalid option %o
+flags [] command "--config-pm-existing-list" args []
 === ["--config-pm-existing-list" "a"]
-error at 0, command "": Invalid option %o
+error at 1, command "--config-pm-existing-list": invalid option 'a'
 === ["--config-pm-existing-list" "a" "b"]
-error at 0, command "": Invalid option %o
+error at 1, command "--config-pm-existing-list": invalid option 'a'
 === ["--config-pm-existing-list" "a" "b" "c" "d"]
-error at 0, command "": Invalid option %o
+error at 1, command "--config-pm-existing-list": invalid option 'a'
 === ["--config-pm-existing-list" "a" "-l"]
-error at 0, command "": Invalid option %o
+error at 1, command "--config-pm-existing-list": invalid option 'a'
 === ["--config-pm-existing-list" "-l"]
-error at 0, command "": Invalid option %o
+flags [] command "--config-pm-existing-list" args []
+flags [] command "-l" args []
 === ["--config-pm-existing-list=x"]
 error at 0, command "": Invalid option %o
 === ["--config-pm-existing-list=x,y" "b"]
 error at 0, command "": Invalid option %o
 === ["--config-pm-existing-list" "service:a"]
-error at 0, command "": Invalid option %o
+error at 1, command "--config-pm-existing-list": invalid option 'service:a'
 === ["--config-pm-existing-table"]
-error at 0, command "": Invalid option %o
+flags [] command "--config-pm-existing-table" args []
 === ["--config-pm-existing-table" "a"]
-error at 0, command "": Invalid option %o
+error at 1, command "--config-pm-existing-table": invalid option 'a'
 === ["--config-pm-existing-table" "a" "b"]
-error at 0, command "": Invalid option %o
+error at 1, command "--config-pm-existing-table": invalid option 'a'
 === ["--config-pm-existing-table" "a" "b" "c" "d"]
-error at 0, command "": Invalid option %o
+error at 1, command "--config-pm-existing-table": invalid option 'a'
 === ["--config-pm-existing-table" "a" "-l"]
-error at 0, command "": Invalid option %o
+error at 1, command "--config-pm-existing-table": invalid option 'a'
 === ["--config-pm-existing-table" "-l"]
-error at 0, command "": Invalid option %o
+flags [] command "--config-pm-existing-table" args []
+flags [] command "-l" args []
 === ["--config-pm-existing-table=x"]
 error at 0, command "": Invalid option %o
 === ["--config-pm-existing-table=x,y" "b"]
 error at 0, command "": Invalid option %o
 === ["--config-pm-existing-table" "service:a"]
-error at 0, command "": Invalid option %o
+error at 1, command "--config-pm-existing-table": invalid option 'service:a'
 === ["--config-pm-list"]
-error at 0, command "": Invalid option %o
+flags [] command "--config-pm-list" args []
 === ["--config-pm-list" "a"]
-error at 0, command "": Invalid option %o
+error at 1, command "--config-pm-list": invalid option 'a'
 === ["--config-pm-list" "a" "b"]
-error at 0, command "": Invalid option %o
+error at 1, command "--config-pm-list": invalid option 'a'
 === ["--config-pm-list" "a" "b" "c" "d"]
-error at 0, command "": Invalid option %o
+error at 1, command "--config-pm-list": invalid option 'a'
 === ["--config-pm-list" "a" "-l"]
-error at 0, command "": Invalid option %o
+error at 1, command "--config-pm-list": invalid option 'a'
 === ["--config-pm-list" "-l"]
-error at 0, command "": Invalid option %o
+flags [] command "--config-pm-list" args []
+flags [] command "-l" args []
 === ["--config-pm-list=x"]
 error at 0, command "": Invalid option %o
 === ["--config-pm-list=x,y" "b"]
 error at 0, command "": Invalid option %o
 === ["--config-pm-list" "service:a"]
-error at 0, command "": Invalid option %o
+error at 1, command "--config-pm-list": invalid option 'service:a'
 === ["--config-pm-table"]
-error at 0, command "": Invalid option %o
+flags [] command "--config-pm-table" args []
 === ["--config-pm-table" "a"]
-error at 0, command "": Invalid option %o
+error at 1, command "--config-pm-table": invalid option 'a'
 === ["--config-pm-table" "a" "b"]
-error at 0, command "": Invalid option %o
+error at 1, command "--config-pm-table": invalid option 'a'
 === ["--config-pm-table" "a" "b" "c" "d"]
-error at 0, command "": Invalid option %o
+error at 1, command "--config-pm-table": invalid option 'a'
 === ["--config-pm-table" "a" "-l"]
-error at 0, command "": Invalid option %o
+error at 1, command "--config-pm-table": invalid option 'a'
 === ["--config-pm-table" "-l"]
-error at 0, command "": Invalid option %o
+flags [] command "--config-pm-table" args []
+flags [] command "-l" args []
 === ["--config-pm-table=x"]
 error at 0, command "": Invalid option %o
 === ["--config-pm-table=x,y" "b"]
 error at 0, command "": Invalid option %o
 === ["--config-pm-table" "service:a"]
-error at 0, command "": Invalid option %o
+error at 1, command "--config-pm-table": invalid option 'service:a'
 === ["--config-setcap"]
 flags [] command "--config-setcap" args []
 === ["--config-setcap" "a"]
@@ -619,9 +623,9 @@ flags [] command "-l" args []
 === ["--env-get" "-l"]
 error at 0, command "--env-get": Command --env-get requires one or more variable names.
 === ["--env-get=x"]
-flags [] command "--env-get=x" args []
+flags [] command "--env-get" args ["x"]
 === ["--env-get=x,y" "b"]
-flags [] command "--env-get=x,y" args ["b"]
+flags [] command "--env-get" args ["x,y" "b"]
 === ["--env-get" "service:a"]
 flags [] command "--env-get" args ["service:a"]
 === ["--env-get-line"]
@@ -638,9 +642,9 @@ flags [] command "-l" args []
 === ["--env-get-line" "-l"]
 error at 0, command "--env-get-line": Command --env-get-line requires one or more variable names.
 === ["--env-get-line=x"]
-flags [] command "--env-get-line=x" args []
+flags [] command "--env-get-line" args ["x"]
 === ["--env-get-line=x,y" "b"]
-flags [] command "--env-get-line=x,y" args ["b"]
+flags [] command "--env-get-line" args ["x,y" "b"]
 === ["--env-get-line" "service:a"]
 flags [] command "--env-get-line" args ["service:a"]
 === ["--env-get-literal"]
@@ -657,9 +661,9 @@ flags [] command "-l" args []
 === ["--env-get-literal" "-l"]
 error at 0, command "--env-get-literal": Command --env-get-literal requires one or more variable names.
 === ["--env-get-literal=x"]
-flags [] command "--env-get-literal=x" args []
+flags [] command "--env-get-literal" args ["x"]
 === ["--env-get-literal=x,y" "b"]
-flags [] command "--env-get-literal=x,y" args ["b"]
+flags [] command "--env-get-literal" args ["x,y" "b"]
 === ["--env-get-literal" "service:a"]
 flags [] command "--env-get-literal" args ["service:a"]
 === ["--env-get-lower"]
@@ -676,9 +680,9 @@ flags [] command "-l" args []
 === ["--env-get-lower" "-l"]
 error at 0, command "--env-get-lower": Command --env-get-lower requires one or more variable names.
 === ["--env-get-lower=x"]
-flags [] command "--env-get-lower=x" args []
+flags [] command "--env-get-lower" args ["x"]
 === ["--env-get-lower=x,y" "b"]
-flags [] command "--env-get-lower=x,y" args ["b"]
+flags [] command "--env-get-lower" args ["x,y" "b"]
 === ["--env-get-lower" "service:a"]
 flags [] command "--env-get-lower" args ["service:a"]
 === ["--env-get-lower-line"]
@@ -695,9 +699,9 @@ flags [] command "-l" args []
 === ["--env-get-lower-line" "-l"]
 error at 0, command "--env-get-lower-line": Command --env-get-lower-line requires one or more variable names.
 === ["--env-get-lower-line=x"]
-flags [] command "--env-get-lower-line=x" args []
+flags [] command "--env-get-lower-line" args ["x"]
 === ["--env-get-lower-line=x,y" "b"]
-flags [] command "--env-get-lower-line=x,y" args ["b"]
+flags [] command "--env-get-lower-line" args ["x,y" "b"]
 === ["--env-get-lower-line" "service:a"]
 flags [] command "--env-get-lower-line" args ["service:a"]
 === ["--env-get-lower-literal"]
@@ -714,9 +718,9 @@ flags [] command "-l" args []
 === ["--env-get-lower-literal" "-l"]
 error at 0, command "--env-get-lower-literal": Command --env-get-lower-literal requires one or more variable names.
 === ["--env-get-lower-literal=x"]
-flags [] command "--env-get-lower-literal=x" args []
+flags [] command "--env-get-lower-literal" args ["x"]
 === ["--env-get-lower-literal=x,y" "b"]
-flags [] command "--env-get-lower-literal=x,y" args ["b"]
+flags [] command "--env-get-lower-literal" args ["x,y" "b"]
 === ["--env-get-lower-literal" "service:a"]
 flags [] command "--env-get-lower-literal" args ["service:a"]
 === ["--env-set"]
@@ -734,9 +738,9 @@ flags [] command "-l" args []
 flags [] command "--env-set" args []
 flags [] command "-l" args []
 === ["--env-set=x"]
-flags [] command "--env-set=x" args []
+error at 0, command "--env-set": Command --env-set requires a variable name and a value, separated by a comma.
 === ["--env-set=x,y" "b"]
-flags [] command "--env-set=x,y" args ["b"]
+flags [] command "--env-set" args ["x=y" "b"]
 === ["--env-set" "service:a"]
 flags [] command "--env-set" args ["service:a"]
 === ["--env-set-literal"]
@@ -754,9 +758,9 @@ flags [] command "-l" args []
 flags [] command "--env-set-literal" args []
 flags [] command "-l" args []
 === ["--env-set-literal=x"]
-flags [] command "--env-set-literal=x" args []
+error at 0, command "--env-set-literal": Command --env-set-literal requires a variable name and a value, separated by a comma.
 === ["--env-set-literal=x,y" "b"]
-flags [] command "--env-set-literal=x,y" args ["b"]
+flags [] command "--env-set-literal" args ["x=y" "b"]
 === ["--env-set-literal" "service:a"]
 flags [] command "--env-set-literal" args ["service:a"]
 === ["--env-set-lower"]
@@ -774,9 +778,9 @@ flags [] command "-l" args []
 flags [] command "--env-set-lower" args []
 flags [] command "-l" args []
 === ["--env-set-lower=x"]
-flags [] command "--env-set-lower=x" args []
+error at 0, command "--env-set-lower": Command --env-set-lower requires a variable name and a value, separated by a comma.
 === ["--env-set-lower=x,y" "b"]
-flags [] command "--env-set-lower=x,y" args ["b"]
+flags [] command "--env-set-lower" args ["x=y" "b"]
 === ["--env-set-lower" "service:a"]
 flags [] command "--env-set-lower" args ["service:a"]
 === ["--env-set-lower-literal"]
@@ -794,9 +798,9 @@ flags [] command "-l" args []
 flags [] command "--env-set-lower-literal" args []
 flags [] command "-l" args []
 === ["--env-set-lower-literal=x"]
-flags [] command "--env-set-lower-literal=x" args []
+error at 0, command "--env-set-lower-literal": Command --env-set-lower-literal requires a variable name and a value, separated by a comma.
 === ["--env-set-lower-literal=x,y" "b"]
-flags [] command "--env-set-lower-literal=x,y" args ["b"]
+flags [] command "--env-set-lower-literal" args ["x=y" "b"]
 === ["--env-set-lower-literal" "service:a"]
 flags [] command "--env-set-lower-literal" args ["service:a"]
 === ["--follow"]
@@ -1100,41 +1104,45 @@ error at 0, command "": Invalid option %o
 === ["--menu" "service:a"]
 error at 1, command "--menu": Invalid option %o
 === ["--menu-app-select"]
-error at 0, command "": Invalid option %o
+flags [] command "--menu-app-select" args []
 === ["--menu-app-select" "a"]
-error at 0, command "": Invalid option %o
+flags [] command "--menu-app-select" args ["a"]
 === ["--menu-app-select" "a" "b"]
-error at 0, command "": Invalid option %o
+error at 2, command "--menu-app-select": invalid option 'b'
 === ["--menu-app-select" "a" "b" "c" "d"]
-error at 0, command "": Invalid option %o
+error at 2, command "--menu-app-select": invalid option 'b'
 === ["--menu-app-select" "a" "-l"]
-error at 0, command "": Invalid option %o
+flags [] command "--menu-app-select" args ["a"]
+flags [] command "-l" args []
 === ["--menu-app-select" "-l"]
-error at 0, command "": Invalid option %o
+flags [] command "--menu-app-select" args []
+flags [] command "-l" args []
 === ["--menu-app-select=x"]
 error at 0, command "": Invalid option %o
 === ["--menu-app-select=x,y" "b"]
 error at 0, command "": Invalid option %o
 === ["--menu-app-select" "service:a"]
-error at 0, command "": Invalid option %o
+flags [] command "--menu-app-select" args ["service:a"]
 === ["--menu-config-app-select"]
-error at 0, command "": Invalid option %o
+flags [] command "--menu-config-app-select" args []
 === ["--menu-config-app-select" "a"]
-error at 0, command "": Invalid option %o
+flags [] command "--menu-config-app-select" args ["a"]
 === ["--menu-config-app-select" "a" "b"]
-error at 0, command "": Invalid option %o
+error at 2, command "--menu-config-app-select": invalid option 'b'
 === ["--menu-config-app-select" "a" "b" "c" "d"]
-error at 0, command "": Invalid option %o
+error at 2, command "--menu-config-app-select": invalid option 'b'
 === ["--menu-config-app-select" "a" "-l"]
-error at 0, command "": Invalid option %o
+flags [] command "--menu-config-app-select" args ["a"]
+flags [] command "-l" args []
 === ["--menu-config-app-select" "-l"]
-error at 0, command "": Invalid option %o
+flags [] command "--menu-config-app-select" args []
+flags [] command "-l" args []
 === ["--menu-config-app-select=x"]
 error at 0, command "": Invalid option %o
 === ["--menu-config-app-select=x,y" "b"]
 error at 0, command "": Invalid option %o
 === ["--menu-config-app-select" "service:a"]
-error at 0, command "": Invalid option %o
+flags [] command "--menu-config-app-select" args ["service:a"]
 === ["--no-deps"]
 flags ["--no-deps"] command "" args []
 === ["--no-deps" "a"]
@@ -1154,41 +1162,43 @@ error at 0, command "": Invalid option %o
 === ["--no-deps" "service:a"]
 error at 1, command "--no-deps": invalid option 'service:a'
 === ["--print-templates-version"]
-error at 0, command "": Invalid option %o
+flags [] command "--print-templates-version" args []
 === ["--print-templates-version" "a"]
-error at 0, command "": Invalid option %o
+error at 1, command "--print-templates-version": invalid option 'a'
 === ["--print-templates-version" "a" "b"]
-error at 0, command "": Invalid option %o
+error at 1, command "--print-templates-version": invalid option 'a'
 === ["--print-templates-version" "a" "b" "c" "d"]
-error at 0, command "": Invalid option %o
+error at 1, command "--print-templates-version": invalid option 'a'
 === ["--print-templates-version" "a" "-l"]
-error at 0, command "": Invalid option %o
+error at 1, command "--print-templates-version": invalid option 'a'
 === ["--print-templates-version" "-l"]
-error at 0, command "": Invalid option %o
+flags [] command "--print-templates-version" args []
+flags [] command "-l" args []
 === ["--print-templates-version=x"]
 error at 0, command "": Invalid option %o
 === ["--print-templates-version=x,y" "b"]
 error at 0, command "": Invalid option %o
 === ["--print-templates-version" "service:a"]
-error at 0, command "": Invalid option %o
+error at 1, command "--print-templates-version": invalid option 'service:a'
 === ["--print-version"]
-error at 0, command "": Invalid option %o
+flags [] command "--print-version" args []
 === ["--print-version" "a"]
-error at 0, command "": Invalid option %o
+error at 1, command "--print-version": invalid option 'a'
 === ["--print-version" "a" "b"]
-error at 0, command "": Invalid option %o
+error at 1, command "--print-version": invalid option 'a'
 === ["--print-version" "a" "b" "c" "d"]
-error at 0, command "": Invalid option %o
+error at 1, command "--print-version": invalid option 'a'
 === ["--print-version" "a" "-l"]
-error at 0, command "": Invalid option %o
+error at 1, command "--print-version": invalid option 'a'
 === ["--print-version" "-l"]
-error at 0, command "": Invalid option %o
+flags [] command "--print-version" args []
+flags [] command "-l" args []
 === ["--print-version=x"]
 error at 0, command "": Invalid option %o
 === ["--print-version=x,y" "b"]
 error at 0, command "": Invalid option %o
 === ["--print-version" "service:a"]
-error at 0, command "": Invalid option %o
+error at 1, command "--print-version": invalid option 'service:a'
 === ["--prune"]
 flags [] command "--prune" args []
 === ["--prune" "a"]
@@ -2325,23 +2335,25 @@ error at 0, command "": Invalid option %o
 === ["--theme-pane-layout" "service:a"]
 flags [] command "--theme-pane-layout" args ["service:a"]
 === ["--theme-panel-title"]
-error at 0, command "": Invalid option %o
+flags [] command "--theme-panel-title" args []
 === ["--theme-panel-title" "a"]
-error at 0, command "": Invalid option %o
+flags [] command "--theme-panel-title" args ["a"]
 === ["--theme-panel-title" "a" "b"]
-error at 0, command "": Invalid option %o
+flags [] command "--theme-panel-title" args ["a" "b"]
 === ["--theme-panel-title" "a" "b" "c" "d"]
-error at 0, command "": Invalid option %o
+error at 3, command "--theme-panel-title": invalid option 'c'
 === ["--theme-panel-title" "a" "-l"]
-error at 0, command "": Invalid option %o
+flags [] command "--theme-panel-title" args ["a"]
+flags [] command "-l" args []
 === ["--theme-panel-title" "-l"]
-error at 0, command "": Invalid option %o
+flags [] command "--theme-panel-title" args []
+flags [] command "-l" args []
 === ["--theme-panel-title=x"]
 error at 0, command "": Invalid option %o
 === ["--theme-panel-title=x,y" "b"]
 error at 0, command "": Invalid option %o
 === ["--theme-panel-title" "service:a"]
-error at 0, command "": Invalid option %o
+flags [] command "--theme-panel-title" args ["service:a"]
 === ["--theme-radio-brackets"]
 flags [] command "--theme-radio-brackets" args []
 === ["--theme-radio-brackets" "a"]
@@ -3506,10 +3518,10 @@ error at 2, command "-a": %c doesn't support filters.
 flags [] command "--env-set" args ["A=1" "B=2"]
 flags [] command "-l" args []
 === ["--env-set=A,1,2" "-l"]
-flags [] command "--env-set=A,1,2" args []
+flags [] command "--env-set" args ["A=1,2"]
 flags [] command "-l" args []
 === ["--env-get=A" "B" "-l"]
-flags [] command "--env-get=A" args ["B"]
+flags [] command "--env-get" args ["A" "B"]
 flags [] command "-l" args []
 === ["--env-get-lower=a"]
-flags [] command "--env-get-lower=a" args []
+flags [] command "--env-get-lower" args ["a"]

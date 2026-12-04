@@ -122,7 +122,7 @@ func Execute(ctx context.Context, groups []CommandGroup) int {
 				break
 			}
 		}
-		launchesOwnProgram := hasGUIFlag || commandDefs[commands.BaseCommand(group.Command)].OwnProgram
+		launchesOwnProgram := hasGUIFlag || commandDefs[group.Command].OwnProgram
 		if launchesOwnProgram {
 			// Release rather than leave held -- an earlier group in this
 			// same invocation (e.g. --tint ... cli: --server-daemon) may
@@ -209,7 +209,7 @@ func Execute(ctx context.Context, groups []CommandGroup) int {
 		}
 
 		// Block action commands when someone else is currently editing the configuration.
-		def := commandDefs[commands.BaseCommand(group.Command)]
+		def := commandDefs[group.Command]
 		locked := commands.GroupSessionLocked(group)
 		cliSessionKey := fmt.Sprintf("cli-%d", os.Getpid())
 		if locked {
@@ -225,7 +225,7 @@ func Execute(ctx context.Context, groups []CommandGroup) int {
 			}
 		}
 
-		if state.GUI && commands.BaseCommand(group.Command) == "--man" {
+		if state.GUI && group.Command == "--man" {
 			// The program box takes over the terminal, so query it first.
 			ctx = graphics.WithProtocol(ctx, graphics.QueryProtocol(int(os.Stdin.Fd()), os.Stdin, os.Stdout, graphics.DefaultQueryTimeout))
 		}

@@ -424,7 +424,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--env-set"}, Args: argSpec{Max: -1, Equals: true}, Def: Def{Title: "Set Value of Variable", SessionLocked: true, ConsoleSafe: true}},
+			{Flags: []string{"--env-set"}, Args: argSpec{Max: -1, Equals: true, EqualsPair: true}, Def: Def{Title: "Set Value of Variable", SessionLocked: true, ConsoleSafe: true}},
 		},
 		Also: []string{"--env-set="},
 		Lines: []string{
@@ -436,7 +436,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--env-set-lower"}, Args: argSpec{Max: -1, Equals: true}, Def: Def{Title: "Set Value of Variable", SessionLocked: true, ConsoleSafe: true}},
+			{Flags: []string{"--env-set-lower"}, Args: argSpec{Max: -1, Equals: true, EqualsPair: true}, Def: Def{Title: "Set Value of Variable", SessionLocked: true, ConsoleSafe: true}},
 		},
 		Also: []string{"--env-set-lower="},
 		Lines: []string{
@@ -448,7 +448,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--env-set-literal"}, Args: argSpec{Max: -1, Equals: true}, Def: Def{Title: "Set Value of Variable", SessionLocked: true, ConsoleSafe: true}},
+			{Flags: []string{"--env-set-literal"}, Args: argSpec{Max: -1, Equals: true, EqualsPair: true}, Def: Def{Title: "Set Value of Variable", SessionLocked: true, ConsoleSafe: true}},
 		},
 		Also: []string{"--env-set-literal="},
 		Lines: []string{
@@ -460,7 +460,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--env-set-lower-literal"}, Args: argSpec{Max: -1, Equals: true}, Def: Def{Title: "Set Value of Variable", SessionLocked: true, ConsoleSafe: true}},
+			{Flags: []string{"--env-set-lower-literal"}, Args: argSpec{Max: -1, Equals: true, EqualsPair: true}, Def: Def{Title: "Set Value of Variable", SessionLocked: true, ConsoleSafe: true}},
 		},
 		Also: []string{"--env-set-lower-literal="},
 		Lines: []string{
