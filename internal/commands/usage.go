@@ -177,9 +177,6 @@ func GetUsage(target string, noHeading bool) string {
 	tokens := usageTokens()
 	section := usageFlags
 	for _, e := range commandTable {
-		if len(e.Lines) == 0 {
-			continue
-		}
 		if showAll && !noHeading && e.Section != section {
 			printStr("", usageHeadings[e.Section], "")
 		}
