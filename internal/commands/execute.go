@@ -174,7 +174,7 @@ func Execute(ctx context.Context, groups []CommandGroup, clientIP, connType, ses
 
 		cmdStr := version.CommandName
 		for _, part := range group.FullSlice() {
-			cmdStr += " " + part
+			cmdStr += " " + QuoteWord(part)
 		}
 		logger.Notice(ctx, fmt.Sprintf("DockSTARTer2 Console command: '{{|UserCommand|}}%s{{[-]}}'", cmdStr))
 

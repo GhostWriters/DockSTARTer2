@@ -320,7 +320,11 @@ func (m *PanelModel) submitConsoleCommand(cmdStr string) tea.Cmd {
 // applying the same ConsoleBlocked/RequiresSudo/ConsoleSafe checks as
 // before "!"/"!!" existed.
 func (m *PanelModel) dispatchDS2Command(cmdStr, trimmed string) tea.Cmd {
-	tokens := strings.Fields(trimmed)
+	tokens, err := commands.SplitLine(trimmed)
+	if err != nil {
+		logger.Error(context.Background(), "Error in command line '{{|UserCommand|}}%s{{[-]}}': %v.", trimmed, err)
+		return func() tea.Msg { return ConsoleDoneMsg{} }
+	}
 	args := tokens
 	if len(tokens) > 0 && isDS2Prefix(tokens[0]) {
 		args = tokens[1:]
