@@ -93,7 +93,7 @@ func MergeNewOnly(ctx context.Context, targetFile, sourceFile string) ([]string,
 		if len(varsToLog) > 0 {
 			logger.Notice(ctx, "Adding variables to "+console.FormatFilePath(targetFile)+":")
 			for _, line := range varsToLog {
-				logger.Notice(ctx, "\t{{|Var|}}%s{{[-]}}", line)
+				logger.Notice(ctx, "\t{{|Var|}}%s{{[-]}}", console.Literal(line))
 			}
 		}
 

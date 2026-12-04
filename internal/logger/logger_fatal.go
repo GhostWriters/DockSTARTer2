@@ -353,7 +353,7 @@ func writeFatalLog(msg any, args ...any) {
 	lines := strings.Split(msgStr, "\n")
 	for _, line := range lines {
 		// Strip semantic style tags and ANSI codes from the fatal log file.
-		fmt.Fprintln(f, semstyle.ToPlain(line))
+		fmt.Fprintln(f, console.Unliteral(semstyle.ToPlain(line)))
 	}
 }
 

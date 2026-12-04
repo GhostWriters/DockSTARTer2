@@ -153,7 +153,7 @@ func (h *TagProcessorHandler) Handle(ctx context.Context, r slog.Record) error {
 		// Its colors follow the detected profile.
 		msg = console.ForTerminal(semstyle.ToANSI(msg))
 	case "strip":
-		msg = semstyle.ToPlain(msg)
+		msg = console.Unliteral(semstyle.ToPlain(msg))
 	}
 
 	// Create new record with processed message

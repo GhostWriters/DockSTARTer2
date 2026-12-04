@@ -176,7 +176,7 @@ func Execute(ctx context.Context, groups []CommandGroup, clientIP, connType, ses
 		for _, part := range group.FullSlice() {
 			cmdStr += " " + QuoteWord(part)
 		}
-		logger.Notice(ctx, fmt.Sprintf("DockSTARTer2 Console command: '{{|UserCommand|}}%s{{[-]}}'", cmdStr))
+		logger.Notice(ctx, fmt.Sprintf("DockSTARTer2 Console command: '{{|UserCommand|}}%s{{[-]}}'", console.Literal(cmdStr)))
 
 		// Apply final state to globals
 		console.GlobalYes = state.Yes
@@ -199,7 +199,7 @@ func Execute(ctx context.Context, groups []CommandGroup, clientIP, connType, ses
 		if locked {
 			if !sessionlocks.Sessions.AcquireEditLock(clientIP, cmdStr, "console", connType, sessionKey) {
 				info := sessionlocks.Sessions.ReadEditInfo()
-				closing := fmt.Sprintf("Cannot run '{{|UserCommand|}}%s{{[-]}}' while the configuration is being edited.", cmdStr)
+				closing := fmt.Sprintf("Cannot run '{{|UserCommand|}}%s{{[-]}}' while the configuration is being edited.", console.Literal(cmdStr))
 				logger.Error(ctx, sessionlocks.EditLockLines(info, closing))
 				return 1
 			}

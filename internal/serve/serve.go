@@ -450,7 +450,7 @@ func StopServer(ctx context.Context, force bool, targetPort int) error {
 func sessionLabel(cs sessionlocks.ConnectedSession) string {
 	s := "{{|IPAddress|}}" + cs.ClientIP + "{{[-]}}"
 	if cs.Terminal != "" {
-		s += " ({{|RunningCommand|}}" + cs.Terminal + "{{[-]}})"
+		s += " ({{|RunningCommand|}}" + console.Literal(cs.Terminal) + "{{[-]}})"
 	}
 	return cs.ConnType + " Server session " + s
 }

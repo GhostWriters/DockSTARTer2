@@ -10,6 +10,7 @@ import (
 	"github.com/GhostWriters/semstyle"
 
 	"DockSTARTer2/internal/config"
+	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/logger"
 	"DockSTARTer2/internal/sessionlocks"
 	"DockSTARTer2/internal/update"
@@ -62,7 +63,7 @@ func CheckStartupStatus(ctx context.Context) {
 		if !p.IsServer {
 			termStr := ""
 			if p.Terminal != "" {
-				termStr = fmt.Sprintf(" ({{|RunningCommand|}}%s{{[-]}}", p.Terminal) + ")"
+				termStr = fmt.Sprintf(" ({{|RunningCommand|}}%s{{[-]}}", console.Literal(p.Terminal)) + ")"
 			}
 			if p.SSHClient != "" {
 				tagBlocks = append(tagBlocks, fmt.Sprintf("SSH: {{|IPAddress|}}%s{{[-]}}%s", p.SSHClient, termStr))
@@ -87,15 +88,15 @@ func CheckStartupStatus(ctx context.Context) {
 
 		lines = append(lines,
 			fmt.Sprintf("\tPID {{|Version|}}%-7d{{[-]}} [%s]%s", p.PID, update.AppVersionLink(p.Version), tagStr),
-			fmt.Sprintf("\t\t{{|RunningCommand|}}%s{{[-]}}", cmdLine),
+			fmt.Sprintf("\t\t{{|RunningCommand|}}%s{{[-]}}", console.Literal(cmdLine)),
 		)
 		if !p.IsServer && p.PID == editInfo.PID && editInfo.ConnType != "" {
 			conn := editInfo.ConnType
 			switch editInfo.LockSource {
 			case "cli":
-				lines = append(lines, fmt.Sprintf("\t\t{{|Warn|}}Edit lock:{{[-]}} Running CLI command '{{|RunningCommand|}}%s{{[-]}}'.", conn))
+				lines = append(lines, fmt.Sprintf("\t\t{{|Warn|}}Edit lock:{{[-]}} Running CLI command '{{|RunningCommand|}}%s{{[-]}}'.", console.Literal(conn)))
 			case "console":
-				lines = append(lines, fmt.Sprintf("\t\t{{|Warn|}}Edit lock:{{[-]}} Running console command '{{|RunningCommand|}}%s{{[-]}}'.", conn))
+				lines = append(lines, fmt.Sprintf("\t\t{{|Warn|}}Edit lock:{{[-]}} Running console command '{{|RunningCommand|}}%s{{[-]}}'.", console.Literal(conn)))
 			default:
 				lines = append(lines, fmt.Sprintf("\t\t{{|Warn|}}Edit lock:{{[-]}} In the '{{|MenuPage|}}%s{{[-]}}' menu.", conn))
 			}
@@ -107,7 +108,7 @@ func CheckStartupStatus(ctx context.Context) {
 			for _, cs := range connSessions {
 				termStr := ""
 				if cs.Terminal != "" {
-					termStr = fmt.Sprintf(" ({{|RunningCommand|}}%s{{[-]}}", cs.Terminal) + ")"
+					termStr = fmt.Sprintf(" ({{|RunningCommand|}}%s{{[-]}}", console.Literal(cs.Terminal)) + ")"
 				}
 				isEditSession := cs.ClientIP == editInfo.ClientIP
 				lines = append(lines,
@@ -117,9 +118,9 @@ func CheckStartupStatus(ctx context.Context) {
 					conn := editInfo.ConnType
 					switch editInfo.LockSource {
 					case "cli":
-						lines = append(lines, fmt.Sprintf("\t\t\t\t{{|Warn|}}Edit lock:{{[-]}} Running CLI command '{{|RunningCommand|}}%s{{[-]}}'.", conn))
+						lines = append(lines, fmt.Sprintf("\t\t\t\t{{|Warn|}}Edit lock:{{[-]}} Running CLI command '{{|RunningCommand|}}%s{{[-]}}'.", console.Literal(conn)))
 					case "console":
-						lines = append(lines, fmt.Sprintf("\t\t\t\t{{|Warn|}}Edit lock:{{[-]}} Running console command '{{|RunningCommand|}}%s{{[-]}}'.", conn))
+						lines = append(lines, fmt.Sprintf("\t\t\t\t{{|Warn|}}Edit lock:{{[-]}} Running console command '{{|RunningCommand|}}%s{{[-]}}'.", console.Literal(conn)))
 					default:
 						lines = append(lines, fmt.Sprintf("\t\t\t\t{{|Warn|}}Edit lock:{{[-]}} In the '{{|MenuPage|}}%s{{[-]}}' menu.", conn))
 					}

@@ -180,7 +180,7 @@ func Execute(ctx context.Context, groups []CommandGroup) int {
 			cmdStr += " " + commands.QuoteWord(part)
 		}
 		cmdLine := "{{[-]}} {{|CommandLine|}}" + cmdStr + "{{[-]}}"
-		logger.Notice(ctx, fmt.Sprintf("%s command: '{{|UserCommand|}}%s{{[-]}}'", version.ApplicationName, cmdStr))
+		logger.Notice(ctx, fmt.Sprintf("%s command: '{{|UserCommand|}}%s{{[-]}}'", version.ApplicationName, console.Literal(cmdStr)))
 
 		// Command Execution
 		run := commands.Handler(group.Command)

@@ -16,6 +16,7 @@ import (
 	"github.com/pelletier/go-toml/v2"
 	"golang.org/x/crypto/bcrypt"
 
+	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/paths"
 )
 
@@ -724,7 +725,7 @@ func (m *SessionManager) readEditLockRecord() editLockRecord {
 func (info SessionInfo) FormatSession() string {
 	s := "{{|IPAddress|}}" + info.Session + "{{[-]}}"
 	if info.Terminal != "" {
-		s += " ({{|RunningCommand|}}" + info.Terminal + "{{[-]}}"
+		s += " ({{|RunningCommand|}}" + console.Literal(info.Terminal) + "{{[-]}}"
 		s += ")"
 	}
 	return s
@@ -952,9 +953,9 @@ func EditLockDetail(info SessionInfo) (lines []string, hint string) {
 	var action string
 	switch info.LockSource {
 	case "cli":
-		action = fmt.Sprintf("Running CLI command '{{|RunningCommand|}}%s{{[-]}}'.", conn)
+		action = fmt.Sprintf("Running CLI command '{{|RunningCommand|}}%s{{[-]}}'.", console.Literal(conn))
 	case "console":
-		action = fmt.Sprintf("Running console command '{{|RunningCommand|}}%s{{[-]}}'.", conn)
+		action = fmt.Sprintf("Running console command '{{|RunningCommand|}}%s{{[-]}}'.", console.Literal(conn))
 	default:
 		action = fmt.Sprintf("In the '{{|MenuPage|}}%s{{[-]}}' menu.", conn)
 	}
