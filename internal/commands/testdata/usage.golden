@@ -1,5 +1,5 @@
 === -h
-Usage: {{|UsageCommand|}}commands.test{{[-]}} [{{|UsageCommand|}}<Flags>{{[-]}}] [{{|UsageCommand|}}<Command>{{[-]}}] ...
+Usage: {{|UsageCommand|}}ds2{{[-]}} [{{|UsageCommand|}}<Flags>{{[-]}}] [{{|UsageCommand|}}<Command>{{[-]}}] ...
 
 This is the main {{|ApplicationName|}}DockSTARTer2{{[-]}} application.
 For regular usage you can run without providing any options.
@@ -440,7 +440,7 @@ Menu Commands:
 	Open the environment variables editor for the specified app (restore nav
 	stack).
 {{|UsageCommand|}}-M --menu{{[-]}}
-	Start the menu system. This is the same as typing '{{|UsageCommand|}}commands.test{{[-]}}'.
+	Start the menu system. This is the same as typing '{{|UsageCommand|}}ds2{{[-]}}'.
 {{|UsageCommand|}}-M --menu{{[-]}} < {{|UsageOption|}}page{{[-]}} >{{[-]}}
 	Load the page as the root (no Back button, Exit goes to shell).
 {{|UsageCommand|}}-M --menu{{[-]}} < {{|UsageOption|}}start-page{{[-]}} >{{[-]}}
@@ -1127,7 +1127,7 @@ Menu Commands:
 	Show documentation for the app specified
 === -h --menu
 {{|UsageCommand|}}-M --menu{{[-]}}
-	Start the menu system. This is the same as typing '{{|UsageCommand|}}commands.test{{[-]}}'.
+	Start the menu system. This is the same as typing '{{|UsageCommand|}}ds2{{[-]}}'.
 {{|UsageCommand|}}-M --menu{{[-]}} < {{|UsageOption|}}page{{[-]}} >{{[-]}}
 	Load the page as the root (no Back button, Exit goes to shell).
 {{|UsageCommand|}}-M --menu{{[-]}} < {{|UsageOption|}}start-page{{[-]}} >{{[-]}}
@@ -4716,7 +4716,7 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 	following and goes on to the next command.
 === -h -M
 {{|UsageCommand|}}-M --menu{{[-]}}
-	Start the menu system. This is the same as typing '{{|UsageCommand|}}commands.test{{[-]}}'.
+	Start the menu system. This is the same as typing '{{|UsageCommand|}}ds2{{[-]}}'.
 {{|UsageCommand|}}-M --menu{{[-]}} < {{|UsageOption|}}page{{[-]}} >{{[-]}}
 	Load the page as the root (no Back button, Exit goes to shell).
 {{|UsageCommand|}}-M --menu{{[-]}} < {{|UsageOption|}}start-page{{[-]}} >{{[-]}}
