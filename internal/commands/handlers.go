@@ -51,10 +51,9 @@ func Handle(run RunFunc, flags ...string) {
 	}
 }
 
-// Handler returns the run function of flag's command (its "=value" shorthand
-// stripped), or nil for none.
+// Handler returns the run function of flag's command, or nil for none.
 func Handler(flag string) RunFunc {
-	return handlers[BaseCommand(flag)]
+	return handlers[flag]
 }
 
 // inCommandTable reports whether flag is one of a command's flags in commandTable.

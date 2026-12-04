@@ -31,3 +31,24 @@ func TestConsoleSafeCommandsHaveHandlers(t *testing.T) {
 		}
 	}
 }
+
+// TestArgSpecsAreWhole checks each command's Args: a required word has its Missing
+// text, Max is -1 or at least Min, EqualsPair comes with Equals, and Parse stands
+// alone.
+func TestArgSpecsAreWhole(t *testing.T) {
+	for _, e := range commandTable {
+		for _, c := range e.Commands {
+			a := c.Args
+			switch {
+			case a.Min > 0 && len(a.Missing) == 0:
+				t.Errorf("%v: Min %d with no Missing text", c.Flags, a.Min)
+			case a.Max >= 0 && a.Max < a.Min:
+				t.Errorf("%v: Max %d below Min %d", c.Flags, a.Max, a.Min)
+			case a.EqualsPair && !a.Equals:
+				t.Errorf("%v: EqualsPair without Equals", c.Flags)
+			case a.Parse != nil && (a.Min != 0 || a.Max != 0 || a.Equals || a.Check != nil):
+				t.Errorf("%v: Parse with other fields, which it ignores", c.Flags)
+			}
+		}
+	}
+}

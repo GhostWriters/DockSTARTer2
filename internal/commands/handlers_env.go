@@ -57,18 +57,10 @@ func ResolveEnvVar(arg string, conf config.AppConfig) (string, string) {
 func HandleEnvGet(ctx context.Context, group *CommandGroup) error {
 	conf := config.LoadAppConfig()
 
-	var args []string
 	baseCmd := group.Command
-	if idx := strings.Index(baseCmd, "="); idx != -1 {
-		args = []string{baseCmd[idx+1:]}
-		baseCmd = baseCmd[:idx]
-	} else {
-		args = group.Args
-	}
-
 	upperCase := !strings.Contains(baseCmd, "-lower")
 
-	for _, arg := range args {
+	for _, arg := range group.Args {
 		if !appenv.VarNameIsValid(arg, "") {
 			logger.Error(ctx, "'{{|Var|}}%s{{[-]}}' is an invalid variable name.", arg)
 			continue
@@ -119,24 +111,11 @@ func HandleEnvSet(ctx context.Context, group *CommandGroup) error {
 	var retErr error
 
 	baseCmd := group.Command
-	if idx := strings.Index(baseCmd, "="); idx != -1 {
-		param := baseCmd[idx+1:]
-		baseCmd = baseCmd[:idx]
-		parts := strings.Split(param, ",")
-		if len(parts) >= 2 {
-			pairs = append(pairs, kv{parts[0], strings.Join(parts[1:], ",")})
+	for _, arg := range group.Args {
+		if name, val, ok := strings.Cut(arg, "="); ok {
+			pairs = append(pairs, kv{name, val})
 		} else {
-			logger.Error(ctx, "Command %s requires a variable name and a value (separated by comma).", group.Command)
-			return fmt.Errorf("invalid command format")
-		}
-	} else {
-		for _, arg := range group.Args {
-			if strings.Contains(arg, "=") {
-				parts := strings.SplitN(arg, "=", 2)
-				pairs = append(pairs, kv{parts[0], parts[1]})
-			} else {
-				logger.Error(ctx, "Argument %s missing '='", arg)
-			}
+			logger.Error(ctx, "Argument %s missing '='", arg)
 		}
 	}
 

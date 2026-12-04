@@ -7,8 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/spf13/pflag"
-
 	"DockSTARTer2/internal/compose"
 	"DockSTARTer2/internal/strutil"
 	"DockSTARTer2/internal/version"
@@ -127,17 +125,9 @@ func Flatten(groups []CommandGroup) []string {
 }
 
 // Parse parses the raw command line arguments into groups of command operations
-// mimicking the logic in DockSTARTer's bash implementation.
-// Each call uses a fresh FlagSet so repeated calls (e.g. from the console panel)
-// never share or re-register flag state with each other or the CLI.
+// mimicking the logic in DockSTARTer's bash implementation. Each command reads its
+// words as its Args in commandTable says.
 func Parse(args []string) ([]CommandGroup, error) {
-	fs := NewFlagSet()
-
-	IsModifier := func(s string) bool {
-		_, isVerbose := ApplyVerbose(s, 0)
-		return isModifier(s) || isVerbose
-	}
-
 	// Pre-process args to expand combined short flags (e.g. -fc -> -f -c)
 	var expandedArgs []string
 	for _, arg := range args {
@@ -171,48 +161,37 @@ func Parse(args []string) ([]CommandGroup, error) {
 			return nil, &ParseError{Args: expandedArgs, Index: i, Message: fmt.Sprintf("invalid option '%s'", arg), FailingCommand: lastCommand}
 		}
 
-		if IsModifier(arg) {
+		if isModifier(arg) {
 			currentGroup.Flags = append(currentGroup.Flags, arg)
 			lastCommand = arg
 			i++
 			continue
 		}
 
-		// Validate that the command is a known flag
-		cmdToCheck := arg
-		if strings.Contains(cmdToCheck, "=") {
-			cmdToCheck = strings.SplitN(cmdToCheck, "=", 2)[0]
-		}
-
-		cmdName := strings.TrimLeft(cmdToCheck, "-")
-		var validFlag *pflag.Flag
-		if strings.HasPrefix(cmdToCheck, "--") {
-			validFlag = fs.Lookup(cmdName)
-		} else if len(cmdName) == 1 {
-			validFlag = fs.ShorthandLookup(cmdName)
-		}
-
-		// A flag not supporting "=value" (only envShorthandCommands do) is
-		// treated the same as an unrecognized flag entirely -- same error,
-		// same caret pointer -- rather than a separate bespoke message.
-		if validFlag == nil || (strings.Contains(arg, "=") && !envShorthandCommands[cmdToCheck]) {
+		// A flag not in the table, or given a "=value" it doesn't take, is an
+		// unknown option.
+		cmd, value, hasEqualsValue := strings.Cut(arg, "=")
+		spec, known := commandArgs[cmd]
+		if !known || (hasEqualsValue && !spec.Equals) {
 			return nil, &ParseError{Args: expandedArgs, Index: i, Message: "Invalid option %o"}
 		}
-
-		// Set command. currentGroup.Command keeps the raw arg (with any
-		// "=value" shorthand still attached, for handlers like HandleEnvGet
-		// that split it back out themselves); cmd/lastCommand use the base
-		// flag name so the spec lookup below and ParseError's usage lookup both
-		// match regardless of whether the shorthand was used.
-		currentGroup.Command = arg
-		cmd := BaseCommand(arg)
+		currentGroup.Command = cmd
 		lastCommand = cmd
-		// hasEqualsValue is true for the "--flag=value" shorthand -- the
-		// value is already embedded in arg itself, so the required-argument
-		// checks below (which look at the *next* token) must not apply.
-		hasEqualsValue := arg != cmd
 		i++
-		spec := commandArgs[cmd]
+		// --flag=value: the value is the first argument, a name,value pair read as
+		// name=value.
+		filterBase := i
+		if hasEqualsValue {
+			if spec.EqualsPair {
+				name, val, ok := strings.Cut(value, ",")
+				if !ok {
+					return nil, &ParseError{Args: expandedArgs, Index: i - 1, FailingCommand: cmd, Message: fmt.Sprintf("Command %s requires a variable name and a value, separated by a comma.", cmd)}
+				}
+				value = name + "=" + val
+			}
+			currentGroup.Args = append(currentGroup.Args, value)
+			filterBase--
+		}
 		p := &argParser{args: expandedArgs, i: i, cmd: cmd, group: &currentGroup}
 		if err := spec.read(p, hasEqualsValue); err != nil {
 			return nil, err
@@ -220,7 +199,7 @@ func Parse(args []string) ([]CommandGroup, error) {
 		if spec.NoFilters {
 			for k, a := range currentGroup.Args {
 				if compose.IsFilterWord(a) {
-					return nil, &ParseError{Args: expandedArgs, Index: i + k, FailingCommand: cmd, Message: "%c doesn't support filters."}
+					return nil, &ParseError{Args: expandedArgs, Index: filterBase + k, FailingCommand: cmd, Message: "%c doesn't support filters."}
 				}
 			}
 		}
@@ -271,8 +250,12 @@ var commandArgs = func() map[string]argSpec {
 	return m
 }()
 
-// isModifier reports whether flag is a modifier: a flag in the table's Flags section.
+// isModifier reports whether flag is a modifier: a flag in the table's Flags section,
+// or -v/--verbose with a level.
 func isModifier(flag string) bool {
+	if _, ok := ApplyVerbose(flag, 0); ok {
+		return true
+	}
 	for _, e := range commandTable {
 		if e.Section != usageFlags {
 			continue

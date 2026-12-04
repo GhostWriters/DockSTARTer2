@@ -118,3 +118,31 @@ func TestVerboseLevelForms(t *testing.T) {
 		}
 	}
 }
+
+// --env-set=name,value and --env-set name=value give the handler the same name and
+// value, whatever commas and = signs the value holds.
+func TestParseEnvSetForms(t *testing.T) {
+	for _, tc := range []struct{ arg, name, value string }{
+		{"--env-set=A,1", "A", "1"},
+		{"--env-set=A,=literal", "A", "=literal"},
+		{`--env-set=A,"=literal"`, "A", `"=literal"`},
+		{"--env-set=A,1,2", "A", "1,2"},
+		{"--env-set=A,x=y", "A", "x=y"},
+		{"--env-set=A,", "A", ""},
+		{"--env-set-lower-literal=a,=b,c", "a", "=b,c"},
+	} {
+		groups, err := Parse([]string{tc.arg})
+		if err != nil {
+			t.Errorf("Parse(%q): %v", tc.arg, err)
+			continue
+		}
+		if len(groups) != 1 || len(groups[0].Args) != 1 {
+			t.Errorf("Parse(%q) = %+v, want one group with one argument", tc.arg, groups)
+			continue
+		}
+		name, value, _ := strings.Cut(groups[0].Args[0], "=")
+		if name != tc.name || value != tc.value {
+			t.Errorf("Parse(%q): name %q value %q, want %q %q", tc.arg, name, value, tc.name, tc.value)
+		}
+	}
+}

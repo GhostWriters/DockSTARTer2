@@ -8,10 +8,17 @@ import (
 
 // argSpec is how a command reads the words after it on the command line.
 type argSpec struct {
-	Min, Max  int      // required words, then optional ones up to Max; -1: up to the next flag
-	Missing   []string // what each required word is, for its error ("an app name"); the last repeats
-	Equals    bool     // --flag=value is accepted, the value standing in for the required words
-	NoFilters bool     // filter words (compose.IsFilterWord) are an error
+	// Min required words, then optional ones up to Max; Max -1: up to the next flag.
+	Min, Max int
+	// Missing says what each required word is, for its error ("an app name"); the
+	// last repeats.
+	Missing []string
+	// Equals: --flag=value is accepted, the value its first word.
+	Equals bool
+	// EqualsPair: --flag=name,value is read as the word name=value.
+	EqualsPair bool
+	// NoFilters: filter words (compose.IsFilterWord) are an error.
+	NoFilters bool
 	// Check runs after the words are read, for errors in what they say.
 	Check func(p *argParser) error
 	// Parse reads the words itself, for commands with sub-commands of their own.
@@ -22,7 +29,7 @@ type argSpec struct {
 type argParser struct {
 	args  []string // the expanded command line
 	i     int      // the next word
-	cmd   string   // the command, its =value stripped
+	cmd   string   // the command, without any =value
 	group *CommandGroup
 }
 
