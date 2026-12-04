@@ -67,26 +67,7 @@ func Execute(ctx context.Context, groups []CommandGroup) int {
 	// Validate override file for operational commands
 	shouldValidate := false
 	for _, g := range groups {
-		switch g.Command {
-		case "-h", "--help", "-V", "--version", "--sysinfo", "--config-show", "--show-config",
-			"--config-folder", "--config-compose-folder", "--config-panel",
-			"--config-web-ancestors", "--config-web-frame-ancestors",
-			"--config-web-hosts", "--config-web-allowed-hosts", "-T", "--theme", "--theme-list",
-			"--theme-lines", "--theme-no-lines", "--theme-line", "--theme-no-line",
-			"--theme-borders", "--theme-no-borders", "--theme-border", "--theme-no-border",
-			"--theme-large-buttons", "--theme-no-large-buttons",
-			"--theme-shadows", "--theme-no-shadows", "--theme-shadow", "--theme-no-shadow", "--theme-shadow-level",
-			"--theme-scrollbar", "--theme-no-scrollbar", "--theme-scrollbars", "--theme-no-scrollbars",
-			"--theme-spinner", "--theme-no-spinner", "--theme-spinners", "--theme-no-spinners", "--theme-spinner-speed",
-			"--theme-border-color", "--theme-table",
-			"--theme-dialog-title", "--theme-submenu-title", "--theme-panel-title",
-			"--theme-checkbox-brackets", "--theme-radio-brackets",
-			"--theme-menu-brackets", "--theme-no-menu-brackets", "--theme-tab-layout", "--theme-markdown-hyperlinks", "--theme-hyperlinks",
-			"--theme-show-preview", "--theme-no-show-preview", "--theme-pane-layout",
-			"--theme-extract", "--theme-extract-all", "--tint", "--tint-list", "--tint-table", "--theme-tint", "--theme-no-tint", "--ansi-override", "--theme-ansi-override", "--theme-no-ansi-override", "--app-template-extract", "--app-template-new", "--man",
-			"--env-appfiles":
-			// Skip validation for meta/config commands
-		default:
+		if !commands.SkipsComposeCheck(g.Command) {
 			shouldValidate = true
 		}
 	}
@@ -241,10 +222,10 @@ func Execute(ctx context.Context, groups []CommandGroup) int {
 				return commands.HandleSysInfo(subCtx)
 			case "--print-version":
 				ranCommand = true
-				return commands.HandlePrintVersion()
+				return commands.HandlePrintVersion(subCtx)
 			case "--print-templates-version":
 				ranCommand = true
-				return commands.HandlePrintTemplatesVersion()
+				return commands.HandlePrintTemplatesVersion(subCtx)
 			case "--man":
 				ranCommand = true
 				// A bare CLI invocation owns stdin/stdout outright (no
@@ -339,11 +320,11 @@ func Execute(ctx context.Context, groups []CommandGroup) int {
 				return commands.HandleConfigSettings(subCtx, &group)
 			case "--theme-lines", "--theme-no-lines", "--theme-line", "--theme-no-line",
 				"--theme-borders", "--theme-no-borders", "--theme-border", "--theme-no-border",
-				"--theme-large-buttons", "--theme-no-large-buttons",
+				"--theme-large-buttons", "--theme-no-large-buttons", "--theme-large-titlebars", "--theme-no-large-titlebars",
 				"--theme-shadows", "--theme-no-shadows", "--theme-shadow", "--theme-no-shadow", "--theme-shadow-level",
 				"--theme-scrollbar", "--theme-no-scrollbar", "--theme-scrollbars", "--theme-no-scrollbars",
 				"--theme-spinner", "--theme-no-spinner", "--theme-spinners", "--theme-no-spinners", "--theme-spinner-speed",
-				"--theme-border-color",
+				"--theme-refresh-rate", "--theme-border-color",
 				"--theme-dialog-title", "--theme-submenu-title", "--theme-panel-title",
 				"--theme-checkbox-brackets", "--theme-radio-brackets",
 				"--theme-menu-brackets", "--theme-no-menu-brackets", "--theme-tab-layout", "--theme-markdown-hyperlinks", "--theme-hyperlinks",
