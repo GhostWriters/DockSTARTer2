@@ -4,7 +4,6 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -12,14 +11,18 @@ import (
 
 var updateUsageGolden = flag.Bool("update-usage", false, "rewrite testdata/usage.golden")
 
-// usageGoldenTargets returns every flag help knows or Registry has, sorted, plus one
+// usageGoldenTargets returns every flag in commandTable and Registry, sorted, plus one
 // unknown flag.
 func usageGoldenTargets() []string {
-	src, _ := os.ReadFile("usage.go")
 	seen := map[string]bool{"--no-such-flag": true}
-	for _, m := range regexp.MustCompile(`(?s)match\((.*?)\)\s*\{`).FindAllSubmatch(src, -1) {
-		for _, f := range regexp.MustCompile(`"([^"]+)"`).FindAllSubmatch(m[1], -1) {
-			seen[string(f[1])] = true
+	for _, e := range commandTable {
+		for _, c := range e.Commands {
+			for _, f := range c.Flags {
+				seen[f] = true
+			}
+		}
+		for _, f := range e.Also {
+			seen[f] = true
 		}
 	}
 	for f := range Registry {

@@ -37,7 +37,7 @@ func quoteCmdPart(part string) string {
 // CmdState aliases the shared state struct in internal/commands.
 type CmdState = commands.CmdState
 
-// commandDefs aliases the shared registry. All entries live in internal/commands/registry.go.
+// commandDefs aliases the shared registry, built from internal/commands/command_table.go.
 var commandDefs = commands.Registry
 
 // Execute runs the logic for a sequence of command groups.
