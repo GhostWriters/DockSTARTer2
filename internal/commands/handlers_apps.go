@@ -8,6 +8,7 @@ import (
 
 	"DockSTARTer2/internal/appenv"
 	"DockSTARTer2/internal/config"
+	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/constants"
 	"DockSTARTer2/internal/logger"
 	"DockSTARTer2/internal/paths"
@@ -28,15 +29,25 @@ func HandleHelp(ctx context.Context, group *CommandGroup) error {
 // HandlePrintVersion writes just the raw version string to stdout.
 // Used by the restart watcher to verify the on-disk binary version without
 // parsing the styled --version output.
-func HandlePrintVersion() error {
-	fmt.Println(version.Version)
+func HandlePrintVersion(ctx context.Context) error {
+	printRaw(ctx, version.Version)
 	return nil
 }
 
 // HandlePrintTemplatesVersion writes just the raw templates version string to stdout.
-func HandlePrintTemplatesVersion() error {
-	fmt.Println(paths.GetTemplatesVersion())
+func HandlePrintTemplatesVersion(ctx context.Context) error {
+	printRaw(ctx, paths.GetTemplatesVersion())
 	return nil
+}
+
+// printRaw writes s to stdout as it is, or under a TUI session, whose screen stdout
+// is, as a display line.
+func printRaw(ctx context.Context, s string) {
+	if console.IsTUIEnabled() {
+		logger.Display(ctx, s)
+		return
+	}
+	fmt.Println(s)
 }
 
 func HandleVersion(ctx context.Context) error {

@@ -13,6 +13,34 @@ import (
 	"DockSTARTer2/internal/logger"
 )
 
+// EnvEditArgs returns the app, variable and file group's --env-edit argument names:
+// the variable upper-cased unless the command is the -lower form, and the app when
+// the argument is APP:VAR. A missing or invalid name is logged and returned as an
+// error.
+func EnvEditArgs(ctx context.Context, group *CommandGroup, conf config.AppConfig) (appName, varName, file string, err error) {
+	if len(group.Args) == 0 {
+		logger.Error(ctx, "The '{{|UserCommand|}}%s{{[-]}}' command requires a variable name.", group.Command)
+		return "", "", "", fmt.Errorf("no variable name provided")
+	}
+	arg := group.Args[0]
+	if !strings.Contains(group.Command, "-lower") {
+		if app, v, ok := strings.Cut(arg, ":"); ok {
+			arg = app + ":" + strings.ToUpper(v)
+		} else {
+			arg = strings.ToUpper(arg)
+		}
+	}
+	varName, file = ResolveEnvVar(arg, conf)
+	if !appenv.VarNameIsValid(varName, "") {
+		logger.Error(ctx, "'{{|Var|}}%s{{[-]}}' is an invalid variable name.", varName)
+		return "", "", "", fmt.Errorf("invalid variable name: %s", varName)
+	}
+	if app, _, ok := strings.Cut(arg, ":"); ok {
+		appName = strings.ToUpper(app)
+	}
+	return appName, varName, file, nil
+}
+
 // ResolveEnvVar resolves VAR and FILE from an argument.
 // Arg can be "VAR" (uses default file) or "APP:VAR" (uses app file).
 func ResolveEnvVar(arg string, conf config.AppConfig) (string, string) {

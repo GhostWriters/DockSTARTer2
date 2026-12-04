@@ -83,6 +83,16 @@ func (b *TUIBridge) ValueEdit(ctx context.Context, appName, varName, file, mode 
 	return nil
 }
 
+// EditValue opens the Set Value screen for varName in file over the current screen,
+// going back to it when the value is saved or the edit cancelled.
+func (b *TUIBridge) EditValue(ctx context.Context, appName, varName, file string) error {
+	back := func() tea.Msg { return NavigateBackMsg{} }
+	if !bridgeSend(ctx, NavigateMsg{Screen: newVarValueScreen(ctx, appName, varName, file, back)}) {
+		return fmt.Errorf("TUI program is not running")
+	}
+	return nil
+}
+
 // RunCommand wraps a task in a TUI Program Box.
 func (b *TUIBridge) RunCommand(ctx context.Context, title, subtitle, command string, task func(context.Context) error) error {
 	return RunCommand(ctx, title, subtitle, command, task)

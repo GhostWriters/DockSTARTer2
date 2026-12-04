@@ -32,6 +32,7 @@ type UIProvider interface {
 	Prompt(ctx context.Context, title, message string, defaultVal bool) (bool, error)
 	AppSelect(ctx context.Context) error
 	ValueEdit(ctx context.Context, appName, varName, file, mode string) error
+	EditValue(ctx context.Context, appName, varName, file string) error
 	RunCommand(ctx context.Context, title, subtitle, command string, task func(context.Context) error) error
 	Navigate(ctx context.Context, target string) error
 }
@@ -69,20 +70,7 @@ func Execute(ctx context.Context, groups []CommandGroup, clientIP, connType, ses
 
 	shouldValidate := false
 	for _, g := range groups {
-		switch g.Command {
-		case "-h", "--help", "-V", "--version", "--sysinfo", "--config-show", "--show-config",
-			"--config-folder", "--config-compose-folder", "-T", "--theme", "--theme-list",
-			"--theme-lines", "--theme-no-lines", "--theme-line", "--theme-no-line",
-			"--theme-borders", "--theme-no-borders", "--theme-border", "--theme-no-border",
-			"--theme-large-buttons", "--theme-no-large-buttons",
-			"--theme-shadows", "--theme-no-shadows", "--theme-shadow", "--theme-no-shadow", "--theme-shadow-level",
-			"--theme-scrollbar", "--theme-no-scrollbar", "--theme-border-color", "--theme-table",
-			"--theme-dialog-title", "--theme-submenu-title", "--theme-panel-title",
-			"--theme-checkbox-brackets", "--theme-radio-brackets", "--theme-menu-brackets", "--theme-no-menu-brackets",
-			"--theme-tab-layout", "--theme-markdown-hyperlinks", "--theme-hyperlinks", "--theme-show-preview", "--theme-no-show-preview", "--theme-pane-layout",
-			"--theme-extract", "--theme-extract-all", "--tint", "--tint-list", "--tint-table", "--theme-tint", "--theme-no-tint", "--ansi-override", "--theme-ansi-override", "--theme-no-ansi-override", "--app-template-extract", "--app-template-new", "--man",
-			"--theme-spinner", "--theme-no-spinner", "--env-appfiles":
-		default:
+		if !SkipsComposeCheck(g.Command) {
 			shouldValidate = true
 		}
 	}
@@ -185,6 +173,10 @@ func Execute(ctx context.Context, groups []CommandGroup, clientIP, connType, ses
 				return HandleVersion(innerCtx)
 			case "--sysinfo":
 				return HandleSysInfo(innerCtx)
+			case "--print-version":
+				return HandlePrintVersion(innerCtx)
+			case "--print-templates-version":
+				return HandlePrintTemplatesVersion(innerCtx)
 			case "--man":
 				return HandleMan(innerCtx, &group, manProtocol(graphicsSupported))
 			case "--env-appfiles":
@@ -211,11 +203,11 @@ func Execute(ctx context.Context, groups []CommandGroup, clientIP, connType, ses
 				return nil
 			case "--env-edit", "--env-edit-lower":
 				if GlobalUIProvider != nil {
-					arg := ""
-					if len(group.Args) > 0 {
-						arg = group.Args[0]
+					appName, varName, file, err := EnvEditArgs(innerCtx, &group, conf)
+					if err != nil {
+						return err
 					}
-					return GlobalUIProvider.ValueEdit(innerCtx, "", arg, "", "")
+					return GlobalUIProvider.EditValue(innerCtx, appName, varName, file)
 				}
 				return nil
 			case "--edit-global", "--start-edit-global":
@@ -264,11 +256,13 @@ func Execute(ctx context.Context, groups []CommandGroup, clientIP, connType, ses
 				"--theme-borders", "--theme-no-borders", "--theme-border", "--theme-no-border",
 				"--theme-large-buttons", "--theme-no-large-buttons",
 				"--theme-shadows", "--theme-no-shadows", "--theme-shadow", "--theme-no-shadow", "--theme-shadow-level",
-				"--theme-scrollbar", "--theme-no-scrollbar", "--theme-border-color",
+				"--theme-large-titlebars", "--theme-no-large-titlebars",
+				"--theme-scrollbar", "--theme-no-scrollbar", "--theme-scrollbars", "--theme-no-scrollbars",
+				"--theme-spinner", "--theme-no-spinner", "--theme-spinners", "--theme-no-spinners",
+				"--theme-spinner-speed", "--theme-refresh-rate", "--theme-border-color",
 				"--theme-dialog-title", "--theme-submenu-title", "--theme-panel-title",
 				"--theme-checkbox-brackets", "--theme-radio-brackets", "--theme-menu-brackets", "--theme-no-menu-brackets",
-				"--theme-tab-layout", "--theme-markdown-hyperlinks", "--theme-hyperlinks", "--theme-show-preview", "--theme-no-show-preview", "--theme-pane-layout",
-				"--theme-spinner", "--theme-no-spinner":
+				"--theme-tab-layout", "--theme-markdown-hyperlinks", "--theme-hyperlinks", "--theme-show-preview", "--theme-no-show-preview", "--theme-pane-layout":
 				return HandleThemeSettings(innerCtx, &group)
 			case "-c", "--compose":
 				return HandleCompose(innerCtx, &group, &state)

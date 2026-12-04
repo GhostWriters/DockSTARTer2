@@ -899,7 +899,55 @@ func StartVarEditor(ctx context.Context, appName, varName, file string, progOpts
 		return err
 	}
 
-	// file is pre-resolved by the caller (resolveEnvVar).
+	startScreen := newVarValueScreen(ctx, appName, varName, file, tea.Quit)
+
+	model := NewAppModel(ctx, displayengine.CurrentConfig(), ip, ctype, sessionKey, pOpts.Environ, startScreen)
+	endStartupTintScope()
+	p = NewProgram(model, pOpts)
+	model.panel.SetConfirmFunc(sessionConfirmFunc(p))
+	model.panel.SetPromptFunc(sessionPromptFunc(p))
+	model.SetProgram(p)
+	exited = registerSession(p)
+	defer sessionDone()
+	defer sessionlocks.Sessions.ReleaseEditLockAs(sessionKey)
+
+	startWindowSizeForwarder(ctx, p, pOpts)
+
+	go startUpdateChecker(ctx, model.Send)
+	startConfigWatcher(ctx, p)
+	startLockFileWatcher(ctx, p)
+	startRestartWatcher(ctx)
+	go func() {
+		<-ctx.Done()
+		shutdownSelf(p, exited, sessionKey)
+	}()
+
+	finalModel, err := p.Run()
+	close(exited)
+	unregisterSession(p)
+	if !isSSH {
+		drainStdin()
+		fmt.Print("\x1b[0m\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1049l\n")
+	}
+
+	if err != nil && !errors.Is(err, tea.ErrInterrupted) {
+		logger.FatalWithStack(ctx, "TUI Error: %v", err)
+	}
+
+	if m, ok := finalModel.(*AppModel); errors.Is(err, tea.ErrInterrupted) || (ok && m.Fatal) {
+		logger.TUIMode = false
+		console.AbortHandler(ctx)
+		return ErrUserAborted
+	}
+
+	return nil
+}
+
+// newVarValueScreen returns the Set Value screen for varName in file, appName being
+// the app of an APP:VAR name ("" otherwise). Saving writes the value; saving or
+// cancelling then runs done.
+func newVarValueScreen(ctx context.Context, appName, varName, file string, done tea.Cmd) ScreenModel {
+	// file is pre-resolved by the caller (commands.EnvEditArgs).
 	// Derive app name for metadata/display from APP:VAR syntax or APPNAME__ prefix.
 	metaAppName := appName
 	if metaAppName == "" {
@@ -945,7 +993,7 @@ func StartVarEditor(ctx context.Context, appName, varName, file string, progOpts
 		if err := appenv.SetLiteral(ctx, varName, val, file); err != nil {
 			logger.Error(ctx, "Failed to set %s: %v", varName, err)
 		}
-		return tea.Quit
+		return done
 	}
 
 	// Use the display-friendly app name (e.g. "Plex" not "PLEX") to match the tabbed editor
@@ -963,48 +1011,7 @@ func StartVarEditor(ctx context.Context, appName, varName, file string, progOpts
 		}
 	}
 
-	startScreen := varEditorFactory(varName, displayAppName, appDesc, file, origVal, opts, helpText, docMarkdown, docAppName, onSave, tea.Quit)
-
-	model := NewAppModel(ctx, displayengine.CurrentConfig(), ip, ctype, sessionKey, pOpts.Environ, startScreen)
-	endStartupTintScope()
-	p = NewProgram(model, pOpts)
-	model.panel.SetConfirmFunc(sessionConfirmFunc(p))
-	model.panel.SetPromptFunc(sessionPromptFunc(p))
-	model.SetProgram(p)
-	exited = registerSession(p)
-	defer sessionDone()
-	defer sessionlocks.Sessions.ReleaseEditLockAs(sessionKey)
-
-	startWindowSizeForwarder(ctx, p, pOpts)
-
-	go startUpdateChecker(ctx, model.Send)
-	startConfigWatcher(ctx, p)
-	startLockFileWatcher(ctx, p)
-	startRestartWatcher(ctx)
-	go func() {
-		<-ctx.Done()
-		shutdownSelf(p, exited, sessionKey)
-	}()
-
-	finalModel, err := p.Run()
-	close(exited)
-	unregisterSession(p)
-	if !isSSH {
-		drainStdin()
-		fmt.Print("\x1b[0m\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1049l\n")
-	}
-
-	if err != nil && !errors.Is(err, tea.ErrInterrupted) {
-		logger.FatalWithStack(ctx, "TUI Error: %v", err)
-	}
-
-	if m, ok := finalModel.(*AppModel); errors.Is(err, tea.ErrInterrupted) || (ok && m.Fatal) {
-		logger.TUIMode = false
-		console.AbortHandler(ctx)
-		return ErrUserAborted
-	}
-
-	return nil
+	return varEditorFactory(varName, displayAppName, appDesc, file, origVal, opts, helpText, docMarkdown, docAppName, onSave, done)
 }
 
 // registerSession records a newly started program as active and returns the

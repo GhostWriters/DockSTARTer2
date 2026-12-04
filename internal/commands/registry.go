@@ -71,6 +71,39 @@ type Def struct {
 // DockSTARTer/includes/cmdline.sh.
 var Registry = buildRegistry()
 
+// composeCheckSkipped is every command that reads or changes only DS2's own settings,
+// help or versions, so a run of nothing else skips the compose override check.
+var composeCheckSkipped = map[string]bool{
+	"--ansi-override": true, "--app-template-extract": true, "--app-template-new": true,
+	"--config-compose-folder": true, "--config-folder": true, "--config-panel": true,
+	"--config-show": true, "--config-web-allowed-hosts": true, "--config-web-ancestors": true,
+	"--config-web-frame-ancestors": true, "--config-web-hosts": true, "--env-appfiles": true,
+	"--help": true, "--man": true, "--print-templates-version": true, "--print-version": true,
+	"--show-config": true, "--sysinfo": true, "--theme": true, "--theme-ansi-override": true,
+	"--theme-border": true, "--theme-border-color": true, "--theme-borders": true,
+	"--theme-checkbox-brackets": true, "--theme-dialog-title": true, "--theme-extract": true,
+	"--theme-extract-all": true, "--theme-hyperlinks": true, "--theme-large-buttons": true,
+	"--theme-large-titlebars": true, "--theme-line": true, "--theme-lines": true,
+	"--theme-list": true, "--theme-markdown-hyperlinks": true, "--theme-menu-brackets": true,
+	"--theme-no-ansi-override": true, "--theme-no-border": true, "--theme-no-borders": true,
+	"--theme-no-large-buttons": true, "--theme-no-large-titlebars": true, "--theme-no-line": true,
+	"--theme-no-lines": true, "--theme-no-menu-brackets": true, "--theme-no-scrollbar": true,
+	"--theme-no-scrollbars": true, "--theme-no-shadow": true, "--theme-no-shadows": true,
+	"--theme-no-show-preview": true, "--theme-no-spinner": true, "--theme-no-spinners": true,
+	"--theme-no-tint": true, "--theme-pane-layout": true, "--theme-panel-title": true,
+	"--theme-radio-brackets": true, "--theme-refresh-rate": true, "--theme-scrollbar": true,
+	"--theme-scrollbars": true, "--theme-shadow": true, "--theme-shadow-level": true,
+	"--theme-shadows": true, "--theme-show-preview": true, "--theme-spinner": true,
+	"--theme-spinner-speed": true, "--theme-spinners": true, "--theme-submenu-title": true,
+	"--theme-tab-layout": true, "--theme-table": true, "--theme-tint": true, "--tint": true,
+	"--tint-list": true, "--tint-table": true, "--version": true, "-T": true, "-V": true, "-h": true,
+}
+
+// SkipsComposeCheck reports whether flag's command skips the compose override check.
+func SkipsComposeCheck(flag string) bool {
+	return composeCheckSkipped[BaseCommand(flag)]
+}
+
 // IsConsoleSafe reports whether a command flag is safe to run from the console panel.
 func IsConsoleSafe(flag string) bool {
 	return Registry[BaseCommand(flag)].ConsoleSafe
