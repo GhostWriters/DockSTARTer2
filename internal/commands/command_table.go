@@ -13,10 +13,9 @@ import (
 type usageSection int
 
 const (
-	usageFlags  usageSection = iota // Flags: modifiers for the command after them
-	usageCLI                        // CLI Commands
-	usageMenu                       // Menu Commands
-	usageHidden                     // commands with no help yet
+	usageFlags usageSection = iota // Flags: modifiers for the command after them
+	usageCLI                       // CLI Commands
+	usageMenu                      // Menu Commands
 )
 
 // usageHeadings names each section, as full help heads it.
@@ -448,6 +447,30 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
+			{Flags: []string{"--env-set-literal"}, Def: Def{Title: "Set Value of Variable", SessionLocked: true, ConsoleSafe: true}},
+		},
+		Also: []string{"--env-set-literal="},
+		Lines: []string{
+			"{{|UsageCommand|}}--env-set-literal{{[-]}} {{|UsageVar|}}<var>=<val>{{[-]}}",
+			"{{|UsageCommand|}}--env-set-literal={{[-]}}{{|UsageVar|}}<var>,<val>{{[-]}}",
+			"	Set the literal {{|UsageVar|}}<val>{{[-]}}ue (written as given, quotes included) of a {{|UsageVar|}}<var>{{[-]}}iable (variable name is forced to UPPER CASE)",
+		},
+	},
+	{
+		Section: usageCLI,
+		Commands: []command{
+			{Flags: []string{"--env-set-lower-literal"}, Def: Def{Title: "Set Value of Variable", SessionLocked: true, ConsoleSafe: true}},
+		},
+		Also: []string{"--env-set-lower-literal="},
+		Lines: []string{
+			"{{|UsageCommand|}}--env-set-lower-literal{{[-]}} {{|UsageVar|}}<var>=<val>{{[-]}}",
+			"{{|UsageCommand|}}--env-set-lower-literal={{[-]}}{{|UsageVar|}}<var>,<val>{{[-]}}",
+			"	Set the literal {{|UsageVar|}}<val>{{[-]}}ue (written as given, quotes included) of a {{|UsageVar|}}<var>{{[-]}}iable",
+		},
+	},
+	{
+		Section: usageCLI,
+		Commands: []command{
 			{Flags: []string{"--env-edit"}, Def: Def{Title: "Edit Variable", SessionLocked: true, ConsoleSafe: true}},       // launches TUI editor
 			{Flags: []string{"--env-edit-lower"}, Def: Def{Title: "Edit Variable", SessionLocked: true, ConsoleSafe: true}}, // launches TUI editor
 		},
@@ -589,6 +612,7 @@ var commandTable = []usageEntry{
 		Section: usageCLI,
 		Commands: []command{
 			{Flags: []string{"--server"}, Def: Def{Title: "Server Management", ConsoleBlocked: true}},
+			{Flags: []string{"--server-daemon"}, Def: Def{Title: "Server Daemon", ConsoleBlocked: true}},
 		},
 		Also: []string{"--disconnect"},
 		Lines: []string{
@@ -653,12 +677,14 @@ var commandTable = []usageEntry{
 			{Flags: []string{"-T", "--theme"}, Def: Def{Title: "Set Theme", ConsoleSafe: true, ConfigChanging: true}},
 			{Flags: []string{"--theme-list"}, Def: Def{Title: "List Themes", ConsoleSafe: true}},
 			{Flags: []string{"--theme-table"}, Def: Def{Title: "List Themes", ConsoleSafe: true}},
-			{Flags: []string{"--theme-lines"}, Def: Def{Title: "Turning on line drawing characters.", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-no-lines"}, Def: Def{Title: "Turning off line drawing characters.", ConsoleSafe: true, ConfigChanging: true}},
+			{Flags: []string{"--theme-lines", "--theme-line"}, Def: Def{Title: "Turning on line drawing characters.", ConsoleSafe: true, ConfigChanging: true}},
+			{Flags: []string{"--theme-no-lines", "--theme-no-line"}, Def: Def{Title: "Turning off line drawing characters.", ConsoleSafe: true, ConfigChanging: true}},
 			{Flags: []string{"--theme-borders", "--theme-border"}, Def: Def{Title: "Turning on borders.", ConsoleSafe: true, ConfigChanging: true}},
 			{Flags: []string{"--theme-no-borders", "--theme-no-border"}, Def: Def{Title: "Turning off borders.", ConsoleSafe: true, ConfigChanging: true}},
 			{Flags: []string{"--theme-large-buttons"}, Def: Def{Title: "Turning on large buttons.", ConsoleSafe: true, ConfigChanging: true}},
 			{Flags: []string{"--theme-no-large-buttons"}, Def: Def{Title: "Turning off large buttons.", ConsoleSafe: true, ConfigChanging: true}},
+			{Flags: []string{"--theme-large-titlebars"}, Def: Def{Title: "Turning on large title bars.", ConsoleSafe: true, ConfigChanging: true}},
+			{Flags: []string{"--theme-no-large-titlebars"}, Def: Def{Title: "Turning off large title bars.", ConsoleSafe: true, ConfigChanging: true}},
 			{Flags: []string{"--theme-shadows", "--theme-shadow"}, Def: Def{Title: "Turning on shadows.", ConsoleSafe: true, ConfigChanging: true}},
 			{Flags: []string{"--theme-no-shadows", "--theme-no-shadow"}, Def: Def{Title: "Turning off shadows.", ConsoleSafe: true, ConfigChanging: true}},
 			{Flags: []string{"--theme-shadow-level"}, Def: Def{Title: "Set Shadow Level", ConsoleSafe: true, ConfigChanging: true}},
@@ -703,6 +729,8 @@ var commandTable = []usageEntry{
 			"	Turn borders on or off in the GUI",
 			"{{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]",
 			"	Turn large (bordered) button style on or off in the GUI",
+			"{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]",
+			"	Turn large (bordered) title bars on or off in the GUI",
 			"{{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]",
 			"	Turn shadows on or off in the GUI",
 			"{{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]",
@@ -809,24 +837,6 @@ var commandTable = []usageEntry{
 	},
 
 	{
-		Section:  usageCLI,
-		Commands: []command{},
-		Also:     []string{"--theme-spinner-speed"},
-		Lines: []string{
-			"{{|UsageCommand|}}--theme-spinner-speed{{[-]}} {{|UsageOption|}}<ms>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]",
-			"	Set spinner frame speed in milliseconds (50-5000, default ${SpinnerSpeed})",
-		},
-	},
-	{
-		Section:  usageCLI,
-		Commands: []command{},
-		Also:     []string{"--theme-refresh-rate"},
-		Lines: []string{
-			"{{|UsageCommand|}}--theme-refresh-rate{{[-]}} {{|UsageOption|}}<ms>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]",
-			"	Set screen repaint interval in milliseconds (16-1000, default ${RefreshRate})",
-		},
-	},
-	{
 		Section: usageCLI,
 		Commands: []command{
 			// RequiresSudo: an update target can be redirected to an arbitrary
@@ -909,6 +919,29 @@ var commandTable = []usageEntry{
 		},
 	},
 	{
+		Section: usageCLI,
+		Commands: []command{
+			{Flags: []string{"-i", "--install"}, Def: Def{Title: "Install", ConsoleSafe: true}},
+			{Flags: []string{"--config-pm"}, Def: Def{Title: "Select Package Manager", ConsoleSafe: true}},
+			{Flags: []string{"--config-pm-auto"}, Def: Def{Title: "Select Package Manager", ConsoleSafe: true}},
+			{Flags: []string{"--config-pm-list"}, Def: Def{Title: "List Known Package Managers", ConsoleSafe: true}},
+			{Flags: []string{"--config-pm-table"}, Def: Def{Title: "List Known Package Managers", ConsoleSafe: true}},
+			{Flags: []string{"--config-pm-existing-list"}, Def: Def{Title: "List Existing Package Managers", ConsoleSafe: true}},
+			{Flags: []string{"--config-pm-existing-table"}, Def: Def{Title: "List Existing Package Managers", ConsoleSafe: true}},
+		},
+		Lines: []string{
+			"{{|UsageCommand|}}-i --install{{[-]}}",
+			"	Deprecated, does nothing: the only dependency is {{|UsageCommand|}}docker{{[-]}}. Kept so scripts written for {{|ApplicationName|}}DockSTARTer{{[-]}} still run.",
+			"{{|UsageCommand|}}--config-pm{{[-]}}",
+			"{{|UsageCommand|}}--config-pm-auto{{[-]}}",
+			"{{|UsageCommand|}}--config-pm-list{{[-]}}",
+			"{{|UsageCommand|}}--config-pm-table{{[-]}}",
+			"{{|UsageCommand|}}--config-pm-existing-list{{[-]}}",
+			"{{|UsageCommand|}}--config-pm-existing-table{{[-]}}",
+			"	Deprecated, do nothing: package manager configuration is no longer needed. Kept so scripts written for {{|ApplicationName|}}DockSTARTer{{[-]}} still run.",
+		},
+	},
+	{
 		Section: usageMenu,
 		Commands: []command{
 			{Flags: []string{"--edit-global"}, Def: Def{Title: "Edit Global Variables", ConsoleSafe: true}},       // launches TUI; edit lock handles conflicts
@@ -960,25 +993,6 @@ var commandTable = []usageEntry{
 		Lines: []string{
 			"{{|UsageCommand|}}-S --select{{[-]}}",
 			"	Load the {{|UsagePage|}}Application Selection{{[-]}} page in the menu.",
-		},
-	},
-	{
-		Section: usageHidden,
-		Commands: []command{
-			{Flags: []string{"--server-daemon"}, Def: Def{Title: "Server Daemon", ConsoleBlocked: true}},
-			{Flags: []string{"--env-set-literal"}, Def: Def{Title: "Set Value of Variable", SessionLocked: true, ConsoleSafe: true}},
-			{Flags: []string{"--env-set-lower-literal"}, Def: Def{Title: "Set Value of Variable", SessionLocked: true, ConsoleSafe: true}},
-			{Flags: []string{"-i", "--install"}, Def: Def{Title: "Install", ConsoleSafe: true}},
-			{Flags: []string{"--config-pm"}, Def: Def{Title: "Select Package Manager", ConsoleSafe: true}},
-			{Flags: []string{"--config-pm-auto"}, Def: Def{Title: "Select Package Manager", ConsoleSafe: true}},
-			{Flags: []string{"--config-pm-list"}, Def: Def{Title: "List Known Package Managers", ConsoleSafe: true}},
-			{Flags: []string{"--config-pm-table"}, Def: Def{Title: "List Known Package Managers", ConsoleSafe: true}},
-			{Flags: []string{"--config-pm-existing-list"}, Def: Def{Title: "List Existing Package Managers", ConsoleSafe: true}},
-			{Flags: []string{"--config-pm-existing-table"}, Def: Def{Title: "List Existing Package Managers", ConsoleSafe: true}},
-			{Flags: []string{"--theme-line"}, Def: Def{Title: "Turning on line drawing characters.", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-no-line"}, Def: Def{Title: "Turning off line drawing characters.", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-large-titlebars"}, Def: Def{Title: "Turning on large title bars.", ConsoleSafe: true, ConfigChanging: true}},
-			{Flags: []string{"--theme-no-large-titlebars"}, Def: Def{Title: "Turning off large title bars.", ConsoleSafe: true, ConfigChanging: true}},
 		},
 	},
 }

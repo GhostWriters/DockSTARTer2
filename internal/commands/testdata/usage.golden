@@ -152,6 +152,14 @@ CLI Commands:
 {{|UsageCommand|}}--env-set-lower{{[-]}} {{|UsageVar|}}<var>=<val>{{[-]}}
 {{|UsageCommand|}}--env-set-lower={{[-]}}{{|UsageVar|}}<var>,<val>{{[-]}}
 	Set the {{|UsageVar|}}<val>{{[-]}}ue of a {{|UsageVar|}}<var>{{[-]}}iable
+{{|UsageCommand|}}--env-set-literal{{[-]}} {{|UsageVar|}}<var>=<val>{{[-]}}
+{{|UsageCommand|}}--env-set-literal={{[-]}}{{|UsageVar|}}<var>,<val>{{[-]}}
+	Set the literal {{|UsageVar|}}<val>{{[-]}}ue (written as given, quotes included) of a
+	{{|UsageVar|}}<var>{{[-]}}iable (variable name is forced to UPPER CASE)
+{{|UsageCommand|}}--env-set-lower-literal{{[-]}} {{|UsageVar|}}<var>=<val>{{[-]}}
+{{|UsageCommand|}}--env-set-lower-literal={{[-]}}{{|UsageVar|}}<var>,<val>{{[-]}}
+	Set the literal {{|UsageVar|}}<val>{{[-]}}ue (written as given, quotes included) of a
+	{{|UsageVar|}}<var>{{[-]}}iable
 {{|UsageCommand|}}--env-edit{{[-]}} {{|UsageVar|}}<var>{{[-]}}
 {{|UsageCommand|}}--env-edit{{[-]}} {{|UsageVar|}}<app>:<var>{{[-]}}
 	Open the value picker TUI for a {{|UsageVar|}}<var>{{[-]}}iable (upper-cased)
@@ -261,6 +269,8 @@ CLI Commands:
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -360,10 +370,6 @@ CLI Commands:
 {{|UsageCommand|}}--theme-no-ansi-override{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}] [{{|UsageOption|}}<menu|programbox|cli|a,b,c>{{[-]}}]
 	Disable ANSI color overrides without discarding them. Same optional,
 	either-order args as --theme-ansi-override.
-{{|UsageCommand|}}--theme-spinner-speed{{[-]}} {{|UsageOption|}}<ms>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
-	Set spinner frame speed in milliseconds (50-5000, default 120)
-{{|UsageCommand|}}--theme-refresh-rate{{[-]}} {{|UsageOption|}}<ms>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
-	Set screen repaint interval in milliseconds (16-1000, default 60)
 {{|UsageCommand|}}-u --update{{[-]}} [{{|UsageBranch|}}<AppVersionOrChannel>{{[-]}} [{{|UsageBranch|}}<TemplateBranch>{{[-]}}]]
 	Update {{|ApplicationName|}}DockSTARTer2{{[-]}} and {{|ApplicationName|}}DockSTARTer-Templates{{[-]}}. Optionally specify
 	version/channel and template branch.
@@ -409,6 +415,17 @@ CLI Commands:
 {{|UsageCommand|}}--print-templates-version{{[-]}}
 	Print the raw {{|ApplicationName|}}DockSTARTer-Templates{{[-]}} version string and exit. Suitable
 	for scripting.
+{{|UsageCommand|}}-i --install{{[-]}}
+	Deprecated, does nothing: the only dependency is {{|UsageCommand|}}docker{{[-]}}. Kept so scripts
+	written for {{|ApplicationName|}}DockSTARTer{{[-]}} still run.
+{{|UsageCommand|}}--config-pm{{[-]}}
+{{|UsageCommand|}}--config-pm-auto{{[-]}}
+{{|UsageCommand|}}--config-pm-list{{[-]}}
+{{|UsageCommand|}}--config-pm-table{{[-]}}
+{{|UsageCommand|}}--config-pm-existing-list{{[-]}}
+{{|UsageCommand|}}--config-pm-existing-table{{[-]}}
+	Deprecated, do nothing: package manager configuration is no longer
+	needed. Kept so scripts written for {{|ApplicationName|}}DockSTARTer{{[-]}} still run.
 
 Menu Commands:
 
@@ -568,17 +585,77 @@ Menu Commands:
 	{{|UsageOption|}}none{{[-]}} allows only those; no argument shows them. Takes effect when the
 	server restarts.
 === -h --config-pm
-Unknown option '{{|UsageCommand|}}--config-pm{{[-]}}'.
+{{|UsageCommand|}}-i --install{{[-]}}
+	Deprecated, does nothing: the only dependency is {{|UsageCommand|}}docker{{[-]}}. Kept so scripts
+	written for {{|ApplicationName|}}DockSTARTer{{[-]}} still run.
+{{|UsageCommand|}}--config-pm{{[-]}}
+{{|UsageCommand|}}--config-pm-auto{{[-]}}
+{{|UsageCommand|}}--config-pm-list{{[-]}}
+{{|UsageCommand|}}--config-pm-table{{[-]}}
+{{|UsageCommand|}}--config-pm-existing-list{{[-]}}
+{{|UsageCommand|}}--config-pm-existing-table{{[-]}}
+	Deprecated, do nothing: package manager configuration is no longer
+	needed. Kept so scripts written for {{|ApplicationName|}}DockSTARTer{{[-]}} still run.
 === -h --config-pm-auto
-Unknown option '{{|UsageCommand|}}--config-pm-auto{{[-]}}'.
+{{|UsageCommand|}}-i --install{{[-]}}
+	Deprecated, does nothing: the only dependency is {{|UsageCommand|}}docker{{[-]}}. Kept so scripts
+	written for {{|ApplicationName|}}DockSTARTer{{[-]}} still run.
+{{|UsageCommand|}}--config-pm{{[-]}}
+{{|UsageCommand|}}--config-pm-auto{{[-]}}
+{{|UsageCommand|}}--config-pm-list{{[-]}}
+{{|UsageCommand|}}--config-pm-table{{[-]}}
+{{|UsageCommand|}}--config-pm-existing-list{{[-]}}
+{{|UsageCommand|}}--config-pm-existing-table{{[-]}}
+	Deprecated, do nothing: package manager configuration is no longer
+	needed. Kept so scripts written for {{|ApplicationName|}}DockSTARTer{{[-]}} still run.
 === -h --config-pm-existing-list
-Unknown option '{{|UsageCommand|}}--config-pm-existing-list{{[-]}}'.
+{{|UsageCommand|}}-i --install{{[-]}}
+	Deprecated, does nothing: the only dependency is {{|UsageCommand|}}docker{{[-]}}. Kept so scripts
+	written for {{|ApplicationName|}}DockSTARTer{{[-]}} still run.
+{{|UsageCommand|}}--config-pm{{[-]}}
+{{|UsageCommand|}}--config-pm-auto{{[-]}}
+{{|UsageCommand|}}--config-pm-list{{[-]}}
+{{|UsageCommand|}}--config-pm-table{{[-]}}
+{{|UsageCommand|}}--config-pm-existing-list{{[-]}}
+{{|UsageCommand|}}--config-pm-existing-table{{[-]}}
+	Deprecated, do nothing: package manager configuration is no longer
+	needed. Kept so scripts written for {{|ApplicationName|}}DockSTARTer{{[-]}} still run.
 === -h --config-pm-existing-table
-Unknown option '{{|UsageCommand|}}--config-pm-existing-table{{[-]}}'.
+{{|UsageCommand|}}-i --install{{[-]}}
+	Deprecated, does nothing: the only dependency is {{|UsageCommand|}}docker{{[-]}}. Kept so scripts
+	written for {{|ApplicationName|}}DockSTARTer{{[-]}} still run.
+{{|UsageCommand|}}--config-pm{{[-]}}
+{{|UsageCommand|}}--config-pm-auto{{[-]}}
+{{|UsageCommand|}}--config-pm-list{{[-]}}
+{{|UsageCommand|}}--config-pm-table{{[-]}}
+{{|UsageCommand|}}--config-pm-existing-list{{[-]}}
+{{|UsageCommand|}}--config-pm-existing-table{{[-]}}
+	Deprecated, do nothing: package manager configuration is no longer
+	needed. Kept so scripts written for {{|ApplicationName|}}DockSTARTer{{[-]}} still run.
 === -h --config-pm-list
-Unknown option '{{|UsageCommand|}}--config-pm-list{{[-]}}'.
+{{|UsageCommand|}}-i --install{{[-]}}
+	Deprecated, does nothing: the only dependency is {{|UsageCommand|}}docker{{[-]}}. Kept so scripts
+	written for {{|ApplicationName|}}DockSTARTer{{[-]}} still run.
+{{|UsageCommand|}}--config-pm{{[-]}}
+{{|UsageCommand|}}--config-pm-auto{{[-]}}
+{{|UsageCommand|}}--config-pm-list{{[-]}}
+{{|UsageCommand|}}--config-pm-table{{[-]}}
+{{|UsageCommand|}}--config-pm-existing-list{{[-]}}
+{{|UsageCommand|}}--config-pm-existing-table{{[-]}}
+	Deprecated, do nothing: package manager configuration is no longer
+	needed. Kept so scripts written for {{|ApplicationName|}}DockSTARTer{{[-]}} still run.
 === -h --config-pm-table
-Unknown option '{{|UsageCommand|}}--config-pm-table{{[-]}}'.
+{{|UsageCommand|}}-i --install{{[-]}}
+	Deprecated, does nothing: the only dependency is {{|UsageCommand|}}docker{{[-]}}. Kept so scripts
+	written for {{|ApplicationName|}}DockSTARTer{{[-]}} still run.
+{{|UsageCommand|}}--config-pm{{[-]}}
+{{|UsageCommand|}}--config-pm-auto{{[-]}}
+{{|UsageCommand|}}--config-pm-list{{[-]}}
+{{|UsageCommand|}}--config-pm-table{{[-]}}
+{{|UsageCommand|}}--config-pm-existing-list{{[-]}}
+{{|UsageCommand|}}--config-pm-existing-table{{[-]}}
+	Deprecated, do nothing: package manager configuration is no longer
+	needed. Kept so scripts written for {{|ApplicationName|}}DockSTARTer{{[-]}} still run.
 === -h --config-setcap
 {{|UsageCommand|}}--setcap{{[-]}}
 	Offer to grant the {{|UsageVar|}}CAP_CHOWN{{[-]}}/{{|UsageVar|}}CAP_FOWNER{{[-]}} Linux file capabilities to the
@@ -845,13 +922,29 @@ Unknown option '{{|UsageCommand|}}--config-pm-table{{[-]}}'.
 {{|UsageCommand|}}--env-set={{[-]}}{{|UsageVar|}}<var>,<val>{{[-]}}
 	Set the {{|UsageVar|}}<val>{{[-]}}ue of a {{|UsageVar|}}<var>{{[-]}}iable (variable name is forced to UPPER CASE).
 === -h --env-set-literal
-Unknown option '{{|UsageCommand|}}--env-set-literal{{[-]}}'.
+{{|UsageCommand|}}--env-set-literal{{[-]}} {{|UsageVar|}}<var>=<val>{{[-]}}
+{{|UsageCommand|}}--env-set-literal={{[-]}}{{|UsageVar|}}<var>,<val>{{[-]}}
+	Set the literal {{|UsageVar|}}<val>{{[-]}}ue (written as given, quotes included) of a
+	{{|UsageVar|}}<var>{{[-]}}iable (variable name is forced to UPPER CASE)
+=== -h --env-set-literal=
+{{|UsageCommand|}}--env-set-literal{{[-]}} {{|UsageVar|}}<var>=<val>{{[-]}}
+{{|UsageCommand|}}--env-set-literal={{[-]}}{{|UsageVar|}}<var>,<val>{{[-]}}
+	Set the literal {{|UsageVar|}}<val>{{[-]}}ue (written as given, quotes included) of a
+	{{|UsageVar|}}<var>{{[-]}}iable (variable name is forced to UPPER CASE)
 === -h --env-set-lower
 {{|UsageCommand|}}--env-set-lower{{[-]}} {{|UsageVar|}}<var>=<val>{{[-]}}
 {{|UsageCommand|}}--env-set-lower={{[-]}}{{|UsageVar|}}<var>,<val>{{[-]}}
 	Set the {{|UsageVar|}}<val>{{[-]}}ue of a {{|UsageVar|}}<var>{{[-]}}iable
 === -h --env-set-lower-literal
-Unknown option '{{|UsageCommand|}}--env-set-lower-literal{{[-]}}'.
+{{|UsageCommand|}}--env-set-lower-literal{{[-]}} {{|UsageVar|}}<var>=<val>{{[-]}}
+{{|UsageCommand|}}--env-set-lower-literal={{[-]}}{{|UsageVar|}}<var>,<val>{{[-]}}
+	Set the literal {{|UsageVar|}}<val>{{[-]}}ue (written as given, quotes included) of a
+	{{|UsageVar|}}<var>{{[-]}}iable
+=== -h --env-set-lower-literal=
+{{|UsageCommand|}}--env-set-lower-literal{{[-]}} {{|UsageVar|}}<var>=<val>{{[-]}}
+{{|UsageCommand|}}--env-set-lower-literal={{[-]}}{{|UsageVar|}}<var>,<val>{{[-]}}
+	Set the literal {{|UsageVar|}}<val>{{[-]}}ue (written as given, quotes included) of a
+	{{|UsageVar|}}<var>{{[-]}}iable
 === -h --env-set-lower=
 {{|UsageCommand|}}--env-set-lower{{[-]}} {{|UsageVar|}}<var>=<val>{{[-]}}
 {{|UsageCommand|}}--env-set-lower={{[-]}}{{|UsageVar|}}<var>,<val>{{[-]}}
@@ -878,7 +971,17 @@ Unknown option '{{|UsageCommand|}}--env-set-lower-literal{{[-]}}'.
 {{|UsageCommand|}}-h --help{{[-]}} {{|UsageOption|}}<option>{{[-]}}
 	Show the usage of the specified option
 === -h --install
-Unknown option '{{|UsageCommand|}}--install{{[-]}}'.
+{{|UsageCommand|}}-i --install{{[-]}}
+	Deprecated, does nothing: the only dependency is {{|UsageCommand|}}docker{{[-]}}. Kept so scripts
+	written for {{|ApplicationName|}}DockSTARTer{{[-]}} still run.
+{{|UsageCommand|}}--config-pm{{[-]}}
+{{|UsageCommand|}}--config-pm-auto{{[-]}}
+{{|UsageCommand|}}--config-pm-list{{[-]}}
+{{|UsageCommand|}}--config-pm-table{{[-]}}
+{{|UsageCommand|}}--config-pm-existing-list{{[-]}}
+{{|UsageCommand|}}--config-pm-existing-table{{[-]}}
+	Deprecated, do nothing: package manager configuration is no longer
+	needed. Kept so scripts written for {{|ApplicationName|}}DockSTARTer{{[-]}} still run.
 === -h --list
 {{|UsageCommand|}}-l --list{{[-]}}
 	List all apps
@@ -1119,7 +1222,34 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 	you want to manage the process yourself rather than using '{{|UsageOption|}}--server
 	start{{[-]}}'.
 === -h --server-daemon
-Unknown option '{{|UsageCommand|}}--server-daemon{{[-]}}'.
+{{|UsageCommand|}}--server{{[-]}}
+	Show the server status (default when no subcommand is given).
+{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}start{{[-]}} [{{|UsageVar|}}<sshPort>{{[-]}} [{{|UsageVar|}}<webPort>{{[-]}}]]
+	Start the server daemon in the background. Port args override the config
+	file.
+{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}stop{{[-]}} [{{|UsageVar|}}<port>{{[-]}}]
+	Stop the running server daemon. Specify a port (SSH or web) to stop a
+	specific instance.
+{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}restart{{[-]}} [{{|UsageVar|}}<port>{{[-]}} [{{|UsageVar|}}<newSshPort>{{[-]}} [{{|UsageVar|}}<newWebPort>{{[-]}}]]]
+	Stop and restart the server daemon. Optionally target a specific
+	instance by port (SSH or web) and override ports for the new instance.
+	Use 0 or "" to target the single running instance when changing ports
+	without specifying a target port.
+{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}disconnect{{[-]}} [{{|UsageOption|}}all{{[-]}}|{{|UsageOption|}}web{{[-]}}|{{|UsageOption|}}ssh{{[-]}}|{{|UsageVar|}}<port>{{[-]}}|{{|UsageVar|}}<ip:port>{{[-]}}]
+	Alias for --disconnect. See --disconnect for full details.
+{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}install{{[-]}} [{{|UsageVar|}}<sshPort>{{[-]}} [{{|UsageVar|}}<webPort>{{[-]}}]]
+	Install the OS service unit for the server daemon. Port args are written
+	into the service unit and override the config file.
+{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}uninstall{{[-]}}
+	Remove the OS service unit for the server daemon.
+{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}enable{{[-]}} [{{|UsageVar|}}<sshPort>{{[-]}} [{{|UsageVar|}}<webPort>{{[-]}}]]
+	Install (if needed) and enable the server to start at boot.
+{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}disable{{[-]}}
+	Disable the server from starting at boot (keeps it installed).
+{{|UsageCommand|}}--server-daemon{{[-]}} [{{|UsageVar|}}<sshPort>{{[-]}} [{{|UsageVar|}}<webPort>{{[-]}}]]
+	Run the server daemon directly in the foreground (blocking). Useful if
+	you want to manage the process yourself rather than using '{{|UsageOption|}}--server
+	start{{[-]}}'.
 === -h --setcap
 {{|UsageCommand|}}--setcap{{[-]}}
 	Offer to grant the {{|UsageVar|}}CAP_CHOWN{{[-]}}/{{|UsageVar|}}CAP_FOWNER{{[-]}} Linux file capabilities to the
@@ -1239,6 +1369,8 @@ Unknown option '{{|UsageCommand|}}--server-daemon{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -1313,6 +1445,8 @@ Unknown option '{{|UsageCommand|}}--server-daemon{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -1379,6 +1513,8 @@ Unknown option '{{|UsageCommand|}}--server-daemon{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -1445,6 +1581,8 @@ Unknown option '{{|UsageCommand|}}--server-daemon{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -1511,6 +1649,8 @@ Unknown option '{{|UsageCommand|}}--server-daemon{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -1577,6 +1717,8 @@ Unknown option '{{|UsageCommand|}}--server-daemon{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -1643,6 +1785,8 @@ Unknown option '{{|UsageCommand|}}--server-daemon{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -1709,6 +1853,8 @@ Unknown option '{{|UsageCommand|}}--server-daemon{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -1775,6 +1921,8 @@ Unknown option '{{|UsageCommand|}}--server-daemon{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -1841,6 +1989,8 @@ Unknown option '{{|UsageCommand|}}--server-daemon{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -1886,9 +2036,141 @@ Unknown option '{{|UsageCommand|}}--server-daemon{{[-]}}'.
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
 	themes folder)
 === -h --theme-large-titlebars
-Unknown option '{{|UsageCommand|}}--theme-large-titlebars{{[-]}}'.
+{{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Apply a theme. No arg shows the current theme.
+	  {{|UsageTheme|}}<themename>{{[-]}}: embedded theme   {{|UsageTheme|}}user:<themename>{{[-]}}: user themes folder
+	  {{|UsageTheme|}}<path>.ds2theme{{[-]}} or {{|UsageTheme|}}file:<path>{{[-]}}: arbitrary file path
+	This and the commands below marked with a connection-type list set that
+	setting separately for {{|UsageOption|}}local{{[-]}}, {{|UsageOption|}}ssh{{[-]}}, and {{|UsageOption|}}web{{[-]}} sessions; omitting it targets
+	all three. A value-taking command given only a type list shows the
+	current value for those types.
+	  {{|UsageOption|}}local{{[-]}}: DS2 run in a terminal on this machine (including one reached
+	  through a normal SSH login)
+	  {{|UsageOption|}}ssh{{[-]}}: DS2's own SSH server   {{|UsageOption|}}web{{[-]}}: DS2's own web server
+{{|UsageCommand|}}--theme-list{{[-]}}
+	Lists the available themes
+{{|UsageCommand|}}--theme-table{{[-]}}
+	Lists the available themes in a table format
+{{|UsageCommand|}}--theme-lines{{[-]}} | {{|UsageCommand|}}--theme-no-lines{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn line drawing characters on or off in the GUI
+{{|UsageCommand|}}--theme-borders{{[-]}} | {{|UsageCommand|}}--theme-no-borders{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn borders on or off in the GUI
+{{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
+{{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn shadows on or off in the GUI
+{{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the shadow level (0-4 or off/light/medium/dark/solid)
+{{|UsageCommand|}}--theme-scrollbars{{[-]}} | {{|UsageCommand|}}--theme-no-scrollbars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn the scrollbar on or off in the GUI
+{{|UsageCommand|}}--theme-spinners{{[-]}} | {{|UsageCommand|}}--theme-no-spinners{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn the CLI spinner on or off
+{{|UsageCommand|}}--theme-spinner-speed{{[-]}} {{|UsageOption|}}<ms>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set spinner frame speed in milliseconds (50-5000, default 120)
+{{|UsageCommand|}}--theme-refresh-rate{{[-]}} {{|UsageOption|}}<ms>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set screen repaint interval in milliseconds (16-1000, default 60)
+{{|UsageCommand|}}--theme-border-color{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the border color (1=Border, 2=Border2, 3=Both)
+{{|UsageCommand|}}--theme-dialog-title{{[-]}} {{|UsageOption|}}<align>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set dialog title alignment ({{|UsageOption|}}left{{[-]}} or {{|UsageOption|}}center{{[-]}})
+{{|UsageCommand|}}--theme-submenu-title{{[-]}} {{|UsageOption|}}<align>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set submenu title alignment ({{|UsageOption|}}left{{[-]}} or {{|UsageOption|}}center{{[-]}})
+{{|UsageCommand|}}--theme-panel-title{{[-]}} {{|UsageOption|}}<align>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set log panel title alignment ({{|UsageOption|}}left{{[-]}} or {{|UsageOption|}}center{{[-]}})
+{{|UsageCommand|}}--theme-checkbox-brackets{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set checkbox bracket visibility ({{|UsageOption|}}never{{[-]}}, {{|UsageOption|}}selected{{[-]}}, or {{|UsageOption|}}always{{[-]}})
+{{|UsageCommand|}}--theme-radio-brackets{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set radio button bracket visibility ({{|UsageOption|}}never{{[-]}}, {{|UsageOption|}}selected{{[-]}}, or {{|UsageOption|}}always{{[-]}})
+{{|UsageCommand|}}--theme-menu-brackets{{[-]}} | {{|UsageCommand|}}--theme-no-menu-brackets{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn brackets around the focused menu item's tag on or off
+{{|UsageCommand|}}--theme-tab-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the vars editor's tab layout when 2 tabs are open ({{|UsageOption|}}maximized{{[-]}},
+	{{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
+{{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
+{{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set DS2's own console/path hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
+{{|UsageCommand|}}--theme-show-preview{{[-]}} | {{|UsageCommand|}}--theme-no-show-preview{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Show or hide the Appearance Settings preview panel by default
+{{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
+	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
+	destdir for the user themes folder)
+{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
+	themes folder)
 === -h --theme-line
-Unknown option '{{|UsageCommand|}}--theme-line{{[-]}}'.
+{{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Apply a theme. No arg shows the current theme.
+	  {{|UsageTheme|}}<themename>{{[-]}}: embedded theme   {{|UsageTheme|}}user:<themename>{{[-]}}: user themes folder
+	  {{|UsageTheme|}}<path>.ds2theme{{[-]}} or {{|UsageTheme|}}file:<path>{{[-]}}: arbitrary file path
+	This and the commands below marked with a connection-type list set that
+	setting separately for {{|UsageOption|}}local{{[-]}}, {{|UsageOption|}}ssh{{[-]}}, and {{|UsageOption|}}web{{[-]}} sessions; omitting it targets
+	all three. A value-taking command given only a type list shows the
+	current value for those types.
+	  {{|UsageOption|}}local{{[-]}}: DS2 run in a terminal on this machine (including one reached
+	  through a normal SSH login)
+	  {{|UsageOption|}}ssh{{[-]}}: DS2's own SSH server   {{|UsageOption|}}web{{[-]}}: DS2's own web server
+{{|UsageCommand|}}--theme-list{{[-]}}
+	Lists the available themes
+{{|UsageCommand|}}--theme-table{{[-]}}
+	Lists the available themes in a table format
+{{|UsageCommand|}}--theme-lines{{[-]}} | {{|UsageCommand|}}--theme-no-lines{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn line drawing characters on or off in the GUI
+{{|UsageCommand|}}--theme-borders{{[-]}} | {{|UsageCommand|}}--theme-no-borders{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn borders on or off in the GUI
+{{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
+{{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn shadows on or off in the GUI
+{{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the shadow level (0-4 or off/light/medium/dark/solid)
+{{|UsageCommand|}}--theme-scrollbars{{[-]}} | {{|UsageCommand|}}--theme-no-scrollbars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn the scrollbar on or off in the GUI
+{{|UsageCommand|}}--theme-spinners{{[-]}} | {{|UsageCommand|}}--theme-no-spinners{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn the CLI spinner on or off
+{{|UsageCommand|}}--theme-spinner-speed{{[-]}} {{|UsageOption|}}<ms>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set spinner frame speed in milliseconds (50-5000, default 120)
+{{|UsageCommand|}}--theme-refresh-rate{{[-]}} {{|UsageOption|}}<ms>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set screen repaint interval in milliseconds (16-1000, default 60)
+{{|UsageCommand|}}--theme-border-color{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the border color (1=Border, 2=Border2, 3=Both)
+{{|UsageCommand|}}--theme-dialog-title{{[-]}} {{|UsageOption|}}<align>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set dialog title alignment ({{|UsageOption|}}left{{[-]}} or {{|UsageOption|}}center{{[-]}})
+{{|UsageCommand|}}--theme-submenu-title{{[-]}} {{|UsageOption|}}<align>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set submenu title alignment ({{|UsageOption|}}left{{[-]}} or {{|UsageOption|}}center{{[-]}})
+{{|UsageCommand|}}--theme-panel-title{{[-]}} {{|UsageOption|}}<align>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set log panel title alignment ({{|UsageOption|}}left{{[-]}} or {{|UsageOption|}}center{{[-]}})
+{{|UsageCommand|}}--theme-checkbox-brackets{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set checkbox bracket visibility ({{|UsageOption|}}never{{[-]}}, {{|UsageOption|}}selected{{[-]}}, or {{|UsageOption|}}always{{[-]}})
+{{|UsageCommand|}}--theme-radio-brackets{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set radio button bracket visibility ({{|UsageOption|}}never{{[-]}}, {{|UsageOption|}}selected{{[-]}}, or {{|UsageOption|}}always{{[-]}})
+{{|UsageCommand|}}--theme-menu-brackets{{[-]}} | {{|UsageCommand|}}--theme-no-menu-brackets{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn brackets around the focused menu item's tag on or off
+{{|UsageCommand|}}--theme-tab-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the vars editor's tab layout when 2 tabs are open ({{|UsageOption|}}maximized{{[-]}},
+	{{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
+{{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
+{{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set DS2's own console/path hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
+{{|UsageCommand|}}--theme-show-preview{{[-]}} | {{|UsageCommand|}}--theme-no-show-preview{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Show or hide the Appearance Settings preview panel by default
+{{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
+	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
+	destdir for the user themes folder)
+{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
+	themes folder)
 === -h --theme-lines
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -1911,6 +2193,8 @@ Unknown option '{{|UsageCommand|}}--theme-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -1977,6 +2261,8 @@ Unknown option '{{|UsageCommand|}}--theme-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -2043,6 +2329,8 @@ Unknown option '{{|UsageCommand|}}--theme-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -2109,6 +2397,8 @@ Unknown option '{{|UsageCommand|}}--theme-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -2183,6 +2473,8 @@ Unknown option '{{|UsageCommand|}}--theme-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -2249,6 +2541,8 @@ Unknown option '{{|UsageCommand|}}--theme-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -2315,6 +2609,8 @@ Unknown option '{{|UsageCommand|}}--theme-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -2360,9 +2656,141 @@ Unknown option '{{|UsageCommand|}}--theme-line{{[-]}}'.
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
 	themes folder)
 === -h --theme-no-large-titlebars
-Unknown option '{{|UsageCommand|}}--theme-no-large-titlebars{{[-]}}'.
+{{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Apply a theme. No arg shows the current theme.
+	  {{|UsageTheme|}}<themename>{{[-]}}: embedded theme   {{|UsageTheme|}}user:<themename>{{[-]}}: user themes folder
+	  {{|UsageTheme|}}<path>.ds2theme{{[-]}} or {{|UsageTheme|}}file:<path>{{[-]}}: arbitrary file path
+	This and the commands below marked with a connection-type list set that
+	setting separately for {{|UsageOption|}}local{{[-]}}, {{|UsageOption|}}ssh{{[-]}}, and {{|UsageOption|}}web{{[-]}} sessions; omitting it targets
+	all three. A value-taking command given only a type list shows the
+	current value for those types.
+	  {{|UsageOption|}}local{{[-]}}: DS2 run in a terminal on this machine (including one reached
+	  through a normal SSH login)
+	  {{|UsageOption|}}ssh{{[-]}}: DS2's own SSH server   {{|UsageOption|}}web{{[-]}}: DS2's own web server
+{{|UsageCommand|}}--theme-list{{[-]}}
+	Lists the available themes
+{{|UsageCommand|}}--theme-table{{[-]}}
+	Lists the available themes in a table format
+{{|UsageCommand|}}--theme-lines{{[-]}} | {{|UsageCommand|}}--theme-no-lines{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn line drawing characters on or off in the GUI
+{{|UsageCommand|}}--theme-borders{{[-]}} | {{|UsageCommand|}}--theme-no-borders{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn borders on or off in the GUI
+{{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
+{{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn shadows on or off in the GUI
+{{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the shadow level (0-4 or off/light/medium/dark/solid)
+{{|UsageCommand|}}--theme-scrollbars{{[-]}} | {{|UsageCommand|}}--theme-no-scrollbars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn the scrollbar on or off in the GUI
+{{|UsageCommand|}}--theme-spinners{{[-]}} | {{|UsageCommand|}}--theme-no-spinners{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn the CLI spinner on or off
+{{|UsageCommand|}}--theme-spinner-speed{{[-]}} {{|UsageOption|}}<ms>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set spinner frame speed in milliseconds (50-5000, default 120)
+{{|UsageCommand|}}--theme-refresh-rate{{[-]}} {{|UsageOption|}}<ms>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set screen repaint interval in milliseconds (16-1000, default 60)
+{{|UsageCommand|}}--theme-border-color{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the border color (1=Border, 2=Border2, 3=Both)
+{{|UsageCommand|}}--theme-dialog-title{{[-]}} {{|UsageOption|}}<align>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set dialog title alignment ({{|UsageOption|}}left{{[-]}} or {{|UsageOption|}}center{{[-]}})
+{{|UsageCommand|}}--theme-submenu-title{{[-]}} {{|UsageOption|}}<align>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set submenu title alignment ({{|UsageOption|}}left{{[-]}} or {{|UsageOption|}}center{{[-]}})
+{{|UsageCommand|}}--theme-panel-title{{[-]}} {{|UsageOption|}}<align>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set log panel title alignment ({{|UsageOption|}}left{{[-]}} or {{|UsageOption|}}center{{[-]}})
+{{|UsageCommand|}}--theme-checkbox-brackets{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set checkbox bracket visibility ({{|UsageOption|}}never{{[-]}}, {{|UsageOption|}}selected{{[-]}}, or {{|UsageOption|}}always{{[-]}})
+{{|UsageCommand|}}--theme-radio-brackets{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set radio button bracket visibility ({{|UsageOption|}}never{{[-]}}, {{|UsageOption|}}selected{{[-]}}, or {{|UsageOption|}}always{{[-]}})
+{{|UsageCommand|}}--theme-menu-brackets{{[-]}} | {{|UsageCommand|}}--theme-no-menu-brackets{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn brackets around the focused menu item's tag on or off
+{{|UsageCommand|}}--theme-tab-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the vars editor's tab layout when 2 tabs are open ({{|UsageOption|}}maximized{{[-]}},
+	{{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
+{{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
+{{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set DS2's own console/path hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
+{{|UsageCommand|}}--theme-show-preview{{[-]}} | {{|UsageCommand|}}--theme-no-show-preview{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Show or hide the Appearance Settings preview panel by default
+{{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
+	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
+	destdir for the user themes folder)
+{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
+	themes folder)
 === -h --theme-no-line
-Unknown option '{{|UsageCommand|}}--theme-no-line{{[-]}}'.
+{{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Apply a theme. No arg shows the current theme.
+	  {{|UsageTheme|}}<themename>{{[-]}}: embedded theme   {{|UsageTheme|}}user:<themename>{{[-]}}: user themes folder
+	  {{|UsageTheme|}}<path>.ds2theme{{[-]}} or {{|UsageTheme|}}file:<path>{{[-]}}: arbitrary file path
+	This and the commands below marked with a connection-type list set that
+	setting separately for {{|UsageOption|}}local{{[-]}}, {{|UsageOption|}}ssh{{[-]}}, and {{|UsageOption|}}web{{[-]}} sessions; omitting it targets
+	all three. A value-taking command given only a type list shows the
+	current value for those types.
+	  {{|UsageOption|}}local{{[-]}}: DS2 run in a terminal on this machine (including one reached
+	  through a normal SSH login)
+	  {{|UsageOption|}}ssh{{[-]}}: DS2's own SSH server   {{|UsageOption|}}web{{[-]}}: DS2's own web server
+{{|UsageCommand|}}--theme-list{{[-]}}
+	Lists the available themes
+{{|UsageCommand|}}--theme-table{{[-]}}
+	Lists the available themes in a table format
+{{|UsageCommand|}}--theme-lines{{[-]}} | {{|UsageCommand|}}--theme-no-lines{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn line drawing characters on or off in the GUI
+{{|UsageCommand|}}--theme-borders{{[-]}} | {{|UsageCommand|}}--theme-no-borders{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn borders on or off in the GUI
+{{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
+{{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn shadows on or off in the GUI
+{{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the shadow level (0-4 or off/light/medium/dark/solid)
+{{|UsageCommand|}}--theme-scrollbars{{[-]}} | {{|UsageCommand|}}--theme-no-scrollbars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn the scrollbar on or off in the GUI
+{{|UsageCommand|}}--theme-spinners{{[-]}} | {{|UsageCommand|}}--theme-no-spinners{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn the CLI spinner on or off
+{{|UsageCommand|}}--theme-spinner-speed{{[-]}} {{|UsageOption|}}<ms>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set spinner frame speed in milliseconds (50-5000, default 120)
+{{|UsageCommand|}}--theme-refresh-rate{{[-]}} {{|UsageOption|}}<ms>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set screen repaint interval in milliseconds (16-1000, default 60)
+{{|UsageCommand|}}--theme-border-color{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the border color (1=Border, 2=Border2, 3=Both)
+{{|UsageCommand|}}--theme-dialog-title{{[-]}} {{|UsageOption|}}<align>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set dialog title alignment ({{|UsageOption|}}left{{[-]}} or {{|UsageOption|}}center{{[-]}})
+{{|UsageCommand|}}--theme-submenu-title{{[-]}} {{|UsageOption|}}<align>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set submenu title alignment ({{|UsageOption|}}left{{[-]}} or {{|UsageOption|}}center{{[-]}})
+{{|UsageCommand|}}--theme-panel-title{{[-]}} {{|UsageOption|}}<align>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set log panel title alignment ({{|UsageOption|}}left{{[-]}} or {{|UsageOption|}}center{{[-]}})
+{{|UsageCommand|}}--theme-checkbox-brackets{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set checkbox bracket visibility ({{|UsageOption|}}never{{[-]}}, {{|UsageOption|}}selected{{[-]}}, or {{|UsageOption|}}always{{[-]}})
+{{|UsageCommand|}}--theme-radio-brackets{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set radio button bracket visibility ({{|UsageOption|}}never{{[-]}}, {{|UsageOption|}}selected{{[-]}}, or {{|UsageOption|}}always{{[-]}})
+{{|UsageCommand|}}--theme-menu-brackets{{[-]}} | {{|UsageCommand|}}--theme-no-menu-brackets{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn brackets around the focused menu item's tag on or off
+{{|UsageCommand|}}--theme-tab-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the vars editor's tab layout when 2 tabs are open ({{|UsageOption|}}maximized{{[-]}},
+	{{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
+{{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
+{{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set DS2's own console/path hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
+{{|UsageCommand|}}--theme-show-preview{{[-]}} | {{|UsageCommand|}}--theme-no-show-preview{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Show or hide the Appearance Settings preview panel by default
+{{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
+	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
+	destdir for the user themes folder)
+{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
+	themes folder)
 === -h --theme-no-lines
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -2385,6 +2813,8 @@ Unknown option '{{|UsageCommand|}}--theme-no-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -2451,6 +2881,8 @@ Unknown option '{{|UsageCommand|}}--theme-no-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -2517,6 +2949,8 @@ Unknown option '{{|UsageCommand|}}--theme-no-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -2583,6 +3017,8 @@ Unknown option '{{|UsageCommand|}}--theme-no-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -2649,6 +3085,8 @@ Unknown option '{{|UsageCommand|}}--theme-no-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -2715,6 +3153,8 @@ Unknown option '{{|UsageCommand|}}--theme-no-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -2781,6 +3221,8 @@ Unknown option '{{|UsageCommand|}}--theme-no-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -2847,6 +3289,8 @@ Unknown option '{{|UsageCommand|}}--theme-no-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -2913,6 +3357,8 @@ Unknown option '{{|UsageCommand|}}--theme-no-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -2987,6 +3433,8 @@ Unknown option '{{|UsageCommand|}}--theme-no-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -3053,6 +3501,8 @@ Unknown option '{{|UsageCommand|}}--theme-no-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -3119,6 +3569,8 @@ Unknown option '{{|UsageCommand|}}--theme-no-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -3185,6 +3637,8 @@ Unknown option '{{|UsageCommand|}}--theme-no-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -3229,8 +3683,6 @@ Unknown option '{{|UsageCommand|}}--theme-no-line{{[-]}}'.
 {{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
 	themes folder)
-{{|UsageCommand|}}--theme-refresh-rate{{[-]}} {{|UsageOption|}}<ms>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
-	Set screen repaint interval in milliseconds (16-1000, default 60)
 === -h --theme-scrollbar
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -3253,6 +3705,8 @@ Unknown option '{{|UsageCommand|}}--theme-no-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -3319,6 +3773,8 @@ Unknown option '{{|UsageCommand|}}--theme-no-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -3385,6 +3841,8 @@ Unknown option '{{|UsageCommand|}}--theme-no-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -3451,6 +3909,8 @@ Unknown option '{{|UsageCommand|}}--theme-no-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -3517,6 +3977,8 @@ Unknown option '{{|UsageCommand|}}--theme-no-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -3583,6 +4045,8 @@ Unknown option '{{|UsageCommand|}}--theme-no-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -3649,6 +4113,8 @@ Unknown option '{{|UsageCommand|}}--theme-no-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -3715,6 +4181,8 @@ Unknown option '{{|UsageCommand|}}--theme-no-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -3759,8 +4227,6 @@ Unknown option '{{|UsageCommand|}}--theme-no-line{{[-]}}'.
 {{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
 	themes folder)
-{{|UsageCommand|}}--theme-spinner-speed{{[-]}} {{|UsageOption|}}<ms>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
-	Set spinner frame speed in milliseconds (50-5000, default 120)
 === -h --theme-spinners
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -3783,6 +4249,8 @@ Unknown option '{{|UsageCommand|}}--theme-no-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -3849,6 +4317,8 @@ Unknown option '{{|UsageCommand|}}--theme-no-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -3915,6 +4385,8 @@ Unknown option '{{|UsageCommand|}}--theme-no-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -3981,6 +4453,8 @@ Unknown option '{{|UsageCommand|}}--theme-no-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -4280,6 +4754,8 @@ Unknown option '{{|UsageCommand|}}--theme-no-line{{[-]}}'.
 	Turn borders on or off in the GUI
 {{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
 {{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Turn shadows on or off in the GUI
 {{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -4375,7 +4851,17 @@ Unknown option '{{|UsageCommand|}}--theme-no-line{{[-]}}'.
 {{|UsageCommand|}}-h --help{{[-]}} {{|UsageOption|}}<option>{{[-]}}
 	Show the usage of the specified option
 === -h -i
-Unknown option '{{|UsageCommand|}}-i{{[-]}}'.
+{{|UsageCommand|}}-i --install{{[-]}}
+	Deprecated, does nothing: the only dependency is {{|UsageCommand|}}docker{{[-]}}. Kept so scripts
+	written for {{|ApplicationName|}}DockSTARTer{{[-]}} still run.
+{{|UsageCommand|}}--config-pm{{[-]}}
+{{|UsageCommand|}}--config-pm-auto{{[-]}}
+{{|UsageCommand|}}--config-pm-list{{[-]}}
+{{|UsageCommand|}}--config-pm-table{{[-]}}
+{{|UsageCommand|}}--config-pm-existing-list{{[-]}}
+{{|UsageCommand|}}--config-pm-existing-table{{[-]}}
+	Deprecated, do nothing: package manager configuration is no longer
+	needed. Kept so scripts written for {{|ApplicationName|}}DockSTARTer{{[-]}} still run.
 === -h -l
 {{|UsageCommand|}}-l --list{{[-]}}
 	List all apps
