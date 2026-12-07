@@ -242,7 +242,7 @@ func templateTimestampLines(appUpper, varFileSuffix string) []string {
 		varFileName := strings.ReplaceAll(varFileSuffix, "*", strings.ToLower(AppNameToBaseAppName(appUpper)))
 		templateUpdated, varsUpdated = userTemplateTimestamps(TemplateFolder(appUpper), varFileName)
 	} else {
-		templateUpdated, varsUpdated = paths.GetAppTemplateTimestamps(appUpper, varFileSuffix)
+		templateUpdated, varsUpdated = paths.GetAppTemplateTimestamps(AppNameToBaseAppName(appUpper), varFileSuffix)
 	}
 	if templateUpdated.IsZero() {
 		return nil
