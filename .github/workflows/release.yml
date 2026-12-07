@@ -119,7 +119,7 @@ jobs:
       - name: Run Tests
         id: unit_tests
         continue-on-error: true
-        run: go test -v ./...
+        run: go test ./...
 
       - name: Final Test Status
         run: |
