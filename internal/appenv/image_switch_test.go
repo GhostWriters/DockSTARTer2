@@ -29,7 +29,8 @@ func (h *warnCapture) WithGroup(string) slog.Handler      { return h }
 
 // TestNoteImageSource checks the switch warning: none on the first merge, none
 // while the source stays the same, none for an empty config folder, and one
-// when the source changes and the config folder holds files.
+// when the source changes and the config folder holds files, also from no
+// record, which counts as the default image.
 func TestNoteImageSource(t *testing.T) {
 	origState, origTemplates := paths.StateHomeOverride, paths.TemplatesDirOverride
 	paths.StateHomeOverride, paths.TemplatesDirOverride = t.TempDir(), t.TempDir()
@@ -86,5 +87,16 @@ func TestNoteImageSource(t *testing.T) {
 	}
 	if n := note(""); n != 0 {
 		t.Errorf("warned again for the same source: %d times", n)
+	}
+	// Before image sources every app ran its default image, so no record yet
+	// counts as that.
+	if err := os.Remove(filepath.Join(paths.GetInstanceDir("qbit"), imageSourceFile)); err != nil {
+		t.Fatal(err)
+	}
+	if n := note("hotio"); n != 1 {
+		t.Fatalf("first record with settings warned %d times, want 1", n)
+	}
+	if msg := capture.got[0]; !strings.Contains(msg, "the 'hotio' image instead of its default image") {
+		t.Errorf("warning = %q, want it to name both images", msg)
 	}
 }

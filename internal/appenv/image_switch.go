@@ -27,11 +27,12 @@ func imageName(source string) string {
 // NoteImageSource records that appName is merged with image source source, and
 // warns when that differs from its last merge and its config folder holds
 // files: each image may keep the app's settings in a different place. It never
-// changes the folder. The first merge only records the source.
+// changes the folder. With no record yet, the last merge counts as the default
+// image, the only one before image sources.
 func NoteImageSource(ctx context.Context, appName, source string, conf config.AppConfig) {
 	marker := filepath.Join(paths.GetInstanceDir(strings.ToLower(appName)), imageSourceFile)
 	previous, err := os.ReadFile(marker)
-	if err == nil && string(previous) != source {
+	if string(previous) != source {
 		if folder, used := usedConfigFolder(ctx, appName, conf); used {
 			where := "its config folder"
 			if folder != "" {
