@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -52,9 +53,13 @@ func TestNoteImageSource(t *testing.T) {
 	}
 	conf := config.AppConfig{ComposeDir: compose}
 	ctx := context.Background()
+	// note merges with source and returns the switch warnings: other warnings,
+	// such as SetPermissions' about the temp folder being outside home on
+	// Linux, don't count.
 	note := func(source string) int {
 		capture.got = nil
 		NoteImageSource(ctx, "QBIT", source, conf)
+		capture.got = slices.DeleteFunc(capture.got, func(msg string) bool { return !strings.Contains(msg, " now runs ") })
 		return len(capture.got)
 	}
 
@@ -73,8 +78,8 @@ func TestNoteImageSource(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(appdata, "qbit", "settings.conf"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if n := note(""); n == 0 {
-		t.Fatal("switch with settings didn't warn")
+	if n := note(""); n != 1 {
+		t.Fatalf("switch with settings warned %d times, want 1", n)
 	}
 	if msg := capture.got[0]; !strings.Contains(msg, "its default image instead of the 'hotio' image") {
 		t.Errorf("warning = %q, want it to name both images", msg)
