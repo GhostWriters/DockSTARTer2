@@ -122,6 +122,20 @@ func FormatLinesCore(ctx context.Context, currentLines, defaultLines, envLines [
 			formattedEnvLines = append(formattedEnvLines, "###")
 		}
 
+		// The image each image source runs, and which one is picked.
+		if !appIsUserDefined {
+			var source string
+			if envLines != nil {
+				source, _ = GetFromLines(ImageSourceVar(appUpper), envLines)
+			} else {
+				source, _ = Get(ImageSourceVar(appUpper), composeEnvFile)
+			}
+			if imageLines := imageHeaderLines(ctx, appUpper, NormalizeImageSource(source), imageHeaderService(appUpper, varFileSuffix)); len(imageLines) > 0 {
+				formattedEnvLines = append(formattedEnvLines, imageLines...)
+				formattedEnvLines = append(formattedEnvLines, "###")
+			}
+		}
+
 		// Template last-updated lines: only meaningful for a built-in app's
 		// real template (not user-defined, which has no template folder).
 		if !appIsUserDefined {

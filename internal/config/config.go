@@ -402,6 +402,10 @@ type PathConfig struct {
 	ComposeFolder string `toml:"compose_folder"`
 }
 
+// HostArch returns the host's architecture as template file names spell it:
+// x86_64, aarch64, or Go's name for anything else.
+func HostArch() string { return getArch() }
+
 // getArch returns the CPU architecture (x86_64 or aarch64).
 func getArch() string {
 	arch := runtime.GOARCH
