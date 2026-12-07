@@ -39,6 +39,7 @@ func TestImageHeaderLines(t *testing.T) {
 	write("qbit", "qbit."+arch+"-lsio.yml", image("qbit", "lscr.io/linuxserver/qbit"))
 	write("qbit", "qbit."+arch+"-hotio.yml", image("qbit", "ghcr.io/hotio/qbit"))
 	write("sonarr", "sonarr."+arch+".yml", image("sonarr", "lscr.io/linuxserver/sonarr"))
+	write("vonly", "vonly."+arch+"-hotio.yml", image("vonly", "ghcr.io/hotio/vonly"))
 	write("immich", "immich."+arch+".yml", "services:\n"+
 		"  immich<__instance>:\n    image: ghcr.io/immich-app/immich-server:${IMMICH<__INSTANCE>__TAG?}\n"+
 		"  immich<__instance>-postgres:\n    image: ghcr.io/immich-app/postgres:${IMMICH<__INSTANCE>___POSTGRES__TAG?}\n")
@@ -69,6 +70,10 @@ func TestImageHeaderLines(t *testing.T) {
 		}},
 		{"one service", "IMMICH", "", imageHeaderService("IMMICH", ".env.app.*___postgres"), []string{
 			"### Image: ghcr.io/immich-app/postgres:${IMMICH___POSTGRES__TAG}",
+		}},
+		{"only a variant on this arch", "VONLY", "hotio", "", []string{
+			"### Image:",
+			"###    * hotio: ghcr.io/hotio/vonly:${VONLY__TAG}",
 		}},
 		{"no arch file", "MISSING", "", "", nil},
 	} {

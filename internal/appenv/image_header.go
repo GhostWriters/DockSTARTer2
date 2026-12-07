@@ -69,7 +69,8 @@ type imageChoice struct {
 // imageHeaderLines returns the "### Image:" heading lines for appName: what each
 // of its image sources runs on this host's arch, with "*" on the one source picks
 // (blank is the default), or one line for an app without variants. service, when
-// set, keeps only that service. Nil when the app has no arch file for this host.
+// set, keeps only that service. Nil when no image source has an arch file for
+// this host.
 func imageHeaderLines(ctx context.Context, appName, source, service string) []string {
 	arch := config.HostArch()
 	keep := func(images []serviceImage) []serviceImage {
@@ -86,11 +87,11 @@ func imageHeaderLines(ctx context.Context, appName, source, service string) []st
 		return keep(archFileImages(file))
 	}
 
+	var choices []imageChoice
 	defaultImages := fileImages("*." + arch + ".yml")
-	if len(defaultImages) == 0 {
-		return nil
+	if len(defaultImages) > 0 {
+		choices = append(choices, imageChoice{"Default", source == "", defaultImages})
 	}
-	choices := []imageChoice{{"Default", source == "", defaultImages}}
 	matches, _ := filepath.Glob(filepath.Join(TemplateFolder(appName), "*."+arch+"-*.yml"))
 	var values []string
 	for _, m := range matches {
@@ -117,7 +118,10 @@ func imageHeaderLines(ctx context.Context, appName, source, service string) []st
 		return lines
 	}
 
-	if len(choices) == 1 {
+	if len(choices) == 0 {
+		return nil
+	}
+	if len(choices) == 1 && choices[0].label == "Default" {
 		if len(defaultImages) == 1 {
 			return []string{"### Image: " + defaultImages[0].image}
 		}
