@@ -203,20 +203,23 @@ func TestFormatLinesCore_TemplateTimestamp(t *testing.T) {
 	}()
 
 	ctx := context.Background()
-	envLines := []string{"AUDIOBOOKSHELF__ENABLED=true"}
-	formatted := FormatLinesCore(ctx, nil, nil, envLines, "audiobookshelf", "", "", time.Time{}, ".env")
-
-	templateLine, varsLine := findTimestampLines(formatted)
-	if templateLine == "" || varsLine == "" {
-		t.Fatalf("expected both a 'Template updated:' and 'Vars updated:' line, got: %v", formatted)
-	}
 	wantDate := commitTime.Local().Format("2006-01-02 15:04:05")
 	wantLines := formatAlignedHeadingLines([][2]string{{"Template updated:", wantDate}, {"Vars updated:", wantDate}})
-	if templateLine != wantLines[0] {
-		t.Errorf("template line = %q, want %q", templateLine, wantLines[0])
-	}
-	if varsLine != wantLines[1] {
-		t.Errorf("vars line = %q, want %q", varsLine, wantLines[1])
+	// An instance uses its base app's template.
+	for _, app := range []string{"audiobookshelf", "audiobookshelf__4k"} {
+		envLines := []string{strings.ToUpper(app) + "__ENABLED=true"}
+		formatted := FormatLinesCore(ctx, nil, nil, envLines, app, "", "", time.Time{}, ".env")
+
+		templateLine, varsLine := findTimestampLines(formatted)
+		if templateLine == "" || varsLine == "" {
+			t.Fatalf("%s: expected both a 'Template updated:' and 'Vars updated:' line, got: %v", app, formatted)
+		}
+		if templateLine != wantLines[0] {
+			t.Errorf("%s: template line = %q, want %q", app, templateLine, wantLines[0])
+		}
+		if varsLine != wantLines[1] {
+			t.Errorf("%s: vars line = %q, want %q", app, varsLine, wantLines[1])
+		}
 	}
 }
 
