@@ -57,6 +57,8 @@ func MergeYML(ctx context.Context, force bool) error {
 	}
 
 	var composeFiles []string
+	// The image source each app is merged with, recorded once the merge succeeds.
+	mergedSources := make(map[string]string, len(enabledApps))
 	for _, appName := range enabledApps {
 		niceName := appenv.GetNiceName(ctx, appName)
 		appenv.LogAppTemplateOverride(ctx, appName)
@@ -71,19 +73,18 @@ func MergeYML(ctx context.Context, force bool) error {
 				niceName)
 		}
 
-		files, err := appTemplateFiles(ctx, conf.Arch, appName, envFile, true)
+		source := appenv.ImageSource(appName, envFile)
+		files, err := appTemplateFiles(ctx, conf.Arch, appName, envFile, source, true)
 		if err != nil {
 			return err
 		}
+		mergedSources[appName] = source
 		composeFiles = append(composeFiles, files...)
 
 		// Create config folders (mirrors yml_merge.sh logic)
 		if err := appenv.CreateAppFolders(ctx, appName, conf); err != nil {
 			logger.Warn(ctx, "Failed to create config folders for %s: %v", appName, err)
 		}
-
-		// Warns when the app's image source changed since its last merge.
-		appenv.NoteImageSource(ctx, appName, appenv.ImageSource(appName, envFile), conf)
 	}
 
 	// Use SDK to load and merge all compose files
@@ -157,15 +158,21 @@ func MergeYML(ctx context.Context, force bool) error {
 	// Mark YML merge as complete
 	UnsetNeedsYMLMerge(ctx)
 
+	// Warns for each app whose image source changed since its last merge.
+	for _, appName := range enabledApps {
+		appenv.NoteImageSource(ctx, appName, mergedSources[appName], conf)
+	}
+
 	return nil
 }
 
 // appTemplateFiles returns the template files that make up appName in the merged
 // compose file, in merge order: its arch file, its hostname and ports files or its
-// netmode file, its storage and devices files, then its main file. With report, it
+// netmode file, its storage and devices files, then its main file, each image
+// source source's variant where it has one (see appenv.VariantSuffix). With report, it
 // checks the app's instance folder and logs what's missing, as the merge does; without
 // it, it does neither, for a preview before anything is merged.
-func appTemplateFiles(ctx context.Context, arch, appName, envFile string, report bool) ([]string, error) {
+func appTemplateFiles(ctx context.Context, arch, appName, envFile, source string, report bool) ([]string, error) {
 	appNameLower := strings.ToLower(appName)
 	instanceFolder := paths.GetInstanceDir(appNameLower)
 	if report && !dirExists(instanceFolder) {
@@ -178,7 +185,6 @@ func appTemplateFiles(ctx context.Context, arch, appName, envFile string, report
 		}
 	}
 	// The image source picks each file's variant: <name>-<source>.yml.
-	source := appenv.ImageSource(appName, envFile)
 	if source != "" && !appenv.HasImageSource(appName, source) {
 		if report {
 			logger.Error(ctx, "'{{|Var|}}%s{{[-]}}' is '%s', but {{|App|}}%s{{[-]}} has no '%s' image.",
