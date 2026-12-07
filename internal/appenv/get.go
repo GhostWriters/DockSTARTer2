@@ -168,15 +168,12 @@ func GetLineNumber(key, file string) (int, error) {
 }
 
 // closingQuote returns the index of the quote that closes the quoted value val
-// starts with, or -1: the next single quote, or the next double quote not
-// escaped with a backslash, as Compose reads them. A quote in a comment after
-// the value, as in "'hotio' # it's", isn't the closing one.
+// starts with, or -1: the next matching quote not preceded by a backslash, as
+// Compose's .env parser finds it. A quote in a comment after the value, as in
+// "'hotio' # it's", isn't the closing one.
 func closingQuote(val string, quote byte) int {
 	for i := 1; i < len(val); i++ {
-		switch {
-		case quote == '"' && val[i] == '\\':
-			i++
-		case val[i] == quote:
+		if val[i] == quote && val[i-1] != '\\' {
 			return i
 		}
 	}

@@ -27,6 +27,7 @@ Var_16=  Va# lue # Comment
 Var_17='hotio'   # It's a comment
 Var_18=''   # Blank uses the template's default image
 Var_19="Va\"lue" # A "quoted" comment
+Var_20='It\'s' # A comment
 `
 	tmpfile, err := os.CreateTemp("", "test.env")
 	if err != nil {
@@ -60,6 +61,7 @@ func TestGet(t *testing.T) {
 		{"Var_17", "hotio"},
 		{"Var_18", ""},
 		{"Var_19", `Va\"lue`},
+		{"Var_20", `It\'s`},
 	}
 
 	for _, tt := range tests {
