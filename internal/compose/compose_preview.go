@@ -29,7 +29,7 @@ func previewDependencies(ctx context.Context) (*types.Project, error) {
 	}
 	var files []string
 	for _, appName := range enabledApps {
-		appFiles, err := appTemplateFiles(ctx, conf.Arch, appName, envFile, false)
+		appFiles, err := appTemplateFiles(ctx, conf.Arch, appName, envFile, appenv.ImageSource(appName, envFile), false)
 		if err != nil {
 			return nil, err
 		}

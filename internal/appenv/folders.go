@@ -15,24 +15,22 @@ import (
 	"DockSTARTer2/internal/system"
 )
 
-// CreateAppFolders reads *.folders files from app templates and creates corresponding directories.
-// Mirrors appfolders_create.sh
-func CreateAppFolders(ctx context.Context, appNameRaw string, conf config.AppConfig) error {
-	appName := strings.ToLower(appNameRaw)
-	niceName := GetNiceName(ctx, appName)
+// AppFolder is one line of an app's .folders file: as written, and expanded.
+type AppFolder struct {
+	Line, Path string
+}
 
-	// 1. Find .folders file
+// AppFolders returns the folders in appName's .folders file, in file order,
+// expanded with the variables of its .env and .env.app files.
+func AppFolders(ctx context.Context, appNameRaw string, conf config.AppConfig) ([]AppFolder, error) {
+	appName := strings.ToLower(appNameRaw)
 	foldersFile, err := AppInstanceFile(ctx, appName, "*.folders")
 	if err != nil {
-		return fmt.Errorf("failed to get folders template for %s: %w", appName, err)
+		return nil, fmt.Errorf("failed to get folders template for %s: %w", appName, err)
 	}
-
 	if foldersFile == "" || !fileExists(foldersFile) {
-		return nil
+		return nil, nil
 	}
-
-	// 2. Read lines and filter to only those that need creating
-	var foldersToCreate []string
 
 	// Load environment variables for expansion context
 	envFile := filepath.Join(conf.ComposeDir, constants.EnvFileName)
@@ -62,31 +60,40 @@ func CreateAppFolders(ctx context.Context, appNameRaw string, conf config.AppCon
 
 	f, err := os.Open(foldersFile)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer f.Close()
 
+	var folders []AppFolder
 	scanner := bufio.NewScanner(f)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-
-		// Expand variables in path
-		expanded := ExpandVars(line, vars)
-		if expanded == "" {
-			continue
+		if expanded := ExpandVars(line, vars); expanded != "" {
+			folders = append(folders, AppFolder{line, filepath.Clean(expanded)})
 		}
+	}
+	return folders, scanner.Err()
+}
 
-		// Clean path and check if it exists
-		expanded = filepath.Clean(expanded)
-		if _, err := os.Stat(expanded); os.IsNotExist(err) {
-			foldersToCreate = append(foldersToCreate, expanded)
+// CreateAppFolders creates the folders in appName's .folders file that don't
+// exist yet. Mirrors appfolders_create.sh
+func CreateAppFolders(ctx context.Context, appNameRaw string, conf config.AppConfig) error {
+	niceName := GetNiceName(ctx, strings.ToLower(appNameRaw))
+	folders, err := AppFolders(ctx, appNameRaw, conf)
+	if err != nil {
+		return err
+	}
+	var foldersToCreate []string
+	for _, folder := range folders {
+		if _, err := os.Stat(folder.Path); os.IsNotExist(err) {
+			foldersToCreate = append(foldersToCreate, folder.Path)
 		}
 	}
 
-	// 3. Create folders and log
+	// Create folders and log
 	if len(foldersToCreate) > 0 {
 		logger.Notice(ctx, "Creating config folders for '{{|App|}}%s{{[-]}}'.", niceName)
 		for _, folder := range foldersToCreate {

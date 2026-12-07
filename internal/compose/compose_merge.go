@@ -3,6 +3,7 @@ package compose
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -56,6 +57,8 @@ func MergeYML(ctx context.Context, force bool) error {
 	}
 
 	var composeFiles []string
+	// The image source each app is merged with, recorded once the merge succeeds.
+	mergedSources := make(map[string]string, len(enabledApps))
 	for _, appName := range enabledApps {
 		niceName := appenv.GetNiceName(ctx, appName)
 		appenv.LogAppTemplateOverride(ctx, appName)
@@ -70,10 +73,12 @@ func MergeYML(ctx context.Context, force bool) error {
 				niceName)
 		}
 
-		files, err := appTemplateFiles(ctx, conf.Arch, appName, envFile, true)
+		source := appenv.ImageSource(appName, envFile)
+		files, err := appTemplateFiles(ctx, conf.Arch, appName, envFile, source, true)
 		if err != nil {
 			return err
 		}
+		mergedSources[appName] = source
 		composeFiles = append(composeFiles, files...)
 
 		// Create config folders (mirrors yml_merge.sh logic)
@@ -153,15 +158,21 @@ func MergeYML(ctx context.Context, force bool) error {
 	// Mark YML merge as complete
 	UnsetNeedsYMLMerge(ctx)
 
+	// Warns for each app whose image source changed since its last merge.
+	for _, appName := range enabledApps {
+		appenv.NoteImageSource(ctx, appName, mergedSources[appName], conf)
+	}
+
 	return nil
 }
 
 // appTemplateFiles returns the template files that make up appName in the merged
 // compose file, in merge order: its arch file, its hostname and ports files or its
-// netmode file, its storage and devices files, then its main file. With report, it
+// netmode file, its storage and devices files, then its main file, each image
+// source source's variant where it has one (see appenv.VariantSuffix). With report, it
 // checks the app's instance folder and logs what's missing, as the merge does; without
 // it, it does neither, for a preview before anything is merged.
-func appTemplateFiles(ctx context.Context, arch, appName, envFile string, report bool) ([]string, error) {
+func appTemplateFiles(ctx context.Context, arch, appName, envFile, source string, report bool) ([]string, error) {
 	appNameLower := strings.ToLower(appName)
 	instanceFolder := paths.GetInstanceDir(appNameLower)
 	if report && !dirExists(instanceFolder) {
@@ -173,9 +184,21 @@ func appTemplateFiles(ctx context.Context, arch, appName, envFile string, report
 			logger.Info(ctx, "File '"+console.FormatFilePath(file)+"' does not exist.")
 		}
 	}
+	// The image source picks each file's variant: <name>-<source>.yml.
+	if source != "" && !appenv.HasImageSource(appName, source) {
+		if report {
+			logger.Error(ctx, "'{{|Var|}}%s{{[-]}}' is '%s', but {{|App|}}%s{{[-]}} has no '%s' image.",
+				appenv.ImageSourceVar(appName), console.Literal(source), appNameLower, console.Literal(source))
+		}
+		return nil, fmt.Errorf("%s has no %s image", appNameLower, source)
+	}
 	var files []string
-	// optional adds the instance file for suffix when it exists.
+	// optional adds the instance file for suffix when it exists, or its variant's.
 	optional := func(suffix string) error {
+		suffix, skip, err := appenv.VariantSuffix(appName, suffix, source, false)
+		if err != nil || skip {
+			return err
+		}
 		file, err := appenv.AppInstanceFile(ctx, appName, suffix)
 		if err != nil {
 			return err
@@ -189,7 +212,17 @@ func appTemplateFiles(ctx context.Context, arch, appName, envFile string, report
 	}
 
 	// Get architecture-specific file
-	archFile, err := appenv.AppInstanceFile(ctx, appName, fmt.Sprintf("*.%s.yml", arch))
+	archSuffix, _, err := appenv.VariantSuffix(appName, fmt.Sprintf("*.%s.yml", arch), source, true)
+	if errors.Is(err, appenv.ErrImageNotForArch) {
+		if report {
+			logger.Error(ctx, "The '%s' image of {{|App|}}%s{{[-]}} isn't available on %s.", console.Literal(source), appNameLower, arch)
+		}
+		return nil, fmt.Errorf("%s's %s image isn't available on %s", appNameLower, source, arch)
+	}
+	if err != nil {
+		return nil, err
+	}
+	archFile, err := appenv.AppInstanceFile(ctx, appName, archSuffix)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get arch file for %s: %w", appName, err)
 	}
@@ -242,7 +275,17 @@ func appTemplateFiles(ctx context.Context, arch, appName, envFile string, report
 	}
 
 	// Main file (always last)
-	mainFile, err := appenv.AppInstanceFile(ctx, appName, "*.yml")
+	mainSuffix, skip, err := appenv.VariantSuffix(appName, "*.yml", source, false)
+	if err != nil {
+		return nil, err
+	}
+	if skip {
+		if report {
+			logger.Error(ctx, "The '%s' image of {{|App|}}%s{{[-]}} has an empty main file.", console.Literal(source), appNameLower)
+		}
+		return nil, fmt.Errorf("%s's %s main file is empty", appNameLower, source)
+	}
+	mainFile, err := appenv.AppInstanceFile(ctx, appName, mainSuffix)
 	if err != nil {
 		return nil, err
 	}

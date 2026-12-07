@@ -6,6 +6,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // Get returns the value of the variable from the file.
@@ -18,25 +19,22 @@ func Get(key, file string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if literal == "" {
-		return "", nil
-	}
+	return ParseValue(literal), nil
+}
 
-	// literal is everything after the first '='
-	// Bash regex: ^\s*(?:(?:(?<Q>['"]).*\k<Q>)|(?:[^\s]+(?:\s+(?!#)[^\s]+)*))
-	val := strings.TrimLeft(literal, " \t")
+// ParseValue returns the value in a .env line's literal (everything after its
+// first =), ending where Compose ends it: a quoted value at its closing quote,
+// or an unquoted one at an inline comment, with whitespace trimmed (including
+// a CRLF line's carriage return). Backslashes are kept as written.
+func ParseValue(literal string) string {
+	val := strings.TrimLeftFunc(literal, unicode.IsSpace)
 
-	// 1. Quoted string (must start and end with same quote)
+	// 1. Quoted string, up to its closing quote
 	if len(val) >= 2 {
 		quote := val[0]
 		if quote == '"' || quote == '\'' {
-			// Find matching end quote
-			// In Bash/Grep regex context, it's greedy: .*\k<Q>
-			// But usually it matches the first matching quote that isn't escaped?
-			// The Bash regex says .*\k<Q> which is greedy until the LAST matching quote.
-			lastIdx := strings.LastIndexByte(val, quote)
-			if lastIdx > 0 {
-				return val[1:lastIdx], nil
+			if end := closingQuote(val, quote); end > 0 {
+				return val[1:end]
 			}
 		}
 	}
@@ -46,11 +44,11 @@ func Get(key, file string) (string, error) {
 	// becomes "Value"; "Value#NotAComment" is unchanged (no preceding space).
 
 	if idx := strings.Index(val, " #"); idx != -1 {
-		return strings.TrimRight(val[:idx], " \t"), nil
+		return strings.TrimRightFunc(val[:idx], unicode.IsSpace)
 	}
 
 	// No comment found, return trimmed space from right
-	return strings.TrimRight(val, " \t"), nil
+	return strings.TrimRightFunc(val, unicode.IsSpace)
 }
 
 // GetLine returns the full line containing the variable definition.
@@ -169,4 +167,24 @@ func GetLineNumber(key, file string) (int, error) {
 		}
 	}
 	return 0, scanner.Err()
+}
+
+// closingQuote returns the index of the quote that closes the quoted value val
+// starts with, or -1: the next matching quote a backslash doesn't escape, as
+// Compose's .env parser finds it. A backslash escapes the character after it,
+// so in 'C:\\' the last quote closes the value. A quote in a comment after the
+// value, as in "'hotio' # it's", isn't the closing one.
+func closingQuote(val string, quote byte) int {
+	escaped := false
+	for i := 1; i < len(val); i++ {
+		switch {
+		case escaped:
+			escaped = false
+		case val[i] == '\\':
+			escaped = true
+		case val[i] == quote:
+			return i
+		}
+	}
+	return -1
 }
