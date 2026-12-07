@@ -67,6 +67,8 @@ func VariantSuffix(appName, fileSuffix, source string, isArch bool) (suffix stri
 	pattern := variantPattern(fileSuffix, source)
 	info, err := os.Stat(TemplateFile(appName, pattern))
 	switch {
+	case err == nil && info.Size() == 0 && isArch:
+		return "", false, ErrImageNotForArch
 	case err == nil && info.Size() == 0:
 		return "", true, nil
 	case err == nil:
