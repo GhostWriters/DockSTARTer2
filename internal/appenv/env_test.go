@@ -24,6 +24,9 @@ Var_13=  #Value# Not a Comment
 Var_14=  'Va#lue' # Comment
 Var_15=  Va# lue# Not a Comment
 Var_16=  Va# lue # Comment
+Var_17='hotio'   # It's a comment
+Var_18=''   # Blank uses the template's default image
+Var_19="Va\"lue" # A "quoted" comment
 `
 	tmpfile, err := os.CreateTemp("", "test.env")
 	if err != nil {
@@ -47,8 +50,16 @@ func TestGet(t *testing.T) {
 		expected string
 	}{
 		{"Var_01", "Value"},
+		{"Var_06", "Value"},
+		{"Var_07", "Value"},
 		{"Var_11", "Value# Not a Comment"},
+		{"Var_12", "#Value"},
+		{"Var_14", "Va#lue"},
 		{"Var_16", "Va# lue"},
+		// A quote in the comment doesn't end the value.
+		{"Var_17", "hotio"},
+		{"Var_18", ""},
+		{"Var_19", `Va\"lue`},
 	}
 
 	for _, tt := range tests {

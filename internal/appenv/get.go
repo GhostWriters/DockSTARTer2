@@ -30,13 +30,8 @@ func Get(key, file string) (string, error) {
 	if len(val) >= 2 {
 		quote := val[0]
 		if quote == '"' || quote == '\'' {
-			// Find matching end quote
-			// In Bash/Grep regex context, it's greedy: .*\k<Q>
-			// But usually it matches the first matching quote that isn't escaped?
-			// The Bash regex says .*\k<Q> which is greedy until the LAST matching quote.
-			lastIdx := strings.LastIndexByte(val, quote)
-			if lastIdx > 0 {
-				return val[1:lastIdx], nil
+			if end := closingQuote(val, quote); end > 0 {
+				return val[1:end], nil
 			}
 		}
 	}
@@ -169,4 +164,20 @@ func GetLineNumber(key, file string) (int, error) {
 		}
 	}
 	return 0, scanner.Err()
+}
+
+// closingQuote returns the index of the quote that closes the quoted value val
+// starts with, or -1: the next single quote, or the next double quote not
+// escaped with a backslash, as Compose reads them. A quote in a comment after
+// the value, as in "'hotio' # it's", isn't the closing one.
+func closingQuote(val string, quote byte) int {
+	for i := 1; i < len(val); i++ {
+		switch {
+		case quote == '"' && val[i] == '\\':
+			i++
+		case val[i] == quote:
+			return i
+		}
+	}
+	return -1
 }
