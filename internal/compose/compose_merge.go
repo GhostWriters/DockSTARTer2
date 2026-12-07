@@ -81,6 +81,9 @@ func MergeYML(ctx context.Context, force bool) error {
 		if err := appenv.CreateAppFolders(ctx, appName, conf); err != nil {
 			logger.Warn(ctx, "Failed to create config folders for %s: %v", appName, err)
 		}
+
+		// Warns when the app's image source changed since its last merge.
+		appenv.NoteImageSource(ctx, appName, appenv.ImageSource(appName, envFile), conf)
 	}
 
 	// Use SDK to load and merge all compose files

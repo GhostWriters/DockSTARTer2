@@ -1,0 +1,85 @@
+package appenv
+
+import (
+	"context"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"DockSTARTer2/internal/config"
+	"DockSTARTer2/internal/constants"
+	"DockSTARTer2/internal/paths"
+)
+
+// warnCapture records the messages of warnings, one per line logged.
+type warnCapture struct{ got []string }
+
+func (h *warnCapture) Enabled(context.Context, slog.Level) bool { return true }
+func (h *warnCapture) Handle(_ context.Context, r slog.Record) error {
+	if r.Level == slog.LevelWarn {
+		h.got = append(h.got, r.Message)
+	}
+	return nil
+}
+func (h *warnCapture) WithAttrs([]slog.Attr) slog.Handler { return h }
+func (h *warnCapture) WithGroup(string) slog.Handler      { return h }
+
+// TestNoteImageSource checks the switch warning: none on the first merge, none
+// while the source stays the same, none for an empty config folder, and one
+// when the source changes and the config folder holds files.
+func TestNoteImageSource(t *testing.T) {
+	origState, origTemplates := paths.StateHomeOverride, paths.TemplatesDirOverride
+	paths.StateHomeOverride, paths.TemplatesDirOverride = t.TempDir(), t.TempDir()
+	defer func() { paths.StateHomeOverride, paths.TemplatesDirOverride = origState, origTemplates }()
+	capture := &warnCapture{}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(capture))
+	defer slog.SetDefault(prev)
+
+	compose := t.TempDir()
+	appdata := filepath.Join(compose, "appdata")
+	if err := os.WriteFile(filepath.Join(compose, constants.EnvFileName), []byte("DOCKER_VOLUME_CONFIG='"+filepath.ToSlash(appdata)+"'\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tmpl := filepath.Join(paths.GetTemplatesDir(), constants.TemplatesDirName, "qbit")
+	if err := os.MkdirAll(tmpl, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tmpl, "qbit.folders"), []byte("${DOCKER_VOLUME_CONFIG}/qbit<__instance>\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	conf := config.AppConfig{ComposeDir: compose}
+	ctx := context.Background()
+	note := func(source string) int {
+		capture.got = nil
+		NoteImageSource(ctx, "QBIT", source, conf)
+		return len(capture.got)
+	}
+
+	if n := note(""); n != 0 {
+		t.Errorf("first merge warned %d times, want 0", n)
+	}
+	if n := note(""); n != 0 {
+		t.Errorf("unchanged source warned %d times, want 0", n)
+	}
+	if err := os.MkdirAll(filepath.Join(appdata, "qbit"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if n := note("hotio"); n != 0 {
+		t.Errorf("switch with an empty config folder warned %d times, want 0", n)
+	}
+	if err := os.WriteFile(filepath.Join(appdata, "qbit", "settings.conf"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if n := note(""); n == 0 {
+		t.Fatal("switch with settings didn't warn")
+	}
+	if msg := capture.got[0]; !strings.Contains(msg, "its default image instead of the 'hotio' image") {
+		t.Errorf("warning = %q, want it to name both images", msg)
+	}
+	if n := note(""); n != 0 {
+		t.Errorf("warned again for the same source: %d times", n)
+	}
+}
