@@ -227,12 +227,8 @@ func GetFromLines(key string, lines []string) (string, bool) {
 			continue
 		}
 		if strings.TrimSpace(l[:eqIdx]) == key {
-			raw := strings.TrimSpace(l[eqIdx+1:])
-			// Strip surrounding quotes to match the behaviour of the file-based Get function.
-			if len(raw) >= 2 && (raw[0] == '\'' || raw[0] == '"') && raw[len(raw)-1] == raw[0] {
-				raw = raw[1 : len(raw)-1]
-			}
-			val = raw
+			// Parsed as the file-based Get parses it, inline comments included.
+			val = ParseValue(l[eqIdx+1:])
 			found = true
 			// no break — last value wins
 		}

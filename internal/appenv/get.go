@@ -18,20 +18,21 @@ func Get(key, file string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if literal == "" {
-		return "", nil
-	}
+	return ParseValue(literal), nil
+}
 
-	// literal is everything after the first '='
-	// Bash regex: ^\s*(?:(?:(?<Q>['"]).*\k<Q>)|(?:[^\s]+(?:\s+(?!#)[^\s]+)*))
+// ParseValue returns the value in a .env line's literal (everything after its
+// first =) as Compose reads it: a quoted value up to its closing quote, or an
+// unquoted one up to an inline comment, trimmed.
+func ParseValue(literal string) string {
 	val := strings.TrimLeft(literal, " \t")
 
-	// 1. Quoted string (must start and end with same quote)
+	// 1. Quoted string, up to its closing quote
 	if len(val) >= 2 {
 		quote := val[0]
 		if quote == '"' || quote == '\'' {
 			if end := closingQuote(val, quote); end > 0 {
-				return val[1:end], nil
+				return val[1:end]
 			}
 		}
 	}
@@ -41,11 +42,11 @@ func Get(key, file string) (string, error) {
 	// becomes "Value"; "Value#NotAComment" is unchanged (no preceding space).
 
 	if idx := strings.Index(val, " #"); idx != -1 {
-		return strings.TrimRight(val[:idx], " \t"), nil
+		return strings.TrimRight(val[:idx], " \t")
 	}
 
 	// No comment found, return trimmed space from right
-	return strings.TrimRight(val, " \t"), nil
+	return strings.TrimRight(val, " \t")
 }
 
 // GetLine returns the full line containing the variable definition.
