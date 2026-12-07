@@ -32,12 +32,16 @@ func NoteImageSource(ctx context.Context, appName, source string, conf config.Ap
 	marker := filepath.Join(paths.GetInstanceDir(strings.ToLower(appName)), imageSourceFile)
 	previous, err := os.ReadFile(marker)
 	if err == nil && string(previous) != source {
-		if folder := usedConfigFolder(ctx, appName, conf); folder != "" {
+		if folder, used := usedConfigFolder(ctx, appName, conf); used {
+			where := "its config folder"
+			if folder != "" {
+				where = "'" + console.FormatFolderPath(folder) + "'"
+			}
 			logger.Warn(ctx, []string{
 				"'{{|App|}}%s{{[-]}}' now runs %s instead of %s.",
-				"Each image may keep its settings in a different place in '%s', so they may not carry over.",
+				"Each image may keep its settings in a different place in %s, so they may not carry over.",
 				"Back up that folder before using the app, and see the app's README for anything else to change.",
-			}, GetNiceName(ctx, appName), imageName(source), imageName(string(previous)), console.FormatFolderPath(folder))
+			}, GetNiceName(ctx, appName), imageName(source), imageName(string(previous)), where)
 		}
 	}
 	if err == nil && string(previous) == source {
@@ -52,17 +56,23 @@ func NoteImageSource(ctx context.Context, appName, source string, conf config.Ap
 	}
 }
 
-// usedConfigFolder returns appName's first config folder (a .folders entry in
-// DOCKER_VOLUME_CONFIG) that holds any files, or "".
-func usedConfigFolder(ctx context.Context, appName string, conf config.AppConfig) string {
-	folders, _ := AppFolders(ctx, appName, conf)
+// usedConfigFolder reports whether any of appName's config folders (.folders
+// entries in DOCKER_VOLUME_CONFIG) holds files, and the first that does. One
+// that can't be read counts as used, without a path if even the .folders file
+// can't be; one that doesn't exist doesn't.
+func usedConfigFolder(ctx context.Context, appName string, conf config.AppConfig) (string, bool) {
+	folders, err := AppFolders(ctx, appName, conf)
+	if err != nil {
+		return "", true
+	}
 	for _, f := range folders {
 		if !strings.Contains(f.Line, "DOCKER_VOLUME_CONFIG") {
 			continue
 		}
-		if entries, err := os.ReadDir(f.Path); err == nil && len(entries) > 0 {
-			return f.Path
+		entries, err := os.ReadDir(f.Path)
+		if err != nil && !os.IsNotExist(err) || len(entries) > 0 {
+			return f.Path, true
 		}
 	}
-	return ""
+	return "", false
 }
