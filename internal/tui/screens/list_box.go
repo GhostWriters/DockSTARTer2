@@ -220,11 +220,11 @@ func ListBoxHitRegions(
 	})
 
 	// Scrollbar hits (detailed targets for up/down/track/thumb)
-	if info.Needed {
+	if info.Needed && displayengine.IsScrollbarEnabled() {
 		sbX := boxX + boxW - 1 // the right border
 		regions = append(regions, displayengine.ScrollbarHitRegions(boxID, sbX, boxY+1, info, baseZ, label)...)
 	} else {
-		// Generic fallback if scrollbar is not needed or not yet computed
+		// Generic fallback if no scrollbar is drawn (not needed, off, or not yet computed)
 		regions = append(regions, displayengine.HitRegion{
 			ID:     boxID,
 			X:      boxX + boxW - 1,

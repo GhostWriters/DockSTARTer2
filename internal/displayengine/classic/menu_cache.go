@@ -89,7 +89,7 @@ func (m *MenuModel) viewStamp() (stamp string, ok bool) {
 		fmt.Fprint(&b, "|spin", l, r)
 	}
 	for _, c := range m.titleControls {
-		fmt.Fprint(&b, "|ctl", c.Label)
+		fmt.Fprint(&b, "|ctl", c.Label, "|", c.Short, "|", c.Key)
 		if c.Checked != nil {
 			fmt.Fprint(&b, c.Checked())
 		}

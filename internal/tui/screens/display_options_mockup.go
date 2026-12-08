@@ -636,6 +636,7 @@ func (s *DisplayOptionsScreen) renderPreview(section *displayengine.MenuModel, c
 			lines[i] = strutil.Repeat(" ", previewContentWidth)
 		}
 		lines[(h-1)/2] = centeredLine
+		s.previewScroll.Info = displayengine.ScrollbarInfo{Height: h} // nothing to scroll
 		return strings.Join(lines, "\n")
 	}
 	var parts []string

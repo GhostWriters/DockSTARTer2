@@ -1014,9 +1014,12 @@ func (m *MenuModel) SetBorderless(v bool) {
 // SetParentBorderScrollbar has the bordered submenu this borderless section
 // sits in draw sb on its own right border, beside this section's rows, with
 // sb.Info as the section last computed it and offset giving the scroll
-// position. The section draws no scrollbar of its own and must reach that
-// border (no right margin in between).
+// position (nil: the top). The section draws no scrollbar of its own and
+// must reach that border (no right margin in between).
 func (m *MenuModel) SetParentBorderScrollbar(sb *Scrollbar, offset func() int) {
+	if offset == nil {
+		offset = func() int { return 0 }
+	}
 	m.borderScroll, m.borderScrollOffset = sb, offset
 }
 

@@ -685,6 +685,16 @@ func (m *Model) ClearUndo() {
 	m.redoStack = nil
 }
 
+// scrollbarThumbStart returns the thumb's first track row (0-based), rounded to
+// nearest as displayengine.ComputeScrollbarInfo draws it, so a click lands on the
+// thumb where it's drawn.
+func scrollbarThumbStart(trackH, thumbH, offset, maxOff int) int {
+	if maxOff <= 0 {
+		return 0
+	}
+	return min(((trackH-thumbH)*offset+maxOff/2)/maxOff, trackH-thumbH)
+}
+
 func (m *Model) handleMouseClick(msg tea.MouseClickMsg) {
 	styles := m.activeStyle()
 	msg.X -= styles.Base.GetMarginLeft() + styles.Base.GetPaddingLeft() + styles.Base.GetBorderLeftSize()
@@ -726,10 +736,7 @@ func (m *Model) handleMouseClick(msg tea.MouseClickMsg) {
 			thumbH := max(1, trackH*visible/total)
 			offset := m.viewport.YOffset()
 
-			thumbStart := 0
-			if maxOff > 0 {
-				thumbStart = (trackH - thumbH) * offset / maxOff
-			}
+			thumbStart := scrollbarThumbStart(trackH, thumbH, offset, maxOff)
 			thumbEnd := thumbStart + thumbH
 
 			trackRelY := msg.Y - 1
@@ -910,7 +917,8 @@ func (m *Model) handleMouseMotion(msg tea.MouseMotionMsg) {
 					thumbTrackStart = thumbTravel
 				}
 
-				newOff := thumbTrackStart * maxOff / thumbTravel
+				// Round to nearest, the inverse of scrollbarThumbStart.
+				newOff := (thumbTrackStart*maxOff + thumbTravel/2) / thumbTravel
 				m.viewport.SetYOffset(clamp(newOff, 0, maxOff))
 			} else {
 				trackH := visible
