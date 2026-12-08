@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/GhostWriters/semstyle"
@@ -577,5 +578,22 @@ func TestHealthLineRedactsSecrets(t *testing.T) {
 	}
 	if !strings.Contains(got, "[redacted]") {
 		t.Errorf("health line = %q, want the redaction marked", got)
+	}
+}
+
+func TestInterruptedRowThatStartsShowsStarted(t *testing.T) {
+	p := NewConsoleEventProcessor(context.Background(), nil, "up",
+		map[string][]string{testImg: {"app"}}, []string{testImg},
+		map[string]string{}, "proj", false, 0, true, nil, nil).(*consoleEventProcessor)
+	p.On(api.Resource{ID: "Container app", Status: api.Error, Text: "interrupted by the failure of Container db"})
+	interruptedAt := p.tasks["app"].endTime
+	time.Sleep(5 * time.Millisecond)
+	p.On(api.Resource{ID: "Container app", Status: api.Done, Text: api.StatusStarted})
+	app := p.tasks["app"]
+	if app.text != api.StatusStarted || app.interrupted || app.status != api.Done {
+		t.Errorf("app = %q/%v interrupted=%v, want Started: it started after all", app.text, app.status, app.interrupted)
+	}
+	if !app.endTime.After(interruptedAt) {
+		t.Errorf("endTime = %v, want past the interruption (%v): the timer runs to the start", app.endTime, interruptedAt)
 	}
 }
