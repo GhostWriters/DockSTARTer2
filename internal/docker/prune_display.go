@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/GhostWriters/semstyle"
@@ -15,6 +16,7 @@ import (
 	"github.com/docker/go-units"
 	"github.com/moby/moby/api/types/image"
 
+	"DockSTARTer2/internal/compose"
 	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/dockerlayout"
 	"DockSTARTer2/internal/logger"
@@ -44,6 +46,9 @@ type PruneReport struct {
 	// pruning, so a pruned image shows its real layers and leaves out those an image that
 	// stays still has. nil when the images couldn't be listed.
 	ImageLayers map[string][]string
+
+	// Elapsed is how long the prune took, shown in the table's heading row.
+	Elapsed time.Duration
 }
 
 // containerMeta is the pre-flight info for one container.
@@ -135,7 +140,7 @@ func LogPruneReport(ctx context.Context, r PruneReport, imageServices map[string
 	console.PauseSpinner()
 	for _, line := range dispLines {
 		if toTerminal {
-			line = console.ToProfile(line)
+			line = console.Unliteral(console.ToProfile(line))
 		}
 		fmt.Fprintln(out, line)
 	}
@@ -171,12 +176,18 @@ func LogPruneReport(ctx context.Context, r PruneReport, imageServices map[string
 // pruneMinRuleW is the fewest characters the changed heading's rule takes.
 const pruneMinRuleW = 3
 
-// buildPruneLines returns the prune report's lines and its error notices. Everything a
-// prune does is a removal, so it all goes under changed, as in the compose display:
-// one heading per kind with its count, its rows nested under it, or for a kind whose
-// rows all say Removed, one folded line standing in for the heading. showLayers adds
-// each image's layers; below open (-v), rows that show the same thing fold into one
-// line, wrapped to termW.
+// pruneErrorWrapW is how wide a wrapped error message's lines get, room permitting,
+// as in the compose display.
+const pruneErrorWrapW = 100
+
+// buildPruneLines returns the prune report as a table, drawn as the compose display
+// draws one, and its error notices. Everything a prune does is a removal, so it all
+// goes under changed: one heading per kind with its count, its rows nested under it, or
+// for a kind whose rows all say Removed, one folded line standing in for the heading;
+// a failed part's message goes under its heading. showLayers adds each image's layers;
+// below open (-v), rows that show the same thing fold into one line, wrapped to fit
+// termW. The heading row carries the counts and the time the prune took, a footer row
+// the space it reclaimed.
 func buildPruneLines(r PruneReport, imageServices map[string][]string, showLayers, open bool, termW int) ([]string, []string) {
 	doneIcon := "{{|DockerMarkerDone|}}✓{{[-]}}"
 	errorIcon := "{{|DockerMarkerError|}}×{{[-]}}"
@@ -189,6 +200,13 @@ func buildPruneLines(r PruneReport, imageServices map[string][]string, showLayer
 	doneIconANSI := semstyle.ToANSI(doneIcon)
 	errorIconANSI := semstyle.ToANSI(errorIcon)
 
+	timer := ""
+	if r.Elapsed > 0 {
+		timer = compose.FormatElapsed(r.Elapsed)
+	}
+	// The detail cell's room in termW.
+	room := max(termW-dockerlayout.TableFrameW-len(timer), 20)
+
 	// Final statuses take their row's style, as in the compose display: headings
 	// DockerSection (the changed heading's DockerGroupStatus); services, networks, volumes and containers
 	// App; images, and their heading, DockerImage; the container_name line App (its label a
@@ -196,18 +214,18 @@ func buildPruneLines(r PruneReport, imageServices map[string][]string, showLayer
 	imageRemovedStatus := semstyle.ToANSI("{{|DockerImage|}}Removed{{[-]}}")
 	removedStatus := semstyle.ToANSI("{{|App|}}Removed{{[-]}}")
 	errorStatus := semstyle.ToANSI("{{|DockerStatusFail|}}Error{{[-]}}")
-	removedPad := strutil.Repeat(" ", SectionStatusW-len("Removed"))
-	errorPad := strutil.Repeat(" ", SectionStatusW-len("Error"))
 	indent := func(depth int) string { return strutil.Repeat(" ", depth*SectionChildIndentW) }
 
-	var lines []string
-	add := func(line string) { lines = append(lines, line) }
+	var rows []dockerlayout.TableRow
+	add := func(status, detail string) {
+		rows = append(rows, dockerlayout.TableRow{Status: status, Detail: detail})
+	}
 
-	// heading returns a heading at depth (changed at 0, a kind's count at 1): the word
-	// all its rows show, or Complete when they differ, or, when its part of the prune
+	// heading adds a heading at depth (changed at 0, a kind's count at 1): the word all
+	// its rows show, or Complete when they differ, or, when its part of the prune
 	// failed, Error. changed's word is in the group's hue (DockerGroupStatus).
-	heading := func(depth int, label, style string, hasErr bool, word string) string {
-		icon, status := doneIconANSI, ""
+	heading := func(depth int, label, style string, hasErr bool, word string) {
+		icon := doneIconANSI
 		if word == "" {
 			word = "Complete"
 		}
@@ -218,36 +236,49 @@ func buildPruneLines(r PruneReport, imageServices map[string][]string, showLayer
 		case style == dockerlayout.TitleStyle("images"):
 			tag = "DockerImage" // an images heading's word is an image row's
 		}
-		status = semstyle.ToANSI("{{|" + tag + "|}}" + word + "{{[-]}}")
+		status := semstyle.ToANSI("{{|" + tag + "|}}" + word + "{{[-]}}")
 		if hasErr {
-			icon, status, word = errorIconANSI, errorStatus, "Error"
+			icon, status = errorIconANSI, errorStatus
 		}
-		pad := strutil.Repeat(" ", SectionStatusW-len(word))
 		lead, colon := "", "{{|DockerColon|}}:{{[-]}}"
 		if depth == 0 {
-			// changed is led by a rule character, lining up with the kind headings under it,
-			// and followed by a rule once the widest line is known, as in the compose display.
+			// changed is led by a rule character, lining up with the kind headings under
+			// it, and followed by a rule to the cell's edge, as in the compose display.
 			lead, colon = "{{|DockerSeparator|}}"+ruleCh+"{{[-]}} ", ""
 		}
-		return GlobalIndent + icon + " " + status + semstyle.CodeReset + pad + indent(depth) +
-			semstyle.ToANSI(lead+"{{|"+style+"|}}"+label+"{{[-]}}"+colon)
+		rows = append(rows, dockerlayout.TableRow{
+			Status: icon + " " + status,
+			Detail: indent(depth) + semstyle.ToANSI(lead+"{{|"+style+"|}}"+label+"{{[-]}}"+colon),
+			Rule:   depth == 0,
+		})
 	}
-	// removedRow returns a removed row under a kind's heading.
-	removedRow := func(nameANSI string) string {
-		return GlobalIndent + doneIconANSI + " " + removedStatus + semstyle.CodeReset + removedPad +
-			indent(2) + nameANSI + semstyle.ToANSI("{{|DockerColon|}}:{{[-]}}")
+	// errorRows adds a failed part's message, as Docker gave it, under its heading at
+	// depth, each of its lines wrapped at word boundaries.
+	errorRows := func(err error, depth int) {
+		if err == nil {
+			return
+		}
+		w := min(pruneErrorWrapW, room) - (depth+1)*SectionChildIndentW
+		for _, msgLine := range strings.Split(strings.ReplaceAll(err.Error(), "\t", " "), "\n") {
+			for _, line := range wrapWords(strings.TrimRight(msgLine, "\r "), w) {
+				add("", indent(depth+1)+semstyle.ToANSI("{{|DockerStatusFail|}}"+console.Literal(line)+"{{[-]}}"))
+			}
+		}
 	}
-	// foldedRow returns removed rows that show the same thing as one line at depth: how
-	// many, underlined, then their names in style, wrapped to termW under the first. At
-	// depth 1 it stands in for the kind's heading, in the heading's status style
+	// removedRow adds a removed row under a kind's heading.
+	removedRow := func(nameANSI string) {
+		add(doneIconANSI+" "+removedStatus, indent(2)+nameANSI+semstyle.ToANSI("{{|DockerColon|}}:{{[-]}}"))
+	}
+	// foldedRow adds removed rows that show the same thing as one line at depth: how
+	// many, underlined, then their names in style, wrapped to the room under the first.
+	// At depth 1 it stands in for the kind's heading, in the heading's status style
 	// (statusTag), not a row's.
-	foldedRow := func(names []string, style, singular, plural string, depth int, statusTag string) []string {
+	foldedRow := func(names []string, style, singular, plural string, depth int, statusTag string) {
 		label := fmt.Sprintf("%d %s", len(names), Plural(len(names), singular, plural))
 		status := semstyle.ToANSI("{{|" + statusTag + "|}}Removed{{[-]}}")
-		prefix := GlobalIndent + doneIconANSI + " " + status + semstyle.CodeReset + removedPad +
-			indent(depth) + semstyle.ToANSI("{{|"+dockerlayout.TitleStyle(plural)+"|}}{{[::U]}}"+label+"{{[-]}}{{|DockerColon|}}:{{[-]}}") + " "
-		prefixW := GlobalIndentW + IconW + SpaceW + IconW + SpaceW + SectionChildIndentW + SectionStatusW + depth*SectionChildIndentW + len(label) + 2
-		room := max(termW-prefixW, 20)
+		labelANSI := indent(depth) + semstyle.ToANSI("{{|"+dockerlayout.TitleStyle(plural)+"|}}{{[::U]}}"+label+"{{[-]}}{{|DockerColon|}}:{{[-]}}") + " "
+		labelW := depth*SectionChildIndentW + len(label) + 2
+		nameRoom := max(room-labelW, 20)
 		var out []string
 		line, lineW := "", 0
 		for i, name := range names {
@@ -261,7 +292,7 @@ func buildPruneLines(r PruneReport, imageServices map[string][]string, showLayer
 				styled += semstyle.ToANSI("{{|DockerColon|}},{{[-]}}")
 			}
 			w := len([]rune(text))
-			if lineW > 0 && lineW+1+w > room {
+			if lineW > 0 && lineW+1+w > nameRoom {
 				out = append(out, line)
 				line, lineW = "", 0
 			}
@@ -273,21 +304,16 @@ func buildPruneLines(r PruneReport, imageServices map[string][]string, showLayer
 			lineW += w
 		}
 		out = append(out, line)
-		cont := strutil.Repeat(" ", prefixW-(IconW+SpaceW+SectionChildIndentW))
-		for i := range out {
-			if i == 0 {
-				out[i] = prefix + out[i]
-			} else {
-				out[i] = cont + out[i]
-			}
+		add(doneIconANSI+" "+status, labelANSI+out[0])
+		for _, l := range out[1:] {
+			add("", strutil.Repeat(" ", labelW)+l)
 		}
-		return out
 	}
-	// containerNameRow renders a "container_name: <name>" sub-line under a service,
+	// containerNameRow adds a "container_name: <name>" sub-line under a service,
 	// parallel to the image: line, with Removed status.
-	containerNameRow := func(name string) string {
-		return GlobalIndent + doneIconANSI + " " + removedStatus + semstyle.CodeReset + removedPad + indent(3) +
-			semstyle.ToANSI("{{|DockerDetailLabel|}}container_name{{[-]}}{{|DockerColon|}}:{{[-]}} {{|App|}}"+name+"{{[-]}}")
+	containerNameRow := func(name string) {
+		add(doneIconANSI+" "+removedStatus, indent(3)+
+			semstyle.ToANSI("{{|DockerDetailLabel|}}container_name{{[-]}}{{|DockerColon|}}:{{[-]}} {{|App|}}"+name+"{{[-]}}"))
 	}
 
 	// ── build image groups ───────────────────────────────────────────────────
@@ -325,7 +351,7 @@ func buildPruneLines(r PruneReport, imageServices map[string][]string, showLayer
 		}
 	})
 
-	// ── header ───────────────────────────────────────────────────────────────
+	// ── heading ──────────────────────────────────────────────────────────────
 	var totalImages, totalLayers int
 	seenSvcsForHeader := make(map[string]bool)
 	seenLayers := make(map[string]bool)
@@ -362,20 +388,17 @@ func buildPruneLines(r PruneReport, imageServices map[string][]string, showLayer
 	if len(r.ContainersDeleted) > 0 {
 		headerParts = append(headerParts, fmt.Sprintf("{{|App|}}%d %s{{[-]}}", len(r.ContainersDeleted), Plural(len(r.ContainersDeleted), "container", "containers")))
 	}
+	header := ""
 	if len(headerParts) > 0 {
-		// Overall marker: error if any category failed, else success. Prune is rendered
-		// after completion, so there's no spinner — just the final marker (icon + space),
-		// matching the compose summary header. The docker command is bold yellow; colon
-		// DockerColon.
-		marker := doneIconANSI
+		// Overall marker: error if any part failed, else success. Prune is rendered after
+		// completion, so there's no spinner, just the final marker, as in the compose
+		// summary heading. The docker command is bold yellow; colon DockerColon.
+		marker := doneIcon
 		if r.hasErrors() {
-			marker = errorIconANSI
+			marker = errorIcon
 		}
-		header := semstyle.ToANSI(fmt.Sprintf("{{[yellow::B]}}docker system prune{{[-]}}{{|DockerColon|}}:{{[-]}} %s", strings.Join(headerParts, ", ")))
-		add(GlobalIndent + marker + " " + header)
+		header = marker + " " + fmt.Sprintf("{{[yellow::B]}}docker system prune{{[-]}}{{|DockerColon|}}:{{[-]}} %s", strings.Join(headerParts, ", "))
 	}
-	// All lines after the header nest under it (indent by icon + space), matching compose.
-	headerEnd := len(lines)
 
 	// Resolve deleted containers to their compose service/name. A container nests under
 	// its service (when that service's image was also pruned); the rest are listed under
@@ -468,16 +491,14 @@ func buildPruneLines(r PruneReport, imageServices map[string][]string, showLayer
 			}
 		}
 	}
-	changedAt := -1
 	if len(groups) > 0 || len(r.NetworksDeleted) > 0 || len(r.VolumesDeleted) > 0 || len(leftoverContainers) > 0 || r.hasErrors() {
-		changedAt = len(lines)
-		add(heading(0, "changed", "DockerGroupHeading", r.hasErrors(), changedWord))
+		heading(0, "changed", "DockerGroupHeading", r.hasErrors(), changedWord)
 	}
 
 	// ── services and images ─────────────────────────────────────────────────
-	layerRemovedANSI := semstyle.ToANSI("{{[::D]}}Removed{{[-]}}") + removedPad
-	layerFailedANSI := semstyle.ToANSI("{{|DockerStatusFail|}}Failed{{[-]}}") + strutil.Repeat(" ", SectionStatusW-len("Failed"))
-	layerKeptANSI := semstyle.ToANSI("{{[::D]}}Kept{{[-]}}") + strutil.Repeat(" ", SectionStatusW-len("Kept"))
+	layerRemovedANSI := semstyle.ToANSI("{{[::D]}}Removed{{[-]}}")
+	layerFailedANSI := semstyle.ToANSI("{{|DockerStatusFail|}}Failed{{[-]}}")
+	layerKeptANSI := semstyle.ToANSI("{{[::D]}}Kept{{[-]}}")
 
 	// renderImage adds an image's line with its label at depth, then with showLayers
 	// its layers, one step in from that label.
@@ -495,11 +516,11 @@ func buildPruneLines(r PruneReport, imageServices map[string][]string, showLayer
 			}
 		}
 		layerCount := fmt.Sprintf(" {{|DockerTag|}}[{{[-]}}{{[::D]}}%d{{[-]}}{{|DockerTag|}}]{{[-]}}", freed)
-		imgIcon, imgStatus, imgPad := doneIconANSI, imageRemovedStatus, removedPad
+		imgIcon, imgStatus := doneIconANSI, imageRemovedStatus
 		if g.refStatus == statusFailed {
-			imgIcon, imgStatus, imgPad = errorIconANSI, errorStatus, errorPad
+			imgIcon, imgStatus = errorIconANSI, errorStatus
 		}
-		add(GlobalIndent + imgIcon + " " + imgStatus + semstyle.CodeReset + imgPad + indent(depth) +
+		add(imgIcon+" "+imgStatus, indent(depth)+
 			semstyle.ToANSI(dockerlayout.Title("image", "image", false)+"{{|DockerColon|}}:{{[-]}} "+StyleImageRef(shortRefDigest(ref))+layerCount))
 		if !showLayers {
 			return
@@ -516,12 +537,13 @@ func buildPruneLines(r PruneReport, imageServices map[string][]string, showLayer
 			if len(lid) > 12 {
 				lid = lid[:12]
 			}
-			add(GlobalIndent + lIcon + " " + lStatus + indent(depth+1) + semstyle.ToANSI("{{[::D]}}"+lid+"{{[-]}}"))
+			add(lIcon+" "+lStatus, indent(depth+1)+semstyle.ToANSI("{{[::D]}}"+lid+"{{[-]}}"))
 		}
 	}
 
 	if len(serviceGroups) > 0 {
-		add(heading(1, fmt.Sprintf("%d %s", totalServices, Plural(totalServices, "service", "services")), dockerlayout.TitleStyle("services"), r.ImagesError != nil, servicesWord))
+		heading(1, fmt.Sprintf("%d %s", totalServices, Plural(totalServices, "service", "services")), dockerlayout.TitleStyle("services"), r.ImagesError != nil, servicesWord)
+		errorRows(r.ImagesError, 1)
 		for _, g := range serviceGroups {
 			svcs := imageServices[g.ref]
 			// Services of one image that show the same thing (none with a container line
@@ -533,14 +555,12 @@ func buildPruneLines(r PruneReport, imageServices map[string][]string, showLayer
 				}
 			}
 			if fold {
-				for _, line := range foldedRow(svcs, "App", "service", "services", 2, "App") {
-					add(line)
-				}
+				foldedRow(svcs, "App", "service", "services", 2, "App")
 			} else {
 				for _, svc := range svcs {
-					add(removedRow(semstyle.ToANSI(dockerlayout.StyleServiceName(svc))))
+					removedRow(semstyle.ToANSI(dockerlayout.StyleServiceName(svc)))
 					if name, ok := svcContainerName[svc]; ok {
-						add(containerNameRow(name))
+						containerNameRow(name)
 					}
 				}
 			}
@@ -554,7 +574,10 @@ func buildPruneLines(r PruneReport, imageServices map[string][]string, showLayer
 		if len(imageOnly) > 0 {
 			label = "<no service>"
 		}
-		add(heading(1, label, dockerlayout.TitleStyle("images"), r.ImagesError != nil, imagesWord))
+		heading(1, label, dockerlayout.TitleStyle("images"), r.ImagesError != nil, imagesWord)
+		if len(serviceGroups) == 0 {
+			errorRows(r.ImagesError, 1)
+		}
 		for _, g := range imageOnly {
 			renderImage(g, 2)
 		}
@@ -562,40 +585,37 @@ func buildPruneLines(r PruneReport, imageServices map[string][]string, showLayer
 
 	// ── networks, volumes, containers ───────────────────────────────────────
 	// Removed rows with nothing under them, which fold into one line below -v.
-	kind := func(names []string, hasErr bool, style, singular, plural string) {
-		if len(names) == 0 && !hasErr {
+	kind := func(names []string, err error, style, singular, plural string) {
+		if len(names) == 0 && err == nil {
 			return
 		}
 		// A kind whose rows all say Removed folds onto its heading: one line, or below -v
 		// the same, a lone row included.
-		if !hasErr && (len(names) == 1 || !open) {
-			for _, line := range foldedRow(names, style, singular, plural, 1, "DockerSection") {
-				add(line)
-			}
+		if err == nil && (len(names) == 1 || !open) {
+			foldedRow(names, style, singular, plural, 1, "DockerSection")
 			return
 		}
 		label := plural
 		if len(names) > 0 {
 			label = fmt.Sprintf("%d %s", len(names), Plural(len(names), singular, plural))
 		}
-		add(heading(1, label, dockerlayout.TitleStyle(plural), hasErr, removedWord(len(names), nil)))
+		heading(1, label, dockerlayout.TitleStyle(plural), err != nil, removedWord(len(names), nil))
+		errorRows(err, 1)
 		if !open && len(names) > 1 {
-			for _, line := range foldedRow(names, style, singular, plural, 2, "App") {
-				add(line)
-			}
+			foldedRow(names, style, singular, plural, 2, "App")
 			return
 		}
 		for _, name := range names {
-			add(removedRow(semstyle.ToANSI("{{|" + style + "|}}" + name + "{{[-]}}")))
+			removedRow(semstyle.ToANSI("{{|" + style + "|}}" + name + "{{[-]}}"))
 		}
 	}
-	kind(r.NetworksDeleted, r.NetworksError != nil, "IPAddress", "network", "networks")
+	kind(r.NetworksDeleted, r.NetworksError, "IPAddress", "network", "networks")
 	volumes := make([]string, len(r.VolumesDeleted))
 	for i, v := range r.VolumesDeleted {
 		volumes[i] = shortVolumeName(v)
 	}
-	kind(volumes, r.VolumesError != nil, "Folder", "volume", "volumes")
-	kind(leftoverContainers, r.ContainersError != nil, "App", "container", "containers")
+	kind(volumes, r.VolumesError, "Folder", "volume", "volumes")
+	kind(leftoverContainers, r.ContainersError, "App", "container", "containers")
 
 	// ── error notices ─────────────────────────────────────────────────────────
 	var errs []string
@@ -612,33 +632,68 @@ func buildPruneLines(r PruneReport, imageServices map[string][]string, showLayer
 		errs = append(errs, "containers: "+r.ContainersError.Error())
 	}
 
-	// Indent all lines after the header so the block nests under it (matching compose).
-	// Lines carry their own global indent, so add icon + space + one child-indent step to
-	// place content markers under the 3rd char of the header text.
-	headerIndent := strutil.Repeat(" ", IconW+SpaceW+SectionChildIndentW)
-	for i := headerEnd; i < len(lines); i++ {
-		lines[i] = headerIndent + lines[i]
-	}
-
-	// The changed heading's rule runs to the widest line's end, as in the compose display.
-	if changedAt >= 0 {
-		plainW := func(s string) int { return utf8.RuneCountInString(semstyle.ToPlain(s)) }
-		widest := 0
-		for _, l := range lines {
-			widest = max(widest, plainW(l))
-		}
-		fill := max(widest-plainW(lines[changedAt])-1, pruneMinRuleW)
-		lines[changedAt] += " " + semstyle.ToANSI("{{|DockerSeparator|}}"+strutil.Repeat(ruleCh, fill)+"{{[-]}}")
-	}
-
-	// ── summary ───────────────────────────────────────────────────────────────
-	// Added after the indent loop so it aligns with "prune:" in the header, not the children.
+	// ── footer ────────────────────────────────────────────────────────────────
+	// Lined up with the heading's command, past its marker.
+	var footer []string
 	if r.SpaceReclaimed > 0 {
-		lines = append(lines, GlobalIndent+strutil.Repeat(" ", IconW+SpaceW)+semstyle.ToANSI("{{[white::B]}}Total reclaimed space:{{[-]}} {{|DockerMarkerDone|}}"+
+		footer = append(footer, strutil.Repeat(" ", IconW+SpaceW)+semstyle.ToANSI("{{[white::B]}}Total reclaimed space:{{[-]}} {{|DockerMarkerDone|}}"+
 			units.HumanSize(float64(r.SpaceReclaimed))+"{{[-]}}"))
 	}
 
+	// ── table ─────────────────────────────────────────────────────────────────
+	detailW := 0
+	for _, row := range rows {
+		w := dockerlayout.TableTextW(row.Detail)
+		if row.Rule {
+			w += 1 + pruneMinRuleW
+		}
+		detailW = max(detailW, w)
+	}
+	var headingRows []string
+	if header != "" {
+		headingRows = dockerlayout.WrapTableHeading(header, max(detailW, room)+dockerlayout.TableStatusW+1)
+	}
+	for _, s := range append(slices.Clone(headingRows), footer...) {
+		detailW = max(detailW, dockerlayout.TableTextW(s)-dockerlayout.TableStatusW-1)
+	}
+	t := dockerlayout.Table{
+		Chars:   dockerlayout.TableCharsFor(r.AsciiMode),
+		Heading: headingRows,
+		Rows:    rows,
+		Footer:  footer,
+		DetailW: detailW,
+		TimerW:  len(timer),
+		Rule: func(w int) string {
+			return " " + semstyle.ToANSI("{{|DockerSeparator|}}"+strutil.Repeat(ruleCh, max(w-1, pruneMinRuleW))+"{{[-]}}")
+		},
+	}
+	if timer != "" {
+		t.HeadingTimer = semstyle.ToANSI("{{[yellow::B]}}" + timer + "{{[-]}}")
+	}
+	lines := t.Lines()
+	for i, line := range lines {
+		lines[i] = semstyle.ToANSI(line)
+	}
 	return lines, errs
+}
+
+// wrapWords wraps s at spaces into lines of at most w columns; a word wider than w
+// keeps a line of its own.
+func wrapWords(s string, w int) []string {
+	var out []string
+	line := ""
+	for _, word := range strings.Split(s, " ") {
+		if line != "" && utf8.RuneCountInString(line)+1+utf8.RuneCountInString(word) > w {
+			out = append(out, line)
+			line = word
+			continue
+		}
+		if line != "" {
+			line += " "
+		}
+		line += word
+	}
+	return append(out, line)
 }
 
 // pruneImageGroups splits prune's deleted list into images: each image's untagged names,

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/moby/moby/client"
 
@@ -56,6 +57,7 @@ func Prune(ctx context.Context, assumeYes bool) error {
 	containerInfo := containerServiceMap(ctx, cli)
 
 	stopSpinner := console.StartSpinner()
+	start := time.Now()
 
 	report := PruneReport{AsciiMode: asciiMode, ContainerInfo: containerInfo}
 
@@ -100,6 +102,7 @@ func Prune(ctx context.Context, assumeYes bool) error {
 		report.SpaceReclaimed += iRes.Report.SpaceReclaimed
 	}
 
+	report.Elapsed = time.Since(start)
 	stopSpinner()
 
 	if report.SpaceReclaimed > 0 || len(report.ImagesDeleted) > 0 ||

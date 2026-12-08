@@ -4,22 +4,37 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/GhostWriters/semstyle"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/moby/moby/api/types/image"
 
+	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/dockerlayout"
 )
 
-// prunePlain returns the prune report's lines as plain text.
+// prunePlain returns the prune report's lines as plain text, each row without its
+// timer cell or its detail cell's padding.
 func prunePlain(r PruneReport, imageServices map[string][]string, open bool) string {
 	lines, _ := buildPruneLines(r, imageServices, false, open, 160)
-	for i := range lines {
-		lines[i] = ansi.Strip(lines[i])
+	return tableText(lines)
+}
+
+// tableText returns a table's lines as plain text, each row without its timer cell or
+// its detail cell's padding.
+func tableText(lines []string) string {
+	out := make([]string, len(lines))
+	for i, line := range lines {
+		line = ansi.Strip(line)
+		if strings.Count(line, "│") >= 3 {
+			cut := strings.TrimSuffix(line, "│")
+			line = strings.TrimRight(cut[:strings.LastIndex(cut, "│")], " ")
+		}
+		out[i] = line
 	}
-	return strings.Join(lines, "\n")
+	return strings.Join(out, "\n")
 }
 
 func TestPruneUnusedImagesListAsImages(t *testing.T) {
@@ -28,8 +43,8 @@ func TestPruneUnusedImagesListAsImages(t *testing.T) {
 		{Untagged: "sha256:cf4fe1"}, {Deleted: "sha256:l3"},
 	}, SpaceReclaimed: 1 << 20}
 	got := prunePlain(r, nil, false)
-	for _, want := range []string{"✓ docker system prune: 2 images, 3 layers", "✓ Removed      ─ changed ─", "✓ Removed        <no service>:", "✓ Removed          image: sha256:067bd9 [2]",
-		"✓ Removed          image: sha256:cf4fe1 [1]", "Total reclaimed space:"} {
+	for _, want := range []string{"✓ docker system prune: 2 images, 3 layers", "✓ Removed     │─ changed ─", "✓ Removed     │  <no service>:", "✓ Removed     │    image: sha256:067bd9 [2]",
+		"✓ Removed     │    image: sha256:cf4fe1 [1]", "Total reclaimed space:"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("display =\n%s\nwant %q", got, want)
 		}
@@ -49,15 +64,15 @@ func TestPruneServicesNetworksAndVolumes(t *testing.T) {
 	}
 	svcs := map[string][]string{"example/web:1": {"web"}}
 	got := prunePlain(r, svcs, false)
-	for _, want := range []string{"1 service:", "Removed          web:", "Removed            container_name: web-1",
-		"Removed            image: example/web:1 [1]", "✓ Removed        2 networks: net_a, net_b",
-		"✓ Removed        1 volume: vol_a"} {
+	for _, want := range []string{"1 service:", "Removed     │    web:", "Removed     │      container_name: web-1",
+		"Removed     │      image: example/web:1 [1]", "✓ Removed     │  2 networks: net_a, net_b",
+		"✓ Removed     │  1 volume: vol_a"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("display =\n%s\nwant %q", got, want)
 		}
 	}
 	// -v: every row on its own.
-	if got := prunePlain(r, svcs, true); !strings.Contains(got, "Removed          net_a:") || !strings.Contains(got, "Removed          net_b:") {
+	if got := prunePlain(r, svcs, true); !strings.Contains(got, "Removed     │    net_a:") || !strings.Contains(got, "Removed     │    net_b:") {
 		t.Errorf("-v display =\n%s\nwant each network on its own row", got)
 	}
 }
@@ -74,9 +89,9 @@ func TestPruneOnlyExactImagesGoUnderTheirService(t *testing.T) {
 	svcs := map[string][]string{"ghcr.io/alexta69/metube:latest": {"metube"}, "docker.io/library/redis:7": {"redis"}}
 	got := prunePlain(r, svcs, true)
 	for _, want := range []string{"✓ docker system prune: 1 service, 3 images, 3 layers", "1 service:",
-		"Removed          redis:", "Removed            image: redis:7 [1]",
-		"✓ Removed        <no service>:", "✓ Removed          image: ghcr.io/alexta69/metube@sha256:7b34d43ba1b3 [1]",
-		"✓ Removed          image: sha256:be802d [1]"} {
+		"Removed     │    redis:", "Removed     │      image: redis:7 [1]",
+		"✓ Removed     │  <no service>:", "✓ Removed     │    image: ghcr.io/alexta69/metube@sha256:7b34d43ba1b3 [1]",
+		"✓ Removed     │    image: sha256:be802d [1]"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("display =\n%s\nwant %q", got, want)
 		}
@@ -99,11 +114,11 @@ func TestPruneShowsInspectedLayers(t *testing.T) {
 		},
 	}
 	lines, _ := buildPruneLines(r, nil, true, true, 160)
-	got := ansi.Strip(strings.Join(lines, "\n"))
+	got := tableText(lines)
 	for _, want := range []string{"✓ docker system prune: 2 images, 3 layers",
-		"✓ Removed      ─ changed ─", "✓ Removed        <no service>:", // with layers too, Removed passes up
-		"image: example/web:1 [2]", "Removed            web1", "Removed            web2",
-		"image: sha256:img2 [1]", "Removed            old1"} {
+		"✓ Removed     │─ changed ─", "✓ Removed     │  <no service>:", // with layers too, Removed passes up
+		"image: example/web:1 [2]", "Removed     │      web1", "Removed     │      web2",
+		"image: sha256:img2 [1]", "Removed     │      old1"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("display =\n%s\nwant %q", got, want)
 		}
@@ -118,8 +133,8 @@ func TestPruneShowsInspectedLayers(t *testing.T) {
 	showKeptLayers = true
 	t.Cleanup(func() { showKeptLayers = false })
 	lines, _ = buildPruneLines(r, nil, true, true, 160)
-	got = ansi.Strip(strings.Join(lines, "\n"))
-	if strings.Count(got, "Kept               base") != 2 || !strings.Contains(got, "✓ Complete       <no service>:") ||
+	got = tableText(lines)
+	if strings.Count(got, "Kept        │      base") != 2 || !strings.Contains(got, "✓ Complete    │  <no service>:") ||
 		!strings.Contains(got, "2 images, 3 layers") || !strings.Contains(got, "image: example/web:1 [2]") {
 		t.Errorf("display =\n%s\nwant base Kept under both images, uncounted", got)
 	}
@@ -132,8 +147,8 @@ func TestPruneLayersFallBackToDeletions(t *testing.T) {
 		ImageLayers:   map[string][]string{"sha256:other": {"sha256:x"}},
 	}
 	lines, _ := buildPruneLines(r, nil, true, true, 160)
-	got := ansi.Strip(strings.Join(lines, "\n"))
-	if !strings.Contains(got, "image: example/new:1 [2]") || !strings.Contains(got, "Removed            newid") {
+	got := tableText(lines)
+	if !strings.Contains(got, "image: example/new:1 [2]") || !strings.Contains(got, "Removed     │      newid") {
 		t.Errorf("display =\n%s\nwant the deletions as layers", got)
 	}
 }
@@ -173,7 +188,7 @@ func TestShortVolumeName(t *testing.T) {
 func TestPruneInstancesFold(t *testing.T) {
 	r := PruneReport{ImagesDeleted: []image.DeleteResponse{{Untagged: "example/sonarr:1"}, {Deleted: "sha256:l1"}}}
 	got := prunePlain(r, map[string][]string{"example/sonarr:1": {"sonarr", "sonarr__4k"}}, false)
-	if !strings.Contains(got, "Removed          2 services: sonarr, sonarr__4k") || strings.Count(got, "image: example/sonarr:1") != 1 {
+	if !strings.Contains(got, "Removed     │    2 services: sonarr, sonarr__4k") || strings.Count(got, "image: example/sonarr:1") != 1 {
 		t.Errorf("display =\n%s\nwant both instances on one line, the image once", got)
 	}
 }
@@ -181,10 +196,46 @@ func TestPruneInstancesFold(t *testing.T) {
 func TestPruneErrorMarksItsHeading(t *testing.T) {
 	r := PruneReport{VolumesError: errors.New("permission denied"), NetworksDeleted: []string{"net_a"}}
 	lines, errs := buildPruneLines(r, nil, false, false, 160)
-	got := ansi.Strip(strings.Join(lines, "\n"))
-	if !strings.Contains(got, "× Error        ─ changed ─") || !strings.Contains(got, "× Error          volumes:") ||
-		!strings.Contains(got, "✓ Removed        1 network: net_a") || len(errs) != 1 {
+	got := tableText(lines)
+	if !strings.Contains(got, "× Error       │─ changed ─") || !strings.Contains(got, "× Error       │  volumes:") ||
+		!strings.Contains(got, "✓ Removed     │  1 network: net_a") || len(errs) != 1 {
 		t.Errorf("display =\n%s\nerrs = %q\nwant changed and volumes: failed, networks complete", got, errs)
+	}
+	// The message, as Docker gave it, goes under its heading, its tag-shaped text as it is.
+	if !strings.Contains(got, "× Error       │  volumes:\n│              │    permission denied") {
+		t.Errorf("display =\n%s\nwant the message under volumes:", got)
+	}
+	r.VolumesError = errors.Join(errors.New("a {{|App|}}tag{{[-]}} in a message"), errors.New("second\terror"))
+	lines, _ = buildPruneLines(r, nil, false, false, 160)
+	if got := console.Unliteral(tableText(lines)); !strings.Contains(got, "│    a {{|App|}}tag{{[-]}} in a message\n│              │    second error") {
+		t.Errorf("display =\n%s\nwant each line of the message on its own row, tag-shaped text as it is", got)
+	}
+	// Shown, the word joiners keeping the tags literal are gone: every line is one width.
+	for i, l := range lines {
+		if w, want := len([]rune(console.Unliteral(ansi.Strip(l)))), len([]rune(ansi.Strip(lines[0]))); w != want {
+			t.Errorf("line %d is %d wide, want %d", i, w, want)
+		}
+	}
+}
+
+func TestPruneTableTimerAndFooter(t *testing.T) {
+	r := PruneReport{NetworksDeleted: []string{"net_a"}, SpaceReclaimed: 2 << 30, Elapsed: 1500 * time.Millisecond}
+	lines, _ := buildPruneLines(r, nil, false, false, 160)
+	plain := make([]string, len(lines))
+	for i, l := range lines {
+		plain[i] = ansi.Strip(l)
+	}
+	got := strings.Join(plain, "\n")
+	for i, l := range plain {
+		if w := len([]rune(l)); w != len([]rune(plain[0])) {
+			t.Errorf("display =\n%s\nline %d is %d wide, want %d", got, i, w, len([]rune(plain[0])))
+		}
+	}
+	if !strings.HasPrefix(plain[1], "│✓ docker system prune: 1 network") || !strings.HasSuffix(plain[1], "│ 1.5s │") {
+		t.Errorf("heading row = %q, want the counts and the time", plain[1])
+	}
+	if n := len(plain); !strings.HasPrefix(plain[n-2], "│  Total reclaimed space: 2.147GB") || !strings.HasPrefix(plain[n-3], "├──────────────┴") {
+		t.Errorf("display =\n%s\nwant the reclaimed space in a footer row", got)
 	}
 }
 
@@ -192,7 +243,7 @@ func TestPruneFoldsKindsOntoTheirHeadings(t *testing.T) {
 	// Only networks and volumes, all Removed: changed says Removed too.
 	r := PruneReport{NetworksDeleted: []string{"net_a", "net_b"}, VolumesDeleted: []string{"vol_a"}}
 	got := prunePlain(r, nil, false)
-	for _, want := range []string{"✓ Removed      ─ changed ─", "✓ Removed        2 networks: net_a, net_b", "✓ Removed        1 volume: vol_a"} {
+	for _, want := range []string{"✓ Removed     │─ changed ─", "✓ Removed     │  2 networks: net_a, net_b", "✓ Removed     │  1 volume: vol_a"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("display =\n%s\nwant %q", got, want)
 		}
@@ -202,7 +253,7 @@ func TestPruneFoldsKindsOntoTheirHeadings(t *testing.T) {
 	}
 	// -v: one heading, Removed, with each network its own row; a lone volume still folds.
 	got = prunePlain(r, nil, true)
-	for _, want := range []string{"✓ Removed        2 networks:\n", "Removed          net_a:", "Removed          net_b:", "✓ Removed        1 volume: vol_a"} {
+	for _, want := range []string{"✓ Removed     │  2 networks:\n", "Removed     │    net_a:", "Removed     │    net_b:", "✓ Removed     │  1 volume: vol_a"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("-v display =\n%s\nwant %q", got, want)
 		}
