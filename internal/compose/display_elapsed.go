@@ -13,10 +13,10 @@ const elapsedShortFmt = "5.0s" // "9.1s" / "42.7s"
 // const elapsedLongFmt = "4m05.0s" // "1m02.3s" (minutes + zero-padded seconds)
 const elapsedLongFmt = "5.0s" // total seconds: "62.3s" / "200.3s"
 
-// formatElapsed formats a duration for display.
+// FormatElapsed formats a duration for display.
 // < 60s → elapsedShortFmt, >= 60s → elapsedLongFmt.
 // Truncates to 100ms precision before branching to avoid e.g. 59.95s → "60.0s" with short format.
-func formatElapsed(d time.Duration) string {
+func FormatElapsed(d time.Duration) string {
 	d = (d / (100 * time.Millisecond)) * (100 * time.Millisecond)
 	if d < 60*time.Second {
 		return strutil.FormatDuration(d, elapsedShortFmt)
@@ -25,7 +25,7 @@ func formatElapsed(d time.Duration) string {
 }
 
 func elapsedFromTime(start time.Time) string {
-	return formatElapsed(time.Since(start))
+	return FormatElapsed(time.Since(start))
 }
 
 func elapsedStr(t *consoleTask) string {
@@ -33,7 +33,7 @@ func elapsedStr(t *consoleTask) string {
 	if t.completed() && !t.endTime.IsZero() {
 		end = t.endTime
 	}
-	return formatElapsed(end.Sub(t.startTime))
+	return FormatElapsed(end.Sub(t.startTime))
 }
 
 // serviceTimerTask returns a synthetic consoleTask timing the work done for a
