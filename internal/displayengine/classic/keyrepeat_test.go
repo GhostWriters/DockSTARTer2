@@ -36,13 +36,13 @@ func TestKeyRepeatGuardFollowsKeysDown(t *testing.T) {
 	if !pressed() {
 		t.Fatal("first press = repeat; want fresh")
 	}
-	// Held: a later press with no release between is a repeat, flagged or not;
-	// only the keys down say so, the first press long past.
-	g.last["x"] = time.Now().Add(-KeyRepeatGap / 2)
+	// Held: a later press with no release between is a repeat, flagged or not.
 	if pressed() {
 		t.Error("unflagged press while the key is down = fresh; want a repeat")
 	}
-	// Released and pressed again at once: a quick tap is fresh.
+	// Released and pressed again at once: a quick tap is fresh. Only the keys down
+	// can say so, the gap being short; an unflagged press while down agrees with
+	// the gap at any age, by design (a long gap means a missed release).
 	keys.Observe(release)
 	if !pressed() {
 		t.Error("press right after a release = repeat; want fresh")
