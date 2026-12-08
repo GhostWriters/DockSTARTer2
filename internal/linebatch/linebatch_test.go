@@ -109,23 +109,32 @@ func TestPartialLinesWaitForTheirEnd(t *testing.T) {
 // a blank line.
 func TestCutLineEndsOnce(t *testing.T) {
 	long := strings.Repeat("x", maxLineBytes+1)
-	for _, tail := range []string{"\nnext\n", "\r\nnext\n"} {
+	for _, tails := range [][]string{{"\nnext\n"}, {"\r\nnext\n"}, {"\r", "\nnext\n"}} {
 		w := New()
 		write(t, w, long)
-		write(t, w, tail)
+		for _, tail := range tails {
+			write(t, w, tail)
+		}
 		w.Close()
 		items, _ := drain(t, w)
-		if got := lines(items); len(got) != 2 || got[0] != long || got[1] != "next" {
-			t.Errorf("tail %q: %d lines, want the long line then next", tail, len(got))
+		if got := lines(items); !slices.Equal(got, []string{long, "next"}) {
+			t.Errorf("tails %q: %d lines, want the long line then next", tails, len(got))
 		}
 	}
-	// A line that only reaches the limit with its newline isn't cut.
+	// A cut line whose \r arrives just before Close leaves no blank line.
 	w := New()
+	write(t, w, long)
+	write(t, w, "\r")
+	w.Close()
+	if items, _ := drain(t, w); !slices.Equal(lines(items), []string{long}) {
+		t.Errorf("cut line, \r, Close: %d lines, want only the long line", len(lines(items)))
+	}
+	// A long line ended in the same write isn't cut: the blank line after it stays.
+	w = New()
 	write(t, w, long+"\n\n")
 	w.Close()
-	items, _ := drain(t, w)
-	if got := lines(items); len(got) != 2 || got[1] != "" {
-		t.Errorf("long line then a blank one: %d lines, want 2", len(got))
+	if items, _ := drain(t, w); !slices.Equal(lines(items), []string{long, ""}) {
+		t.Errorf("long line then a blank one: %d lines, want both", len(lines(items)))
 	}
 }
 

@@ -80,7 +80,8 @@ func (w *Writer) write(p []byte, plain bool) (int, error) {
 		partial, cut = &w.styledPartial, &w.styledCut
 	}
 	data := append(*partial, p...)
-	if *cut && len(data) > 0 {
+	// A lone \r may be the start of a \r\n split across writes: it waits, still cut.
+	if *cut && len(data) > 0 && string(data) != "\r" {
 		if bytes.HasPrefix(data, []byte("\r\n")) {
 			data = data[2:]
 		} else if data[0] == '\n' {
@@ -137,11 +138,11 @@ func (w *Writer) CloseWithError(err error) {
 	if w.closed {
 		return
 	}
-	if len(w.partial) > 0 {
+	if len(w.partial) > 0 && !(w.cut && string(w.partial) == "\r") {
 		w.addLines([]string{strings.TrimSuffix(string(w.partial), "\r")}, true)
 		w.partial = nil
 	}
-	if len(w.styledPartial) > 0 {
+	if len(w.styledPartial) > 0 && !(w.styledCut && string(w.styledPartial) == "\r") {
 		w.addLines([]string{strings.TrimSuffix(string(w.styledPartial), "\r")}, false)
 		w.styledPartial = nil
 	}

@@ -24,6 +24,18 @@ func TestLineQueueTakesInBoundedBatches(t *testing.T) {
 			next++
 		}
 	}
+	// With lines dropped, the notice leading the batch counts toward its cap.
+	for i := range maxQueuedLines + 1 {
+		q.push(LogLine{Text: strconv.Itoa(i)})
+	}
+	if lines, _ := q.take(); len(lines) != maxTakeLines || lines[0].Text != "[1 log line dropped]" {
+		t.Errorf("take with a drop = %d lines led by %q, want %d led by the notice", len(lines), lines[0].Text, maxTakeLines)
+	}
+	for { // drain the rest
+		if lines, _ := q.take(); len(lines) == 0 {
+			break
+		}
+	}
 	q.close()
 	if _, finished := q.take(); !finished {
 		t.Error("closed and empty queue isn't finished")

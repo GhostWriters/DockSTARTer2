@@ -67,7 +67,11 @@ func (q *lineQueue) signal() {
 func (q *lineQueue) take() (lines []LogLine, finished bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	n := min(len(q.lines), maxTakeLines)
+	room := maxTakeLines
+	if q.dropped > 0 {
+		room-- // the dropped-lines notice takes a slot
+	}
+	n := min(len(q.lines), room)
 	lines = q.lines[:n:n]
 	if q.lines = q.lines[n:]; len(q.lines) == 0 {
 		q.lines = nil
