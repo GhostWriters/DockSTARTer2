@@ -828,8 +828,10 @@ func TestHeadingRuleReachesTheDetailCellsRightEdge(t *testing.T) {
 		}
 		// The rule fills the detail cell, ending at its border with no gap.
 		v := map[bool]string{false: "│", true: "|"}[ascii]
-		if !strings.Contains(head, "unchanged "+strutil.Repeat(want, minRuleW)) || !strings.Contains(head, want+v) || strings.Contains(head, other) {
-			t.Errorf("ascii=%v: heading = %q, want unchanged, then %q out to the detail cell's border", ascii, head, want)
+		_, rest, _ := strings.Cut(head, "unchanged ")
+		rule, _, _ := strings.Cut(rest, v)
+		if utf8.RuneCountInString(rule) < minRuleW || strings.Trim(rule, want) != "" {
+			t.Errorf("ascii=%v: heading = %q, want unchanged, then only %q out to the detail cell's border", ascii, head, want)
 		}
 	}
 }
