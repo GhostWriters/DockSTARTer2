@@ -21,11 +21,14 @@ type KeyHints struct {
 	Arrows bool
 }
 
-// KeyHintsFor returns the key hints for a session: glyphs with line
+// KeyHintsFor returns the key hints for a session: glyphs with its line
 // characters on, but modifier words in web sessions, where the browser takes
-// ctrl keys before DS2 sees them.
+// ctrl keys before DS2 sees them. It reads connType's own setting, so it's
+// right outside that session's render scope too.
 func KeyHintsFor(connType string) KeyHints {
-	lineChars := GetActiveContext().LineCharacters
+	stylesMu.Lock()
+	lineChars := currentConfig.Appearance.ForConnType(connType).LineCharacters
+	stylesMu.Unlock()
 	return KeyHints{Mods: lineChars && connType != "web", Arrows: lineChars}
 }
 

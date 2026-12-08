@@ -1,6 +1,7 @@
 package classic
 
 import (
+	"slices"
 	"testing"
 
 	"charm.land/bubbles/v2/key"
@@ -52,9 +53,26 @@ func TestKeyHintsLabel(t *testing.T) {
 	}
 }
 
-func TestKeyHintsForWebKeepsModifierWords(t *testing.T) {
-	if KeyHintsFor("web").Mods {
-		t.Error("web sessions show modifier glyphs; the browser takes ctrl keys")
+func TestKeyHintsForFollowsEachSessionsLineCharacters(t *testing.T) {
+	prev := currentConfig
+	cfg := currentConfig
+	cfg.Appearance.Local.LineCharacters = true
+	cfg.Appearance.Web.LineCharacters = true
+	cfg.Appearance.SSH.LineCharacters = false
+	InitStyles(cfg)
+	t.Cleanup(func() { InitStyles(prev) })
+
+	for _, tt := range []struct {
+		connType string
+		want     KeyHints
+	}{
+		{"local", glyphHints},
+		{"web", webHints}, // the browser takes ctrl keys: modifier words, arrows kept
+		{"ssh", asciiHints},
+	} {
+		if got := KeyHintsFor(tt.connType); got != tt.want {
+			t.Errorf("KeyHintsFor(%q) = %+v, want %+v", tt.connType, got, tt.want)
+		}
 	}
 }
 
@@ -62,7 +80,7 @@ func TestKeyHintsBindingsKeepKeysAndDescriptions(t *testing.T) {
 	b := key.NewBinding(key.WithKeys("ctrl+a", "alt+a", "ctrl+alt+a"), key.WithHelp("alt+a", "add var"))
 	cols := [][]key.Binding{{b}}
 	got := glyphHints.Bindings(cols)[0][0]
-	if got.Help().Key != "⌃a" || got.Help().Desc != "add var" || len(got.Keys()) != 3 {
+	if got.Help().Key != "⌃a" || got.Help().Desc != "add var" || !slices.Equal(got.Keys(), b.Keys()) {
 		t.Errorf("relabelled binding = %q %q %v", got.Help().Key, got.Help().Desc, got.Keys())
 	}
 	if cols[0][0].Help().Key != "alt+a" {
