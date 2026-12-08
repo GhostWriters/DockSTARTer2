@@ -56,7 +56,7 @@ type Table struct {
 // (console.Literal's, zero width) left out.
 func TableTextW(s string) int {
 	plain := semstyle.ToPlain(s)
-	return utf8.RuneCountInString(plain) - strings.Count(plain, "⁠")
+	return utf8.RuneCountInString(plain) - strings.Count(plain, string(rune(0x2060)))
 }
 
 // Lines returns the table's lines, as tag strings. The status and detail cells have no
