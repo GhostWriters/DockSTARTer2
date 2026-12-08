@@ -138,11 +138,11 @@ func (w *Writer) CloseWithError(err error) {
 	if w.closed {
 		return
 	}
-	if len(w.partial) > 0 && !(w.cut && string(w.partial) == "\r") {
+	if len(w.partial) > 0 && (!w.cut || string(w.partial) != "\r") {
 		w.addLines([]string{strings.TrimSuffix(string(w.partial), "\r")}, true)
 		w.partial = nil
 	}
-	if len(w.styledPartial) > 0 && !(w.styledCut && string(w.styledPartial) == "\r") {
+	if len(w.styledPartial) > 0 && (!w.styledCut || string(w.styledPartial) != "\r") {
 		w.addLines([]string{strings.TrimSuffix(string(w.styledPartial), "\r")}, false)
 		w.styledPartial = nil
 	}
