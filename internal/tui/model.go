@@ -177,12 +177,6 @@ type (
 	// and triggers the periodic screen repaint. Fired at RefreshRate ms.
 	globalTickMsg struct{ time time.Time }
 
-	// outputLinesMsg carries one or more lines of output
-	outputLinesMsg struct {
-		lines []string
-		plain bool
-	}
-
 	// outputDoneMsg signals that output is complete
 	outputDoneMsg struct {
 		err error

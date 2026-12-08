@@ -117,9 +117,19 @@ func TestLineQueueDropsTheOldestPastItsCap(t *testing.T) {
 	for i := range maxQueuedLines + 2 {
 		q.push(LogLine{Text: fmt.Sprint(i)})
 	}
-	lines, finished := q.take()
-	if finished || len(lines) != maxQueuedLines+1 {
-		t.Fatalf("took %d lines (finished %v), want the cap plus the dropped line", len(lines), finished)
+	var lines []LogLine
+	for {
+		batch, finished := q.take()
+		if finished {
+			t.Fatal("queue finished before it was closed")
+		}
+		if len(batch) == 0 {
+			break
+		}
+		lines = append(lines, batch...)
+	}
+	if len(lines) != maxQueuedLines+1 {
+		t.Fatalf("took %d lines, want the cap plus the dropped line", len(lines))
 	}
 	if lines[0].Text != "[2 log lines dropped]" || lines[1].Text != "2" || lines[len(lines)-1].Text != fmt.Sprint(maxQueuedLines+1) {
 		t.Errorf("lines start %q, %q and end %q", lines[0].Text, lines[1].Text, lines[len(lines)-1].Text)

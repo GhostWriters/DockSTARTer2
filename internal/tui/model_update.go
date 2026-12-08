@@ -261,6 +261,18 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, logger.BatchRecoverTUI(m.ctx, cmd)
 		}
 
+	case outputItemsMsg:
+		// A program box task's batch: throttled like its live output above.
+		if pb, ok := m.dialog.(*ProgramBoxModel); ok {
+			dialog, cmd := pb.Update(msg)
+			m.dialog = dialog
+			if m.dialogInteractionActive() {
+				m.renderSkipped = !m.interactionRenderDue()
+				m.renderPending = m.renderPending || m.renderSkipped
+			}
+			return m, logger.BatchRecoverTUI(m.ctx, cmd)
+		}
+
 	case displayengine.ConsoleOutputMsg:
 		m.panel.Sv.FollowFrozen = m.panelSbDrag.Dragging
 		updated, cmd := m.panel.Update(msg)

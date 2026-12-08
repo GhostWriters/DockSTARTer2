@@ -311,6 +311,31 @@ func (m *ProgramBoxModel) Choice(title, question string, choices ...string) int 
 	return PromptChoice(title, question, choices...)
 }
 
+// outputItemsMsg carries everything a running task queued since the last batch,
+// in order: runs of lines and live output replacing the last.
+type outputItemsMsg struct{ items []linebatch.Item }
+
+// appendOutputLines adds a run of the task's lines to the viewport, plain ones
+// shown as they are.
+func (m *ProgramBoxModel) appendOutputLines(lines []string, plain bool) {
+	m.sv.SetFollowFrozen(m.Scroll.Drag.Dragging)
+	m.sv.CommandRunning = true
+	m.sv.AppendLines(lines, plain, pbRenderFn())
+}
+
+// replaceOutputLines replaces the task's live output, keeping the lines shown
+// before its first. Auto-follow stays frozen while the scrollbar thumb is being
+// dragged, so new output can't yank the view out from under a manual scroll.
+func (m *ProgramBoxModel) replaceOutputLines(lines []string) {
+	m.sv.SetFollowFrozen(m.Scroll.Drag.Dragging)
+	displayengine.SetActiveOutputWidth(m.sv.Width())
+	m.sv.CommandRunning = false
+	if m.headerLineCount < 0 {
+		m.headerLineCount = m.sv.TotalLineCount()
+	}
+	m.sv.ReplaceTailLines(m.headerLineCount, lines, pbRenderFn())
+}
+
 // ReplaceOutput replaces this dialog's current viewport output with lines.
 // While its task runs it queues them behind the task's lines (see out);
 // otherwise it sends them through this dialog's session-scoped send callback
@@ -394,13 +419,7 @@ func (m *ProgramBoxModel) Init() tea.Cmd {
 						if done {
 							return
 						}
-						for _, it := range items {
-							if it.Replace {
-								send(displayengine.ReplaceOutputMsg{Lines: it.Lines})
-							} else {
-								send(outputLinesMsg{lines: it.Lines, plain: it.Plain})
-							}
-						}
+						send(outputItemsMsg{items: items})
 					}
 				}()
 
@@ -450,7 +469,7 @@ func (m *ProgramBoxModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.height = wsm.Height
 			m.outer.SetSize(wsm.Width, wsm.Height)
 			m.subDialog, subCmd = m.subDialog.Update(msg)
-		case outputLinesMsg, displayengine.ReplaceOutputMsg, UpdateTaskMsg, UpdatePercentMsg:
+		case outputItemsMsg, displayengine.ReplaceOutputMsg, UpdateTaskMsg, UpdatePercentMsg:
 			// Streaming output and task/progress state must keep flowing into
 			// the viewport/header even while a sub-dialog (e.g. a confirm
 			// prompt raised mid-task) is up, or the viewport looks frozen
@@ -489,10 +508,16 @@ func (m *ProgramBoxModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 
-	case outputLinesMsg:
-		m.sv.SetFollowFrozen(m.Scroll.Drag.Dragging)
-		m.sv.CommandRunning = true
-		m.sv.AppendLines(msg.lines, msg.plain, pbRenderFn())
+	case outputItemsMsg:
+		// Everything the task queued since the last batch, in order, applied in
+		// one update.
+		for _, it := range msg.items {
+			if it.Replace {
+				m.replaceOutputLines(it.Lines)
+			} else {
+				m.appendOutputLines(it.Lines, it.Plain)
+			}
+		}
 		// Both caches must be invalidated: the viewport section's own (keyed
 		// on its own state, not m.sv's) AND outer's top-level cache -- outer's
 		// ViewString() checks its OWN cache before ever reaching
@@ -507,16 +532,7 @@ func (m *ProgramBoxModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case displayengine.ReplaceOutputMsg:
-		// Freeze auto-follow while the scrollbar thumb is being dragged, so a
-		// burst of new output lines can't yank the view back to the bottom
-		// out from under the user's manual scroll.
-		m.sv.SetFollowFrozen(m.Scroll.Drag.Dragging)
-		displayengine.SetActiveOutputWidth(m.sv.Width())
-		m.sv.CommandRunning = false
-		if m.headerLineCount < 0 {
-			m.headerLineCount = m.sv.TotalLineCount()
-		}
-		m.sv.ReplaceTailLines(m.headerLineCount, msg.Lines, pbRenderFn())
+		m.replaceOutputLines(msg.Lines)
 		m.viewportSection.InvalidateCache()
 		m.outer.InvalidateCache()
 		if !m.done {

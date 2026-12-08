@@ -89,7 +89,8 @@ var LevelStyleFunc func(tag string, label string) lipgloss.Style
 // from the returned channel, which unsubscribing closes. Lines wait in the
 // subscriber's own queue (lineQueue) until read, so a burst is never cut short
 // and a slow reader never holds up the others. Each receive is every line
-// queued since the last one, so a burst arrives as one batch.
+// queued since the last one, up to maxTakeLines, so a burst arrives as one
+// batch and a reader far behind catches up over several.
 func SubscribeLogLines() (ch <-chan []LogLine, unsubscribe func()) {
 	q := newLineQueue()
 	c := make(chan []LogLine)

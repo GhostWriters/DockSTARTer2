@@ -36,8 +36,12 @@ type Writer struct {
 	queued        int
 	partial       []byte
 	styledPartial []byte
-	closed        bool
-	err           error
+	// cut and styledCut report whether each kind's last line was ended early at
+	// maxLineBytes, so the newline that ends it in the source isn't a line too.
+	cut       bool
+	styledCut bool
+	closed    bool
+	err       error
 }
 
 // styledWriter is Styled's writer: lines into the same queue, read for style tags.
@@ -71,11 +75,19 @@ func (w *Writer) write(p []byte, plain bool) (int, error) {
 	if w.closed {
 		return 0, io.ErrClosedPipe
 	}
-	partial := &w.partial
+	partial, cut := &w.partial, &w.cut
 	if !plain {
-		partial = &w.styledPartial
+		partial, cut = &w.styledPartial, &w.styledCut
 	}
 	data := append(*partial, p...)
+	if *cut && len(data) > 0 {
+		if bytes.HasPrefix(data, []byte("\r\n")) {
+			data = data[2:]
+		} else if data[0] == '\n' {
+			data = data[1:]
+		}
+		*cut = false
+	}
 	var lines []string
 	for {
 		i := bytes.IndexByte(data, '\n')
@@ -87,7 +99,7 @@ func (w *Writer) write(p []byte, plain bool) (int, error) {
 	}
 	if len(data) > maxLineBytes {
 		lines = append(lines, string(data))
-		data = nil
+		data, *cut = nil, true
 	}
 	*partial = append([]byte(nil), data...)
 	w.addLines(lines, plain)
