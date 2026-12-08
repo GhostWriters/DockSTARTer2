@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/GhostWriters/semstyle"
@@ -585,8 +586,14 @@ func TestInterruptedRowThatStartsShowsStarted(t *testing.T) {
 		map[string][]string{testImg: {"app"}}, []string{testImg},
 		map[string]string{}, "proj", false, 0, true, nil, nil).(*consoleEventProcessor)
 	p.On(api.Resource{ID: "Container app", Status: api.Error, Text: "interrupted by the failure of Container db"})
+	interruptedAt := p.tasks["app"].endTime
+	time.Sleep(5 * time.Millisecond)
 	p.On(api.Resource{ID: "Container app", Status: api.Done, Text: api.StatusStarted})
-	if app := p.tasks["app"]; app.text != api.StatusStarted || app.interrupted || app.status != api.Done {
+	app := p.tasks["app"]
+	if app.text != api.StatusStarted || app.interrupted || app.status != api.Done {
 		t.Errorf("app = %q/%v interrupted=%v, want Started: it started after all", app.text, app.status, app.interrupted)
+	}
+	if !app.endTime.After(interruptedAt) {
+		t.Errorf("endTime = %v, want past the interruption (%v): the timer runs to the start", app.endTime, interruptedAt)
 	}
 }

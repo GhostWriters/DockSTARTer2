@@ -818,6 +818,9 @@ func (p *consoleEventProcessor) upsert(e api.Resource) {
 		// containers; this row stays as it was, and its dependents' needs lines show it.
 	} else if e.Text != "" {
 		text := stripControl(e.Text)
+		if t.interrupted {
+			t.endTime = time.Time{} // it goes on after all: its timer runs to its next end
+		}
 		t.text, t.interrupted = text, false
 		if isServiceEvent {
 			t.text = p.restartWord(id, text)
