@@ -50,7 +50,7 @@ func (m *MenuModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 
 	// Account for subtitle if present (positioned above the list content)
 	subtitleH := 0
-	if m.subtitle != "" {
+	if m.shownSubtitle() != "" {
 		contentWidth := m.width
 		if m.subMenuMode {
 			contentWidth -= layout.BorderWidth()
@@ -59,7 +59,7 @@ func (m *MenuModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 		}
 
 		subtitleStyle := styles.Dialog.Width(contentWidth).Padding(0, layout.ContentSideMargin).Border(lipgloss.Border{})
-		subStr := RenderThemeText(m.subtitle, subtitleStyle)
+		subStr := RenderThemeText(m.shownSubtitle(), subtitleStyle)
 		subtitleH = lipgloss.Height(subtitleStyle.Render(subStr))
 		listY += subtitleH
 	}
@@ -136,7 +136,7 @@ func (m *MenuModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 				Help: &HelpContext{
 					ScreenName: m.title,
 					PageTitle:  "Description",
-					PageText:   m.subtitle,
+					PageText:   m.shownSubtitle(),
 				},
 			})
 		}
@@ -175,7 +175,7 @@ func (m *MenuModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 		Help: &HelpContext{
 			ScreenName: m.title,
 			PageTitle:  "Description",
-			PageText:   m.subtitle,
+			PageText:   m.shownSubtitle(),
 		},
 	})
 
@@ -482,7 +482,7 @@ func (m *MenuModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 			Help: &HelpContext{
 				ScreenName: m.title,
 				PageTitle:  "Description",
-				PageText:   m.subtitle,
+				PageText:   m.shownSubtitle(),
 			},
 		})
 
@@ -490,7 +490,7 @@ func (m *MenuModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 		// border/height choice so hit regions never disagree with what rendered
 		// (m.Layout.ButtonHeight may be flat-downgraded due to height, not just width).
 		regions = append(regions, GetButtonHitRegionsExplicit(
-			HelpContext{ScreenName: m.title, PageTitle: "Description", PageText: m.subtitle},
+			HelpContext{ScreenName: m.title, PageTitle: "Description", PageText: m.shownSubtitle()},
 			m.id, buttonX, offsetY+buttonY, contentWidth, baseZ+20,
 			m.Layout.ButtonHeight == DialogButtonHeight,
 			specs...,

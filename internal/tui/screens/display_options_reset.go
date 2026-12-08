@@ -15,7 +15,7 @@ func sectionResetIcons(changed func() bool) func() []displayengine.WidgetDef {
 		icon := displayengine.WidgetRefresh
 		icon.ID = displayengine.IDTitleWidgetReset
 		icon.Label = "Reset"
-		icon.HelpText = "Discard this list's unapplied changes on the shown tab (Alt+R)."
+		icon.HelpText = "Discard this list's unapplied changes on the shown tab (alt+r)."
 		icon.Disabled = !changed()
 		return []displayengine.WidgetDef{icon}
 	}

@@ -255,7 +255,7 @@ func (s *DisplayOptionsScreen) initMenus() {
 	s.themeMenu = themeMenu
 	s.themeMenu.SetHelpItemPrefix("Theme")
 	s.themeMenu.SetItemHelpFunc(s.buildThemeItemHelp)
-	s.themeMenu.SetHelpPageText("Configure the visual appearance of the application, including theme selection, borders, shadows, and other display options. With Load Defaults checked (click it, or Ctrl+D), moving to a theme also stages its own suggested options.")
+	s.themeMenu.SetHelpPageText("Configure the visual appearance of the application, including theme selection, borders, shadows, and other display options. With Load Defaults checked (click it, or alt+d), moving to a theme also stages its own suggested options.")
 	s.themeMenu.SetSubMenuMode(true)
 	s.themeMenu.SetVariableHeight(true)
 	s.themeMenu.SetIsDialog(false) // Part of a screen, not a modal
@@ -281,7 +281,7 @@ func (s *DisplayOptionsScreen) initMenus() {
 		},
 	})
 	s.themeFindMenu, s.themeFindInput = newFindBox(themeFindID, s.themeQuery,
-		"Show only themes whose name, description, or author contains every word typed, comma-separated. Word matches whole words only; turn it off to match part of a word. Turning Find off (Alt+F, or its checkbox in the list's title) stops matching the typed words; Variant, Hues, and Source, which narrow to dark, light, or tinted themes, to monochrome, semi-monochrome, or multi-color ones, and to bundled or user ones, apply either way.",
+		"Show only themes whose name, description, or author contains every word typed, comma-separated. Word matches whole words only; turn it off to match part of a word. Turning Find off (alt+f, or its checkbox in the list's title) stops matching the typed words; Variant, Hues, and Source, which narrow to dark, light, or tinted themes, to monochrome, semi-monochrome, or multi-color ones, and to bundled or user ones, apply either way.",
 		&s.themePartial, s.applyThemeFind)
 
 	// 3. Options Menu
@@ -318,7 +318,7 @@ func (s *DisplayOptionsScreen) initMenus() {
 		{
 			Tag:         "Line Characters",
 			Desc:        "Use unicode line drawing characters",
-			Help:        "Use ┌─ instead of +- for borders (Space to toggle)",
+			Help:        "Use Unicode characters for borders, arrows and key hints, instead of plain ASCII (Space to toggle)",
 			IsCheckbox:  true,
 			Checked:     s.config.Appearance.Ptr(s.editType).LineCharacters,
 			Selectable:  true,
@@ -377,7 +377,7 @@ func (s *DisplayOptionsScreen) initMenus() {
 		{
 			Tag:       "Theme/Tint Layout",
 			Desc:      s.dropdownDesc(tabLayoutDesc(s.config.Appearance.Ptr(s.editType).PaneLayout)),
-			Help:      "Default layout of the Theme and Tint panes; Ctrl+W switches it while here (Space for list)",
+			Help:      "Default layout of the Theme and Tint panes; alt+w switches it while here (Space for list)",
 			SpaceOnly: true,
 			Action: s.showTabLayoutDropdown("pane_layout", "Theme/Tint Layout",
 				func() string { return s.config.Appearance.Ptr(s.editType).PaneLayout },

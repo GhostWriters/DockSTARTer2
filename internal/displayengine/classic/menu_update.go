@@ -974,14 +974,14 @@ func (m *MenuModel) calculateLayout() {
 	}
 
 	// 2. Subtitle Height — measured at the actual render width (listWidth + 4) so
-	// word-wrap lines match what ViewString() produces. Using lipgloss.Height(m.subtitle)
+	// word-wrap lines match what ViewString() produces. Using lipgloss.Height(m.shownSubtitle())
 	// only counts explicit '\n' and underestimates at narrow terminal widths.
 	subtitleHeight := 0
-	if m.subtitle != "" {
+	if m.shownSubtitle() != "" {
 		styles := GetStyles()
 		outerContentWidth := listWidth + 4
 		subtitleStyle := styles.Dialog.Width(outerContentWidth).Padding(0, 1)
-		subStr := RenderThemeText(m.subtitle, subtitleStyle)
+		subStr := RenderThemeText(m.shownSubtitle(), subtitleStyle)
 		subtitleHeight = lipgloss.Height(subtitleStyle.Render(subStr))
 	}
 

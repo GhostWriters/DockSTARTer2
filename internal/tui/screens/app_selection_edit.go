@@ -88,7 +88,7 @@ func (s *AppSelectionScreen) startEditing(baseApp string) {
 		promoted := displayengine.MenuItem{
 			Tag:           orig.Tag,
 			Desc:          orig.Desc,
-			Help:          fmt.Sprintf("Press Ctrl/Alt+Right to manage %s instances", niceName),
+			Help:          fmt.Sprintf("Press alt+→ to manage %s instances", niceName),
 			IsGroupHeader: true,
 			Checked:       orig.Checked,
 			IsReferenced:  orig.IsReferenced,

@@ -203,7 +203,7 @@ func (m *ProgramBoxModel) GetHelpText() string {
 		}
 		return "Complete | Press Enter or Esc to close | PgUp/PgDn to scroll"
 	}
-	return "Running. | Press Ctrl+C to cancel | PgUp/PgDn to scroll"
+	return "Running. | PgUp/PgDn to scroll"
 }
 
 // HelpText satisfies the model_update.go helpline interface (mirrors GetHelpText).
