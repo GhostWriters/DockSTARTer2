@@ -204,7 +204,7 @@ func (s *AppSelectionScreen) applyLoadedItems(data appSelectLoadedMsg) {
 			items = append(items, displayengine.MenuItem{
 				Tag:               niceName,
 				Desc:              descTag + desc,
-				Help:              fmt.Sprintf("Press Ctrl/Alt+Right to manage %s instances", niceName),
+				Help:              fmt.Sprintf("Press alt+→ to manage %s instances", niceName),
 				Selectable:        true,
 				IsGroupHeader:     true,
 				Checked:           anyEnabled,
@@ -272,7 +272,7 @@ func (s *AppSelectionScreen) applyLoadedItems(data appSelectLoadedMsg) {
 			}
 			items = append(items, displayengine.MenuItem{
 				Tag:           "+ Add instance\u2026",
-				Help:          fmt.Sprintf("Press Space/Enter or Ctrl/Alt+Right to add another %s instance", niceName),
+				Help:          fmt.Sprintf("Press Space/Enter or alt+→ to add another %s instance", niceName),
 				IsAddInstance: true,
 				IsDestructive: true,
 				BaseApp:       base,
@@ -320,7 +320,7 @@ func (s *AppSelectionScreen) expandGroup(baseApp string) {
 	groupHeader := displayengine.MenuItem{
 		Tag:           niceName,
 		Desc:          descTag + desc,
-		Help:          fmt.Sprintf("Press Ctrl/Alt+Right to manage %s instances. Ctrl/Alt+Left to collapse.", niceName),
+		Help:          fmt.Sprintf("Press alt+→ to manage %s instances. alt+← to collapse.", niceName),
 		IsGroupHeader: true,
 		Checked:       orig.Checked,
 		WasAdded:      orig.WasAdded,
@@ -350,7 +350,7 @@ func (s *AppSelectionScreen) expandGroup(baseApp string) {
 	}
 	addRow := displayengine.MenuItem{
 		Tag:           "+ Add instance\u2026",
-		Help:          fmt.Sprintf("Press Space/Enter or Ctrl/Alt+Right to add a %s instance", niceName),
+		Help:          fmt.Sprintf("Press Space/Enter or alt+→ to add a %s instance", niceName),
 		IsAddInstance: true,
 		Selectable:    true,
 		IsDestructive: true,

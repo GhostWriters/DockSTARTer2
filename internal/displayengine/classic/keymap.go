@@ -130,8 +130,8 @@ func (k KeyMap) FullHelp() [][]key.Binding {
 		},
 		{
 			key.NewBinding(key.WithKeys("left"), key.WithHelp("←/→", "previous/next button")),
-			key.NewBinding(key.WithKeys("alt+left"), key.WithHelp("alt+←/→ ,/.", "switch tab/col")),
-			key.NewBinding(key.WithKeys("alt+n"), key.WithHelp("alt+n/p ]/[", "next/previous element")),
+			key.NewBinding(key.WithKeys("ctrl+left", "alt+left", "ctrl+alt+left"), key.WithHelp("alt+←/→ ,/.", "switch tab/col")),
+			key.NewBinding(key.WithKeys("ctrl+n", "alt+n", "ctrl+alt+n"), key.WithHelp("alt+n/p ]/[", "next/previous element")),
 			k.CycleTab,
 			k.CycleShiftTab,
 			k.ToggleLog,
@@ -261,11 +261,11 @@ var Keys = KeyMap{
 		key.WithHelp("F2/alt+e", "edit value"),
 	),
 	EnvNextTab: key.NewBinding(
-		key.WithKeys("ctrl+right", "alt+right", "ctrl+pgdown", "alt+pgdown", "ctrl+alt+right"),
+		key.WithKeys("ctrl+right", "alt+right", "ctrl+alt+right", "ctrl+pgdown", "alt+pgdown", "ctrl+alt+pgdown"),
 		key.WithHelp("alt+→/.", "next tab"),
 	),
 	EnvPrevTab: key.NewBinding(
-		key.WithKeys("ctrl+left", "alt+left", "ctrl+pgup", "alt+pgup", "ctrl+alt+left"),
+		key.WithKeys("ctrl+left", "alt+left", "ctrl+alt+left", "ctrl+pgup", "alt+pgup", "ctrl+alt+pgup"),
 		key.WithHelp("alt+←/,", "prev tab"),
 	),
 	EnvCycleLayout: key.NewBinding(
@@ -282,7 +282,7 @@ var Keys = KeyMap{
 	),
 	EnvClosePane: key.NewBinding(
 		key.WithKeys("ctrl+q", "alt+q", "ctrl+alt+q"),
-		key.WithHelp("ctrl+q", "close pane"),
+		key.WithHelp("alt+q", "close pane"),
 	),
 	TabStripNext: key.NewBinding(
 		key.WithKeys("ctrl+right", "alt+right", "ctrl+alt+right"),
@@ -301,7 +301,7 @@ var Keys = KeyMap{
 		key.WithHelp("alt+d", "load theme defaults on/off"),
 	),
 	ToggleConnections: key.NewBinding(
-		key.WithKeys("alt+c", "ctrl+alt+c"),
+		key.WithKeys("ctrl+c", "alt+c", "ctrl+alt+c"),
 		key.WithHelp("alt+c", "show/hide connection tabs"),
 	),
 	ToggleElements: key.NewBinding(

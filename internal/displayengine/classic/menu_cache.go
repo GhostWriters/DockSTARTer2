@@ -72,7 +72,7 @@ func (m *MenuModel) viewStamp() (stamp string, ok bool) {
 		m.Scroll.Info.Needed, m.Scroll.Info.Height, m.Scroll.Info.ThumbStart, m.Scroll.Info.ThumbEnd,
 		m.Scroll.Info.TotalItems, m.Scroll.Info.VisibleItems, m.Scroll.Drag, m.Scroll.Pending,
 		m.tbFocused, m.tbWidget, m.tbPressed, len(m.tbWidgets), m.titleWidgetsDisabledStamp(),
-		m.title, m.subtitle, m.plainText, m.bottomBorderLabel, m.bottomBorderRightLabel, m.borderStyle, m.maximized, m.showButtons,
+		m.title, m.subtitle, m.connType, m.plainText, m.bottomBorderLabel, m.bottomBorderRightLabel, m.borderStyle, m.maximized, m.showButtons,
 		m.externalLock, m.commandLock, m.loadingText, m.titleSpinner.active, m.titleSpinner.frame,
 		m.GetButtonSpecsForState(), m.lastHeaderView, m.frameTitleStamp(GetActiveContext()), m.footerBarStamp(), m.titleIconsStamp())
 	for k, v := range m.sectionLineBackgrounds {
@@ -89,7 +89,7 @@ func (m *MenuModel) viewStamp() (stamp string, ok bool) {
 		fmt.Fprint(&b, "|spin", l, r)
 	}
 	for _, c := range m.titleControls {
-		fmt.Fprint(&b, "|ctl", c.Label)
+		fmt.Fprint(&b, "|ctl", c.Label, "|", c.Short, "|", c.Key)
 		if c.Checked != nil {
 			fmt.Fprint(&b, c.Checked())
 		}

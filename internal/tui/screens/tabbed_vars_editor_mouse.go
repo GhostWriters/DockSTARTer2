@@ -216,7 +216,7 @@ func (m *TabbedVarsEditorModel) GetHitRegions(offsetX, offsetY int) []displayeng
 		gutterHelp := &displayengine.HelpContext{
 			ScreenName: m.title,
 			PageTitle:  "Resize Split",
-			PageText:   "Drag to resize, or press Ctrl+S (Alt+S) then Tab to pick a boundary and use arrow keys. Space resets all panes to equal size.",
+			PageText:   "Drag to resize, or press alt+s then Tab to pick a boundary and use arrow keys. Space resets all panes to equal size.",
 		}
 		for g := 0; g < len(openIdx)-1; g++ {
 			// The boundary sits flush against pane g+1's own offset --
@@ -533,7 +533,7 @@ func (m *TabbedVarsEditorModel) showContextMenuForClick(x, y int) tea.Cmd {
 			restVarName := varName
 			items = append(items, displayengine.ContextMenuItem{
 				Label: "Restore Variable",
-				Help:  "Cancel the pending deletion of this variable (same as Ctrl+D).",
+				Help:  "Cancel the pending deletion of this variable (same as alt+d).",
 				Action: func() tea.Msg {
 					return displayengine.CloseDialogMsg{Result: restoreVarMsg{VarName: restVarName}}
 				},
@@ -542,7 +542,7 @@ func (m *TabbedVarsEditorModel) showContextMenuForClick(x, y int) tea.Cmd {
 			delVarName := varName
 			items = append(items, displayengine.ContextMenuItem{
 				Label: "Delete Variable",
-				Help:  "Remove this variable from the file (same as Ctrl+D).",
+				Help:  "Remove this variable from the file (same as alt+d).",
 				Action: func() tea.Msg {
 					return displayengine.CloseDialogMsg{Result: deleteVarMsg{VarName: delVarName}}
 				},

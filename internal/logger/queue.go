@@ -10,6 +10,10 @@ import (
 // loop or a reader that has stopped reading, and memory stays bounded either way.
 const maxQueuedLines = 100_000
 
+// maxTakeLines caps the lines one take returns, so a reader that fell far behind
+// catches up over several batches rather than in one that holds up its screen.
+const maxTakeLines = 2_000
+
 // lineQueue is a log line queue that never blocks the writer and loses nothing
 // short of maxQueuedLines: past that it drops the oldest lines, and its reader
 // gets one line saying how many first.
@@ -57,12 +61,21 @@ func (q *lineQueue) signal() {
 	}
 }
 
-// take returns the queued lines, led by a line counting any dropped, and whether
-// the queue is closed with nothing left.
+// take returns the queued lines, oldest first and at most maxTakeLines (the rest
+// wait for the next take), led by a line counting any dropped, and whether the
+// queue is closed with nothing left.
 func (q *lineQueue) take() (lines []LogLine, finished bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	lines, q.lines = q.lines, nil
+	room := maxTakeLines
+	if q.dropped > 0 {
+		room-- // the dropped-lines notice takes a slot
+	}
+	n := min(len(q.lines), room)
+	lines = q.lines[:n:n]
+	if q.lines = q.lines[n:]; len(q.lines) == 0 {
+		q.lines = nil
+	}
 	if q.dropped > 0 {
 		lines = append([]LogLine{droppedLine(q.dropped)}, lines...)
 		q.dropped = 0

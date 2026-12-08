@@ -15,6 +15,7 @@ type BackdropModel struct {
 	width          int
 	height         int
 	helpText       string
+	connType       string // the session's, for key hints
 	Header         *HeaderModel
 	helpline       *HelplineModel
 	cacheValid     bool
@@ -33,9 +34,14 @@ func NewBackdropModel(helpText string) *BackdropModel {
 	}
 }
 
-// SetConnType propagates the connection type to the Header so it can show
-// web-only UI elements (e.g. the Display Settings widget).
+// SetConnType keeps the connection type for the help line's key hints and
+// passes it to the Header so it can show web-only UI elements (e.g. the
+// Display Settings widget).
 func (m *BackdropModel) SetConnType(ct string) {
+	if ct != m.connType {
+		m.connType = ct
+		m.invalidateCache()
+	}
 	if m.Header != nil {
 		m.Header.SetConnType(ct)
 	}
@@ -58,7 +64,7 @@ func (m *BackdropModel) SetHelpText(text string) {
 	m.helpText = text
 	m.invalidateCache()
 	if m.helpline != nil {
-		m.helpline.SetText(text)
+		m.helpline.SetText(KeyHintsFor(m.connType).Text(text))
 	}
 }
 
@@ -107,7 +113,7 @@ func (m *BackdropModel) SetSize(width, height int) {
 		m.Header.SetWidth(width - 2)
 	}
 	if m.helpline != nil {
-		m.helpline.SetText(m.helpText)
+		m.helpline.SetText(KeyHintsFor(m.connType).Text(m.helpText))
 	}
 }
 
@@ -205,7 +211,7 @@ func (m *BackdropModel) renderHelpline() string {
 	if m.cacheValid && m.cachedHelpline != "" {
 		return m.cachedHelpline
 	}
-	m.helpline.SetText(m.helpText)
+	m.helpline.SetText(KeyHintsFor(m.connType).Text(m.helpText))
 	m.cachedHelpline = m.helpline.ViewString(m.width)
 	m.helplineHeight = lipgloss.Height(m.cachedHelpline)
 	return m.cachedHelpline
@@ -311,7 +317,7 @@ func (m *BackdropModel) HelplineActualHeight() int {
 		return GetLayout().HelplineHeight
 	}
 	// Render and cache
-	m.helpline.SetText(m.helpText)
+	m.helpline.SetText(KeyHintsFor(m.connType).Text(m.helpText))
 	m.cachedHelpline = m.helpline.ViewString(m.width)
 	if h := lipgloss.Height(m.cachedHelpline); h > 0 {
 		m.helplineHeight = h

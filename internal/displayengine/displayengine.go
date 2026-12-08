@@ -170,6 +170,7 @@ type (
 	HitRegionProvider          = classic.HitRegionProvider
 	RightMarginSuppressor      = classic.RightMarginSuppressor
 	HitRegions                 = classic.HitRegions
+	KeyHints                   = classic.KeyHints
 	KeyMap                     = classic.KeyMap
 	KeyRepeatGuard             = classic.KeyRepeatGuard
 	KeyTracker                 = classic.KeyTracker
@@ -267,6 +268,7 @@ var (
 	RenderChangedMarkers           = classic.RenderChangedMarkers
 	ResolveDisabledStyle           = classic.ResolveDisabledStyle
 	CenterText                     = classic.CenterText
+	KeyHintsFor                    = classic.KeyHintsFor
 	CheckButtonHotkeys             = classic.CheckButtonHotkeys
 	ClearSemanticCache             = classic.ClearSemanticCache
 	ClearSemanticCachePrefix       = classic.ClearSemanticCachePrefix

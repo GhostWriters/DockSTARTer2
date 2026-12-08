@@ -40,7 +40,9 @@ func TestKeyRepeatGuardFollowsKeysDown(t *testing.T) {
 	if pressed() {
 		t.Error("unflagged press while the key is down = fresh; want a repeat")
 	}
-	// Released and pressed again at once: a quick tap is fresh.
+	// Released and pressed again at once: a quick tap is fresh. Only the keys down
+	// can say so, the gap being short; an unflagged press while down agrees with
+	// the gap at any age, by design (a long gap means a missed release).
 	keys.Observe(release)
 	if !pressed() {
 		t.Error("press right after a release = repeat; want fresh")
@@ -49,6 +51,33 @@ func TestKeyRepeatGuardFollowsKeysDown(t *testing.T) {
 	g.last["x"] = time.Now().Add(-KeyRepeatGap)
 	if !pressed() {
 		t.Error("press after a long gap with no release = repeat; want fresh")
+	}
+	// A flagged repeat is held however long the gap (a long key-repeat delay), and
+	// with its press unseen (the key held before the terminal's focus came back).
+	repeat := tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl, IsRepeat: true}
+	for _, released := range []bool{false, true} {
+		if released {
+			keys.Observe(release)
+		}
+		g.last["x"] = time.Now().Add(-2 * KeyRepeatGap)
+		keys.Observe(repeat)
+		if g.FreshPress("x", repeat) {
+			t.Errorf("released=%v: flagged repeat after a long gap = fresh; want a repeat", released)
+		}
+	}
+}
+
+func TestKeyTrackerForgetsKeysDownBeforeEventTypes(t *testing.T) {
+	keys := &KeyTracker{}
+	defer SetKeyTracker(keys)()
+	var g KeyRepeatGuard
+	press := tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl}
+	keys.Observe(press) // before the terminal reports event types: no release follows
+	keys.SetEventTypes(true)
+	g.Fresh("x") // the first press, just now: the next one is quick
+	keys.Observe(press)
+	if !g.FreshPress("x", press) {
+		t.Error("quick press after event types came on = repeat; want fresh")
 	}
 }
 

@@ -164,6 +164,9 @@ func (m *HelpDialogModel) getDocPageIdx() int {
 	return m.numPages - 1
 }
 
+// minHelpWidth is the narrowest the non-doc pages get, in columns.
+const minHelpWidth = 60
+
 // ViewString returns the dialog content as a string for compositing
 func (m *HelpDialogModel) ViewString() string {
 	if m.width == 0 || m.height == 0 {
@@ -173,8 +176,8 @@ func (m *HelpDialogModel) ViewString() string {
 	hasDocPage := m.contextInfo.DocMarkdown != ""
 	isDoc := hasDocPage && m.page == m.getDocPageIdx()
 
-	// Calculate target width for help content.
-	// We want a consistent width for the help panels relative to the screen.
+	// Calculate target width for help content: the doc page fills the screen,
+	// the others fit their content (see maxLineWidth below).
 	availW, availH := displayengine.GetAvailableDialogSize(m.width, m.height, true)
 
 	// Ensure at least some minimal room
@@ -198,7 +201,7 @@ func (m *HelpDialogModel) ViewString() string {
 	if !isDoc && targetWidth > 120 {
 		targetWidth = 120
 	}
-	// pageWidth is the non-doc pages' width. Context and key bindings are
+	// pageWidth is the non-doc pages' widest. Context and key bindings are
 	// measured at it on every page, the doc page included, so the page count
 	// doesn't change with the page shown: the doc page's wider width could
 	// otherwise fit the context beside the bindings, drop the context page,
@@ -222,10 +225,13 @@ func (m *HelpDialogModel) ViewString() string {
 	m.help.Styles.FullSeparator = sepStyle
 	m.help.Styles.Ellipsis = dimStyle
 
-	bindingLines := strings.Split(m.help.View(m.keyMap), "\n")
+	hints := displayengine.KeyHintsFor(m.connType)
+	keyMap := hintKeyMap{m.keyMap, hints}
+	bindingLines := strings.Split(m.help.View(keyMap), "\n")
 
-	// Compute max line width across both context text and key bindings.
-	// +1 accounts for the leading space that will be prepended when building the bindings box content.
+	// The key bindings, the modifier note and the legend set the non-doc
+	// pages' width; the context text wraps inside it. +1 accounts for the
+	// leading space that will be prepended when building the bindings box content.
 	maxLineWidth := 0
 	for i, line := range bindingLines {
 		trimmed := strings.TrimRight(line, " ")
@@ -234,10 +240,10 @@ func (m *HelpDialogModel) ViewString() string {
 			maxLineWidth = w
 		}
 	}
-
-	// Snapping width to even as before
-	if (maxLineWidth+2)%2 != 0 {
-		maxLineWidth++
+	for _, line := range modifierNote(hints, pageWidth) {
+		if w := lipgloss.Width(theme.ToANSI(line, "")) + 2; w > maxLineWidth {
+			maxLineWidth = w
+		}
 	}
 
 	// Build the context section (variable info) if provided.
@@ -252,44 +258,9 @@ func (m *HelpDialogModel) ViewString() string {
 	var itemLines []string     // word-wrapped ItemText lines
 	var legendLines []string   // resolved Legend lines (multi-line, each centered at bottom)
 
-	wrapWidth := pageWidth - 2
-	if wrapWidth < 10 {
-		wrapWidth = 10
-	}
-
-	if hasPageCtx {
-		resolved := theme.ToANSI(m.contextInfo.PageText, "")
-		for _, line := range strings.Split(resolved, "\n") {
-			wrapped := ansi.Wordwrap(line, wrapWidth, "")
-			for _, wl := range strings.Split(wrapped, "\n") {
-				wl = strings.TrimRight(wl, " ")
-				paddedLine := " " + wl
-				pageTextLines = append(pageTextLines, paddedLine)
-				if w := lipgloss.Width(paddedLine); w > maxLineWidth {
-					maxLineWidth = w
-				}
-			}
-		}
-	}
-
-	if hasItemCtx {
-		resolved := theme.ToANSI(m.contextInfo.ItemText, "")
-		for _, line := range strings.Split(resolved, "\n") {
-			wrapped := ansi.Wordwrap(line, wrapWidth, "")
-			for _, wl := range strings.Split(wrapped, "\n") {
-				wl = strings.TrimRight(wl, " ")
-				paddedLine := " " + wl
-				itemLines = append(itemLines, paddedLine)
-				if w := lipgloss.Width(paddedLine); w > maxLineWidth {
-					maxLineWidth = w
-				}
-			}
-		}
-	}
-
 	if hasLegend {
 		for _, line := range strings.Split(m.contextInfo.Legend, "\n") {
-			resolved := " " + strings.TrimRight(theme.ToANSI(strings.TrimRight(line, " "), ""), " ")
+			resolved := " " + strings.TrimRight(theme.ToANSI(hints.Text(strings.TrimRight(line, " ")), ""), " ")
 			legendLines = append(legendLines, resolved)
 			if w := lipgloss.Width(resolved); w > maxLineWidth {
 				maxLineWidth = w
@@ -297,16 +268,47 @@ func (m *HelpDialogModel) ViewString() string {
 		}
 	}
 
-	// Cap maxLineWidth at pageWidth and ensure minimum
-	if maxLineWidth > pageWidth {
-		maxLineWidth = pageWidth
+	// At least minHelpWidth, so short pages don't squeeze the context text,
+	// at most pageWidth, and even.
+	maxLineWidth = min(max(maxLineWidth, minHelpWidth), pageWidth)
+	if maxLineWidth%2 != 0 {
+		if maxLineWidth < pageWidth {
+			maxLineWidth++
+		} else {
+			maxLineWidth--
+		}
 	}
-	if maxLineWidth < 20 {
-		maxLineWidth = 20
+	if !isDoc {
+		targetWidth = maxLineWidth
+	}
+
+	wrapWidth := maxLineWidth - 2
+	if wrapWidth < 10 {
+		wrapWidth = 10
+	}
+
+	if hasPageCtx {
+		resolved := theme.ToANSI(hints.Text(m.contextInfo.PageText), "")
+		for _, line := range strings.Split(resolved, "\n") {
+			wrapped := ansi.Wordwrap(line, wrapWidth, "")
+			for _, wl := range strings.Split(wrapped, "\n") {
+				pageTextLines = append(pageTextLines, " "+strings.TrimRight(wl, " "))
+			}
+		}
+	}
+
+	if hasItemCtx {
+		resolved := theme.ToANSI(hints.Text(m.contextInfo.ItemText), "")
+		for _, line := range strings.Split(resolved, "\n") {
+			wrapped := ansi.Wordwrap(line, wrapWidth, "")
+			for _, wl := range strings.Split(wrapped, "\n") {
+				itemLines = append(itemLines, " "+strings.TrimRight(wl, " "))
+			}
+		}
 	}
 
 	// Build per-page binding column groups (greedy column packing).
-	allCols := splitTallColumns(m.keyMap.FullHelp())
+	allCols := splitTallColumns(keyMap.FullHelp())
 	bPages := buildBindingPages(m.help, allCols, maxLineWidth)
 	m.help.SetWidth(pageWidth) // restore after measurement in buildBindingPages
 	if len(bPages) == 0 {
@@ -317,7 +319,7 @@ func (m *HelpDialogModel) ViewString() string {
 	// trigger a scrollbar, the context gets its own page 0.
 	contextPaged := false
 	if len(itemLines) > 0 {
-		contextOverhead := 6
+		contextOverhead := 5 + len(modifierNote(hints, pageWidth))
 		if len(pageTextLines) > 0 {
 			contextOverhead += len(pageTextLines) + 2 + 1 // pageText box (border+content) + gap line
 		}
@@ -570,16 +572,16 @@ func (m *HelpDialogModel) ViewString() string {
 			}
 			bindingContent = append(bindingContent, paddedLine)
 		}
-		// Append modifier note at the bottom of every bindings page.
-		note := theme.ToANSI("Most {{|KeyCap|}}alt+key{{[-]}} shortcuts also accept {{|KeyCap|}}ctrl{{[-]}} or {{|KeyCap|}}ctrl+alt{{[-]}}", "")
-		centeredNote := displayengine.CenterText(note, targetWidth)
-		blankLine := strutil.Repeat(" ", targetWidth)
-		bindingContent = append(bindingContent, blankLine, centeredNote)
+		// Append the modifier note at the bottom of every bindings page.
+		bindingContent = append(bindingContent, strutil.Repeat(" ", targetWidth))
+		for _, line := range modifierNote(hints, pageWidth) {
+			bindingContent = append(bindingContent, displayengine.CenterText(theme.ToANSI(line, ""), targetWidth))
+		}
 		bindingsBox := displayengine.RenderBorderedBoxCtx(
 			"Keyboard & Mouse Controls",
 			strings.Join(bindingContent, "\n"),
 			targetWidth,
-			len(bpLines)+4,
+			len(bpLines)+3+len(modifierNote(hints, pageWidth)),
 			false, // not interactive
 			true,  // showIndicators: true — reserve space to match legend/context title alignment
 			true,

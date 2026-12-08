@@ -820,6 +820,12 @@ func (m *MenuModel) Subtitle() string {
 	return m.subtitle
 }
 
+// shownSubtitle returns the subtitle as drawn, its key names as hints show
+// them (see KeyHints.Text).
+func (m *MenuModel) shownSubtitle() string {
+	return KeyHintsFor(m.connType).Text(m.subtitle)
+}
+
 // SetTitle sets the menu title
 func (m *MenuModel) SetTitle(title string) { m.title = title }
 
@@ -1014,9 +1020,12 @@ func (m *MenuModel) SetBorderless(v bool) {
 // SetParentBorderScrollbar has the bordered submenu this borderless section
 // sits in draw sb on its own right border, beside this section's rows, with
 // sb.Info as the section last computed it and offset giving the scroll
-// position. The section draws no scrollbar of its own and must reach that
-// border (no right margin in between).
+// position (nil: the top). The section draws no scrollbar of its own and
+// must reach that border (no right margin in between).
 func (m *MenuModel) SetParentBorderScrollbar(sb *Scrollbar, offset func() int) {
+	if offset == nil {
+		offset = func() int { return 0 }
+	}
 	m.borderScroll, m.borderScrollOffset = sb, offset
 }
 
@@ -1896,7 +1905,7 @@ func (m *MenuModel) helpContextForIdx(idx int) HelpContext {
 	pageTitle := m.helpPageTitle
 	pageText := m.helpPageText
 	if pageText == "" {
-		pageText = m.subtitle
+		pageText = m.shownSubtitle()
 	}
 	if m.helpLegend != "" {
 		pageText = ""                   // legend takes precedence; suppress the description

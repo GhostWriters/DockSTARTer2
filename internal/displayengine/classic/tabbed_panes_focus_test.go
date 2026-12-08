@@ -44,12 +44,12 @@ func TestTiledPaneTitlesFollowFocus(t *testing.T) {
 		t.Errorf("strip active %d marked %v, want 1 marked", p.Strip.Active, marked(p.Strip))
 	}
 
-	// Focus on the strip itself: it's marked, no pane title is.
+	// Focus on the strip itself: it's marked, no pane title is marked or styled.
 	p.SetSubFocusIndex(0)
 	p.SetSubFocused(true)
 	for pane := range 3 {
-		if marked(p.paneStrip(pane)) {
-			t.Errorf("pane %d title marked while the strip has focus", pane)
+		if marked(p.paneStrip(pane)) || p.paneStrip(pane).styleTag(0) == "TitleSubMenuFocused" {
+			t.Errorf("pane %d title marked or styled while the strip has focus", pane)
 		}
 	}
 	if !marked(p.Strip) {

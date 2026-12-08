@@ -567,7 +567,7 @@ func closeWidget() displayengine.WidgetDef {
 	return displayengine.WidgetDef{
 		ID:         displayengine.IDTitleWidgetClose,
 		Label:      "Close",
-		HelpText:   "Close this pane (its edits are kept -- reopen it from the tab strip, Ctrl+←/→ then Space, or Ctrl+Q).",
+		HelpText:   "Close this pane (its edits are kept -- reopen it from the tab strip, alt+←/→ then Space, or alt+q).",
 		Glyph:      "×",
 		GlyphAscii: "x",
 		IconName:   "Close",
@@ -894,14 +894,14 @@ func (m *TabbedVarsEditorModel) editorRelCoords(idx, x, y int) (relX, relY int) 
 }
 
 // onPaneScrollbar reports whether editor-relative column relX is pane idx's
-// right border while it shows a scrollbar there (see renderPane); clicks on
-// it go to the editor's scrollbar handling, not the border's.
+// right border while it shows a scrollbar there (see renderPane: two rows at
+// least); clicks on it go to the editor's scrollbar handling, not the border's.
 func (m *TabbedVarsEditorModel) onPaneScrollbar(idx, relX, editorW int) bool {
 	if relX != editorW || !displayengine.IsScrollbarEnabled() {
 		return false
 	}
 	ed := &m.tabs[idx].editor
-	return ed.TotalDisplayLines() > ed.Height()
+	return ed.Height() >= 2 && ed.TotalDisplayLines() > ed.Height()
 }
 
 // focusPane switches the active tab to idx (if different), blurring the old

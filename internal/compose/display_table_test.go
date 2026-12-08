@@ -9,6 +9,8 @@ import (
 
 	"github.com/GhostWriters/semstyle"
 	"github.com/docker/compose/v5/pkg/api"
+
+	"DockSTARTer2/internal/dockerlayout"
 )
 
 // tableTestLines returns a table's lines as plain text, failing unless every line is
@@ -18,7 +20,7 @@ func tableTestLines(t *testing.T, p *consoleEventProcessor, summary string, line
 	if p.buildW == 0 {
 		p.buildW = logWidth // the width buildLines would build at
 	}
-	c := p.tableChars()
+	c := dockerlayout.TableCharsFor(p.asciiMode)
 	var out []string
 	width := -1
 	for i, l := range p.tableLines(summary, lines, timers) {
@@ -30,7 +32,7 @@ func tableTestLines(t *testing.T, p *consoleEventProcessor, summary string, line
 		} else if w != width {
 			t.Errorf("line %d is %d wide, want %d: %q", i, w, width, plain)
 		}
-		if r := []rune(plain); i > 0 && i < len(out)-1 && string(r[0]) != c.v && string(r[0]) != c.leftJoin {
+		if r := []rune(plain); i > 0 && i < len(out)-1 && string(r[0]) != c.V && string(r[0]) != c.LeftJoin {
 			t.Errorf("line %d has no left border: %q", i, plain)
 		}
 	}
@@ -53,17 +55,17 @@ func TestTableLines(t *testing.T) {
 		if len(out) != len(lines)+4 {
 			t.Fatalf("ascii=%v: %d lines, want %d", ascii, len(out), len(lines)+4)
 		}
-		c := p.tableChars()
+		c := dockerlayout.TableCharsFor(p.asciiMode)
 		if !strings.Contains(out[1], "docker compose up") {
 			t.Errorf("ascii=%v: heading row = %q", ascii, out[1])
 		}
-		if !strings.HasPrefix(out[2], c.leftJoin) || !strings.Contains(out[2], c.cross) {
+		if !strings.HasPrefix(out[2], c.LeftJoin) || !strings.Contains(out[2], c.Cross) {
 			t.Errorf("ascii=%v: separator = %q", ascii, out[2])
 		}
-		if r := []rune(out[3]); strings.Count(out[3], c.v) != 4 || string(r[tableStatusW+1]) != c.v || string(r[1]) == " " || string(r[tableStatusW+2]) == " " {
+		if r := []rune(out[3]); strings.Count(out[3], c.V) != 4 || string(r[tableStatusW+1]) != c.V || string(r[1]) == " " || string(r[tableStatusW+2]) == " " {
 			t.Errorf("ascii=%v: row %q, want status and detail cells with no padding beside their borders", ascii, out[3])
 		}
-		if want := c.v + "✓ Started     " + c.v + "  1 service: app"; !strings.HasPrefix(out[4], want) {
+		if want := c.V + "✓ Started     " + c.V + "  1 service: app"; !strings.HasPrefix(out[4], want) {
 			t.Errorf("ascii=%v: row %q, want it to start %q", ascii, out[4], want)
 		}
 	}
@@ -71,19 +73,19 @@ func TestTableLines(t *testing.T) {
 
 func TestWrapHeading(t *testing.T) {
 	s := "✓ {{[yellow::B]}}status{{[-]}}{{|DockerColon|}}:{{[-]}} {{|DockerSection|}}18 services{{[-]}} ({{|DockerImage|}}17 images{{[-]}}, 162 layers), 1 model, 1 job"
-	if got := wrapHeading(s, 100); len(got) != 1 || got[0] != s {
-		t.Errorf("wrapHeading at 100 = %q, want it whole", got)
+	if got := dockerlayout.WrapTableHeading(s, 100); len(got) != 1 || got[0] != s {
+		t.Errorf("WrapTableHeading at 100 = %q, want it whole", got)
 	}
 	var got []string
-	for _, l := range wrapHeading(s, 46) {
+	for _, l := range dockerlayout.WrapTableHeading(s, 46) {
 		got = append(got, semstyle.ToPlain(l))
 	}
 	want := []string{"✓ status: 18 services (17 images, 162 layers),", "          1 model, 1 job"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
-		t.Errorf("wrapHeading at 46 = %q, want %q (never inside the brackets)", got, want)
+		t.Errorf("WrapTableHeading at 46 = %q, want %q (never inside the brackets)", got, want)
 	}
-	if got := plainLines(wrapHeading(s, 20)); got[0] != "✓ status: 18 services (17 images, 162 layers)," {
-		t.Errorf("wrapHeading at 20 starts %q, want a count wider than a row whole", got[0])
+	if got := plainLines(dockerlayout.WrapTableHeading(s, 20)); got[0] != "✓ status: 18 services (17 images, 162 layers)," {
+		t.Errorf("WrapTableHeading at 20 starts %q, want a count wider than a row whole", got[0])
 	}
 }
 

@@ -438,9 +438,10 @@ func BuildScrollPercentBottomBorder(totalWidth int, scrollPct float64, focused b
 // baseID is the prefix for hit IDs (e.g. "my-list").
 // sbX, sbAbsTopY: absolute screen coordinates of the top-left of the scrollbar column.
 // info: the ScrollbarInfo describing the geometry of the scrollbar.
+// With scrollbars off none is drawn, so there are no regions.
 func ScrollbarHitRegions(baseID string, sbX, sbAbsTopY int, info ScrollbarInfo, baseZ int, label string) []HitRegion {
 	var regions []HitRegion
-	if !info.Needed || info.Height < 1 {
+	if !info.Needed || info.Height < 1 || !IsScrollbarEnabled() {
 		return regions
 	}
 

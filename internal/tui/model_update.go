@@ -51,7 +51,7 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// release only updates which keys are down: nothing acts on one.
 	switch msg := msg.(type) {
 	case tea.KeyboardEnhancementsMsg:
-		m.keys.EventTypes = msg.SupportsEventTypes()
+		m.keys.SetEventTypes(msg.SupportsEventTypes())
 		return m, nil
 	case tea.KeyReleaseMsg:
 		m.keys.Observe(msg)
@@ -255,6 +255,18 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 			updated, cmd := m.panel.Update(msg)
 			m.panel = updated.(displayengine.PanelModel)
 			if m.panelInteractionActive() {
+				m.renderSkipped = !m.interactionRenderDue()
+				m.renderPending = m.renderPending || m.renderSkipped
+			}
+			return m, logger.BatchRecoverTUI(m.ctx, cmd)
+		}
+
+	case outputItemsMsg:
+		// A program box task's batch: throttled like its live output above.
+		if pb, ok := m.dialog.(*ProgramBoxModel); ok {
+			dialog, cmd := pb.Update(msg)
+			m.dialog = dialog
+			if m.dialogInteractionActive() {
 				m.renderSkipped = !m.interactionRenderDue()
 				m.renderPending = m.renderPending || m.renderSkipped
 			}
