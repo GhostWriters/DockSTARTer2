@@ -722,9 +722,10 @@ func (p *consoleEventProcessor) upsert(e api.Resource) {
 	// Outside "start", Starting/Started don't replace a status the row should keep:
 	// Recreated and Running rows keep theirs (a recreated row's start still counts as
 	// its work). A row with no events yet, such as an existing container up starts,
-	// and a row that was just Created take them.
+	// a row that was just Created, and an Interrupted row that starts after all take
+	// them.
 	if p.command != "start" && (e.Text == api.StatusStarted || e.Text == api.StatusStarting) {
-		if t := p.tasks[id]; t != nil && t.text != api.StatusCreated && t.text != api.StatusStarting {
+		if t := p.tasks[id]; t != nil && t.text != api.StatusCreated && t.text != api.StatusStarting && t.text != interruptedText {
 			if t.text == "Recreated" {
 				t.markWork(e.Status)
 			}
