@@ -9,9 +9,10 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"unicode/utf8"
+	"unicode"
 
 	"github.com/GhostWriters/semstyle"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/distribution/reference"
 	"github.com/docker/go-units"
 	"github.com/moby/moby/api/types/image"
@@ -253,14 +254,15 @@ func buildPruneLines(r PruneReport, imageServices map[string][]string, showLayer
 		})
 	}
 	// errorRows adds a failed part's message, as Docker gave it, under its heading at
-	// depth, each of its lines wrapped at word boundaries.
+	// depth, each of its lines wrapped at spaces. Its terminal control sequences are
+	// left out, so it can't restyle the terminal.
 	errorRows := func(err error, depth int) {
 		if err == nil {
 			return
 		}
 		w := min(pruneErrorWrapW, room) - (depth+1)*SectionChildIndentW
-		for _, msgLine := range strings.Split(strings.ReplaceAll(err.Error(), "\t", " "), "\n") {
-			for _, line := range wrapWords(strings.TrimRight(msgLine, "\r "), w) {
+		for _, msgLine := range strings.Split(printableText(err.Error()), "\n") {
+			for _, line := range wrapWords(msgLine, w) {
 				add("", indent(depth+1)+semstyle.ToANSI("{{|DockerStatusFail|}}"+console.Literal(line)+"{{[-]}}"))
 			}
 		}
@@ -388,16 +390,17 @@ func buildPruneLines(r PruneReport, imageServices map[string][]string, showLayer
 	if len(r.ContainersDeleted) > 0 {
 		headerParts = append(headerParts, fmt.Sprintf("{{|App|}}%d %s{{[-]}}", len(r.ContainersDeleted), Plural(len(r.ContainersDeleted), "container", "containers")))
 	}
-	header := ""
+	// Overall marker: error if any part failed, else success. Prune is rendered after
+	// completion, so there's no spinner, just the final marker, as in the compose
+	// summary heading. The docker command is bold yellow; colon DockerColon. With
+	// nothing removed, the command stands alone.
+	marker := doneIcon
+	if r.hasErrors() {
+		marker = errorIcon
+	}
+	header := marker + " {{[yellow::B]}}docker system prune{{[-]}}"
 	if len(headerParts) > 0 {
-		// Overall marker: error if any part failed, else success. Prune is rendered after
-		// completion, so there's no spinner, just the final marker, as in the compose
-		// summary heading. The docker command is bold yellow; colon DockerColon.
-		marker := doneIcon
-		if r.hasErrors() {
-			marker = errorIcon
-		}
-		header = marker + " " + fmt.Sprintf("{{[yellow::B]}}docker system prune{{[-]}}{{|DockerColon|}}:{{[-]}} %s", strings.Join(headerParts, ", "))
+		header += "{{|DockerColon|}}:{{[-]}} " + strings.Join(headerParts, ", ")
 	}
 
 	// Resolve deleted containers to their compose service/name. A container nests under
@@ -649,10 +652,7 @@ func buildPruneLines(r PruneReport, imageServices map[string][]string, showLayer
 		}
 		detailW = max(detailW, w)
 	}
-	var headingRows []string
-	if header != "" {
-		headingRows = dockerlayout.WrapTableHeading(header, max(detailW, room)+dockerlayout.TableStatusW+1)
-	}
+	headingRows := dockerlayout.WrapTableHeading(header, max(detailW, room)+dockerlayout.TableStatusW+1)
 	for _, s := range append(slices.Clone(headingRows), footer...) {
 		detailW = max(detailW, dockerlayout.TableTextW(s)-dockerlayout.TableStatusW-1)
 	}
@@ -677,23 +677,53 @@ func buildPruneLines(r PruneReport, imageServices map[string][]string, showLayer
 	return lines, errs
 }
 
-// wrapWords wraps s at spaces into lines of at most w columns; a word wider than w
-// keeps a line of its own.
+// wrapWords wraps s at spaces into lines of at most w columns, each break taking
+// the one space it falls on; other spaces, leading ones included, stay. A word wider
+// than w keeps a line of its own.
 func wrapWords(s string, w int) []string {
 	var out []string
-	line := ""
-	for _, word := range strings.Split(s, " ") {
-		if line != "" && utf8.RuneCountInString(line)+1+utf8.RuneCountInString(word) > w {
-			out = append(out, line)
-			line = word
-			continue
+	rs := []rune(s)
+	for len(rs) > w {
+		cut := -1
+		for i := w; i > 0; i-- {
+			if rs[i] == ' ' && rs[i-1] != ' ' {
+				cut = i
+				break
+			}
 		}
-		if line != "" {
-			line += " "
+		if cut < 0 {
+			// No break within w: the word runs on to the next space.
+			for i := w + 1; i < len(rs); i++ {
+				if rs[i] == ' ' && rs[i-1] != ' ' {
+					cut = i
+					break
+				}
+			}
+			if cut < 0 {
+				break
+			}
 		}
-		line += word
+		out = append(out, string(rs[:cut]))
+		rs = rs[cut+1:]
 	}
-	return append(out, line)
+	return append(out, string(rs))
+}
+
+// printableText returns s without its ANSI sequences and other control characters,
+// its tabs as spaces, and its lines without trailing spaces.
+func printableText(s string) string {
+	s = strings.ReplaceAll(ansi.Strip(s), "\t", " ")
+	s = strings.Map(func(r rune) rune {
+		if r == '\n' || !unicode.IsControl(r) {
+			return r
+		}
+		return -1
+	}, s)
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimRight(l, " ")
+	}
+	return strings.Join(lines, "\n")
 }
 
 // pruneImageGroups splits prune's deleted list into images: each image's untagged names,
