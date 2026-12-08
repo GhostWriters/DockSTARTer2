@@ -104,6 +104,40 @@ func TestPartialLinesWaitForTheirEnd(t *testing.T) {
 	}
 }
 
+// TestCutLineEndsOnce checks that a line ended early at maxLineBytes takes its
+// source newline with it, arriving in a later write or not, instead of leaving
+// a blank line.
+func TestCutLineEndsOnce(t *testing.T) {
+	long := strings.Repeat("x", maxLineBytes+1)
+	for _, tails := range [][]string{{"\nnext\n"}, {"\r\nnext\n"}, {"\r", "\nnext\n"}} {
+		w := New()
+		write(t, w, long)
+		for _, tail := range tails {
+			write(t, w, tail)
+		}
+		w.Close()
+		items, _ := drain(t, w)
+		if got := lines(items); !slices.Equal(got, []string{long, "next"}) {
+			t.Errorf("tails %q: %d lines, want the long line then next", tails, len(got))
+		}
+	}
+	// A cut line whose \r arrives just before Close leaves no blank line.
+	w := New()
+	write(t, w, long)
+	write(t, w, "\r")
+	w.Close()
+	if items, _ := drain(t, w); !slices.Equal(lines(items), []string{long}) {
+		t.Errorf("cut line, \r, Close: %d lines, want only the long line", len(lines(items)))
+	}
+	// A long line ended in the same write isn't cut: the blank line after it stays.
+	w = New()
+	write(t, w, long+"\n\n")
+	w.Close()
+	if items, _ := drain(t, w); !slices.Equal(lines(items), []string{long, ""}) {
+		t.Errorf("long line then a blank one: %d lines, want both", len(lines(items)))
+	}
+}
+
 // TestErrorComesWithDone checks the close error is reported after the lines,
 // and writing after Close fails.
 func TestErrorComesWithDone(t *testing.T) {
