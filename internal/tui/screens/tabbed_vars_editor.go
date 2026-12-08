@@ -567,7 +567,7 @@ func closeWidget() displayengine.WidgetDef {
 	return displayengine.WidgetDef{
 		ID:         displayengine.IDTitleWidgetClose,
 		Label:      "Close",
-		HelpText:   "Close this pane (its edits are kept -- reopen it from the tab strip, Ctrl+←/→ then Space, or Ctrl+Q).",
+		HelpText:   "Close this pane (its edits are kept -- reopen it from the tab strip, alt+←/→ then Space, or alt+q).",
 		Glyph:      "×",
 		GlyphAscii: "x",
 		IconName:   "Close",

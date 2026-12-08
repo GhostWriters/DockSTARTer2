@@ -820,6 +820,12 @@ func (m *MenuModel) Subtitle() string {
 	return m.subtitle
 }
 
+// shownSubtitle returns the subtitle as drawn, its key names as hints show
+// them (see KeyHints.Text).
+func (m *MenuModel) shownSubtitle() string {
+	return KeyHintsFor(m.connType).Text(m.subtitle)
+}
+
 // SetTitle sets the menu title
 func (m *MenuModel) SetTitle(title string) { m.title = title }
 
@@ -1899,7 +1905,7 @@ func (m *MenuModel) helpContextForIdx(idx int) HelpContext {
 	pageTitle := m.helpPageTitle
 	pageText := m.helpPageText
 	if pageText == "" {
-		pageText = m.subtitle
+		pageText = m.shownSubtitle()
 	}
 	if m.helpLegend != "" {
 		pageText = ""                   // legend takes precedence; suppress the description

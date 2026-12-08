@@ -345,7 +345,7 @@ func (s *DisplayOptionsScreen) buildTintMenus() {
 	s.elementFrame = &tabFrame{strip: s.elementStrip, focused: s.panesFocused}
 
 	list := displayengine.NewMenuModel(displayengine.IDTintPanel, config.ConnTypeLabel(s.editType)+" Tint", "", s.tintListItems())
-	s.tintSearchMenu, s.tintSearchInput = newFindBox(tintSearchID, s.tintQuery, "Show only schemes whose name, slug, variant, or author contains every word typed, comma-separated. \"base16\" or \"base24\" shows only that format -- the same search --tint-list and --tint-table use. Word matches whole words only; turn it off to match part of a word. Turning Find off (Alt+F, or its checkbox in the list's title) stops matching the typed words; Variant, Base, Hues, and Source, which narrow to light or dark, to base16 or base24, to monochrome or multi-color or some hues, and to bundled, user, or repo schemes, apply either way.",
+	s.tintSearchMenu, s.tintSearchInput = newFindBox(tintSearchID, s.tintQuery, "Show only schemes whose name, slug, variant, or author contains every word typed, comma-separated. \"base16\" or \"base24\" shows only that format -- the same search --tint-list and --tint-table use. Word matches whole words only; turn it off to match part of a word. Turning Find off (alt+f, or its checkbox in the list's title) stops matching the typed words; Variant, Base, Hues, and Source, which narrow to light or dark, to base16 or base24, to monochrome or multi-color or some hues, and to bundled, user, or repo schemes, apply either way.",
 		&s.tintPartial, s.applyTintSearch)
 
 	list.SetHelpItemPrefix("Tint")

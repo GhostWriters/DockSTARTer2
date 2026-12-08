@@ -329,7 +329,7 @@ func NewAppSelectionScreen(conf config.AppConfig, isRoot bool, connType string) 
 	menu := displayengine.NewMenuModel(
 		"app-select",
 		"Select Applications",
-		"{{[-]}}Choose which apps you would like to install:\nUse {{|KeyCap|}}[up]{{[-]}}/{{|KeyCap|}}[down]{{[-]}} and {{|KeyCap|}}[space]{{[-]}} to select; {{|KeyCap|}}[ctrl+←/→]{{[-]}} to move between columns.",
+		"{{[-]}}Choose which apps you would like to install:\nUse {{|KeyCap|}}[up]{{[-]}}/{{|KeyCap|}}[down]{{[-]}} and {{|KeyCap|}}[space]{{[-]}} to select; {{|KeyCap|}}[alt+←/→]{{[-]}} to move between columns.",
 		nil,
 	)
 	s.menu = menu
@@ -430,7 +430,7 @@ func (s *AppSelectionScreen) resetWidget() displayengine.WidgetDef {
 	icon := displayengine.WidgetRefresh
 	icon.ID = displayengine.IDTitleWidgetReset
 	icon.Label = "Reset"
-	icon.HelpText = "Undo the changes made here (Alt+R)."
+	icon.HelpText = "Undo the changes made here (alt+r)."
 	icon.DisabledWhen = func() bool { return s.menu.ButtonDisabled(displayengine.IDResetButton) }
 	icon.Action = func() tea.Cmd { return s.menu.SetProcessingBtnDeferred(displayengine.IDResetButton, s.reset) }
 	return icon
@@ -1195,7 +1195,7 @@ func (s *AppSelectionScreen) contextMenuHandler(idx int) []displayengine.Context
 		}
 		res = append(res, displayengine.ContextMenuItem{
 			Label: label,
-			Help:  "Toggle enabled state (Ctrl/Alt+Right on checkbox area).",
+			Help:  "Toggle enabled state (alt+→ on checkbox area).",
 			Action: func() tea.Msg {
 				s.menu.SetActiveColumn(displayengine.ColEnable)
 				s.toggleItem(idx)
@@ -1249,7 +1249,7 @@ func (s *AppSelectionScreen) FullHelp() [][]key.Binding {
 		},
 		{
 			key.NewBinding(key.WithKeys("left"), key.WithHelp("←/→", "previous/next button")),
-			key.NewBinding(key.WithKeys("alt+n"), key.WithHelp("alt+n/p", "next/previous element")),
+			key.NewBinding(key.WithKeys("ctrl+n", "alt+n", "ctrl+alt+n"), key.WithHelp("alt+n/p", "next/previous element")),
 			displayengine.Keys.CycleTab,
 			displayengine.Keys.CycleShiftTab,
 			key.NewBinding(key.WithKeys("f2"), key.WithHelp("F2", "edit instance name")),

@@ -309,14 +309,14 @@ func (m *MenuModel) renderView() string {
 	paddedButtons := marginStyle.Width(contentWidth).Render(borderedButtonBox)
 
 	var innerParts []string
-	if m.subtitle != "" {
+	if m.shownSubtitle() != "" {
 		subtitleStyle := styles.Dialog.
 			Width(contentWidth).
 			Padding(0, layout.ContentSideMargin).
 			Align(lipgloss.Left).
 			Border(lipgloss.Border{})
 
-		subStr := RenderThemeText("{{|Subtitle|}}"+m.subtitle, styles.Dialog)
+		subStr := RenderThemeText("{{|Subtitle|}}"+m.shownSubtitle(), styles.Dialog)
 		innerParts = append(innerParts, subtitleStyle.Render(subStr))
 	}
 	innerParts = append(innerParts, paddedList)
@@ -565,14 +565,14 @@ func (m *MenuModel) viewSubMenu() string {
 
 	// 1. Build inner content components
 	var innerParts []string
-	if m.subtitle != "" {
+	if m.shownSubtitle() != "" {
 		subtitleStyle := styles.Dialog.
 			Width(contentWidth).
 			Padding(0, layout.ContentSideMargin).
 			Align(lipgloss.Left).
 			Border(lipgloss.Border{})
 
-		subStr := RenderThemeText("{{|Subtitle|}}"+m.subtitle, styles.Dialog)
+		subStr := RenderThemeText("{{|Subtitle|}}"+m.shownSubtitle(), styles.Dialog)
 		innerParts = append(innerParts, subtitleStyle.Render(subStr))
 	}
 	if m.header != nil && !m.headerBottom {

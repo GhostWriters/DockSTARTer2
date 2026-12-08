@@ -120,8 +120,8 @@ func DefaultKeyMap() KeyMap {
 		PageUp:                  key.NewBinding(key.WithKeys("pgup"), key.WithHelp("pgup", "page up")),
 		PageDown:                key.NewBinding(key.WithKeys("pgdown"), key.WithHelp("pgdown", "page down")),
 		Paste:                   key.NewBinding(key.WithKeys("ctrl+v", "alt+v", "ctrl+alt+v"), key.WithHelp("alt+v", "paste")),
-		InputBegin:              key.NewBinding(key.WithKeys("ctrl+home", "alt+<", "ctrl+alt+home", "ctrl+alt+<"), key.WithHelp("alt+<", "input begin")),
-		InputEnd:                key.NewBinding(key.WithKeys("ctrl+end", "alt+>", "ctrl+alt+end", "ctrl+alt+>"), key.WithHelp("alt+>", "input end")),
+		InputBegin:              key.NewBinding(key.WithKeys("ctrl+home", "alt+home", "ctrl+alt+home", "alt+<", "ctrl+alt+<"), key.WithHelp("alt+home", "input begin")),
+		InputEnd:                key.NewBinding(key.WithKeys("ctrl+end", "alt+end", "ctrl+alt+end", "alt+>", "ctrl+alt+>"), key.WithHelp("alt+end", "input end")),
 
 		InsertLine:         key.NewBinding(key.WithKeys("ctrl+o", "alt+o", "ctrl+alt+o"), key.WithHelp("alt+o", "insert line")),
 		Undo:               key.NewBinding(key.WithKeys("ctrl+z", "alt+z", "ctrl+alt+z"), key.WithHelp("alt+z", "undo")),
@@ -132,11 +132,11 @@ func DefaultKeyMap() KeyMap {
 		SelectRight:        key.NewBinding(key.WithKeys("shift+right"), key.WithHelp("shift+right", "select right")),
 		SelectHome:         key.NewBinding(key.WithKeys("shift+home"), key.WithHelp("shift+home", "select to start")),
 		SelectEnd:          key.NewBinding(key.WithKeys("shift+end"), key.WithHelp("shift+end", "select to end")),
-		SelectWordForward:  key.NewBinding(key.WithKeys("ctrl+shift+right", "alt+shift+right", "alt+shift+f"), key.WithHelp("alt+shift+right", "select word forward")),
-		SelectWordBackward: key.NewBinding(key.WithKeys("ctrl+shift+left", "alt+shift+left", "alt+shift+b"), key.WithHelp("alt+shift+left", "select word backward")),
+		SelectWordForward:  key.NewBinding(key.WithKeys("ctrl+shift+right", "alt+shift+right", "ctrl+alt+shift+right", "alt+shift+f"), key.WithHelp("alt+shift+right", "select word forward")),
+		SelectWordBackward: key.NewBinding(key.WithKeys("ctrl+shift+left", "alt+shift+left", "ctrl+alt+shift+left", "alt+shift+b"), key.WithHelp("alt+shift+left", "select word backward")),
 		SelectLineUp:       key.NewBinding(key.WithKeys("shift+up"), key.WithHelp("shift+up", "select line up")),
 		SelectLineDown:     key.NewBinding(key.WithKeys("shift+down"), key.WithHelp("shift+down", "select line down")),
-		SelectAll:          key.NewBinding(key.WithKeys("ctrl+g"), key.WithHelp("ctrl+g", "select all")),
+		SelectAll:          key.NewBinding(key.WithKeys("ctrl+g", "alt+g", "ctrl+alt+g"), key.WithHelp("alt+g", "select all")),
 		ToggleInsert:       key.NewBinding(key.WithKeys("insert"), key.WithHelp("insert", "toggle insert/overwrite")),
 	}
 }
