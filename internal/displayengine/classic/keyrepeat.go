@@ -24,6 +24,13 @@ type KeyTracker struct {
 	heldPress bool
 }
 
+// SetEventTypes records whether the terminal reports key event types. Keys seen
+// down before then had no releases to follow, so none count as down.
+func (k *KeyTracker) SetEventTypes(on bool) {
+	k.EventTypes = on
+	k.down = nil
+}
+
 // Observe records a key press or release.
 func (k *KeyTracker) Observe(msg tea.Msg) {
 	if k.down == nil {
@@ -31,7 +38,7 @@ func (k *KeyTracker) Observe(msg tea.Msg) {
 	}
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
-		k.heldPress = k.down[msg.Code] || msg.IsRepeat
+		k.heldPress = k.down[msg.Code]
 		k.down[msg.Code] = true
 	case tea.KeyReleaseMsg:
 		k.down[msg.Code] = false
@@ -60,14 +67,21 @@ type KeyRepeatGuard struct {
 }
 
 // FreshPress reports whether msg, a key event for id, starts a new press rather
-// than repeating a held one. With key event types, a press while its key is
-// still down is held; a long quiet gap counts as fresh too, in case a release
-// was missed.
+// than repeating a held one. With key event types, a press the terminal flags as
+// a repeat is held however long the gap (a long key-repeat delay), its press
+// seen or not; an unflagged press while its key is still down is held too,
+// unless a long quiet gap says its release was missed.
 func (g *KeyRepeatGuard) FreshPress(id string, msg tea.KeyMsg) bool {
 	kp, _ := msg.(tea.KeyPressMsg)
 	quiet := g.Fresh(id)
 	if k := activeKeys; k != nil && k.EventTypes {
-		return !k.heldPress || quiet
+		switch {
+		case kp.IsRepeat:
+			return false
+		case k.heldPress:
+			return quiet
+		}
+		return true
 	}
 	return quiet && !kp.IsRepeat
 }

@@ -51,7 +51,7 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// release only updates which keys are down: nothing acts on one.
 	switch msg := msg.(type) {
 	case tea.KeyboardEnhancementsMsg:
-		m.keys.EventTypes = msg.SupportsEventTypes()
+		m.keys.SetEventTypes(msg.SupportsEventTypes())
 		return m, nil
 	case tea.KeyReleaseMsg:
 		m.keys.Observe(msg)
