@@ -49,13 +49,26 @@ func resolveAppDestSubfolder(arg string) (string, error) {
 // snippet, .env defaults, .meta.toml, etc.) from the DockSTARTer-Templates
 // repo to a destination folder -- typically the user apps folder (see
 // internal/appenv/user_templates.go), so a template can be drafted and
-// tested locally before opening a PR against the templates repo.
+// tested locally before opening a PR against the templates repo. .TEMPLATE
+// is refused: its reference copy is kept in sync automatically.
 func HandleAppTemplateExtract(ctx context.Context, group *CommandGroup) error {
 	if len(group.Args) == 0 {
-		logger.Error(ctx, "Usage: --app-template-extract <AppName|.TEMPLATE> [user:<subfolder>]")
+		logger.Error(ctx, "Usage: --app-template-extract <appname> [user:<subfolder>]")
 		return fmt.Errorf("missing app name")
 	}
+	if strings.EqualFold(group.Args[0], ".TEMPLATE") {
+		logger.Error(ctx, []string{
+			"The '{{|Folder|}}.TEMPLATE{{[-]}}' reference can't be extracted.",
+			"It is kept up to date in '" + console.FormatFolderPath(filepath.Join(paths.GetUserAppsDir(), ".TEMPLATE")) + "'.",
+			"Use '{{|UserCommand|}}ds2 --app-template-new <appname>{{[-]}}' to start a new template from it.",
+		})
+		return fmt.Errorf(".TEMPLATE can't be extracted")
+	}
 	appName := strings.ToLower(group.Args[0])
+	if !appenv.IsAppNameValid(strings.ToUpper(appName)) || strings.Contains(appName, "__") {
+		logger.Error(ctx, "'{{|UserApp|}}%s{{[-]}}' is not a valid app name.", console.Literal(group.Args[0]))
+		return fmt.Errorf("invalid app name: %s", appName)
+	}
 
 	srcDir := filepath.Join(paths.GetTemplatesDir(), constants.TemplatesDirName, appName)
 	if info, err := os.Stat(srcDir); err != nil || !info.IsDir() {
@@ -123,13 +136,9 @@ func HandleAppTemplateExtract(ctx context.Context, group *CommandGroup) error {
 	}
 
 	logger.Notice(ctx, "App template '%s' extracted to '%s' (%d %s).", appenv.StyledAppName(ctx, appName), console.FormatFolderPath(destDir), copied, fileWord(copied))
-	if appName == ".template" {
-		logger.Notice(ctx, "This is a reference starter template, not one meant to be used as-is. Rename it and edit the copy.")
-	} else {
-		// destBase is always under the user apps folder (resolveAppDestSubfolder
-		// never returns an arbitrary path), so this always applies.
-		logger.Notice(ctx, "Enable and edit this copy to test your changes -- it takes precedence over the bundled template while it exists.")
-	}
+	// destBase is always under the user apps folder (resolveAppDestSubfolder
+	// never returns an arbitrary path), so this always applies.
+	logger.Notice(ctx, "Enable and edit this copy to test your changes -- it takes precedence over the bundled template while it exists.")
 	appenv.InvalidateAppMetaCache()
 	return nil
 }
@@ -154,8 +163,8 @@ func HandleAppTemplateNew(ctx context.Context, group *CommandGroup) error {
 		return fmt.Errorf("missing app name")
 	}
 	lower := strings.ToLower(group.Args[0])
-	if !appenv.IsAppNameValid(strings.ToUpper(lower)) {
-		logger.Error(ctx, "'%s' is not a valid app name.", appenv.StyledAppName(ctx, lower))
+	if !appenv.IsAppNameValid(strings.ToUpper(lower)) || strings.Contains(lower, "__") {
+		logger.Error(ctx, "'{{|UserApp|}}%s{{[-]}}' is not a valid app name.", console.Literal(group.Args[0]))
 		return fmt.Errorf("invalid app name: %s", lower)
 	}
 	upper := strings.ToUpper(lower)
