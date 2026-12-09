@@ -7,9 +7,9 @@ const (
 	TemplatesDirName  = ".apps"
 	InstancesDirName  = "instances"
 	TimestampsDirName = "timestamps"
-	// UserDirName groups all user-supplied content (themes, app templates)
-	// under one folder in the config dir, distinct from DS2's own managed
-	// folders (.apps, instances, timestamps, etc.).
+	// UserDirName groups user-supplied content, distinct from DS2's own
+	// managed folders: themes and tints under the config dir, app templates
+	// under the compose folder.
 	UserDirName     = "user"
 	ThemesDirName   = "themes"
 	TintsDirName    = "tint"

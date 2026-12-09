@@ -24,7 +24,6 @@ import (
 	"DockSTARTer2/internal/config"
 	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/dockercheck"
-	dsexec "DockSTARTer2/internal/exec"
 	"DockSTARTer2/internal/logger"
 	"DockSTARTer2/internal/paths"
 	"DockSTARTer2/internal/serve"
@@ -262,6 +261,78 @@ func run() (exitCode int) {
 	// Defer cleanup to ensure it runs even if we return early or panic
 	defer cleanup(ctx)
 
+	// Activate local's "cli" element tint for the startup steps below (setcap
+	// offer, folder migrations, update/status warnings) -- this scope ends before cmd.Execute is
+	// called; Execute manages its own activation from there, re-checked
+	// fresh per command group (see its doc comment), since a --tint command
+	// targeting "cli" run as one of those groups must not have to wait for a
+	// separate invocation to take effect.
+	// A begin/restore pair rather than one wrapping closure (see
+	// tui.BeginTintFor's doc comment) since this span has early returns
+	// scattered through it (setcap re-exec, fatal template-clone errors)
+	// that a closure would either miss or need restructuring to fit.
+	var restoreTint func()
+	// Releases this scope's activation exactly once -- called explicitly
+	// right before cmd.Execute below (which then owns activation itself),
+	// and deferred here too so an early return before reaching that point
+	// (e.g. the re-exec/fatal-template-clone paths further down) still
+	// restores it. Safe to call twice: restoreTint is nilled out the first
+	// time, since semstyle.BeginTint's own restore func must run at most
+	// once (it releases a mutex Lock()).
+	endCLITintScope := func() {
+		if restoreTint != nil {
+			restoreTint()
+			restoreTint = nil
+		}
+	}
+	defer endCLITintScope()
+	// Activate first, then register: the console logger's
+	// [LEVEL]/timestamp styles are rebuilt fresh on every "ansi" log line
+	// (see TagProcessorHandler.Handle), which only reflects the correct tint
+	// if the key is already the active one by then.
+	restoreTint = tui.BeginTintForElement("local", "cli")
+	tui.RegisterConnTypeTints(ctx, "local", config.LoadAppConfig().Appearance.Local.AnsiColors)
+
+	// A setcap command on the command line decides the capability setting
+	// itself and may re-exec with the remaining arguments -- so both the
+	// startup setcap offer AND the startup Docker probe are skipped for it
+	// (the re-exec'd child repeats startup, and would duplicate any
+	// warnings the parent already printed).
+	setcapCmdPresent := slices.ContainsFunc(os.Args[1:], func(a string) bool {
+		return a == "--setcap" || a == "--config-setcap" || a == "--config-no-setcap"
+	})
+	interactive := !nonInteractive && console.IsTTY() && console.IsStdoutTTY() && console.IsStdinTTY()
+
+	// Offer/maintain the optional CAP_CHOWN/CAP_FOWNER grant on the binary
+	// (lets permission fixes run without sudo; Linux + interactive startups
+	// only). The user's answer is persisted so they're only ever asked once.
+	// Runs before any startup work, so the folder migrations' permission
+	// fixes already have the grant and the re-exec repeats nothing.
+	if !setcapCmdPresent {
+		conf := config.LoadAppConfig()
+		asked, enabled, applied := system.AutoSetcapStartup(ctx, conf.System.SetcapAsked, conf.System.AutoSetcap, interactive)
+		if asked != conf.System.SetcapAsked || enabled != conf.System.AutoSetcap {
+			conf.System.SetcapAsked = asked
+			conf.System.AutoSetcap = enabled
+			if err := config.SaveAppConfig(conf); err != nil {
+				logger.Warn(ctx, "Failed to save auto_setcap setting: %v", err)
+			}
+		}
+		// File capabilities only bind at exec time -- re-exec with the
+		// original command line (nothing has been consumed yet; cmd.Parse
+		// hasn't run) so this invocation actually benefits from the grant
+		// just applied, instead of finishing this run without it and
+		// telling the user their command needs to be run again.
+		if applied {
+			exePath, err := os.Executable()
+			if err != nil {
+				logger.Warn(ctx, "Cannot re-exec to pick up the new capabilities: %v", err)
+			} else if err := update.ReExec(ctx, exePath, os.Args[1:]); err == nil {
+				return 0
+			}
+		}
+	}
+
 	// Migrate the pre-user-folder themes location (.config/dockstarter2/themes)
 	// to its new home under the user-content folder
 	// (.config/dockstarter2/user/themes) -- only when the new location
@@ -278,19 +349,13 @@ func run() (exitCode int) {
 				}, userDir)
 			}
 			logger.Notice(ctx, "Moving user themes from '"+console.FormatFolderPath(legacyThemesDir)+"' to '"+console.FormatUserFolderPath(paths.GetThemesDir(), paths.GetThemesDir())+"'.")
-			logger.Info(ctx, "Running: {{|RunningCommand|}}mv \"%s\" \"%s\"{{[-]}}", legacyThemesDir, paths.GetThemesDir())
-			// Try a plain rename first; fall back to sudo mv on permission
-			// failure, same pattern as installUpdate's binary replace.
-			if err := os.Rename(legacyThemesDir, paths.GetThemesDir()); err != nil {
-				mvCmd, sudoErr := dsexec.SudoCommand(ctx, "mv", legacyThemesDir, paths.GetThemesDir())
-				if sudoErr != nil {
-					logger.Warn(ctx, "Failed to move themes folder to its new location: %v", sudoErr)
-				} else if out, runErr := mvCmd.CombinedOutput(); runErr != nil {
-					logger.Warn(ctx, "Failed to move themes folder to its new location: %s: %v", string(out), runErr)
-				}
+			if err := system.MoveFolder(ctx, legacyThemesDir, paths.GetThemesDir()); err != nil {
+				logger.Warn(ctx, "Failed to move themes folder to its new location: %v", err)
 			}
 		}
 	}
+
+	migrateUserAppsDir(ctx)
 
 	// Ensure user themes directory exists
 	themesDir := paths.GetThemesDir()
@@ -328,8 +393,7 @@ func run() (exitCode int) {
 		}
 	}
 
-	// Ensure user app templates directory exists, alongside the themes
-	// folder -- no legacy location to migrate from, this is a new folder.
+	// Ensure the user app templates directory exists.
 	userAppsDir := paths.GetUserAppsDir()
 	if _, err := os.Stat(userAppsDir); os.IsNotExist(err) {
 		logger.Info(ctx, "Creating folder '"+console.FormatFolderPath(userAppsDir)+"'.")
@@ -361,38 +425,6 @@ func run() (exitCode int) {
 	// baseline to compare against, even after a manual binary replacement.
 	sessionlocks.Sessions.SeedInstalledVersion(exePath, version.Version)
 
-	// Activate local's "cli" element tint for the pre-flight checks below
-	// (update/status warnings) -- this scope ends before cmd.Execute is
-	// called; Execute manages its own activation from there, re-checked
-	// fresh per command group (see its doc comment), since a --tint command
-	// targeting "cli" run as one of those groups must not have to wait for a
-	// separate invocation to take effect.
-	// A begin/restore pair rather than one wrapping closure (see
-	// tui.BeginTintFor's doc comment) since this span has early returns
-	// scattered through it (setcap re-exec, fatal template-clone errors)
-	// that a closure would either miss or need restructuring to fit.
-	var restoreTint func()
-	// Releases this scope's activation exactly once -- called explicitly
-	// right before cmd.Execute below (which then owns activation itself),
-	// and deferred here too so an early return before reaching that point
-	// (e.g. the re-exec/fatal-template-clone paths further down) still
-	// restores it. Safe to call twice: restoreTint is nilled out the first
-	// time, since semstyle.BeginTint's own restore func must run at most
-	// once (it releases a mutex Lock()).
-	endCLITintScope := func() {
-		if restoreTint != nil {
-			restoreTint()
-			restoreTint = nil
-		}
-	}
-	defer endCLITintScope()
-	// Activate first, then register: the console logger's
-	// [LEVEL]/timestamp styles are rebuilt fresh on every "ansi" log line
-	// (see TagProcessorHandler.Handle), which only reflects the correct tint
-	// if the key is already the active one by then.
-	restoreTint = tui.BeginTintForElement("local", "cli")
-	tui.RegisterConnTypeTints(ctx, "local", config.LoadAppConfig().Appearance.Local.AnsiColors)
-
 	stopStartupSpinner := console.StartSpinner()
 
 	// Ensure templates are cloned
@@ -410,44 +442,6 @@ func run() (exitCode int) {
 	serve.CheckStartupStatus(ctx)
 
 	stopStartupSpinner()
-
-	// A setcap command on the command line decides the capability setting
-	// itself and may re-exec with the remaining arguments -- so both the
-	// startup setcap offer AND the startup Docker probe are skipped for it
-	// (the re-exec'd child repeats startup, and would duplicate any
-	// warnings the parent already printed).
-	setcapCmdPresent := slices.ContainsFunc(os.Args[1:], func(a string) bool {
-		return a == "--setcap" || a == "--config-setcap" || a == "--config-no-setcap"
-	})
-	interactive := !nonInteractive && console.IsTTY() && console.IsStdoutTTY() && console.IsStdinTTY()
-
-	// Offer/maintain the optional CAP_CHOWN/CAP_FOWNER grant on the binary
-	// (lets permission fixes run without sudo; Linux + interactive startups
-	// only). The user's answer is persisted so they're only ever asked once.
-	if !setcapCmdPresent {
-		conf := config.LoadAppConfig()
-		asked, enabled, applied := system.AutoSetcapStartup(ctx, conf.System.SetcapAsked, conf.System.AutoSetcap, interactive)
-		if asked != conf.System.SetcapAsked || enabled != conf.System.AutoSetcap {
-			conf.System.SetcapAsked = asked
-			conf.System.AutoSetcap = enabled
-			if err := config.SaveAppConfig(conf); err != nil {
-				logger.Warn(ctx, "Failed to save auto_setcap setting: %v", err)
-			}
-		}
-		// File capabilities only bind at exec time -- re-exec with the
-		// original command line (nothing has been consumed yet; cmd.Parse
-		// hasn't run) so this invocation actually benefits from the grant
-		// just applied, instead of finishing this run without it and
-		// telling the user their command needs to be run again.
-		if applied {
-			exePath, err := os.Executable()
-			if err != nil {
-				logger.Warn(ctx, "Cannot re-exec to pick up the new capabilities: %v", err)
-			} else if err := update.ReExec(ctx, exePath, os.Args[1:]); err == nil {
-				return 0
-			}
-		}
-	}
 
 	// Probe the Docker daemon once at startup: warn -- never block -- if
 	// it's missing, unreachable, or too old, since everything that doesn't

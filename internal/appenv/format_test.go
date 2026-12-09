@@ -244,6 +244,9 @@ func TestFormatLinesCore_TemplateTimestamp_UserOverride(t *testing.T) {
 	origConfig := paths.ConfigHomeOverride
 	paths.ConfigHomeOverride = configDir
 	defer func() { paths.ConfigHomeOverride = origConfig }()
+	origCompose := paths.GetComposeDir()
+	paths.SetComposeDir(t.TempDir())
+	t.Cleanup(func() { paths.SetComposeDir(origCompose) })
 
 	appDir := filepath.Join(paths.GetUserAppsDir(), "testapp")
 	if err := os.MkdirAll(appDir, 0755); err != nil {

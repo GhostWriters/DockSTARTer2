@@ -17,6 +17,20 @@ import (
 // appURLCache caches AppURL results: app name → url string, or "" if not built-in.
 var appURLCache sync.Map
 
+// userTemplateCache caches IsUserTemplateCached results: app name → bool.
+var userTemplateCache sync.Map
+
+// IsUserTemplateCached is IsUserTemplate cached until InvalidateAppMetaCache,
+// for styling paths that run on every redraw.
+func IsUserTemplateCached(appName string) bool {
+	if v, ok := userTemplateCache.Load(appName); ok {
+		return v.(bool)
+	}
+	isUser := IsUserTemplate(appName)
+	userTemplateCache.Store(appName, isUser)
+	return isUser
+}
+
 // AppURL returns the dockstarter.com docs page for an app resolved from the
 // bundled DockSTARTer-Templates repo, or "" if appName isn't a known
 // built-in app (e.g. user-defined) or is a user app template override --
@@ -186,19 +200,21 @@ func InstanceDisplayName(baseNiceName, appName string) string {
 	return baseNiceName + "__" + CapitalizeFirstLetter(suffix)
 }
 
-// AppStyleTag returns "UserApp" for a user-defined app and "App" for a
-// built-in one, so callers can pick the right style without each
-// duplicating the IsAppBuiltIn check.
+// AppStyleTag returns "UserTemplate" for an app from a user template, "App"
+// for a bundled one and "UserApp" for a user-defined app with no template.
 func AppStyleTag(appName string) string {
+	if IsUserTemplateCached(appName) {
+		return "UserTemplate"
+	}
 	if IsAppBuiltIn(appName) {
 		return "App"
 	}
 	return "UserApp"
 }
 
-// StyledAppName returns appName's nice name in the app's standard {{|App|}}
-// (or {{|UserApp|}} for a user-defined app) style, hyperlinked to its docs
-// page (AppURL) when one exists, ready to drop into any themed message.
+// StyledAppName returns appName's nice name in its AppStyleTag style,
+// hyperlinked to its docs page (AppURL) when one exists, ready to drop into
+// any themed message.
 // appName may be instance-qualified (e.g. "radarr__4k") -- both the nice
 // name and the docs link are always resolved against the base app, since
 // instances don't have their own.

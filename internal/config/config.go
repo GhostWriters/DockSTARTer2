@@ -912,6 +912,7 @@ func finishLoadedConfig(conf *AppConfig) {
 	conf.Paths.ComposeFolder = filepath.Clean(ExpandVariables(conf.Paths.ComposeFolder))
 	conf.ConfigDir = conf.Paths.ConfigFolder
 	conf.ComposeDir = conf.Paths.ComposeFolder
+	paths.SetComposeDir(conf.ComposeDir)
 }
 
 // TryLoadAppConfig loads and validates the config file strictly, returning an
@@ -938,6 +939,7 @@ func TryLoadAppConfig() (AppConfig, error) {
 	conf.Paths.ComposeFolder = filepath.Clean(ExpandVariables(conf.Paths.ComposeFolder))
 	conf.ConfigDir = conf.Paths.ConfigFolder
 	conf.ComposeDir = conf.Paths.ComposeFolder
+	paths.SetComposeDir(conf.ComposeDir)
 	return conf, nil
 }
 

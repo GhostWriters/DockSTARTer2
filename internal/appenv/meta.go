@@ -16,7 +16,8 @@ var (
 )
 
 // InvalidateAppMetaCache clears the in-memory AppMeta cache (e.g. after a
-// templates update) along with AppURL's cache -- both are keyed off which
+// templates update) along with the AppURL and IsUserTemplateCached caches --
+// all are keyed off which
 // template folder an app resolves from, which can change independently of
 // a templates update whenever a user app template override is added,
 // changed, or removed (see HandleAppTemplateExtract/HandleAppTemplateNew).
@@ -25,6 +26,7 @@ func InvalidateAppMetaCache() {
 	appMetaCache = make(map[string]*AppMeta)
 	appMetaCacheMu.Unlock()
 	appURLCache.Clear()
+	userTemplateCache.Clear()
 }
 
 // VarMeta holds metadata for a single app-specific variable from a .meta.toml file.

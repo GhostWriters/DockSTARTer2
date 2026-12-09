@@ -40,7 +40,26 @@ var (
 	lastTmplCheck  time.Time
 
 	appTimestampCacheMu sync.Mutex
+
+	composeDirMu sync.RWMutex
+	composeDir   string
 )
+
+// SetComposeDir records the expanded compose folder from the loaded config,
+// for paths that live under it (see GetUserAppsDir).
+func SetComposeDir(dir string) {
+	composeDirMu.Lock()
+	composeDir = dir
+	composeDirMu.Unlock()
+}
+
+// GetComposeDir returns the compose folder set by SetComposeDir, or "" before
+// the first config load.
+func GetComposeDir() string {
+	composeDirMu.RLock()
+	defer composeDirMu.RUnlock()
+	return composeDir
+}
 
 // appTimestampCacheDir returns the folder holding one touch file per
 // (app, template|vars) pair -- same convention as appenv's env_update
@@ -408,8 +427,7 @@ func GetConfigDir() string {
 }
 
 // GetThemesDir returns the absolute path to the user themes directory,
-// under the user-content folder (see constants.UserDirName) alongside
-// other user-supplied content (see GetUserAppsDir).
+// under the config dir's user-content folder (see constants.UserDirName).
 func GetThemesDir() string {
 	return filepath.Join(GetConfigDir(), constants.UserDirName, constants.ThemesDirName)
 }
@@ -425,11 +443,23 @@ func GetTintsDir() string {
 }
 
 // GetUserAppsDir returns the absolute path to the user app templates
-// directory, under the user-content folder alongside GetThemesDir. Lets a
-// user add an app template DS2 doesn't ship, or locally override a
-// built-in one, without editing the cloned DockSTARTer-Templates repo
-// directly (see internal/appenv/user_templates.go).
+// directory, under the compose folder's user-content folder. Lets a user add
+// an app template DS2 doesn't ship, or locally override a built-in one,
+// without editing the cloned DockSTARTer-Templates repo directly (see
+// internal/appenv/user_templates.go). Before the first config load it falls
+// back to GetLegacyUserAppsDir.
 func GetUserAppsDir() string {
+	dir := GetComposeDir()
+	if dir == "" {
+		return GetLegacyUserAppsDir()
+	}
+	return filepath.Join(dir, constants.UserDirName, constants.AppsDirName)
+}
+
+// GetLegacyUserAppsDir returns the user app templates folder's location
+// under the config dir, kept only so startup can migrate it into the
+// compose folder (see GetUserAppsDir).
+func GetLegacyUserAppsDir() string {
 	return filepath.Join(GetConfigDir(), constants.UserDirName, constants.AppsDirName)
 }
 
