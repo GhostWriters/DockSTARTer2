@@ -13,6 +13,7 @@ import (
 	"DockSTARTer2/internal/constants"
 	"DockSTARTer2/internal/displayengine"
 	"DockSTARTer2/internal/tui"
+	"DockSTARTer2/internal/version"
 )
 
 type changeSet struct {
@@ -134,7 +135,7 @@ func (s *AppSelectionScreen) handleSave() tea.Msg {
 		toDisableNice = append(toDisableNice, niceNames[app])
 	}
 
-	dialog := tui.NewProgramBoxModel("Applying Changes", "Installing or updating all DockSTARTer2 dependencies.\n"+tui.CmdLine("--install"), "").WithDialogType(displayengine.DialogTypeSuccess)
+	dialog := tui.NewProgramBoxModel("Applying Changes", "Applying the application changes.\n"+tui.CmdLine("--select"), "").WithDialogType(displayengine.DialogTypeSuccess)
 	dialog.SetIsDialog(true)
 	dialog.SetMaximized(true)
 	dialog.SetAutoClose(false, 0)
@@ -142,13 +143,13 @@ func (s *AppSelectionScreen) handleSave() tea.Msg {
 	dialog.SuccessMsg = tui.NavigateBackMsg{}
 
 	if len(toRemove) > 0 {
-		dialog.AddTask("Removing applications", "ds --remove", toRemoveNice)
+		dialog.AddTask("Removing applications", version.CommandName+" --remove", toRemoveNice)
 	}
 	if len(toDisable) > 0 {
-		dialog.AddTask("Disabling applications", "ds --disable", toDisableNice)
+		dialog.AddTask("Disabling applications", version.CommandName+" --disable", toDisableNice)
 	}
 	if len(toEnable) > 0 {
-		dialog.AddTask("Enabling applications", "ds --enable", toEnableNice)
+		dialog.AddTask("Enabling applications", version.CommandName+" --enable", toEnableNice)
 	}
 	dialog.AddTask("Updating variable files", "", nil)
 
