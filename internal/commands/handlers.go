@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"DockSTARTer2/internal/appenv"
 	"DockSTARTer2/internal/config"
 	"DockSTARTer2/internal/graphics"
 )
@@ -51,9 +52,17 @@ func Handle(run RunFunc, flags ...string) {
 	}
 }
 
-// Handler returns the run function of flag's command, or nil for none.
+// Handler returns the run function of flag's command, or nil for none. A NeedsEnv
+// command sets up a missing .env first.
 func Handler(flag string) RunFunc {
-	return handlers[flag]
+	run := handlers[flag]
+	if run == nil || !Registry[flag].NeedsEnv {
+		return run
+	}
+	return func(c *Call) error {
+		appenv.EnsureEnv(c.Ctx, config.LoadAppConfig())
+		return run(c)
+	}
 }
 
 // inCommandTable reports whether flag is one of a command's flags in commandTable.

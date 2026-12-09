@@ -52,8 +52,7 @@ func MergeYML(ctx context.Context, force bool) error {
 	}
 
 	if len(enabledApps) == 0 {
-		logger.Error(ctx, "No enabled apps found.")
-		return fmt.Errorf("no enabled apps found")
+		return mergeNoApps(ctx, conf, composeFile)
 	}
 
 	var composeFiles []string
@@ -163,6 +162,30 @@ func MergeYML(ctx context.Context, force bool) error {
 		appenv.NoteImageSource(ctx, appName, mergedSources[appName], conf)
 	}
 
+	return nil
+}
+
+// mergeNoApps writes composeFile as an empty project, so only the override's services
+// run. When the override defines no services either, it fails and leaves the merge
+// marked as needed, so the next run checks the override again.
+func mergeNoApps(ctx context.Context, conf config.AppConfig, composeFile string) error {
+	logger.Notice(ctx, "No enabled apps. '"+console.FormatFilePath(composeFile)+"' has no services.")
+	empty := []byte("services: {}\n")
+	if existing, _ := os.ReadFile(composeFile); !bytes.Equal(existing, empty) {
+		if err := os.WriteFile(composeFile, empty, 0644); err != nil {
+			logger.FatalWithStack(ctx, []string{
+				"Failed to copy file.",
+				"Failing command: {{|FailingCommand|}}cp -f \"<tmp>\" \"" + composeFile + "\"{{[-]}}",
+			})
+		}
+	}
+	overrideFile := filepath.Join(conf.ComposeDir, constants.ComposeOverrideFileName)
+	if !appenv.OverrideHasServices(conf) {
+		logger.Error(ctx, "No enabled apps, and '"+console.FormatFilePath(overrideFile)+"' has no services.")
+		return reportedError{fmt.Errorf("no enabled apps, and %s has no services", constants.ComposeOverrideFileName)}
+	}
+	logger.Notice(ctx, "Using only the services in '"+console.FormatFilePath(overrideFile)+"'.")
+	UnsetNeedsYMLMerge(ctx)
 	return nil
 }
 

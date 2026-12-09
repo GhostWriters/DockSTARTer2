@@ -22,8 +22,9 @@ import (
 // EnvCreate initializes the DockSTARTer environment file, mirroring
 // env_create.sh: creates the compose folder if missing, backs up and
 // sanitizes an existing .env (or creates one from the default template),
-// and enables WATCHTOWER by default if no apps are added yet. Sanitization
-// sets platform-specific defaults for PUID, PGID, TZ, HOME, and Docker paths.
+// and on a new .env enables WATCHTOWER if no apps are referenced and the
+// override defines no services. Sanitization sets platform-specific defaults
+// for PUID, PGID, TZ, HOME, and Docker paths.
 func EnvCreate(ctx context.Context, conf config.AppConfig) error {
 	// 1. Ensure ComposeFolder exists
 	if info, err := os.Stat(conf.Paths.ComposeFolder); err == nil && !info.IsDir() {
@@ -56,7 +57,9 @@ func EnvCreate(ctx context.Context, conf config.AppConfig) error {
 	}
 
 	// 3. Initialize .env file if missing
+	created := false
 	if _, err := os.Stat(mainEnvPath); os.IsNotExist(err) {
+		created = true
 		logger.Notice(ctx, "File '"+console.FormatFilePath(mainEnvPath)+"' not found. Copying example template.")
 
 		defaultContent, err := os.ReadFile(paths.GetTemplatesEnvFile())
@@ -78,16 +81,19 @@ func EnvCreate(ctx context.Context, conf config.AppConfig) error {
 		logger.Warn(ctx, "Failed to sanitize .env: %v", err)
 	}
 
-	// 5. Ensure default apps are enabled if none are referenced
-	referenced, err := ListReferencedApps(ctx, conf)
-	if err != nil {
-		return err
-	}
-	if len(referenced) == 0 {
-		logger.Notice(ctx, "Installing default applications.")
-		// Add Watchtower
-		if err := Enable(ctx, []string{"WATCHTOWER"}, conf); err != nil {
+	// 5. On a new .env, enable the default apps if none are referenced. An
+	// override with its own services is a setup of its own, so it gets none.
+	if created && !OverrideHasServices(conf) {
+		referenced, err := ListReferencedApps(ctx, conf)
+		if err != nil {
 			return err
+		}
+		if len(referenced) == 0 {
+			logger.Notice(ctx, "Installing default applications.")
+			// Add Watchtower
+			if err := Enable(ctx, []string{"WATCHTOWER"}, conf); err != nil {
+				return err
+			}
 		}
 	}
 

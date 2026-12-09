@@ -68,6 +68,16 @@ func CreateAll(ctx context.Context, force bool, conf config.AppConfig) error {
 	return nil
 }
 
+// EnsureEnv runs CreateAll, as -e does, when .env doesn't exist yet: a fresh install.
+func EnsureEnv(ctx context.Context, conf config.AppConfig) {
+	if _, err := os.Stat(filepath.Join(conf.ComposeDir, constants.EnvFileName)); !os.IsNotExist(err) {
+		return
+	}
+	if err := CreateAll(ctx, false, conf); err != nil {
+		logger.Error(ctx, "Failed to create the environment file: %v", err)
+	}
+}
+
 // CreateApp generates environment variables for a single application.
 // Mirrors appvars_create.sh
 func CreateApp(ctx context.Context, appNameRaw string, force bool, conf config.AppConfig) error {

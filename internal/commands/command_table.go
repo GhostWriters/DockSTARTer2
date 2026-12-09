@@ -178,7 +178,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"-a", "--add"}, Args: argSpec{Min: 1, Max: -1, Missing: []string{"one or more application names"}, NoFilters: true}, Def: Def{Title: "Add Application", SessionLocked: true, ConsoleSafe: true, AppsChanging: true}},
+			{Flags: []string{"-a", "--add"}, Args: argSpec{Min: 1, Max: -1, Missing: []string{"one or more application names"}, NoFilters: true}, Def: Def{NeedsEnv: true, Title: "Add Application", SessionLocked: true, ConsoleSafe: true, AppsChanging: true}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}-a --add{{[-]}} {{|UsageApp|}}<app>{{[-]}} [{{|UsageApp|}}<app>{{[-]}} ...]{{[-]}}",
@@ -332,7 +332,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--env-appvars"}, Args: argSpec{Min: 1, Max: -1, Missing: []string{"one or more application names"}, NoFilters: true}, Def: Def{Title: "Variables for Application", ConsoleSafe: true}},
+			{Flags: []string{"--env-appvars"}, Args: argSpec{Min: 1, Max: -1, Missing: []string{"one or more application names"}, NoFilters: true}, Def: Def{NeedsEnv: true, Title: "Variables for Application", ConsoleSafe: true}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}--env-appvars{{[-]}} {{|UsageApp|}}<app>{{[-]}} [{{|UsageApp|}}<app>{{[-]}} ...]{{[-]}}",
@@ -342,7 +342,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--env-appvars-lines"}, Args: argSpec{Min: 1, Max: -1, Missing: []string{"one or more application names"}, NoFilters: true}, Def: Def{Title: "Variable Lines for Application", ConsoleSafe: true}},
+			{Flags: []string{"--env-appvars-lines"}, Args: argSpec{Min: 1, Max: -1, Missing: []string{"one or more application names"}, NoFilters: true}, Def: Def{NeedsEnv: true, Title: "Variable Lines for Application", ConsoleSafe: true}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}--env-appvars-lines{{[-]}} {{|UsageApp|}}<app>{{[-]}} [{{|UsageApp|}}<app>{{[-]}} ...]{{[-]}}",
@@ -352,7 +352,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--env-get"}, Args: argSpec{Min: 1, Max: -1, Missing: []string{"one or more variable names"}, Equals: true}, Def: Def{Title: "Get Value of Variable", ConsoleSafe: true}},
+			{Flags: []string{"--env-get"}, Args: argSpec{Min: 1, Max: -1, Missing: []string{"one or more variable names"}, Equals: true}, Def: Def{NeedsEnv: true, Title: "Get Value of Variable", ConsoleSafe: true}},
 		},
 		Also: []string{"--env-get="},
 		Lines: []string{
@@ -364,7 +364,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--env-get-line"}, Args: argSpec{Min: 1, Max: -1, Missing: []string{"one or more variable names"}, Equals: true}, Def: Def{Title: "Get Line of Variable", ConsoleSafe: true}},
+			{Flags: []string{"--env-get-line"}, Args: argSpec{Min: 1, Max: -1, Missing: []string{"one or more variable names"}, Equals: true}, Def: Def{NeedsEnv: true, Title: "Get Line of Variable", ConsoleSafe: true}},
 		},
 		Also: []string{"--env-get-line="},
 		Lines: []string{
@@ -376,7 +376,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--env-get-literal"}, Args: argSpec{Min: 1, Max: -1, Missing: []string{"one or more variable names"}, Equals: true}, Def: Def{Title: "Get Literal Value of Variable", ConsoleSafe: true}},
+			{Flags: []string{"--env-get-literal"}, Args: argSpec{Min: 1, Max: -1, Missing: []string{"one or more variable names"}, Equals: true}, Def: Def{NeedsEnv: true, Title: "Get Literal Value of Variable", ConsoleSafe: true}},
 		},
 		Also: []string{"--env-get-literal="},
 		Lines: []string{
@@ -388,7 +388,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--env-get-lower"}, Args: argSpec{Min: 1, Max: -1, Missing: []string{"one or more variable names"}, Equals: true}, Def: Def{Title: "Get Value of Variable", ConsoleSafe: true}},
+			{Flags: []string{"--env-get-lower"}, Args: argSpec{Min: 1, Max: -1, Missing: []string{"one or more variable names"}, Equals: true}, Def: Def{NeedsEnv: true, Title: "Get Value of Variable", ConsoleSafe: true}},
 		},
 		Also: []string{"--env-get-lower="},
 		Lines: []string{
@@ -400,7 +400,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--env-get-lower-line"}, Args: argSpec{Min: 1, Max: -1, Missing: []string{"one or more variable names"}, Equals: true}, Def: Def{Title: "Get Line of Variable", ConsoleSafe: true}},
+			{Flags: []string{"--env-get-lower-line"}, Args: argSpec{Min: 1, Max: -1, Missing: []string{"one or more variable names"}, Equals: true}, Def: Def{NeedsEnv: true, Title: "Get Line of Variable", ConsoleSafe: true}},
 		},
 		Also: []string{"--env-get-lower-line="},
 		Lines: []string{
@@ -412,7 +412,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--env-get-lower-literal"}, Args: argSpec{Min: 1, Max: -1, Missing: []string{"one or more variable names"}, Equals: true}, Def: Def{Title: "Get Literal Value of Variable", ConsoleSafe: true}},
+			{Flags: []string{"--env-get-lower-literal"}, Args: argSpec{Min: 1, Max: -1, Missing: []string{"one or more variable names"}, Equals: true}, Def: Def{NeedsEnv: true, Title: "Get Literal Value of Variable", ConsoleSafe: true}},
 		},
 		Also: []string{"--env-get-lower-literal="},
 		Lines: []string{
@@ -424,7 +424,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--env-set"}, Args: argSpec{Max: -1, Equals: true, EqualsPair: true}, Def: Def{Title: "Set Value of Variable", SessionLocked: true, ConsoleSafe: true}},
+			{Flags: []string{"--env-set"}, Args: argSpec{Max: -1, Equals: true, EqualsPair: true}, Def: Def{NeedsEnv: true, Title: "Set Value of Variable", SessionLocked: true, ConsoleSafe: true}},
 		},
 		Also: []string{"--env-set="},
 		Lines: []string{
@@ -436,7 +436,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--env-set-lower"}, Args: argSpec{Max: -1, Equals: true, EqualsPair: true}, Def: Def{Title: "Set Value of Variable", SessionLocked: true, ConsoleSafe: true}},
+			{Flags: []string{"--env-set-lower"}, Args: argSpec{Max: -1, Equals: true, EqualsPair: true}, Def: Def{NeedsEnv: true, Title: "Set Value of Variable", SessionLocked: true, ConsoleSafe: true}},
 		},
 		Also: []string{"--env-set-lower="},
 		Lines: []string{
@@ -448,7 +448,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--env-set-literal"}, Args: argSpec{Max: -1, Equals: true, EqualsPair: true}, Def: Def{Title: "Set Value of Variable", SessionLocked: true, ConsoleSafe: true}},
+			{Flags: []string{"--env-set-literal"}, Args: argSpec{Max: -1, Equals: true, EqualsPair: true}, Def: Def{NeedsEnv: true, Title: "Set Value of Variable", SessionLocked: true, ConsoleSafe: true}},
 		},
 		Also: []string{"--env-set-literal="},
 		Lines: []string{
@@ -460,7 +460,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--env-set-lower-literal"}, Args: argSpec{Max: -1, Equals: true, EqualsPair: true}, Def: Def{Title: "Set Value of Variable", SessionLocked: true, ConsoleSafe: true}},
+			{Flags: []string{"--env-set-lower-literal"}, Args: argSpec{Max: -1, Equals: true, EqualsPair: true}, Def: Def{NeedsEnv: true, Title: "Set Value of Variable", SessionLocked: true, ConsoleSafe: true}},
 		},
 		Also: []string{"--env-set-lower-literal="},
 		Lines: []string{
@@ -509,7 +509,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--env-appfiles"}, Args: argSpec{Min: 1, Max: 1, Missing: []string{"an argument"}}, Def: Def{Title: "App Var Files", ConsoleSafe: true, NoComposeCheck: true}},
+			{Flags: []string{"--env-appfiles"}, Args: argSpec{Min: 1, Max: 1, Missing: []string{"an argument"}}, Def: Def{NeedsEnv: true, Title: "App Var Files", ConsoleSafe: true, NoComposeCheck: true}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}--env-appfiles{{[-]}} {{|UsageApp|}}<app>{{[-]}}",
@@ -519,14 +519,14 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"-l", "--list"}, Def: Def{Title: "List All Applications", ConsoleSafe: true}},
-			{Flags: []string{"--list-added"}, Def: Def{Title: "List Added Applications", ConsoleSafe: true}},
+			{Flags: []string{"-l", "--list"}, Def: Def{NeedsEnv: true, Title: "List All Applications", ConsoleSafe: true}},
+			{Flags: []string{"--list-added"}, Def: Def{NeedsEnv: true, Title: "List Added Applications", ConsoleSafe: true}},
 			{Flags: []string{"--list-builtin"}, Def: Def{Title: "List Builtin Applications", ConsoleSafe: true}},
 			{Flags: []string{"--list-deprecated"}, Def: Def{Title: "List Deprecated Applications", ConsoleSafe: true}},
-			{Flags: []string{"--list-enabled"}, Def: Def{Title: "List Enabled Applications", ConsoleSafe: true}},
-			{Flags: []string{"--list-disabled"}, Def: Def{Title: "List Disabled Applications", ConsoleSafe: true}},
+			{Flags: []string{"--list-enabled"}, Def: Def{NeedsEnv: true, Title: "List Enabled Applications", ConsoleSafe: true}},
+			{Flags: []string{"--list-disabled"}, Def: Def{NeedsEnv: true, Title: "List Disabled Applications", ConsoleSafe: true}},
 			{Flags: []string{"--list-nondeprecated"}, Def: Def{Title: "List Non-Deprecated Applications", ConsoleSafe: true}},
-			{Flags: []string{"--list-referenced"}, Def: Def{Title: "List Referenced Applications", ConsoleSafe: true}},
+			{Flags: []string{"--list-referenced"}, Def: Def{NeedsEnv: true, Title: "List Referenced Applications", ConsoleSafe: true}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}-l --list{{[-]}}",
@@ -580,7 +580,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"-r", "--remove"}, Args: argSpec{Max: -1, NoFilters: true}, Def: Def{Title: "Remove Application", SessionLocked: true, ConsoleSafe: true, AppsChanging: true}},
+			{Flags: []string{"-r", "--remove"}, Args: argSpec{Max: -1, NoFilters: true}, Def: Def{NeedsEnv: true, Title: "Remove Application", SessionLocked: true, ConsoleSafe: true, AppsChanging: true}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}-r --remove{{[-]}}",
@@ -642,7 +642,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"-s", "--status"}, Args: argSpec{Min: 1, Max: -1, Missing: []string{"one or more application names"}, NoFilters: true}, Def: Def{Title: "Application Status", ConsoleSafe: true}},
+			{Flags: []string{"-s", "--status"}, Args: argSpec{Min: 1, Max: -1, Missing: []string{"one or more application names"}, NoFilters: true}, Def: Def{NeedsEnv: true, Title: "Application Status", ConsoleSafe: true}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}-s --status{{[-]}} {{|UsageApp|}}<app>{{[-]}} [{{|UsageApp|}}<app>{{[-]}} ...]{{[-]}}",
@@ -652,8 +652,8 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--status-disable"}, Args: argSpec{Min: 1, Max: -1, Missing: []string{"one or more application names"}, NoFilters: true}, Def: Def{Title: "Disable Application", SessionLocked: true, ConsoleSafe: true, AppsChanging: true}},
-			{Flags: []string{"--status-enable"}, Args: argSpec{Min: 1, Max: -1, Missing: []string{"one or more application names"}, NoFilters: true}, Def: Def{Title: "Enable Application", SessionLocked: true, ConsoleSafe: true, AppsChanging: true}},
+			{Flags: []string{"--status-disable"}, Args: argSpec{Min: 1, Max: -1, Missing: []string{"one or more application names"}, NoFilters: true}, Def: Def{NeedsEnv: true, Title: "Disable Application", SessionLocked: true, ConsoleSafe: true, AppsChanging: true}},
+			{Flags: []string{"--status-enable"}, Args: argSpec{Min: 1, Max: -1, Missing: []string{"one or more application names"}, NoFilters: true}, Def: Def{NeedsEnv: true, Title: "Enable Application", SessionLocked: true, ConsoleSafe: true, AppsChanging: true}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}--status-disable{{[-]}} {{|UsageApp|}}<app>{{[-]}} [{{|UsageApp|}}<app>{{[-]}} ...]{{[-]}}",

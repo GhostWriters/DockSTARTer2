@@ -19,13 +19,17 @@ import (
 // them, read from the enabled apps' template files and the override file without
 // merging, interpolating or writing anything, so a command's question can list the
 // services it affects even before the first merge. Only service names, depends_on and
-// profiles are filled in. It returns nil when no app is enabled.
+// profiles are filled in. It returns nil when no app is enabled and the override file
+// defines no services.
 func previewDependencies(ctx context.Context) (*types.Project, error) {
 	conf := config.LoadAppConfig()
 	envFile := filepath.Join(conf.ComposeDir, constants.EnvFileName)
 	enabledApps, err := appenv.ListEnabledApps(conf)
-	if err != nil || len(enabledApps) == 0 {
+	if err != nil {
 		return nil, err
+	}
+	if len(enabledApps) == 0 && !appenv.OverrideHasServices(conf) {
+		return nil, nil
 	}
 	var files []string
 	for _, appName := range enabledApps {

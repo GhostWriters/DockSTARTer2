@@ -155,3 +155,32 @@ func TestListReferencedApps_OverrideServiceScopedFile(t *testing.T) {
 		t.Errorf("Expected IMMICH in referenced apps (via override reference), got: %v", apps)
 	}
 }
+
+func TestOverrideHasServices(t *testing.T) {
+	tests := []struct {
+		name    string
+		content string // "" writes no file
+		want    bool
+	}{
+		{"service", "services:\n  hello:\n    image: hello-world\n", true},
+		{"flow service", "services: {hello: {image: hello-world}}\n", true},
+		{"commented service", "services:\n  # hello:\n  #   image: hello-world\n", false},
+		{"empty services", "services: {}\n", false},
+		{"no services key", "networks:\n  default:\n", false},
+		{"invalid yaml", "services: [\n", false},
+		{"no file", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tmpDir := t.TempDir()
+			if tt.content != "" {
+				if err := os.WriteFile(filepath.Join(tmpDir, "docker-compose.override.yml"), []byte(tt.content), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := OverrideHasServices(config.AppConfig{ComposeDir: tmpDir}); got != tt.want {
+				t.Errorf("OverrideHasServices() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
