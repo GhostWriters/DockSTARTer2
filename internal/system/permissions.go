@@ -75,24 +75,36 @@ func bit(b bool) string {
 	return "0"
 }
 
-// SetPermissions mimics the bash set_permissions.sh logic exactly.
+// SetPermissions mimics the bash set_permissions.sh logic exactly, exiting
+// when the fix fails.
 func SetPermissions(ctx context.Context, path string) {
+	if err := TrySetPermissions(ctx, path); err != nil {
+		logger.FatalWithStack(ctx, []string{
+			"Failed to set ownership/permissions of folder '%s'.",
+			"Error: %v",
+		}, console.FormatFolderPath(path), err)
+	}
+}
+
+// TrySetPermissions is SetPermissions returning the fix's error instead of
+// exiting.
+func TrySetPermissions(ctx context.Context, path string) error {
 	if runtime.GOOS == "windows" {
-		return
+		return nil
 	}
 
 	if path == "" {
-		return
+		return nil
 	}
 
 	if _, err := os.Stat(path); os.IsNotExist(err) {
-		return
+		return nil
 	}
 
 	// 1. System path check
 	if isSystemPath(path) {
 		logger.Error(ctx, "Skipping permissions on '"+console.FormatFolderPath(path)+"' because it is a system path.")
-		return
+		return nil
 	}
 
 	// 2. Check current ownership/permissions first. This is a read-only walk
@@ -103,11 +115,11 @@ func SetPermissions(ctx context.Context, path string) {
 
 	puid, pgid := GetIDs()
 	if puid == 0 || pgid == 0 {
-		return
+		return nil
 	}
 	needsChown, needsChmod := checkPermissions(path, puid, pgid, true)
 	if !needsChown && !needsChmod {
-		return
+		return nil
 	}
 
 	// 3. Take Ownership and/or Set Permissions -- only whichever is needed.
@@ -125,12 +137,7 @@ func SetPermissions(ctx context.Context, path string) {
 		logger.Info(ctx, "Setting file and folder permissions in '"+console.FormatFolderPath(path)+"'")
 	}
 
-	if err := applyPermissionFix(ctx, path, puid, pgid, needsChown, needsChmod, true); err != nil {
-		logger.FatalWithStack(ctx, []string{
-			"Failed to set ownership/permissions of folder '%s'.",
-			"Error: %v",
-		}, console.FormatFolderPath(path), err)
-	}
+	return applyPermissionFix(ctx, path, puid, pgid, needsChown, needsChmod, true)
 }
 
 // TakeOwnership mimics the non-recursive chown used in some bash scripts,

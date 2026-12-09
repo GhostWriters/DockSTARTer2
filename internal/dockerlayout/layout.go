@@ -10,14 +10,18 @@ import (
 )
 
 // StyleServiceName returns a semstyle tag string for a compose service name, in
-// style when given, else App (UserApp for a service that isn't a built-in app). A
-// built-in app's name is wrapped in a hyperlink to its dockstarter.com docs page
-// (see appenv.AppURL) whatever the style. Callers must convert to ANSI with
-// semstyle.ToANSI when ready to output.
+// style when given, else UserTemplate for a service from a user template, App
+// for a bundled app and UserApp for anything else. A bundled app's name is
+// wrapped in a hyperlink to its dockstarter.com docs page (see appenv.AppURL)
+// whatever the style. Callers must convert to ANSI with semstyle.ToANSI when
+// ready to output.
 func StyleServiceName(svc string, style ...string) string {
 	url := appenv.AppURL(svc)
 	tag := "App"
-	if url == "" {
+	switch {
+	case appenv.IsUserTemplateCached(svc):
+		tag = "UserTemplate"
+	case url == "":
 		tag = "UserApp"
 	}
 	if len(style) > 0 {

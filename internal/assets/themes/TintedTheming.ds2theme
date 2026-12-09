@@ -345,6 +345,7 @@ focus_border    = "base05" # "Focus elements" borders: the focus indicators
 # Folder          = "{{|Highlight|}}"
 # App             = "{{|Highlight|}}"
 # UserApp         = "{{|Highlight|}}"
+# UserTemplate    = "{{|Highlight|}}"
 # IPAddress       = "{{|Highlight|}}"
   URL             = "{{|Highlight:::U|}}"  # = "{{[-:-:U]}}"
 # Var             = "{{|Highlight|}}"

@@ -177,3 +177,25 @@ func TestGetAppTemplateTimestamps_NotAGitRepo(t *testing.T) {
 		t.Errorf("expected zero timestamps when templates dir isn't a git checkout, got %v / %v", templateUpdated, varsUpdated)
 	}
 }
+
+// TestGetUserAppsDir checks the user apps folder follows the compose folder,
+// falling back to the config dir before the first config load.
+func TestGetUserAppsDir(t *testing.T) {
+	origConfig, origCompose := ConfigHomeOverride, GetComposeDir()
+	t.Cleanup(func() { ConfigHomeOverride = origConfig; SetComposeDir(origCompose) })
+	ConfigHomeOverride = t.TempDir()
+
+	SetComposeDir("")
+	if got, want := GetUserAppsDir(), GetLegacyUserAppsDir(); got != want {
+		t.Errorf("before config load: got %q, want %q", got, want)
+	}
+
+	compose := t.TempDir()
+	SetComposeDir(compose)
+	if got, want := GetUserAppsDir(), filepath.Join(compose, "user", "apps"); got != want {
+		t.Errorf("with compose folder: got %q, want %q", got, want)
+	}
+	if got, want := GetLegacyUserAppsDir(), filepath.Join(GetConfigDir(), "user", "apps"); got != want {
+		t.Errorf("legacy: got %q, want %q", got, want)
+	}
+}

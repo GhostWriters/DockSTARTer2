@@ -71,6 +71,7 @@ type AppColors struct {
 	UnitTestFailArrow      string
 	App                    string
 	UserApp                string
+	UserTemplate           string
 	ApplicationName        string
 	Branch                 string
 	FailingCommand         string
@@ -215,6 +216,7 @@ var Colors = AppColors{
 	UnitTestFailArrow:      "{{[-]}}{{[red]}}",
 	App:                    hueStyle(itemHue, "B"),
 	UserApp:                hueStyle(itemHue, ""),
+	UserTemplate:           hueStyle(itemHue, "BU"),
 	ApplicationName:        "{{[-]}}{{[cyan::B]}}",
 	Branch:                 "{{[-]}}{{[cyan]}}",
 	FailingCommand:         "{{[-]}}{{[red]}}",

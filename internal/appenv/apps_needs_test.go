@@ -34,6 +34,9 @@ func TestAppTemplateChangedSince(t *testing.T) {
 	paths.ConfigHomeOverride = t.TempDir()
 	paths.TemplatesDirOverride = t.TempDir()
 	defer func() { paths.ConfigHomeOverride, paths.TemplatesDirOverride = origConfig, origTemplates }()
+	origCompose := paths.GetComposeDir()
+	paths.SetComposeDir(t.TempDir())
+	t.Cleanup(func() { paths.SetComposeDir(origCompose) })
 
 	old := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	synced := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
@@ -72,6 +75,9 @@ func TestTemplateSourceChanged(t *testing.T) {
 	paths.ConfigHomeOverride = t.TempDir()
 	paths.TemplatesDirOverride = t.TempDir()
 	defer func() { paths.ConfigHomeOverride, paths.TemplatesDirOverride = origConfig, origTemplates }()
+	origCompose := paths.GetComposeDir()
+	paths.SetComposeDir(t.TempDir())
+	t.Cleanup(func() { paths.SetComposeDir(origCompose) })
 
 	old := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	markers := t.TempDir()
