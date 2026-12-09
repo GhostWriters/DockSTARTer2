@@ -487,6 +487,8 @@ func startWindowSizeForwarder(ctx context.Context, p *tea.Program, opts ProgramO
 
 // Start launches the TUI application
 func Start(ctx context.Context, startMenu string, opts ...ProgramOptions) error {
+	// A fresh install has no .env yet; set it up before any menu reads it
+	appenv.EnsureEnv(ctx, config.LoadAppConfig())
 	console.PauseSpinner()
 	var pOpts ProgramOptions
 	if len(opts) > 0 {

@@ -26,6 +26,8 @@ package commands
 // versions, so a run of nothing else skips the compose override check.
 // OwnProgram: on the command line, the command starts its own Bubble Tea program,
 // so the cli tint is released before it runs.
+// NeedsEnv: the command reads or writes .env, so on a fresh install .env is set up
+// first, as -e does.
 type Def struct {
 	Title          string
 	SessionLocked  bool
@@ -36,6 +38,7 @@ type Def struct {
 	AppsChanging   bool
 	NoComposeCheck bool
 	OwnProgram     bool
+	NeedsEnv       bool
 }
 
 // Registry maps CLI flag strings to their definitions, built from commandTable.

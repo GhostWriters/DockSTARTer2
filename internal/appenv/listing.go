@@ -248,6 +248,22 @@ func ListReferencedApps(ctx context.Context, conf config.AppConfig) ([]string, e
 	return result, nil
 }
 
+// OverrideHasServices reports whether docker-compose.override.yml defines at
+// least one service. A missing or unreadable file has none.
+func OverrideHasServices(conf config.AppConfig) bool {
+	content, err := os.ReadFile(filepath.Join(conf.ComposeDir, constants.ComposeOverrideFileName))
+	if err != nil {
+		return false
+	}
+	var override struct {
+		Services map[string]any `yaml:"services"`
+	}
+	if err := yaml.Unmarshal(content, &override); err != nil {
+		return false
+	}
+	return len(override.Services) > 0
+}
+
 // ListEnabledApps returns a sorted list of enabled applications.
 func ListEnabledApps(conf config.AppConfig) ([]string, error) {
 	envFile := filepath.Join(conf.ComposeDir, constants.EnvFileName)

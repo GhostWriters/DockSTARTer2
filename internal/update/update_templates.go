@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"github.com/go-git/go-git/v5"
@@ -13,7 +14,9 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/object"
 
 	"DockSTARTer2/internal/appenv"
+	"DockSTARTer2/internal/config"
 	"DockSTARTer2/internal/console"
+	"DockSTARTer2/internal/constants"
 	"DockSTARTer2/internal/logger"
 	"DockSTARTer2/internal/paths"
 	"DockSTARTer2/internal/system"
@@ -629,8 +632,12 @@ func ApplyTemplatesUpdate(ctx context.Context, info *TemplatesUpdateInfo, yes bo
 	// without this call, though, nothing ever re-checks after a template
 	// update, so an edited default/variable would sit unnoticed until the
 	// user happened to trigger appenv.Update() some other way (or --reset).
-	if err := appenv.Update(ctx, false, ""); err != nil {
-		logger.Warn(ctx, "Failed to update environment variable files after templates update: %v", err)
+	// Skipped before .env exists, so appenv.EnvCreate still sees a new install.
+	envFile := filepath.Join(config.LoadAppConfig().ComposeDir, constants.EnvFileName)
+	if _, err := os.Stat(envFile); err == nil {
+		if err := appenv.Update(ctx, false, ""); err != nil {
+			logger.Warn(ctx, "Failed to update environment variable files after templates update: %v", err)
+		}
 	}
 	appenv.SyncUserAppTemplateReference(ctx)
 

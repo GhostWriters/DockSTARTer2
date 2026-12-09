@@ -11,6 +11,7 @@ import (
 	"github.com/GhostWriters/semstyle"
 	"github.com/compose-spec/compose-go/v2/types"
 
+	"DockSTARTer2/internal/constants"
 	"DockSTARTer2/internal/logger"
 	"DockSTARTer2/internal/version"
 )
@@ -284,7 +285,7 @@ func applyServiceFilter(ctx context.Context, command string, deps DepsMode, word
 		return fail(fmt.Errorf("can't list the services from the app templates: %w", err))
 	}
 	if project == nil {
-		return fail(errors.New("no apps are enabled"))
+		return fail(errors.New("no apps are enabled, and " + constants.ComposeOverrideFileName + " has no services"))
 	}
 	var services, profiled []string
 	for name, svc := range project.Services {
