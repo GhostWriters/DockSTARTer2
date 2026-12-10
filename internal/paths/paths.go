@@ -508,7 +508,7 @@ func GetRemoteLockPath() string {
 }
 
 // GetActiveThemeFile returns the path to the currently-active theme file in the state directory.
-// This is the single file Load() reads at runtime; it is written by EnsureThemeExtracted.
+// EnsureThemeExtracted writes it; Load reads it only when a user or file theme's source is gone.
 func GetActiveThemeFile() string {
 	return filepath.Join(GetStateDir(), "theme.ds2theme")
 }

@@ -97,6 +97,15 @@ func activeThemeMatchesData(data []byte) bool {
 // For user: themes: compares config themes dir copy to state file, updates if different.
 // Returns the path to the active theme state file.
 func EnsureThemeExtracted(themeNameOrURI string) (string, error) {
+	stateFile, _, err := ensureThemeExtracted(themeNameOrURI)
+	return stateFile, err
+}
+
+// ensureThemeExtracted is EnsureThemeExtracted, also returning the theme's
+// content. Every DS2 process shares the state file and rewrites it when its
+// own copy of the theme differs, so the content returned is the source's,
+// never read back from the file. A failed write still returns the content.
+func ensureThemeExtracted(themeNameOrURI string) (string, []byte, error) {
 	stateFile := paths.GetActiveThemeFile()
 
 	var sourceData []byte
@@ -109,10 +118,10 @@ func EnsureThemeExtracted(themeNameOrURI string) (string, error) {
 		sourceData, err = os.ReadFile(sourcePath)
 		if err != nil {
 			// Source gone — use existing state file if available
-			if _, statErr := os.Stat(stateFile); statErr == nil {
-				return stateFile, nil
+			if data, readErr := os.ReadFile(stateFile); readErr == nil {
+				return stateFile, data, nil
 			}
-			return "", fmt.Errorf("user theme not found: %s", themeName)
+			return "", nil, fmt.Errorf("user theme not found: %s", themeName)
 		}
 	} else if strings.HasPrefix(themeNameOrURI, "file:") {
 		// File theme — absolute path stored in config
@@ -120,19 +129,19 @@ func EnsureThemeExtracted(themeNameOrURI string) (string, error) {
 		sourceData, err = os.ReadFile(sourcePath)
 		if err != nil {
 			// Source gone — use existing state file if available
-			if _, statErr := os.Stat(stateFile); statErr == nil {
-				return stateFile, nil
+			if data, readErr := os.ReadFile(stateFile); readErr == nil {
+				return stateFile, data, nil
 			}
-			return "", fmt.Errorf("theme file not found: %s", sourcePath)
+			return "", nil, fmt.Errorf("theme file not found: %s", sourcePath)
 		}
 	} else {
 		// Named embedded theme — source is in the binary
 		if EmbeddedThemeReader == nil {
-			return "", fmt.Errorf("embedded theme reader not initialised")
+			return "", nil, fmt.Errorf("embedded theme reader not initialised")
 		}
 		sourceData, err = EmbeddedThemeReader(themeNameOrURI)
 		if err != nil {
-			return "", fmt.Errorf("theme not found: %s", themeNameOrURI)
+			return "", nil, fmt.Errorf("theme not found: %s", themeNameOrURI)
 		}
 	}
 	// Write to state file if missing or content differs
@@ -155,11 +164,32 @@ func EnsureThemeExtracted(themeNameOrURI string) (string, error) {
 				}, paths.GetStateDir())
 			}
 		}
-		if err := os.WriteFile(stateFile, sourceData, 0644); err != nil {
-			return "", fmt.Errorf("failed to write active theme: %w", err)
+		if err := writeFileAtomic(stateFile, sourceData, 0644); err != nil {
+			return "", sourceData, fmt.Errorf("failed to write active theme: %w", err)
 		}
 	}
-	return stateFile, nil
+	return stateFile, sourceData, nil
+}
+
+// writeFileAtomic writes data to a temporary file beside name and renames it
+// into place, so a reader in another process never sees it half written.
+func writeFileAtomic(name string, data []byte, perm os.FileMode) error {
+	tmp, err := os.CreateTemp(filepath.Dir(name), "."+filepath.Base(name)+".*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmp.Name(), perm); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), name)
 }
 
 // Load theme by name or URI. Returns theme-defined defaults if found.
@@ -178,17 +208,15 @@ func Load(themeNameOrURI string, prefix string) (*ThemeDefaults, error) {
 	var data []byte
 
 	if prefix == "" {
-		// Active theme load — update state file, then read from it
+		// Active theme load — update the state file, parsing the theme's own
+		// content rather than the shared file another process may be rewriting
 		Current.Name = ThemeDisplayName(themeNameOrURI)
-		statePath, err := EnsureThemeExtracted(themeNameOrURI)
-		if err != nil {
+		var err error
+		_, data, err = ensureThemeExtracted(themeNameOrURI)
+		if err != nil && data == nil {
 			if themeNameOrURI != "DockSTARTer" {
 				return Load("DockSTARTer", prefix)
 			}
-			return nil, err
-		}
-		data, err = os.ReadFile(statePath)
-		if err != nil {
 			return nil, err
 		}
 	} else {
