@@ -346,4 +346,4 @@ TagFocusedDisabled = "{{|TagFocused|}}"
   panel_title_align    = "center"      # = "center"
 # tab_layout           = "sidebyside"
   line_number_brackets = true          # = true
-  logo                 = "theme"       # = "original"
+  logo                 = "theme"       # = "theme"

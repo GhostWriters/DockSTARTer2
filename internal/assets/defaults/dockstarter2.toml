@@ -34,7 +34,7 @@ radio_brackets       = "always"    # "never", "selected", or "always" -- the foc
 menu_brackets        = true        # wrap the focused menu item's tag in [brackets]
 line_number_brackets = true        # wrap the focused line's number in [brackets] in the env editor
 tab_layout           = "sidebyside" # "maximized", "sidebyside", or "stacked" -- default view when the tabbed vars editor has 2 tabs open
-logo                 = "original"  # "text", "original", "autocolor", or "theme" -- the application name in the status bar, when the terminal shows images
+logo                 = "theme"     # "text", "original", "autocolor", or "theme" -- the application name in the status bar, when the terminal shows images
 
 # ansi_palette: optional overrides for the 16 standard ANSI colors (plus 8
 # base24 extras with no ANSI slot). Empty means no override -- colors render
@@ -163,7 +163,7 @@ radio_brackets       = "always"    # "never", "selected", or "always" -- the foc
 menu_brackets        = true        # wrap the focused menu item's tag in [brackets]
 line_number_brackets = true        # wrap the focused line's number in [brackets] in the env editor
 tab_layout           = "sidebyside" # "maximized", "sidebyside", or "stacked" -- default view when the tabbed vars editor has 2 tabs open
-logo                 = "original"  # "text", "original", "autocolor", or "theme" -- the application name in the status bar, when the terminal shows images
+logo                 = "theme"     # "text", "original", "autocolor", or "theme" -- the application name in the status bar, when the terminal shows images
 
 [appearance.ssh.ansi_palette.menu]
 tint_enabled = true
@@ -278,7 +278,7 @@ radio_brackets       = "always"    # "never", "selected", or "always" -- the foc
 menu_brackets        = true        # wrap the focused menu item's tag in [brackets]
 line_number_brackets = true        # wrap the focused line's number in [brackets] in the env editor
 tab_layout           = "sidebyside" # "maximized", "sidebyside", or "stacked" -- default view when the tabbed vars editor has 2 tabs open
-logo                 = "original"  # "text", "original", "autocolor", or "theme" -- the application name in the status bar, when the terminal shows images
+logo                 = "theme"     # "text", "original", "autocolor", or "theme" -- the application name in the status bar, when the terminal shows images
 
 [appearance.web.ansi_palette.menu]
 tint_enabled = true
