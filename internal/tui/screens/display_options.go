@@ -1218,15 +1218,22 @@ func (s *DisplayOptionsScreen) showLogoDropdown() tea.Cmd {
 		}
 		descs := map[string]string{
 			"text":      "The application name as text",
-			"original":  "The logo's own colours, outlined when the bar clashes",
-			"autocolor": "The logo's colours, made lighter or darker to stand out",
-			"theme":     "The logo in the theme's own logo colours, or autocolor without them",
+			"original":  "The logo's own colors, outlined when the bar clashes",
+			"autocolor": "The logo's colors, made lighter or darker to stand out",
+			"theme":     "Logo colors defined by the theme",
+		}
+		helps := map[string]string{
+			"theme": "Logo colors defined by the theme; autocolor when the theme defines none",
 		}
 		apply := func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).Logo = v }
 		var items []displayengine.MenuItem
 		var applyFuncs []tea.Cmd
 		for _, mode := range logoModes {
-			items = append(items, displayengine.MenuItem{Tag: logoDesc(mode), Desc: descs[mode], Help: descs[mode], IsRadioButton: true, Selectable: true, Checked: current == mode})
+			help := descs[mode]
+			if h, ok := helps[mode]; ok {
+				help = h
+			}
+			items = append(items, displayengine.MenuItem{Tag: logoDesc(mode), Desc: descs[mode], Help: help, IsRadioButton: true, Selectable: true, Checked: current == mode})
 			applyFuncs = append(applyFuncs, s.titleAlignAction(apply, mode))
 		}
 		menu := displayengine.NewMenuModel("logo", "Logo", "Select mode", items)
