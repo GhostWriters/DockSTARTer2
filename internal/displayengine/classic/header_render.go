@@ -63,6 +63,8 @@ type HeaderModel struct {
 	started      time.Time
 	spinnerFrame int
 	lastSpinner  time.Time
+
+	logo headerLogo
 }
 
 // pendingTimeout is how long a started item waits for its dialog to be
@@ -223,6 +225,8 @@ func (m *HeaderModel) View() tea.View {
 func (m *HeaderModel) ViewString() string {
 	styles := GetStyles()
 
+	// A window narrower than the logo shows the name as text.
+	m.logo.shown = m.logo.cols > 0 && m.logo.cols <= m.width
 	left := m.renderLeft()
 	center := m.renderCenter()
 	appVer, tmplVer := m.renderVersions()
@@ -237,6 +241,7 @@ func (m *HeaderModel) ViewString() string {
 	if centerX < 0 {
 		centerX = 0
 	}
+	m.logo.x, m.logo.y = centerX, 0
 
 	// 1. Single Line Layout: [Left] [Center] [App] [Tmpl]
 	// Requirements:
@@ -280,6 +285,7 @@ func (m *HeaderModel) ViewString() string {
 	}
 
 	// Fallback: Total Stacked Layout
+	m.logo.x, m.logo.y = 0, 1
 	line1 := left
 	if WidthWithoutZones(line1) < m.width {
 		line1 += strutil.Repeat(" ", m.width-WidthWithoutZones(line1))
@@ -367,7 +373,11 @@ func (m HeaderModel) renderCenter() string {
 	// The title is always a hyperlink to the project site, regardless of ConnType --
 	// unlike Web Display Settings (moved to the hostname), this has no DS2-internal
 	// action of its own to focus/highlight, so it's just styled+linked text.
-	centerText := "{{|StatusName::::https://dockstarter.com|}}" + version.ApplicationName + "{{[-]}}"
+	centerText := "{{|StatusName::::" + projectURL + "|}}" + version.ApplicationName + "{{[-]}}"
+	if m.logo.shown {
+		// The logo's transparent parts show the blank's background: the bar's, not the name's.
+		centerText = "{{|StatusBar::::" + projectURL + "|}}" + strutil.Repeat(" ", m.logo.cols) + "{{[-]}}"
+	}
 	return MaintainBackground(RenderThemeText(centerText, styles.HeaderBG), styles.HeaderBG)
 }
 

@@ -362,6 +362,11 @@ func (m *AppModel) viewWithTint() (v tea.View) {
 	v = tea.NewView(comp.Render())
 	v.MouseMode = tea.MouseModeCellMotion
 	v.AltScreen = true
+	if m.backdrop != nil {
+		if logo, ok := m.backdrop.HeaderLogo(); ok {
+			v.Images = append(v.Images, logo)
+		}
+	}
 
 	// Hardware cursor: ask the topmost dialog for its input cursor position.
 	// allDialogs is built above; the last entry is the topmost (frontmost) dialog.

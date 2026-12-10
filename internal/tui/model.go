@@ -461,6 +461,8 @@ func (m *AppModel) Init() tea.Cmd {
 		globalTickCmd(m.connType),
 		m.backdrop.Init(),
 		m.panel.Init(),
+		tea.RequestImageSupport,
+		tea.RequestBackgroundColor,
 	}
 	if m.activeScreen != nil {
 		cmds = append(cmds, m.activeScreen.Init())

@@ -9,8 +9,14 @@ import (
 // excludes dot-prefixed files (e.g. themes/.TEMPLATE.ds2theme) from the
 // build.
 //
-//go:embed all:defaults all:themes all:tint_themes
+//go:embed all:defaults all:themes all:tint_themes images
 var embeddedFS embed.FS
+
+// GetImage returns an embedded image file from the images folder, such as
+// "ds2-wordmark.png" (copied from the Docs repo's docs/assets).
+func GetImage(name string) ([]byte, error) {
+	return embeddedFS.ReadFile("images/" + name)
+}
 
 // GetDefaultConfig returns the content of the default dockstarter2.toml file.
 func GetDefaultConfig() ([]byte, error) {
