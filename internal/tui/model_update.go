@@ -68,6 +68,15 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
+	if support, ok := msg.(tea.ImageSupportMsg); ok {
+		m.applyImageSupport(support)
+		return m, nil
+	}
+	if bg, ok := msg.(tea.BackgroundColorMsg); ok {
+		m.applyTerminalBackground(bg)
+		return m, nil
+	}
+
 	msg = m.keyAlias(msg)
 
 	var cmds []tea.Cmd
