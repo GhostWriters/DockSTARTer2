@@ -33,6 +33,8 @@ primary = "green"  # = "white"
 ## Header bar
   StatusFields          = "{{|Screen|}}"                 # = "{{[-]}}"
   StatusName            = "{{|StatusFields:::B|}}"       # = "{{|StatusFields|}}"
+  StatusLogo            = "{{[bright-green]}}"           # = "{{[-]}}"
+  StatusLogoFill        = "{{[$secondary]}}"             # = "{{[-]}}"
 # StatusVersion         = "{{|StatusFields|}}"
 # StatusVersionBrackets = "{{|StatusFields|}}"
 # StatusVersionSpace    = "{{[-]}}"
@@ -343,3 +345,4 @@ primary = "green"  # = "white"
   panel_title_align    = "center"      # = "center"
 # tab_layout           = "sidebyside"
   line_number_brackets = true          # = true
+  logo                 = "theme"       # = "original"

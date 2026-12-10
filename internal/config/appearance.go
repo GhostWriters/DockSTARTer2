@@ -75,6 +75,7 @@ type Appearance struct {
 	MenuBrackets       bool   `toml:"menu_brackets"`        // wrap the focused menu item's tag in [brackets]
 	LineNumberBrackets bool   `toml:"line_number_brackets"` // wrap the focused line's number in [brackets] in the env editor
 	TabLayout          string `toml:"tab_layout"`           // "maximized", "sidebyside", or "stacked" -- default view when the tabbed vars editor has 2 tabs open
+	Logo               string `toml:"logo"`                 // "text", "original", "autocolor", or "theme" -- the application name in the status bar
 
 	AnsiColors AnsiColors `toml:"ansi_palette"`
 }

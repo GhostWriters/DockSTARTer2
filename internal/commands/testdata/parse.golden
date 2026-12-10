@@ -1954,6 +1954,26 @@ error at 0, command "": Invalid option %o
 error at 0, command "": Invalid option %o
 === ["--theme-list" "service:a"]
 error at 1, command "--theme-list": invalid option 'service:a'
+=== ["--theme-logo"]
+flags [] command "--theme-logo" args []
+=== ["--theme-logo" "a"]
+flags [] command "--theme-logo" args ["a"]
+=== ["--theme-logo" "a" "b"]
+flags [] command "--theme-logo" args ["a" "b"]
+=== ["--theme-logo" "a" "b" "c" "d"]
+error at 3, command "--theme-logo": invalid option 'c'
+=== ["--theme-logo" "a" "-l"]
+flags [] command "--theme-logo" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-logo" "-l"]
+flags [] command "--theme-logo" args []
+flags [] command "-l" args []
+=== ["--theme-logo=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-logo=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-logo" "service:a"]
+flags [] command "--theme-logo" args ["service:a"]
 === ["--theme-markdown-hyperlinks"]
 flags [] command "--theme-markdown-hyperlinks" args []
 === ["--theme-markdown-hyperlinks" "a"]

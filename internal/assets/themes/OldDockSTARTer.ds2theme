@@ -32,6 +32,8 @@ accent = "red"
 ## Header bar
   StatusFields          = "{{|Screen|}}"                 # = "{{[-]}}"
   StatusName            = "{{[cyan:black:-B]}}"          # = "{{|StatusFields|}}"
+  StatusLogo            = "{{[cyan]}}"                   # = "{{[-]}}"
+  StatusLogoFill        = "{{[black]}}"                  # = "{{[-]}}"
 # StatusVersion         = "{{|StatusFields|}}"
 # StatusVersionBrackets = "{{|StatusFields|}}"
 # StatusVersionSpace    = "{{[-]}}"
@@ -342,3 +344,4 @@ accent = "red"
   panel_title_align    = "center"      # = "center"
 # tab_layout           = "sidebyside"
   line_number_brackets = true          # = true
+  logo                 = "autocolor"   # = "original"

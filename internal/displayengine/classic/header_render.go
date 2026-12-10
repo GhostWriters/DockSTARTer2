@@ -226,7 +226,7 @@ func (m *HeaderModel) ViewString() string {
 	styles := GetStyles()
 
 	// A window narrower than the logo shows the name as text.
-	m.logo.shown = m.logo.cols > 0 && m.logo.cols <= m.width
+	m.logo.shown = m.logo.cols > 0 && m.logo.cols <= m.width && ActiveAppearance().Logo != LogoText
 	left := m.renderLeft()
 	center := m.renderCenter()
 	appVer, tmplVer := m.renderVersions()

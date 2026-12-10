@@ -33,6 +33,8 @@ direct_suffix   = "]}}"
 ## Header bar
   StatusFields          = "{{[$secondary:$primary:-]}}"  # = "{{[-]}}"
   StatusName            = "{{|StatusBar:::-B|}}"         # = "{{|StatusFields|}}"
+  StatusLogo            = "{{[$primary]}}"               # = "{{[-]}}"
+  StatusLogoFill        = "{{[$secondary]}}"             # = "{{[-]}}"
 # StatusVersion         = "{{|StatusFields|}}"
 # StatusVersionBrackets = "{{|StatusFields|}}"
 # StatusVersionSpace    = "{{[-]}}"
@@ -343,3 +345,4 @@ direct_suffix   = "]}}"
   panel_title_align    = "center"      # = "center"
 # tab_layout           = "sidebyside"
   line_number_brackets = true          # = true
+  logo                 = "theme"       # = "original"
