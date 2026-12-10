@@ -1220,10 +1220,10 @@ func (s *DisplayOptionsScreen) showLogoDropdown() tea.Cmd {
 			"text":      "The application name as text",
 			"original":  "The logo's own colors, outlined when the bar clashes",
 			"autocolor": "The logo's colors, made lighter or darker to stand out",
-			"theme":     "Logo colors defined by the theme",
+			"theme":     "The theme's logo colors",
 		}
 		helps := map[string]string{
-			"theme": "Logo colors defined by the theme; autocolor when the theme defines none",
+			"theme": "The theme's logo colors, or autocolor when the theme has none",
 		}
 		apply := func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).Logo = v }
 		var items []displayengine.MenuItem
