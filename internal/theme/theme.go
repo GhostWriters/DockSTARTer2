@@ -328,6 +328,7 @@ type ThemeDefaults struct {
 	SubmenuTitleAlign  *string `mapstructure:"submenu_title_align"`
 	PanelTitleAlign    *string `mapstructure:"panel_title_align"`
 	TabLayout          *string `mapstructure:"tab_layout"`
+	Logo               *string `mapstructure:"logo"`
 }
 
 // decodeThemeDefaults converts the opaque [defaults] table from a parsed theme into DS2's
@@ -469,6 +470,10 @@ func ApplyThemeDefaults(a *config.Appearance, defaults ThemeDefaults) map[string
 	if defaults.TabLayout != nil {
 		a.TabLayout = *defaults.TabLayout
 		applied["Tab Layout"] = a.TabLayout
+	}
+	if defaults.Logo != nil {
+		a.Logo = *defaults.Logo
+		applied["Logo"] = a.Logo
 	}
 	return applied
 }

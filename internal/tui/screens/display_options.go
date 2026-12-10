@@ -325,6 +325,13 @@ func (s *DisplayOptionsScreen) initMenus() {
 			SpaceAction: s.toggleLineChars(),
 		},
 		{
+			Tag:       "Logo",
+			Desc:      s.dropdownDesc(logoDesc(s.config.Appearance.Ptr(s.editType).Logo)),
+			Help:      "How the status bar shows the application name; the logo needs a terminal that shows images (Space for list)",
+			SpaceOnly: true,
+			Action:    s.showLogoDropdown(),
+		},
+		{
 			Tag:         "Shadows",
 			Desc:        "Enable drop shadows",
 			Help:        "Toggle drop shadow effect (Space to toggle)",
@@ -1183,6 +1190,63 @@ func tabLayoutDesc(v string) string {
 		return "Stacked"
 	default:
 		return "Maximized"
+	}
+}
+
+// logoModes lists the logo setting's values, in picker order.
+var logoModes = []string{"text", "original", "autocolor", "theme"}
+
+func logoDesc(v string) string {
+	switch strings.ToLower(v) {
+	case "text":
+		return "Text"
+	case "autocolor":
+		return "Autocolor"
+	case "theme":
+		return "Theme"
+	default:
+		return "Original"
+	}
+}
+
+// showLogoDropdown shows the picker for the logo setting.
+func (s *DisplayOptionsScreen) showLogoDropdown() tea.Cmd {
+	return func() tea.Msg {
+		current := strings.ToLower(s.config.Appearance.Ptr(s.editType).Logo)
+		if !slices.Contains(logoModes, current) {
+			current = "original"
+		}
+		descs := map[string]string{
+			"text":      "The application name as text",
+			"original":  "The logo's own colors, outlined when the bar clashes",
+			"autocolor": "The logo's colors, made lighter or darker to stand out",
+			"theme":     "The theme's logo colors",
+		}
+		helps := map[string]string{
+			"theme": "The theme's logo colors, or autocolor when the theme has none",
+		}
+		apply := func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).Logo = v }
+		var items []displayengine.MenuItem
+		var applyFuncs []tea.Cmd
+		for _, mode := range logoModes {
+			help := descs[mode]
+			if h, ok := helps[mode]; ok {
+				help = h
+			}
+			items = append(items, displayengine.MenuItem{Tag: logoDesc(mode), Desc: descs[mode], Help: help, IsRadioButton: true, Selectable: true, Checked: current == mode})
+			applyFuncs = append(applyFuncs, s.titleAlignAction(apply, mode))
+		}
+		menu := displayengine.NewMenuModel("logo", "Logo", "Select mode", items)
+		menu.SetSavedRadio(savedIndex(logoModes, s.savedSetting("logo"), 1))
+		menu.SetUpdateInterceptor(tui.RadioGroupInterceptor("logo"))
+		menu.SetButtons([]displayengine.ButtonDef{
+			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked mode."},
+			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
+		})
+		menu.SetDisabledEnterFallback("btn-cancel")
+		menu.AddSavedReset()
+		menu.Select(slices.Index(logoModes, current))
+		return displayengine.ShowDialogMsg{Dialog: menu}
 	}
 }
 

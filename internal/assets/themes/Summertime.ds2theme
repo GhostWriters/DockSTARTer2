@@ -37,6 +37,8 @@ accent    = "red"
 ## Header bar
   StatusFields          = "{{|StatusBar|}}"              # = "{{[-]}}"
   StatusName            = "{{|StatusFields:::B|}}"       # = "{{|StatusFields|}}"
+  StatusLogo            = "{{[$fg]}}"                    # = "{{[-]}}"
+  StatusLogoFill        = "{{[$accent]}}"                # = "{{[-]}}"
 # StatusVersion         = "{{|StatusFields|}}"
 # StatusVersionBrackets = "{{|StatusFields|}}"
 # StatusVersionSpace    = "{{[-]}}"
@@ -347,3 +349,4 @@ accent    = "red"
   panel_title_align    = "center"      # = "center"
 # tab_layout           = "sidebyside"
   line_number_brackets = true          # = true
+  logo                 = "autocolor"   # = "original"

@@ -50,8 +50,13 @@ direct_suffix   = "]}}"
 # ProgramBox = "{{[~]}}"
 
 ## Header bar
+# StatusLogo and StatusLogoFill color the status bar logo's letters and the
+# inside of its "2" when the logo setting is "theme" (foreground only);
+# unset, the letters are autocolor's and the fill a shade of them.
 # StatusFields          = "{{[-]}}"
 # StatusName            = "{{|StatusFields|}}"
+# StatusLogo            = "{{[-]}}"
+# StatusLogoFill        = "{{[-]}}"
 # StatusVersion         = "{{|StatusFields|}}"
 # StatusVersionBrackets = "{{|StatusFields|}}"
 # StatusVersionSpace    = "{{[-]}}"
@@ -362,3 +367,4 @@ direct_suffix   = "]}}"
 # panel_title_align    = "center"
 # tab_layout           = "sidebyside"
 # line_number_brackets = true
+# logo                 = "original"  # "text", "original", "autocolor", or "theme"

@@ -33,6 +33,8 @@ primary = "magenta"  # = "white"
 ## Header bar
   StatusFields          = "{{|Screen|}}"                 # = "{{[-]}}"
   StatusName            = "{{|StatusFields:::B|}}"       # = "{{|StatusFields|}}"
+  StatusLogo            = "{{[$secondary]}}"             # = "{{[-]}}"
+  StatusLogoFill        = "{{[$primary]}}"               # = "{{[-]}}"
 # StatusVersion         = "{{|StatusFields|}}"
 # StatusVersionBrackets = "{{|StatusFields|}}"
 # StatusVersionSpace    = "{{[-]}}"
@@ -348,3 +350,4 @@ TagFocusedDisabled = "{{|TagFocused|}}"
   panel_title_align    = "center"      # = "center"
 # tab_layout           = "sidebyside"
   line_number_brackets = true          # = true
+  logo                 = "theme"       # = "original"

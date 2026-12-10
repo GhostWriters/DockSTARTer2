@@ -63,6 +63,8 @@ focus_border    = "base05" # "Focus elements" borders: the focus indicators
 ## Header bar
   StatusFields          = "{{|Screen|}}"                       # = "{{[-]}}"
   StatusName            = "{{[$accent::B]}}"                   # = "{{|StatusFields|}}"
+  StatusLogo            = "{{[$accent]}}"                      # = "{{[-]}}"
+  StatusLogoFill        = "{{[$status_bg]}}"                   # = "{{[-]}}"
 # StatusVersion         = "{{|StatusFields|}}"
 # StatusVersionBrackets = "{{|StatusFields|}}"
 # StatusVersionSpace    = "{{[-]}}"
@@ -373,3 +375,4 @@ focus_border    = "base05" # "Focus elements" borders: the focus indicators
   panel_title_align    = "center"
 # tab_layout           = "sidebyside"
   line_number_brackets = true
+  logo                 = "theme"

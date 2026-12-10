@@ -417,6 +417,11 @@ Tint            = "{{|Theme|}}"
 # "{{[-]}}" (DockSTARTer's own exact authored value) keeps that
 # equivalence exact even if StatusBar's own definition ever changes.
 #
+# StatusLogo/StatusLogoFill are the logo's colours with the logo setting
+# "theme" (foreground only): the letters, whose gradient follows the colour,
+# and the inside of the "2". Unset, the letters are autocolor's and the
+# fill a shade of the letters.
+#
 # Helpline/PanelBorder are conceptually part of the same backdrop
 # grouping as StatusBar/StatusBarBorder, hence living in this section
 # despite the name. PanelBorder falls back to Helpline; Helpline itself
@@ -430,6 +435,8 @@ StatusHostname        = "{{|StatusFields|}}"
 StatusUpdateMarker    = "{{|StatusUpdate|}}"
 StatusBarFocused      = "{{|TagFocused|}}"
 StatusName            = "{{|StatusFields|}}"
+StatusLogo            = "{{[-]}}"
+StatusLogoFill        = "{{[-]}}"
 StatusFlags           = "{{[-]}}"
 StatusVersionSpace    = "{{[-]}}"
 StatusFlagsSpace      = "{{|StatusVersionSpace|}}"

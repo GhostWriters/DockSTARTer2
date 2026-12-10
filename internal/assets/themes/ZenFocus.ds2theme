@@ -35,6 +35,8 @@ accent    = "$highlight"
 ## Header bar
   StatusFields          = "{{[$secondary:$primary:-]}}"    # = "{{[-]}}"
   StatusName            = "{{|StatusBar:::-B|}}"           # = "{{|StatusFields|}}"
+  StatusLogo            = "{{[$accent]}}"                  # = "{{[-]}}"
+  StatusLogoFill        = "{{[$secondary]}}"               # = "{{[-]}}"
 # StatusVersion         = "{{|StatusFields|}}"
 # StatusVersionBrackets = "{{|StatusFields|}}"
 # StatusVersionSpace    = "{{[-]}}"
@@ -348,3 +350,4 @@ BoxTitle = "{{[$primary:$secondary]}}"
   panel_title_align    = "center"      # = "center"
 # tab_layout           = "sidebyside"
   line_number_brackets = true          # = true
+  logo                 = "autocolor"   # = "original"
