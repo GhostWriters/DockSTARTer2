@@ -35,7 +35,7 @@ bg = "$secondary"
 ## Header bar
   StatusFields          = "{{|Screen|}}"                 # = "{{[-]}}"
   StatusName            = "{{|StatusFields:::B|}}"       # = "{{|StatusFields|}}"
-  StatusLogo            = "{{[bright-yellow]}}"          # = "{{[-]}}"
+  StatusLogo            = "{{[yellow]}}"                 # = "{{[-]}}"
   StatusLogoFill        = "{{[$bg]}}"                    # = "{{[-]}}"
 # StatusVersion         = "{{|StatusFields|}}"
 # StatusVersionBrackets = "{{|StatusFields|}}"

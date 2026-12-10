@@ -33,7 +33,7 @@ primary = "green"  # = "white"
 ## Header bar
   StatusFields          = "{{|Screen|}}"                 # = "{{[-]}}"
   StatusName            = "{{|StatusFields:::B|}}"       # = "{{|StatusFields|}}"
-  StatusLogo            = "{{[bright-green]}}"           # = "{{[-]}}"
+  StatusLogo            = "{{[green]}}"                  # = "{{[-]}}"
   StatusLogoFill        = "{{[$secondary]}}"             # = "{{[-]}}"
 # StatusVersion         = "{{|StatusFields|}}"
 # StatusVersionBrackets = "{{|StatusFields|}}"
