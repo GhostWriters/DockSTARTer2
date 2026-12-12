@@ -20,7 +20,7 @@ require (
 	github.com/charmbracelet/ultraviolet v0.0.0-20261204153200-39a299002c94
 	github.com/charmbracelet/x/ansi v0.12.0
 	github.com/charmbracelet/x/input v0.3.7
-	github.com/compose-spec/compose-go/v2 v2.17.0
+	github.com/compose-spec/compose-go/v2 v2.18.0
 	github.com/containerd/errdefs v1.0.0
 	github.com/creativeprojects/go-selfupdate v1.7.1
 	github.com/distribution/reference v0.6.0
