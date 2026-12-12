@@ -35,7 +35,7 @@ require (
 	github.com/mattn/go-runewidth v0.0.32
 	github.com/moby/docker-image-spec v1.3.1
 	github.com/moby/moby/api v1.57.1
-	github.com/moby/moby/client v0.6.3
+	github.com/moby/moby/client v0.6.4
 	github.com/opencontainers/image-spec v1.1.1
 	github.com/pelletier/go-toml/v2 v2.4.3
 	github.com/rivo/uniseg v0.4.8-0.20261110175422-3a370411ca06
