@@ -409,16 +409,27 @@ func (m *MenuModel) MinHeight() int {
 // renderBorderWithTitle draws content in this menu's titled box at
 // contentWidth. A title too wide for that would grow the box past it, over
 // whatever sits beside it: the title controls' labels are shortened, the
-// widest first and a step at a time (see titleControlStep), until it fits.
+// widest first and a step at a time (see titleControlStep), until it fits,
+// and then a section's title itself is cut short.
 func (m *MenuModel) renderBorderWithTitle(content string, contentWidth int, targetHeight int, focused bool, rounded bool, titleTag string) string {
 	m.titleControlStep = nil
+	m.cutTitle = false
 	out := m.renderTitledBox(content, contentWidth, targetHeight, focused, rounded, titleTag)
-	if len(m.titleControls) == 0 {
+	tooWide := func() bool { return boxTopWidth(out) > contentWidth+GetLayout().BorderWidth() }
+	defer func() { m.cutTitle = false }()
+	cut := func() string {
+		if m.subMenuMode && tooWide() {
+			m.cutTitle = true
+			out = m.renderTitledBox(content, contentWidth, targetHeight, focused, rounded, titleTag)
+		}
 		return out
+	}
+	if len(m.titleControls) == 0 {
+		return cut()
 	}
 	m.titleControlStep = make([]int, len(m.titleControls))
 	ctx := GetActiveContext()
-	for boxTopWidth(out) > contentWidth+GetLayout().BorderWidth() {
+	for tooWide() {
 		widest, widestW := -1, 0
 		for i, c := range m.titleControls {
 			if nextTitleControlStep(c, m.titleControlStep[i]) < 0 {
@@ -434,7 +445,7 @@ func (m *MenuModel) renderBorderWithTitle(content string, contentWidth int, targ
 		m.titleControlStep[widest] = nextTitleControlStep(m.titleControls[widest], m.titleControlStep[widest])
 		out = m.renderTitledBox(content, contentWidth, targetHeight, focused, rounded, titleTag)
 	}
-	return out
+	return cut()
 }
 
 // nextTitleControlStep returns the shortening step after step for c, or -1
@@ -500,6 +511,7 @@ func (m *MenuModel) renderTitledBox(content string, contentWidth int, targetHeig
 	tbs := m.State()
 	tbs.Show = m.title != "" && (!m.subMenuMode || m.submenuWidgets)
 	tbs.Changed = m.titleChanged != nil && m.titleChanged()
+	tbs.FixedWidth = m.cutTitle
 	if m.titleSpinnerIndicator != nil {
 		tbs.SpinnerIndicator, tbs.SpinnerIndicatorRight = m.titleSpinnerIndicator()
 	} else if m.loadingText != "" {

@@ -533,6 +533,25 @@ func (m *HeaderModel) SetLogo(art *LogoArt, cols int) {
 	m.logo.art, m.logo.cols = art, cols
 }
 
+// Pictures returns the header's logo, its width in cells, and the settings
+// icon, each nil when the terminal draws it as text.
+func (m *HeaderModel) Pictures() (logo *LogoArt, logoCols int, icon *LogoArt) {
+	return m.logo.art, m.logo.cols, m.icon
+}
+
+// TerminalBackground returns the terminal's own background, or nil when
+// unknown.
+func (m *HeaderModel) TerminalBackground() color.Color {
+	return m.logo.termBG
+}
+
+// LogoPicture returns art as a status bar of colour bg shows it in logo
+// mode; letters and fill are the theme's StatusLogo colours, used by
+// LogoTheme, nil when unset.
+func LogoPicture(art *LogoArt, mode string, bg, letters, fill color.Color) (image.Image, string) {
+	return art.forMode(mode, bg, letters, fill)
+}
+
 // SetTerminalBackground records the terminal's own background, which shows
 // behind the logo when the theme leaves the status bar's background unset.
 func (m *HeaderModel) SetTerminalBackground(c color.Color) {

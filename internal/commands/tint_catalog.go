@@ -30,6 +30,22 @@ func (e TintEntry) RefFor(system string) string {
 	return e.Source + ":" + e.system(system) + "-" + e.Slug
 }
 
+// TintRefSlug returns the scheme name a reference selects, as the Tint list
+// shows it: "alien-blood" for "repo:base24-alien-blood". Any other form
+// comes back as it is.
+func TintRefSlug(ref string) string {
+	_, rest, ok := strings.Cut(ref, ":")
+	if !ok {
+		return ref
+	}
+	for _, system := range []string{"base16-", "base24-"} {
+		if slug, found := strings.CutPrefix(rest, system); found {
+			return slug
+		}
+	}
+	return ref
+}
+
 // Selects reports whether ref selects one of e's files, whichever system.
 func (e TintEntry) Selects(ref string) bool {
 	return e.HasBase24 && ref == e.Source+":base24-"+e.Slug || e.HasBase16 && ref == e.Source+":base16-"+e.Slug

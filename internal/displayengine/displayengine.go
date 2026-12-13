@@ -88,6 +88,8 @@ const (
 	IDHeaderFlags             = classic.IDHeaderFlags
 	IDHeaderWebDisplay        = classic.IDHeaderWebDisplay
 	IDHeaderSettings          = classic.IDHeaderSettings
+	LogoText                  = classic.LogoText
+	SettingsIconWidth         = classic.SettingsIconWidth
 	IDInsOvr                  = classic.IDInsOvr
 	IDPanelResizeUp           = classic.IDPanelResizeUp
 	IDPanelResizeDn           = classic.IDPanelResizeDn
@@ -164,6 +166,7 @@ type (
 	FocusItem                  = classic.FocusItem
 	HeaderFocus                = classic.HeaderFocus
 	HeaderModel                = classic.HeaderModel
+	LogoArt                    = classic.LogoArt
 	HelpContext                = classic.HelpContext
 	HelpContextProvider        = classic.HelpContextProvider
 	HelplineModel              = classic.HelplineModel
@@ -329,6 +332,7 @@ var (
 	StyleGeneration                = classic.StyleGeneration
 	NewContextMenuModel            = classic.NewContextMenuModel
 	NewHeaderModel                 = classic.NewHeaderModel
+	LogoPicture                    = classic.LogoPicture
 	NewHelplineModel               = classic.NewHelplineModel
 	NewMenuModel                   = classic.NewMenuModel
 	NewNumberSinputSection         = classic.NewNumberSinputSection

@@ -150,6 +150,13 @@ type DisplayOptionsScreen struct {
 	previewTintKey string
 	previewTints   map[string]config.AnsiElementColors
 
+	// The status bar's pictures (see UseHeaderPictures), drawn over the
+	// preview's bar; previewAt is where the preview's content was last
+	// placed on screen, nil when it wasn't.
+	headerPics headerPictures
+	previewAt  *[2]int
+	previewBox *displayengine.MenuModel
+
 	// schemeColors caches each tint ref's own colors for the Overrides
 	// pane's rows; a ref that failed to load maps to nil.
 	schemeColors map[string]*config.AnsiElementColors

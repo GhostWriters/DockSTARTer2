@@ -53,6 +53,17 @@ type LayeredView interface {
 	Layers() []*lipgloss.Layer
 }
 
+// HeaderPictureUser is a screen that shows the status bar's pictures in a
+// mock status bar of its own, as the Appearance preview does.
+type HeaderPictureUser interface {
+	// UseHeaderPictures passes the session's status bar, the pictures'
+	// source, before the screen renders.
+	UseHeaderPictures(h *displayengine.HeaderModel)
+	// HeaderPictures returns the pictures placed on screen for the frame
+	// just rendered.
+	HeaderPictures() []tea.Image
+}
+
 // EscapeActioner is implemented by screens that have a back/cancel action.
 // The close widget [×] uses this to follow the same path as pressing Esc.
 type EscapeActioner interface {
