@@ -64,7 +64,24 @@ type HeaderModel struct {
 	spinnerFrame int
 	lastSpinner  time.Time
 
-	logo headerLogo
+	logo        headerLogo
+	icon        *LogoArt // the settings icon as a picture, or nil for its text
+	optionsOpen bool     // the Options menu the icon opened is up; the icon spins
+	dividerOn   bool     // the divider after the icon reaches the bottom border, set by ViewString
+	lowerBlank  []int    // blank columns at the left of each row below the first, set by ViewString
+}
+
+// SetOptionsOpen records whether the Options menu the icon opened is up,
+// reporting whether that changed.
+func (m *HeaderModel) SetOptionsOpen(open bool) bool {
+	if m.optionsOpen == open {
+		return false
+	}
+	m.optionsOpen = open
+	if open {
+		m.spinnerFrame = 0
+	}
+	return true
 }
 
 // pendingTimeout is how long a started item waits for its dialog to be
@@ -111,7 +128,7 @@ func (m *HeaderModel) StopProcessing() { m.processing, m.bound = HeaderFocusNone
 // AdvanceSpinner moves the processing item's spinner on a frame when its
 // interval has passed, reporting whether it did.
 func (m *HeaderModel) AdvanceSpinner(now time.Time) bool {
-	if !m.ProcessingBound() || !console.SpinnerEnabled() {
+	if !m.ProcessingBound() && !m.optionsOpen || !console.SpinnerEnabled() {
 		return false
 	}
 	fps := time.Duration(console.SpinnerSpeed()) * time.Millisecond
@@ -242,6 +259,7 @@ func (m *HeaderModel) ViewString() string {
 		centerX = 0
 	}
 	m.logo.x, m.logo.y = centerX, 0
+	m.dividerOn, m.lowerBlank = false, nil
 
 	// 1. Single Line Layout: [Left] [Center] [App] [Tmpl]
 	// Requirements:
@@ -256,6 +274,8 @@ func (m *HeaderModel) ViewString() string {
 	}
 
 	if fitsLine1 {
+		m.dividerOn = true
+		left = m.renderLeftWith(true)
 		fullLine := left + strutil.Repeat(" ", centerX-leftW) + center + strutil.Repeat(" ", m.width-(centerX+centerW)-rightW) + appVer + tmplVer
 		return MaintainBackground(fullLine, styles.HeaderBG)
 	}
@@ -268,17 +288,24 @@ func (m *HeaderModel) ViewString() string {
 	}
 
 	if fitsStage1 {
+		// The divider runs down to the bottom border past the right-aligned rows.
+		m.lowerBlank = []int{m.width - tmplW}
+		m.dividerOn = m.width-tmplW > settingsAreaWidth
+		left = m.renderLeftWith(m.dividerOn)
 		line1 := left + strutil.Repeat(" ", centerX-leftW) + center + strutil.Repeat(" ", m.width-(centerX+centerW)-appW) + appVer
-		line2 := strutil.Repeat(" ", m.width-tmplW) + tmplVer
+		line2 := m.dividerGap(m.width-tmplW) + tmplVer
 		return MaintainBackground(line1, styles.HeaderBG) + "\n" + MaintainBackground(line2, styles.HeaderBG)
 	}
 
 	// 3. Wrap Stage 2: [Left] [Center] on Line 1, [App] on Line 2, [Tmpl] on Line 3
 	if leftW+1 <= centerX {
+		m.lowerBlank = []int{m.width - appW, m.width - tmplW}
+		m.dividerOn = m.width-appW > settingsAreaWidth && m.width-tmplW > settingsAreaWidth
+		left = m.renderLeftWith(m.dividerOn)
 		line1 := left + strutil.Repeat(" ", centerX-leftW) + center
 		line1 = line1 + strutil.Repeat(" ", m.width-WidthWithoutZones(line1))
-		line2 := strutil.Repeat(" ", m.width-appW) + appVer
-		line3 := strutil.Repeat(" ", m.width-tmplW) + tmplVer
+		line2 := m.dividerGap(m.width-appW) + appVer
+		line3 := m.dividerGap(m.width-tmplW) + tmplVer
 		return MaintainBackground(line1, styles.HeaderBG) + "\n" +
 			MaintainBackground(line2, styles.HeaderBG) + "\n" +
 			MaintainBackground(line3, styles.HeaderBG)
@@ -286,6 +313,7 @@ func (m *HeaderModel) ViewString() string {
 
 	// Fallback: Total Stacked Layout
 	m.logo.x, m.logo.y = 0, 1
+	m.lowerBlank = []int{0, m.width - appW, m.width - tmplW}
 	line1 := left
 	if WidthWithoutZones(line1) < m.width {
 		line1 += strutil.Repeat(" ", m.width-WidthWithoutZones(line1))
@@ -303,7 +331,83 @@ func (m *HeaderModel) ViewString() string {
 		MaintainBackground(line4, styles.HeaderBG)
 }
 
+// SettingsIconWidth is the settings icon's width in columns, as text or picture.
+const SettingsIconWidth = 3
+
+// settingsAreaWidth is the icon with a column either side, where its spinner
+// turns while the Options menu it opened is up.
+const settingsAreaWidth = SettingsIconWidth + 2
+
+// SettingsIconText is the status bar's settings icon as theme-tagged text,
+// on the large title bar's colors so it matches the large Close icon.
+func SettingsIconText(lineCharacters bool) string {
+	glyph := settingsWidgetAscii
+	if lineCharacters {
+		glyph = settingsWidget
+	}
+	return "{{|LargeTitleArea|}}{{|IconSettingsInactive|}}[" + glyph + "]{{[-]}}"
+}
+
+// SettingsDividerChars returns the divider after the settings icon and the
+// tee where it meets the bar's bottom border, heavy while the bar has focus.
+func SettingsDividerChars(lineCharacters, focused bool) (divider, tee string) {
+	switch {
+	case lineCharacters && focused:
+		return "┃", "┻"
+	case lineCharacters:
+		return "│", "┴"
+	case focused:
+		return "H", "+"
+	default:
+		return "|", "+"
+	}
+}
+
+// SettingsDividerX returns the divider's column in the header, or -1 when it
+// can't reach the bottom border: on the stacked layout, or with a version
+// row under it.
+func (m *HeaderModel) SettingsDividerX() int {
+	m.ViewString()
+	if !m.dividerOn {
+		return -1
+	}
+	return settingsAreaWidth
+}
+
+// rowsFree returns how many rows a click area over columns x to x+w-1
+// spans: the first, and each row below it that is blank there.
+func (m *HeaderModel) rowsFree(x, w int) int {
+	rows := 1
+	for _, blank := range m.lowerBlank {
+		if x+w > blank {
+			break
+		}
+		rows++
+	}
+	return rows
+}
+
+// dividerGap returns n blank columns of a lower header row, with the divider
+// in its column when it is drawn.
+func (m *HeaderModel) dividerGap(n int) string {
+	if !m.dividerOn || n <= settingsAreaWidth {
+		return strutil.Repeat(" ", n)
+	}
+	styles := GetStyles()
+	div, _ := SettingsDividerChars(styles.LineCharacters, m.focus != HeaderFocusNone)
+	return strutil.Repeat(" ", settingsAreaWidth) +
+		StatusBarBorderStyle().Background(styles.HeaderBG.GetBackground()).Render(div) +
+		strutil.Repeat(" ", n-settingsAreaWidth-1)
+}
+
+// renderLeft returns the left part with a space after the settings icon.
 func (m HeaderModel) renderLeft() string {
+	return m.renderLeftWith(false)
+}
+
+// renderLeftWith returns the left part; divider puts the border-colored
+// divider after the settings icon instead of a space.
+func (m HeaderModel) renderLeftWith(divider bool) string {
 	styles := GetStyles()
 	isFlagsFocused := m.focus == HeaderFocusFlags
 	// Web Display Settings' click target lives on the hostname (not the title) --
@@ -319,7 +423,28 @@ func (m HeaderModel) renderLeft() string {
 		spinL, spinR = "{{|StatusFlagsBrackets|}}"+l+"{{[-]}}", "{{|StatusFlagsBrackets|}}"+r+"{{[-]}}"
 	}
 
-	// 1. Hostname, then the space before the flags
+	// 1. Settings icon and the space or divider after it; a picture is drawn
+	// over its blank (see BackdropModel.HeaderIcon)
+	icon := SettingsIconText(styles.LineCharacters)
+	if m.iconShown() {
+		icon = strutil.Repeat(" ", SettingsIconWidth)
+	}
+	if m.optionsOpen && console.SpinnerEnabled() {
+		l, r := console.TitleSpinnerFrames(m.spinnerFrame, styles.LineCharacters)
+		icon = "{{|StatusFlagsBrackets|}}" + l + "{{[-]}}" + icon + "{{|StatusFlagsBrackets|}}" + r + "{{[-]}}"
+	} else {
+		icon = " " + icon + " "
+	}
+	var iconPart string
+	if divider {
+		div, _ := SettingsDividerChars(styles.LineCharacters, m.focus != HeaderFocusNone)
+		iconPart = MaintainBackground(RenderThemeText(icon, styles.HeaderBG), styles.HeaderBG) +
+			StatusBarBorderStyle().Background(styles.HeaderBG.GetBackground()).Render(div)
+	} else {
+		iconPart = MaintainBackground(RenderThemeText(icon+" ", styles.HeaderBG), styles.HeaderBG)
+	}
+
+	// 2. Hostname, then the space before the flags
 	var leftText string
 	if isWebFocused {
 		leftText = "{{|StatusBarFocused|}}" + m.hostname + "{{[-]}}" + spinL
@@ -327,18 +452,18 @@ func (m HeaderModel) renderLeft() string {
 		leftText = "{{|StatusHostname|}}" + m.hostname + "{{[-]}}" + spinL
 	}
 
-	// 2. Start selection if focused
+	// 3. Start selection if focused
 	if isFlagsFocused {
 		leftText += "{{|StatusBarFocused|}}"
 	}
 
-	// 3. Open bracket for flags
+	// 4. Open bracket for flags
 	if !isFlagsFocused {
 		leftText += "{{|StatusFlagsBrackets|}}"
 	}
 	leftText += "|"
 
-	// 4. Flags content
+	// 5. Flags content
 	if len(m.flags) > 0 {
 		for i, flag := range m.flags {
 			if i > 0 {
@@ -355,17 +480,17 @@ func (m HeaderModel) renderLeft() string {
 		}
 	}
 
-	// 5. Close bracket for flags
+	// 6. Close bracket for flags
 	if !isFlagsFocused {
 		leftText += "{{[-]}}{{|StatusFlagsBrackets|}}"
 	}
 	leftText += "|"
 
-	// 6. Close selection
+	// 7. Close selection
 	leftText += "{{[-]}}" + spinR
 
 	// Translate theme tags and render with lipgloss, using header background as default
-	return MaintainBackground(RenderThemeText(leftText, styles.HeaderBG), styles.HeaderBG)
+	return iconPart + MaintainBackground(RenderThemeText(leftText, styles.HeaderBG), styles.HeaderBG)
 }
 
 func (m HeaderModel) renderCenter() string {
@@ -473,16 +598,35 @@ func (m *HeaderModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 	appW := WidthWithoutZones(appVer)
 	tmplW := WidthWithoutZones(tmplVer)
 
+	iconW := settingsAreaWidth + 1
 	hostnameW := lipgloss.Width(m.hostname)
-	flagsW := leftW - hostnameW - 1
+	flagsW := leftW - iconW - hostnameW - 1
+	m.ViewString() // sets lowerBlank, for click areas over blank rows below
+
+	regions = append(regions, HitRegion{
+		ID:     IDHeaderSettings,
+		X:      offsetX,
+		Y:      offsetY,
+		Width:  settingsAreaWidth,
+		Height: m.rowsFree(0, settingsAreaWidth),
+		ZOrder: ZHeader + 1,
+		Label:  version.ApplicationName,
+		Help: &HelpContext{
+			ScreenName: "System Menu",
+			PageTitle:  "Status",
+			PageText:   "Opens the Options menu from any screen.",
+			ItemTitle:  "System Menu",
+			ItemText:   "Click to open the Options menu; click again to go back. Right-click to go straight to one of its screens.",
+		},
+	})
 
 	if WebDisplaySettingsEnabled && m.ConnType == "web" {
 		regions = append(regions, HitRegion{
 			ID:     IDHeaderWebDisplay,
-			X:      offsetX,
+			X:      offsetX + iconW,
 			Y:      offsetY,
 			Width:  hostnameW,
-			Height: 1,
+			Height: m.rowsFree(iconW, hostnameW),
 			ZOrder: ZHeader + 1,
 			Label:  "Display Settings",
 			Help: &HelpContext{
@@ -497,10 +641,10 @@ func (m *HeaderModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 
 	regions = append(regions, HitRegion{
 		ID:     IDHeaderFlags,
-		X:      offsetX + hostnameW + 1,
+		X:      offsetX + iconW + hostnameW + 1,
 		Y:      offsetY,
 		Width:  flagsW,
-		Height: 1,
+		Height: m.rowsFree(iconW+hostnameW+1, flagsW),
 		ZOrder: ZHeader + 1,
 		Label:  "Global Flags",
 		Help: &HelpContext{

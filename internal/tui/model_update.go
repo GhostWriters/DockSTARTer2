@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"slices"
+
 	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 
@@ -21,8 +23,27 @@ func (m *AppModel) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	ActivateSessionRenderContext(m.connType, m.colorProfile, func() {
 		defer displayengine.SetKeyTracker(&m.keys)()
 		model, cmd = m.updateWithTint(msg)
+		m.syncOptionsSpinner()
 	})
 	return model, cmd
+}
+
+// syncOptionsSpinner spins the status bar icon while the Options menu it
+// opened, or a screen reached from it, is showing, and forgets that menu once
+// it has closed.
+func (m *AppModel) syncOptionsSpinner() {
+	if m.iconOptions == nil || m.backdrop == nil || m.backdrop.Header == nil {
+		return
+	}
+	open := m.activeScreen == m.iconOptions || (m.iconOptionsShown && slices.Contains(m.screenStack, m.iconOptions))
+	if m.activeScreen == m.iconOptions {
+		m.iconOptionsShown = true
+	} else if m.iconOptionsShown && !open {
+		m.iconOptions, m.iconOptionsShown = nil, false
+	}
+	if m.backdrop.Header.SetOptionsOpen(open) {
+		m.backdrop.InvalidateBackdropCache()
+	}
 }
 
 func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -45,6 +66,14 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.graphicsSupported = true
 		}
 		return m, nil
+	}
+
+	// Input with no dialog up means a Back the icon asked for was cancelled.
+	if m.iconUnwind != nil && m.dialog == nil {
+		switch msg.(type) {
+		case tea.KeyPressMsg, tea.MouseClickMsg:
+			m.iconUnwind = nil
+		}
 	}
 
 	// View asks for key event types so held keys can be told from presses. A
@@ -375,6 +404,30 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		// Fall through to common update logic (backdrop and activeScreen)
 
+	case openFromIconMsg:
+		m.iconOptions, m.iconOptionsShown = msg.Screen, false
+		return m, func() tea.Msg { return NavigateMsg{Screen: msg.Screen} }
+
+	case ShowOptionsMsg:
+		if s, ok := m.activeScreen.(interface{ ID() string }); ok && s.ID() == OptionsScreenID {
+			return m, func() tea.Msg { return NavigateBackMsg{} }
+		}
+		// From a screen the icon's Options led to, the icon goes Back as Esc
+		// does, prompting about unsaved changes, then on out past Options.
+		if m.iconOptions != nil && (m.activeScreen == m.iconOptions || slices.Contains(m.screenStack, m.iconOptions)) {
+			m.iconUnwind = m.activeScreen
+			if ea, ok := m.activeScreen.(EscapeActioner); ok {
+				return m, ea.EscapeAction()
+			}
+			return m, func() tea.Msg { return NavigateBackMsg{} }
+		}
+		if optionsFromIcon != nil {
+			s := optionsFromIcon(m.connType)
+			m.iconOptions, m.iconOptionsShown = s, false
+			return m, func() tea.Msg { return NavigateMsg{Screen: s} }
+		}
+		return m, nil
+
 	case ShowGlobalFlagsMsg:
 		// If the flags dialog is already open, close it (toggle behaviour);
 		// nothing opens, so the flags' spinner doesn't start.
@@ -543,6 +596,9 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, logger.BatchRecoverTUI(m.ctx, cmds...)
 
 	case NavigateBackMsg:
+		if m.iconUnwind != nil && m.activeScreen == m.iconUnwind {
+			m.iconUnwind, m.iconUnwinding = nil, true
+		}
 		if m.activeScreen != nil && m.activeScreen.IsDestructive() {
 			// Check if the previous screen is also destructive — if so, update
 			// the lock to reflect it rather than releasing.
@@ -609,6 +665,13 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		updateRestartSafeMarker()
 		checkPendingRestart(m.ctx)
+		if m.iconUnwinding {
+			if m.iconOptions != nil && (m.activeScreen == m.iconOptions || slices.Contains(m.screenStack, m.iconOptions)) {
+				cmds = append(cmds, func() tea.Msg { return NavigateBackMsg{} })
+			} else {
+				m.iconUnwinding = false
+			}
+		}
 		if msg.Refresh && m.activeScreen != nil {
 			return m, func() tea.Msg { return RefreshAppsListMsg{} }
 		}
@@ -928,14 +991,23 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Manually trigger sizing to avoid the complexities of tea.WindowSizeMsg re-triggering
 		m.backdrop.SetSize(m.width, m.backdropHeight())
 		caW, caH := m.getContentArea()
+		// Screens under the top one restyle too, e.g. an editor left open
+		// while Options was opened from the status bar icon.
+		for i, s := range m.screenStack {
+			updated, cmd := s.Update(msg)
+			if sm, ok := updated.(ScreenModel); ok {
+				m.screenStack[i] = sm
+			}
+			cmds = append(cmds, cmd)
+		}
 		if m.activeScreen != nil {
 			m.activeScreen.SetSize(caW, caH)
 			// Forward so screens like DisplayOptionsScreen can reload preview-namespace styles
 			// that were cleared by displayengine.InitStyles → displayengine.ClearSemanticCache above.
 			_, cmd := m.activeScreen.Update(msg)
-			return m, logger.BatchRecoverTUI(m.ctx, cmd)
+			cmds = append(cmds, cmd)
 		}
-		return m, nil
+		return m, logger.BatchRecoverTUI(m.ctx, cmds...)
 
 	case QuitMsg:
 		return m, tea.Quit

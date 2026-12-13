@@ -12,4 +12,5 @@ type ContextMenuItem struct {
 	Disabled    bool              // When true, renders dimmed and is not selectable or executable
 	Action      tea.Cmd           // Executed when the item is selected; should close the dialog itself
 	SubItems    []ContextMenuItem // When non-empty, selecting opens a submenu instead of Action
+	Indent      int               // Columns Label and SubLabel are indented, for items under the one above
 }

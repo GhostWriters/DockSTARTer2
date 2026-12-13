@@ -287,10 +287,14 @@ func (s *DisplayOptionsScreen) buildPreviewContent() previewContent {
 	// Header content is width-2 (border chars occupy 1 char each side)
 	innerWidth := width - 2
 
-	// Left: Host
-	leftText := " {{|StatusHostname|}}HOST{{[-]}}"
-	leftRendered := displayengine.RenderThemeTextCtx(leftText, headerCtx)
+	// Left: settings icon and host, with a divider between them on a one-row bar
+	lineChars := s.config.Appearance.Ptr(s.editType).LineCharacters
+	divider, tee := displayengine.SettingsDividerChars(lineChars, false)
+	iconText := displayengine.RenderThemeTextCtx(" "+displayengine.SettingsIconText(lineChars)+" ", headerCtx)
+	hostText := displayengine.RenderThemeTextCtx("{{|StatusHostname|}}HOST{{[-]}}", headerCtx)
+	leftRendered := iconText + hStyle.Render(" ") + hostText
 	leftW := lipgloss.Width(displayengine.GetPlainText(leftRendered))
+	iconW := lipgloss.Width(displayengine.GetPlainText(iconText))
 
 	// Center: App Name
 	centerText := "{{|StatusName|}}" + displayengine.GetPlainText(themeName) + "{{[-]}}"
@@ -311,6 +315,7 @@ func (s *DisplayOptionsScreen) buildPreviewContent() previewContent {
 
 	var headerContent string
 	if fitsLine1 {
+		leftRendered = iconText + bStyle.Render(divider) + hostText
 		space1 := centerX - leftW
 		space2 := innerWidth - (centerX + centerW) - rightW
 		fullLine := leftRendered + strutil.Repeat(" ", space1) + centerRendered + strutil.Repeat(" ", space2) + rightRendered
@@ -329,7 +334,11 @@ func (s *DisplayOptionsScreen) buildPreviewContent() previewContent {
 	headerRow := bStyle.Render(leftChar) + headerContent + bStyle.Render(rightChar)
 
 	// Bottom border between header and content
-	bottomBorderRow := bStyle.Render(bottomLeftChar + strutil.Repeat(bottomChar, width-2) + bottomRightChar)
+	bottom := strutil.Repeat(bottomChar, width-2)
+	if fitsLine1 && iconW < width-2 {
+		bottom = strutil.Repeat(bottomChar, iconW) + tee + strutil.Repeat(bottomChar, width-3-iconW)
+	}
+	bottomBorderRow := bStyle.Render(bottomLeftChar + bottom + bottomRightChar)
 
 	// --- 2. Backdrop Content (Dialog Simulation) ---
 	var dialogBox string

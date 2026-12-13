@@ -41,6 +41,7 @@ type DisplayOptionsScreen struct {
 	overrideMenu    *displayengine.MenuModel // Overrides pane color slot list
 	panes           *displayengine.TabbedPanes
 	isRoot          bool // true when launched directly via -M appearance; hides Back button
+	noExit          bool // opened from the status bar icon's Options; no Exit button
 
 	config       config.AppConfig
 	themes       []theme.ThemeMetadata
@@ -192,12 +193,19 @@ type (
 // NewDisplayOptionsScreen creates a new consolidated display options screen.
 // isRoot suppresses the Back button when this screen is the entry point.
 func NewDisplayOptionsScreen(isRoot bool, connType string) *DisplayOptionsScreen {
+	return newDisplayOptionsScreen(isRoot, connType, false)
+}
+
+// newDisplayOptionsScreen is NewDisplayOptionsScreen; noExit leaves out the
+// Exit button, for the screen opened from the status bar icon's Options.
+func newDisplayOptionsScreen(isRoot bool, connType string, noExit bool) *DisplayOptionsScreen {
 	cfg := config.LoadAppConfig()
 	current := cfg.Appearance.ForConnType(connType).Theme // ConfigValue e.g. "DockSTARTer" or "user:MyTheme"
 	themes, _ := theme.List(current)
 
 	s := &DisplayOptionsScreen{
 		isRoot:            isRoot,
+		noExit:            noExit,
 		connType:          connType,
 		editType:          connType,
 		unlocked:          connType == "local",
@@ -241,6 +249,13 @@ func NewDisplayOptionsScreen(isRoot bool, connType string) *DisplayOptionsScreen
 	runtime.AddCleanup(s, releasePreviewTintKeys, s.previewTintKey)
 
 	s.initMenus()
+	// The theme list opens on the theme in use, not where it was left.
+	for i, it := range s.themeMenu.GetItems() {
+		if it.Checked && !it.IsSeparator {
+			s.themeMenu.Select(i)
+			break
+		}
+	}
 	s.focused = true // Default to focused initially
 	return s
 }
@@ -538,12 +553,15 @@ func (s *DisplayOptionsScreen) initMenus() {
 			{Label: "Exit", ZoneID: displayengine.IDExitButton, Action: tui.ConfirmExitAction(), Help: "Exit the application."},
 		})
 	} else {
-		outerMenu.SetButtons([]displayengine.ButtonDef{
+		buttons := []displayengine.ButtonDef{
 			{Label: "Apply", ZoneID: "btn-select", Action: applyAction, Disabled: func() bool { return !s.anyTabChanged() }, Help: "Apply and save appearance settings."},
 			{Label: "Reset", ZoneID: displayengine.IDResetButton, Action: resetAction, Disabled: func() bool { return !s.tabChanged(s.editType) }, Help: "Discard staged changes and revert to the current saved settings."},
 			{Label: "Back", ZoneID: displayengine.IDBackButton, Action: func() tea.Msg { return displayOptionsBackMsg{} }, Help: "Return to the previous screen."},
-			{Label: "Exit", ZoneID: displayengine.IDExitButton, Action: tui.ConfirmExitAction(), Help: "Exit the application."},
-		})
+		}
+		if !s.noExit {
+			buttons = append(buttons, displayengine.ButtonDef{Label: "Exit", ZoneID: displayengine.IDExitButton, Action: tui.ConfirmExitAction(), Help: "Exit the application."})
+		}
+		outerMenu.SetButtons(buttons)
 		outerMenu.SetDisabledEnterFallback(displayengine.IDBackButton)
 	}
 	outerMenu.SetTitleControls([]displayengine.TitleControl{

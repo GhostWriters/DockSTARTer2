@@ -695,6 +695,20 @@ type EditorFactory func(appName string, onClose tea.Cmd, showBack bool, connType
 // editorFactory is registered by the screens package to avoid a circular import.
 var editorFactory EditorFactory
 
+// optionsFromIcon creates the Options menu the status bar icon opens, and
+// optionsIconItems its items for the icon's right-click menu.
+var (
+	optionsFromIcon  func(connType string) ScreenModel
+	optionsIconItems func(connType string) []displayengine.MenuItem
+)
+
+// RegisterOptionsFromIcon stores the factories for the Options menu the
+// status bar icon opens and for its items. Called from screens/init.go
+// during package initialization.
+func RegisterOptionsFromIcon(menu func(connType string) ScreenModel, items func(connType string) []displayengine.MenuItem) {
+	optionsFromIcon, optionsIconItems = menu, items
+}
+
 // RegisterEditorFactory stores the factory function for use by StartEditor.
 // Called from screens/init.go during package initialization.
 func RegisterEditorFactory(f EditorFactory) {

@@ -65,15 +65,35 @@ type LogoArt struct {
 // outline is added at screen size, so shrinking the picture can't blend it
 // into the letters.
 func NewLogoArt(img image.Image, cellW, cellH int) *LogoArt {
+	return newLogoArt(img, cellW, cellH, 0)
+}
+
+// NewIconArt is NewLogoArt for a picture exactly cols cells wide, centred,
+// and shrunk when it is wider.
+func NewIconArt(img image.Image, cellW, cellH, cols int) *LogoArt {
+	return newLogoArt(img, cellW, cellH, cols)
+}
+
+// newLogoArt prepares img as NewLogoArt does, fixedCols cells wide when not 0.
+func newLogoArt(img image.Image, cellW, cellH, fixedCols int) *LogoArt {
 	if cellW < 2 || cellH < 6 {
 		cellW, cellH = 10, 20
 	}
 	pad := max(1, cellH/40)
+	// A margin above and below keeps the picture inside its row.
+	vpad := max(pad, cellH/8)
 	src := img.Bounds()
-	h := cellH - 2*pad
+	h := cellH - 2*vpad
 	w := (src.Dx()*h + src.Dy()/2) / src.Dy()
 	// Whole cells wide, so the terminal doesn't scale the picture.
 	cols := (w + 2*pad + cellW - 1) / cellW
+	if fixedCols > 0 {
+		cols = fixedCols
+		if maxW := cols*cellW - 2*pad; w > maxW {
+			h = (h*maxW + w/2) / w
+			w = maxW
+		}
+	}
 
 	a := &LogoArt{
 		base:     image.NewNRGBA(image.Rect(0, 0, cols*cellW, cellH)),
@@ -82,7 +102,8 @@ func NewLogoArt(img image.Image, cellW, cellH int) *LogoArt {
 		recolour: map[[2]color.RGBA]*image.NRGBA{},
 	}
 	x0 := (cols*cellW - w) / 2
-	xdraw.CatmullRom.Scale(a.base, image.Rect(x0, pad, x0+w, pad+h), img, src, draw.Src, nil)
+	y0 := (cellH - h) / 2
+	xdraw.CatmullRom.Scale(a.base, image.Rect(x0, y0, x0+w, y0+h), img, src, draw.Src, nil)
 	a.letter, a.fill = logoColours(img)
 	a.cover = outlineCover(a.base, float64(pad))
 	a.fillPart = fillParts(a.base)
@@ -491,6 +512,17 @@ type headerLogo struct {
 	termBG color.Color // the terminal's own background, or nil when unknown
 }
 
+// SetIcon shows art in place of the settings icon's text, which it matches
+// in width. A nil art keeps the text.
+func (m *HeaderModel) SetIcon(art *LogoArt) {
+	m.icon = art
+}
+
+// iconShown reports whether the settings icon is a picture.
+func (m *HeaderModel) iconShown() bool {
+	return m.icon != nil && ActiveAppearance().Logo != LogoText
+}
+
 // SetLogo shows art, cols cells wide and one row tall, in place of the
 // application name. A nil art or zero cols shows the name as text.
 func (m *HeaderModel) SetLogo(art *LogoArt, cols int) {
@@ -514,20 +546,42 @@ func (m *BackdropModel) HeaderLogo() (tea.Image, bool) {
 		return tea.Image{}, false
 	}
 	l := m.Header.logo
-	styles := GetStyles()
-	// Rendered colours may be tint placeholders, filled in only once the frame is done.
-	bg := console.ResolveSessionColor(styles.StatusBar.GetBackground(), m.Header.ConnType)
-	if _, unset := bg.(lipgloss.NoColor); unset {
-		bg = l.termBG
+	bg := m.logoBackground()
+	img, key := m.logoPicture(l.art, bg)
+	// The header content starts one cell in, after the left border.
+	return tea.Image{Image: img, Key: key, X: 1 + l.x, Y: l.y, Width: l.cols, Height: 1}, true
+}
+
+// HeaderIcon returns the header's settings icon placed on screen, or false
+// when the header shows it as text. Valid after the header has rendered.
+func (m *BackdropModel) HeaderIcon() (tea.Image, bool) {
+	if m.Header == nil || !m.Header.iconShown() {
+		return tea.Image{}, false
 	}
+	img, key := m.logoPicture(m.Header.icon, m.logoBackground())
+	// After the left border and the spinner's column.
+	return tea.Image{Image: img, Key: key, X: 2, Y: 0, Width: SettingsIconWidth, Height: 1}, true
+}
+
+// logoPicture returns art in the logo mode for a status bar of colour bg.
+func (m *BackdropModel) logoPicture(art *LogoArt, bg color.Color) (image.Image, string) {
 	var letters, fill color.Color
 	mode := ActiveAppearance().Logo
 	if mode == LogoTheme {
 		letters, fill = m.themeColour("StatusLogo"), m.themeColour("StatusLogoFill")
 	}
-	img, key := l.art.forMode(mode, bg, letters, fill)
-	// The header content starts one cell in, after the left border.
-	return tea.Image{Image: img, Key: key, X: 1 + l.x, Y: l.y, Width: l.cols, Height: 1}, true
+	return art.forMode(mode, bg, letters, fill)
+}
+
+// logoBackground returns the status bar's colour behind the pictures, or the
+// terminal's own when the theme leaves it unset.
+func (m *BackdropModel) logoBackground() color.Color {
+	// Rendered colours may be tint placeholders, filled in only once the frame is done.
+	bg := console.ResolveSessionColor(GetStyles().StatusBar.GetBackground(), m.Header.ConnType)
+	if _, unset := bg.(lipgloss.NoColor); unset {
+		return m.Header.logo.termBG
+	}
+	return bg
 }
 
 // themeColour returns the foreground colour of the theme tag, resolved for

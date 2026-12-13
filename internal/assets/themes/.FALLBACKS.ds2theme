@@ -263,7 +263,8 @@ ItemListDeprecatedFocused   = "{{|ItemListUserDefinedFocused|}}"
 ## Icons
 # For every title-bar/pane-layout widget with its own optional
 # Icon<Name><State>/LargeIcon<Name><State> tag family -- Help/Refresh/Exit,
-# ResizeUp/ResizeDn (panel resize widgets), and Maximize/SideBySide/
+# ResizeUp/ResizeDn (panel resize widgets), Settings (the status bar
+# icon; small only, falling back to LargeIconExit), and Maximize/SideBySide/
 # Stacked (the tabbed vars editor's pane layout widgets) -- its Inactive/
 # Focused/Pressed and LargeIcon* fallback rules: IconWidgetFocused/
 # Pressed fall back to the generic IconFocused/IconPressed;
@@ -305,6 +306,9 @@ LargeIconExitFocused        = "{{|LargeIconFocused|}}"
 LargeIconExitPressed        = "{{|LargeIconPressed|}}"
 IconExitDisabled            = "{{|IconDisabled|}}"
 LargeIconExitDisabled       = "{{|IconExitDisabled|}}"
+IconSettingsInactive        = "{{|LargeIconExitInactive|}}"
+IconSettingsFocused         = "{{|LargeIconExitFocused|}}"
+IconSettingsPressed         = "{{|LargeIconExitPressed|}}"
 IconResizeUpInactive        = "{{[-]}}"
 IconResizeUpFocused         = "{{|IconFocused|}}"
 IconResizeUpPressed         = "{{|IconPressed|}}"

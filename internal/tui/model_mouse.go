@@ -254,7 +254,7 @@ func (m *AppModel) handleMouseMsg(msg tea.MouseMsg) (tea.Model, tea.Cmd, bool) {
 		if strings.HasPrefix(hitID, "ctxmenu.") && m.dialog != nil {
 			// Fall through to normal hit dispatch
 		} else if hit == nil || strings.HasPrefix(hitID, "ctxmenu.") || hitID == displayengine.IDStatusBar || hitID == displayengine.IDPanel || hitID == displayengine.IDPanelViewport || hitID == displayengine.IDPanelToggle || hitID == displayengine.IDPanelResize || hitID == displayengine.IDPanelResizeUp || hitID == displayengine.IDPanelResizeDn || hitID == displayengine.IDConsoleInput ||
-			hitID == displayengine.IDAppVersion || hitID == displayengine.IDTmplVersion || hitID == displayengine.IDHeaderFlags {
+			hitID == displayengine.IDAppVersion || hitID == displayengine.IDTmplVersion || hitID == displayengine.IDHeaderFlags || hitID == displayengine.IDHeaderSettings {
 			// 2. If hitting background or a global element that doesn't usually have a context menu,
 			// show the global context menu.
 			return m, m.showGlobalContextMenu(click.X, click.Y, hit), true

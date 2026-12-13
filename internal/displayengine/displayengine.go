@@ -87,6 +87,7 @@ const (
 	IDExitButton              = classic.IDExitButton
 	IDHeaderFlags             = classic.IDHeaderFlags
 	IDHeaderWebDisplay        = classic.IDHeaderWebDisplay
+	IDHeaderSettings          = classic.IDHeaderSettings
 	IDInsOvr                  = classic.IDInsOvr
 	IDPanelResizeUp           = classic.IDPanelResizeUp
 	IDPanelResizeDn           = classic.IDPanelResizeDn
@@ -367,6 +368,8 @@ var (
 	RenderThemeTextCtx             = classic.RenderThemeTextCtx
 	RenderTitleSegmentCtx          = classic.RenderTitleSegmentCtx
 	RenderTopBorderBoxCtx          = classic.RenderTopBorderBoxCtx
+	SettingsDividerChars           = classic.SettingsDividerChars
+	SettingsIconText               = classic.SettingsIconText
 	RenderUniformBlockDialog       = classic.RenderUniformBlockDialog
 	RenderUniformBlockDialogCtx    = classic.RenderUniformBlockDialogCtx
 	RenderWithBackdrop             = classic.RenderWithBackdrop

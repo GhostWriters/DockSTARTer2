@@ -16,6 +16,17 @@ type ShowGlobalFlagsMsg struct{}
 // ShowPendingRestartMsg requests the pending restart confirmation dialog
 type ShowPendingRestartMsg struct{}
 
+// ShowOptionsMsg opens the Options menu, or goes Back out of it and any
+// screen it opened.
+type ShowOptionsMsg struct{}
+
+// openFromIconMsg opens Screen from the status bar icon's right-click menu,
+// treated like the Options menu the icon opens.
+type openFromIconMsg struct{ Screen ScreenModel }
+
+// OptionsScreenID is the Options menu screen's ID.
+const OptionsScreenID = "options_menu_outer"
+
 // headerUpdate handles header interaction messages, dispatching app-level
 // actions (navigation, updates) in response to clicks/hits on displayengine.HeaderModel's
 // rendered regions. displayengine.HeaderModel itself (rendering, hit regions, focus state)
@@ -140,6 +151,8 @@ func headerHandleHit(h *displayengine.HeaderModel, id string) (bool, tea.Cmd) {
 	case displayengine.IDHeaderWebDisplay:
 		h.SetFocus(displayengine.HeaderFocusWebDisplay)
 		return true, func() tea.Msg { return ShowWebDisplaySettingsMsg{} }
+	case displayengine.IDHeaderSettings:
+		return true, func() tea.Msg { return ShowOptionsMsg{} }
 	}
 	return false, nil
 }

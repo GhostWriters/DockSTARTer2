@@ -286,6 +286,14 @@ type AppModel struct {
 	// Screen management
 	activeScreen ScreenModel
 	screenStack  []ScreenModel
+	iconOptions  ScreenModel // the Options menu the status bar icon opened, while open
+	// iconOptionsShown: iconOptions has been navigated to, so leaving the
+	// stack means it closed.
+	iconOptionsShown bool
+	// iconUnwind is the screen the icon asked to go Back from; once it does,
+	// iconUnwinding keeps going Back until iconOptions has closed too.
+	iconUnwind    ScreenModel
+	iconUnwinding bool
 
 	// needsInit tracks screens pushed onto screenStack via
 	// NavigateMsg.PushStack that haven't been made active (and therefore

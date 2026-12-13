@@ -58,7 +58,8 @@ func (m *ContextMenuModel) ViewString() string {
 			continue
 		}
 
-		label := item.Label
+		indent := strutil.Repeat(" ", item.Indent)
+		label := indent + item.Label
 		if len(item.SubItems) > 0 {
 			label += " ▶"
 		}
@@ -78,7 +79,7 @@ func (m *ContextMenuModel) ViewString() string {
 		} else if absIdx == m.cursor {
 			lines = append(lines, MaintainBackground(selectedStyle.Render(line), selectedStyle))
 			if item.SubLabel != "" {
-				sl := item.SubLabel
+				sl := indent + item.SubLabel
 				if lipgloss.Width(sl) > m.menuW {
 					sl = TruncateRight(sl, m.menuW)
 				}
@@ -91,7 +92,7 @@ func (m *ContextMenuModel) ViewString() string {
 		} else {
 			lines = append(lines, MaintainBackground(normalStyle.Render(line), bgStyle))
 			if item.SubLabel != "" {
-				sl := item.SubLabel
+				sl := indent + item.SubLabel
 				if lipgloss.Width(sl) > m.menuW {
 					sl = TruncateRight(sl, m.menuW)
 				}

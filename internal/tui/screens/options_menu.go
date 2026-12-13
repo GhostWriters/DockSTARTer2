@@ -13,21 +13,43 @@ import (
 // as a single submenu-mode content section, matching the pattern used by
 // Main Menu and other multi-section screens.
 func NewOptionsMenuScreen(isRoot bool, connType string) tui.ScreenModel {
-	items := []displayengine.MenuItem{
+	return newOptionsMenu(isRoot, connType, false)
+}
+
+// NewOptionsMenuFromIcon creates the options menu opened from the status bar
+// icon over another screen. It and the screens it opens have no Exit, so
+// leaving goes Back through the screen underneath and its own
+// unsaved-changes prompt.
+func NewOptionsMenuFromIcon(connType string) tui.ScreenModel {
+	return newOptionsMenu(false, connType, true)
+}
+
+// optionsMenuItems is the Options menu's item list, also the status bar
+// icon's right-click menu. noExit leaves Exit off the screens they open.
+func optionsMenuItems(connType string, noExit bool) []displayengine.MenuItem {
+	return []displayengine.MenuItem{
 		{
-			Tag:    "Appearance",
-			Desc:   "Themes and Display Options",
-			Help:   "Configure color scheme, borders, and effects",
-			Action: func() tea.Msg { return tui.NavigateMsg{Screen: NewDisplayOptionsScreen(false, connType)} },
+			Tag:  "Appearance",
+			Desc: "Themes and Display Options",
+			Help: "Configure color scheme, borders, and effects",
+			Action: func() tea.Msg {
+				return tui.NavigateMsg{Screen: newDisplayOptionsScreen(false, connType, noExit)}
+			},
 		},
 		{
-			Tag:           "Server",
-			Desc:          "SSH and Web Server Settings",
-			Help:          "Configure remote access to the DS2 TUI via SSH or browser",
-			Action:        func() tea.Msg { return tui.NavigateMsg{Screen: NewServerOptionsScreen(false, connType)} },
+			Tag:  "Server",
+			Desc: "SSH and Web Server Settings",
+			Help: "Configure remote access to the DS2 TUI via SSH or browser",
+			Action: func() tea.Msg {
+				return tui.NavigateMsg{Screen: newServerOptionsScreen(false, connType, noExit)}
+			},
 			IsDestructive: true,
 		},
 	}
+}
+
+func newOptionsMenu(isRoot bool, connType string, noExit bool) tui.ScreenModel {
+	items := optionsMenuItems(connType, noExit)
 
 	list := displayengine.NewMenuModel(displayengine.IDListPanel, "", "", items)
 	// Unique key for cursor-position persistence, distinct from other
@@ -47,7 +69,7 @@ func NewOptionsMenuScreen(isRoot bool, connType string) tui.ScreenModel {
 	// convention for sections nested inside an outer sectioned dialog).
 	list.SetNoLeftMargin(true)
 
-	outer := displayengine.NewMenuModel("options_menu_outer", "Options", "", nil)
+	outer := displayengine.NewMenuModel(tui.OptionsScreenID, "Options", "", nil)
 	selectAction := func() tea.Msg {
 		item := list.SelectedItem()
 		if item.Action != nil {
@@ -57,11 +79,14 @@ func NewOptionsMenuScreen(isRoot bool, connType string) tui.ScreenModel {
 	}
 	if !isRoot {
 		outer.SetShowButtons(true)
-		outer.SetButtons([]displayengine.ButtonDef{
+		buttons := []displayengine.ButtonDef{
 			{Label: "Select", ZoneID: "btn-select", Action: selectAction, Help: "Confirm and execute the selected action."},
 			{Label: "Back", ZoneID: "btn-back", Action: navigateBack(), Help: "Return to the previous screen."},
-			{Label: "Exit", ZoneID: "btn-exit", Action: tui.ConfirmExitAction(), Help: "Exit the application."},
-		})
+		}
+		if !noExit {
+			buttons = append(buttons, displayengine.ButtonDef{Label: "Exit", ZoneID: "btn-exit", Action: tui.ConfirmExitAction(), Help: "Exit the application."})
+		}
+		outer.SetButtons(buttons)
 	}
 	outer.AddContentSection(displayengine.NewPlainTextSection("options_menu_subtitle", "Customize settings"))
 	outer.AddContentSection(list)
