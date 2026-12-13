@@ -41,6 +41,8 @@ const (
 	closeWidgetAscii        = glyphs.CloseWidgetAscii
 	refreshWidget           = glyphs.RefreshWidget
 	refreshWidgetAscii      = glyphs.RefreshWidgetAscii
+	settingsWidget          = glyphs.SettingsWidget
+	settingsWidgetAscii     = glyphs.SettingsWidgetAscii
 	resizeUpWidget          = glyphs.ResizeUpWidget
 	resizeUpWidgetAscii     = glyphs.ResizeUpWidgetAscii
 	resizeDnWidget          = glyphs.ResizeDnWidget

@@ -77,6 +77,11 @@ const (
 	RefreshWidget      = "↺" // Anticlockwise Open Circle Arrow (U+21BA)
 	RefreshWidgetAscii = "R"
 
+	// Status bar settings icon, shown in brackets left of the hostname.
+	// Not ⚙ or ☰: many fonts draw them two columns wide.
+	SettingsWidget      = "≡" // Identical To (U+2261), a menu icon
+	SettingsWidgetAscii = "*"
+
 	// Panel resize widgets
 	ResizeUpWidget      = "▲" // Black Up-Pointing Triangle (U+25B2)
 	ResizeUpWidgetAscii = "^"

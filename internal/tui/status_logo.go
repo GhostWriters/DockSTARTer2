@@ -23,6 +23,16 @@ var statusLogo = sync.OnceValues(func() (image.Image, error) {
 	return png.Decode(bytes.NewReader(data))
 })
 
+// statusIcon is the round DS2 icon shown in the status bar in place of the
+// settings icon's text, decoded once for every session.
+var statusIcon = sync.OnceValues(func() (image.Image, error) {
+	data, err := assets.GetImage("ds2-icon.png")
+	if err != nil {
+		return nil, err
+	}
+	return png.Decode(bytes.NewReader(data))
+})
+
 // applyImageSupport shows the wordmark in the status bar when the terminal
 // draws real pictures. Half-blocks give a one-row picture two pixels of
 // height, so the name stays text there.
@@ -43,6 +53,14 @@ func (m *AppModel) applyImageSupport(msg tea.ImageSupportMsg) {
 	}
 	logger.Debug(m.ctx, "Image support: %s, cell %dx%d px, status bar logo %d cells", msg.Protocol, msg.CellWidth, msg.CellHeight, cols)
 	m.backdrop.Header.SetLogo(art, cols)
+
+	var iconArt *classic.LogoArt
+	if icon, err := statusIcon(); err != nil {
+		logger.Warn(m.ctx, "Status bar icon unavailable: %v", err)
+	} else if msg.Protocol != tea.ImageProtocolHalfBlocks {
+		iconArt = classic.NewIconArt(icon, msg.CellWidth, msg.CellHeight, classic.SettingsIconWidth)
+	}
+	m.backdrop.Header.SetIcon(iconArt)
 	m.backdrop.InvalidateBackdropCache()
 }
 

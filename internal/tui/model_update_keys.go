@@ -645,13 +645,56 @@ func (m *AppModel) showContextMenuCmd() tea.Cmd {
 	return m.showGlobalContextMenu(x, y, nil)
 }
 
+// optionsIconMenuItems returns the status bar icon's right-click items:
+// Options, as a left-click opens it, then its own items indented under it,
+// opening their screens as the icon's Options would. While that Options or
+// a screen from it is up they are disabled, as the icon is.
+func (m *AppModel) optionsIconMenuItems() []displayengine.ContextMenuItem {
+	if optionsIconItems == nil {
+		return nil
+	}
+	busy := m.iconOptions != nil
+	items := []displayengine.ContextMenuItem{{
+		Label:    "Options",
+		Help:     "Open the Options menu, as clicking the icon does.",
+		Disabled: busy,
+		Action: tea.Sequence(
+			func() tea.Msg { return displayengine.CloseDialogMsg{} },
+			func() tea.Msg { return ShowOptionsMsg{} },
+		),
+	}}
+	for _, it := range optionsIconItems(m.connType) {
+		action := it.Action
+		items = append(items, displayengine.ContextMenuItem{
+			Label:    it.Tag,
+			Help:     it.Help,
+			Disabled: busy || action == nil,
+			Indent:   2,
+			Action: tea.Sequence(
+				func() tea.Msg { return displayengine.CloseDialogMsg{} },
+				func() tea.Msg {
+					msg := action()
+					if nav, ok := msg.(NavigateMsg); ok {
+						return openFromIconMsg{Screen: nav.Screen}
+					}
+					return msg
+				},
+			),
+		})
+	}
+	return append(items, displayengine.ContextMenuItem{IsSeparator: true})
+}
+
 // showGlobalContextMenu shows a context menu with global actions like Help.
 func (m *AppModel) showGlobalContextMenu(x, y int, hit *displayengine.HitRegion) tea.Cmd {
 	var items []displayengine.ContextMenuItem
 
 	header := "Main Menu"
 	if hit != nil {
-		if hit.Help != nil && hit.Help.ItemTitle != "" {
+		if hit.ID == displayengine.IDHeaderSettings {
+			// The app's name (the icon's Label), as a macOS app menu is titled.
+			header = hit.Label
+		} else if hit.Help != nil && hit.Help.ItemTitle != "" {
 			header = hit.Help.ItemTitle
 		} else if hit.Help != nil && hit.Help.ScreenName != "" {
 			header = hit.Help.ScreenName
@@ -677,6 +720,9 @@ func (m *AppModel) showGlobalContextMenu(x, y int, hit *displayengine.HitRegion)
 	// For now, global menu is primarily for Help.
 	items = append(items, displayengine.ContextMenuItem{IsHeader: true, Label: header})
 	items = append(items, displayengine.ContextMenuItem{IsSeparator: true})
+	if hit != nil && hit.ID == displayengine.IDHeaderSettings {
+		items = append(items, m.optionsIconMenuItems()...)
+	}
 	// You could add "Refresh" or "App Version" here if they are useful as menu items.
 
 	// Use the tail helper to add Clipboard and Help

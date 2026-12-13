@@ -28,7 +28,7 @@ func TestLogoArtRecolour(t *testing.T) {
 	}
 	near := func(a, b uint8) bool { return a-b < 3 || b-a < 3 }
 	// Mid-letter and mid-fill pixels of the shrunk picture.
-	const letterX, fillX, y = 31, 67, 10
+	const letterX, fillX, y = 31, 59, 10
 	tests := []struct {
 		name      string
 		target    color.RGBA
@@ -112,7 +112,7 @@ func TestLogoModes(t *testing.T) {
 			if !strings.HasSuffix(key, "-c20c020-f000000") {
 				t.Errorf("key %q, want the theme's green letters and black fill", key)
 			}
-			if f := color.NRGBAModel.Convert(img.At(67, 10)).(color.NRGBA); f != (color.NRGBA{0, 0, 0, 0xff}) {
+			if f := color.NRGBAModel.Convert(img.At(59, 10)).(color.NRGBA); f != (color.NRGBA{0, 0, 0, 0xff}) {
 				t.Errorf("fill %v, want the theme's black", f)
 			}
 		}},

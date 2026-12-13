@@ -366,6 +366,9 @@ func (m *AppModel) viewWithTint() (v tea.View) {
 		if logo, ok := m.backdrop.HeaderLogo(); ok {
 			v.Images = append(v.Images, logo)
 		}
+		if icon, ok := m.backdrop.HeaderIcon(); ok {
+			v.Images = append(v.Images, icon)
+		}
 	}
 
 	// Hardware cursor: ask the topmost dialog for its input cursor position.

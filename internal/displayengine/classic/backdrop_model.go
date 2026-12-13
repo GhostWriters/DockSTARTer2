@@ -131,6 +131,21 @@ func (m *BackdropModel) ViewString() string {
 	return m.cachedBg
 }
 
+// StatusBarBorderStyle is the status bar frame's style, StatusBarBorder with
+// the bar's own colors for anything it leaves unset.
+func StatusBarBorderStyle() lipgloss.Style {
+	styles := GetStyles()
+	borderFG := styles.StatusBarBorder.GetForeground()
+	if borderFG == (lipgloss.NoColor{}) {
+		borderFG = styles.StatusBar.GetForeground()
+	}
+	borderBG := styles.StatusBarBorder.GetBackground()
+	if borderBG == (lipgloss.NoColor{}) {
+		borderBG = styles.StatusBar.GetBackground()
+	}
+	return lipgloss.NewStyle().Foreground(borderFG).Background(borderBG)
+}
+
 // renderHeader returns the status bar Header with its borders (cached)
 func (m *BackdropModel) renderHeader() string {
 	if m.Header == nil {
@@ -149,15 +164,7 @@ func (m *BackdropModel) renderHeader() string {
 	lineChars := styles.LineCharacters
 	focused := m.Header.GetFocus() != HeaderFocusNone
 
-	borderFG := styles.StatusBarBorder.GetForeground()
-	if borderFG == (lipgloss.NoColor{}) {
-		borderFG = styles.StatusBar.GetForeground()
-	}
-	borderBG := styles.StatusBarBorder.GetBackground()
-	if borderBG == (lipgloss.NoColor{}) {
-		borderBG = styles.StatusBar.GetBackground()
-	}
-	borderStyle := lipgloss.NewStyle().Foreground(borderFG).Background(borderBG)
+	borderStyle := StatusBarBorderStyle()
 
 	var leftChar, rightChar, bottomChar, bottomLeftChar, bottomRightChar string
 	if lineChars {
@@ -196,7 +203,12 @@ func (m *BackdropModel) renderHeader() string {
 		b.WriteString(borderStyle.Render(leftChar) + styledContent + borderStyle.Render(rightChar) + "\n")
 	}
 
-	bottomBorder := borderStyle.Render(bottomLeftChar + strutil.Repeat(bottomChar, m.width-2) + bottomRightChar)
+	bottom := strutil.Repeat(bottomChar, m.width-2)
+	if x := m.Header.SettingsDividerX(); x >= 0 && x < m.width-2 {
+		_, tee := SettingsDividerChars(lineChars, focused)
+		bottom = strutil.Repeat(bottomChar, x) + tee + strutil.Repeat(bottomChar, m.width-3-x)
+	}
+	bottomBorder := borderStyle.Render(bottomLeftChar + bottom + bottomRightChar)
 	b.WriteString(bottomBorder)
 
 	m.cachedHeader = b.String()

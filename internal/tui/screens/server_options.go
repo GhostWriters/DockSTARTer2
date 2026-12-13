@@ -24,6 +24,7 @@ type ServerOptionsScreen struct {
 	outerMenu    *displayengine.MenuModel
 
 	isRoot bool
+	noExit bool // opened from the status bar icon's Options; no Exit button
 
 	config   config.AppConfig
 	connType string
@@ -49,9 +50,16 @@ type resetServerOptionsMsg struct{}
 
 // NewServerOptionsScreen creates a new server settings screen.
 func NewServerOptionsScreen(isRoot bool, connType string) *ServerOptionsScreen {
+	return newServerOptionsScreen(isRoot, connType, false)
+}
+
+// newServerOptionsScreen is NewServerOptionsScreen; noExit leaves out the
+// Exit button, for the screen opened from the status bar icon's Options.
+func newServerOptionsScreen(isRoot bool, connType string, noExit bool) *ServerOptionsScreen {
 	cfg := config.LoadAppConfig()
 	s := &ServerOptionsScreen{
 		isRoot:   isRoot,
+		noExit:   noExit,
 		config:   cfg,
 		connType: connType,
 		focused:  true,
@@ -87,7 +95,9 @@ func (s *ServerOptionsScreen) buildOuterMenu() *displayengine.MenuModel {
 		buttons = append(buttons, displayengine.ButtonDef{Label: "Back", ZoneID: displayengine.IDBackButton, Action: navigateBack(), Help: "Return to the previous screen."})
 		outer.SetDisabledEnterFallback(displayengine.IDBackButton)
 	}
-	buttons = append(buttons, displayengine.ButtonDef{Label: "Exit", ZoneID: displayengine.IDExitButton, Action: tui.ConfirmExitAction(), Help: "Exit the application."})
+	if !s.noExit {
+		buttons = append(buttons, displayengine.ButtonDef{Label: "Exit", ZoneID: displayengine.IDExitButton, Action: tui.ConfirmExitAction(), Help: "Exit the application."})
+	}
 	outer.SetButtons(buttons)
 	outer.ConfigureWidgets(displayengine.ResetIconPressing(outer, displayengine.IDResetButton, s.reset), displayengine.WidgetHelp, displayengine.WidgetClose)
 	outer.SetConnType(s.connType)

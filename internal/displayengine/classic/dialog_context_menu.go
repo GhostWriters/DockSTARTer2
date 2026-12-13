@@ -84,14 +84,14 @@ func (m *ContextMenuModel) recalculate() {
 	maxW := 0
 	for _, item := range m.items {
 		if !item.IsSeparator {
-			w := lipgloss.Width(item.Label)
+			w := item.Indent + lipgloss.Width(item.Label)
 			if len(item.SubItems) > 0 {
 				w += 2 // " ▶"
 			}
 			if w > maxW {
 				maxW = w
 			}
-			if sw := lipgloss.Width(item.SubLabel); sw > maxW {
+			if sw := item.Indent + lipgloss.Width(item.SubLabel); sw > maxW {
 				maxW = sw
 			}
 		}

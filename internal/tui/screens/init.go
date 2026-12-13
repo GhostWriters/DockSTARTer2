@@ -7,6 +7,7 @@ import (
 
 	"DockSTARTer2/internal/appenv"
 	"DockSTARTer2/internal/config"
+	"DockSTARTer2/internal/displayengine"
 	"DockSTARTer2/internal/tui"
 )
 
@@ -42,6 +43,10 @@ func init() {
 	tui.RegisterScreen("config",
 		func(isRoot bool, connType string) tui.ScreenModel { return NewConfigMenuScreen(isRoot, connType) },
 		[]string{"main"})
+
+	tui.RegisterOptionsFromIcon(NewOptionsMenuFromIcon, func(connType string) []displayengine.MenuItem {
+		return optionsMenuItems(connType, true)
+	})
 
 	tui.RegisterScreen("options",
 		func(isRoot bool, connType string) tui.ScreenModel { return NewOptionsMenuScreen(isRoot, connType) },
