@@ -171,6 +171,8 @@ github.com/dlclark/regexp2/v2 v2.8.0 h1:CekDhPLGfm+GAJmPVFIG+5dqMIQPkyHJll7Bbdne
 github.com/dlclark/regexp2/v2 v2.8.0/go.mod h1:avUrQvPaLz2DrFNHJF0taWAFFX2C1GMSSoeiqFjcBmU=
 github.com/docker/cli v29.10.1+incompatible h1:0wlyVoe0snmKYUUjJuhoR0HiSqRHQonKVcZzT7LwkVM=
 github.com/docker/cli v29.10.1+incompatible/go.mod h1:JLrzqnKDaYBop7H2jaqPtU4hHvMKP+vjCwu2uszcLI8=
+github.com/docker/cli v29.10.2+incompatible h1:7dq1q3Hf/P7cnj/mmNZrFWJr6QGeHzC98+pfZkyhpPY=
+github.com/docker/cli v29.10.2+incompatible/go.mod h1:JLrzqnKDaYBop7H2jaqPtU4hHvMKP+vjCwu2uszcLI8=
 github.com/docker/compose/v5 v5.8.1 h1:b6Y695MqWVstDjC3QWbKq2N8Gd3Au8rt5+qMao00xD8=
 github.com/docker/compose/v5 v5.8.1/go.mod h1:zv68k6hLifgdbLY6nD1grn5S9/2VsGEzZAR9VPycgTI=
 github.com/docker/distribution v2.8.3+incompatible h1:AtKxIZ36LoNK51+Z6RpzLpddBirtxJnzDrHLEKxTAYk=
