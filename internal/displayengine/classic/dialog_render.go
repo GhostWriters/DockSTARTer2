@@ -6,6 +6,7 @@ import (
 	"charm.land/lipgloss/v2"
 	semstyle "github.com/GhostWriters/semstyle/lg"
 
+	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/strutil"
 	"DockSTARTer2/internal/theme"
 )
@@ -46,6 +47,9 @@ type TitleBarState struct {
 	SpinnerIndicator      string      // When non-empty, replaces left focus indicator with this spinner frame
 	SpinnerIndicatorRight string      // When non-empty, replaces right focus indicator (defaults to SpinnerIndicator)
 	Changed               bool        // When true, the title carries the changed marker (see RenderMarkedTitleSegmentCtx)
+	// FixedWidth keeps the box its given width: a title too long for it is
+	// cut short with an ellipsis instead of widening the box.
+	FixedWidth bool
 	// RightSegments are pre-rendered controls drawn at the right end of the
 	// top border, before any widgets, each separated from the next, and from
 	// the widgets, by a stretch of the border line.
@@ -458,6 +462,37 @@ func WidthOfTitleSegment(rawTitle string, showIndicators bool, ctx StyleContext)
 	return 1 + indicatorLen + WidthWithoutZones(RenderThemeTextCtx(rawTitle, ctx)) + indicatorLen + 1
 }
 
+// titleRoom returns the widest title section a top border width wide has
+// room for beside right widgets rightWidth wide, which keep a column of
+// border before them; centered titles leave the same room on their left.
+func titleRoom(width, rightWidth int, align string) int {
+	if rightWidth == 0 {
+		return width
+	}
+	needed := rightWidth + 1
+	if align == "left" {
+		return max(width-needed, 0)
+	}
+	return max(width-(2*needed-1), 0)
+}
+
+// fitTitle returns rawTitle cut to width columns, ending in an ellipsis,
+// or as it is when it fits. A cut title drops its inner style tags.
+func fitTitle(rawTitle string, width int, ctx StyleContext) string {
+	plain := GetPlainText(RenderThemeTextCtx(rawTitle, ctx))
+	if WidthWithoutZones(plain) <= width {
+		return rawTitle
+	}
+	ellipsis := "..."
+	if ctx.LineCharacters {
+		ellipsis = "…"
+	}
+	if width <= WidthWithoutZones(ellipsis) {
+		return console.Literal(TruncateRight(plain, max(width, 0)))
+	}
+	return console.Literal(TruncateRight(plain, width-WidthWithoutZones(ellipsis)) + ellipsis)
+}
+
 // MaxRawTitleWidth returns the longest raw title text (unstyled character
 // count) that fits inside a "RAW"-titleTag RenderBorderedBoxCtx call of the
 // given contentWidth alongside the given widgets, without triggering that
@@ -631,6 +666,16 @@ func renderBorderedBoxCtxImpl(rawTitle, content string, contentWidth int, target
 		if GetPlainText(rawTitle) == "" {
 			result.WriteString(borderStyleLight.Render(strutil.Repeat(border.Top, actualWidth)))
 		} else {
+			// Small titlebar: build small-style widgets from tbsState.
+			rightWidget := strings.Join(tbsState.RightSegments, borderStyleLight.Render(border.Top))
+			if tbsState.Show {
+				if rightWidget != "" {
+					rightWidget += borderStyleLight.Render(border.Top)
+				}
+				rightWidget += BuildDialogTitleWidgets(tbsState.Focused, tbsState.ActiveWidget, tbsState.PressedWidget, tbsState.activeWidgets(), ctx)
+			}
+			rightWidgetWidth := WidthWithoutZones(rightWidget)
+
 			var renderedSegment string
 			var titleSectionLen int
 			if titleTag == "RAW" {
@@ -641,21 +686,16 @@ func renderBorderedBoxCtxImpl(rawTitle, content string, contentWidth int, target
 				if tbsState.Changed {
 					marker = changedIndicatorChar(ctx.LineCharacters)
 				}
+				decoration := WidthOfTitleSegment("", showIndicators, ctx) + 2*WidthWithoutZones(marker)
+				if tbsState.FixedWidth {
+					rawTitle = fitTitle(rawTitle, titleRoom(actualWidth, rightWidgetWidth, titleAlign)-decoration, ctx)
+				}
 				renderedSegment = RenderMarkedTitleSegmentCtx(rawTitle, marker, focused, focused, showIndicators, titleTag, ctx, tbsState.SpinnerIndicator)
 				titleSectionLen = WidthOfTitleSegment(rawTitle, showIndicators, ctx) + 2*WidthWithoutZones(marker)
 			}
 			if titleSectionLen > actualWidth {
 				actualWidth = titleSectionLen
 			}
-			// Small titlebar: build small-style widgets from tbsState.
-			rightWidget := strings.Join(tbsState.RightSegments, borderStyleLight.Render(border.Top))
-			if tbsState.Show {
-				if rightWidget != "" {
-					rightWidget += borderStyleLight.Render(border.Top)
-				}
-				rightWidget += BuildDialogTitleWidgets(tbsState.Focused, tbsState.ActiveWidget, tbsState.PressedWidget, tbsState.activeWidgets(), ctx)
-			}
-			rightWidgetWidth := WidthWithoutZones(rightWidget)
 			if rightWidget != "" {
 				needed := rightWidgetWidth + 1
 				for {

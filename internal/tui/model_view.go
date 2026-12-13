@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"image"
 	"image/color"
 	"sort"
 	"strings"
@@ -135,6 +136,11 @@ func (m *AppModel) viewWithTint() (v tea.View) {
 	// doc comment for why.
 	m.panel.SyncInputPrompt()
 
+	pictureUser, _ := m.activeScreen.(HeaderPictureUser)
+	if pictureUser != nil && m.backdrop != nil {
+		pictureUser.UseHeaderPictures(m.backdrop.Header)
+	}
+
 	// Use displayengine.Layout helpers for consistent positioning
 	layout := displayengine.GetLayout()
 	// Query the backdrop for the actual rendered chrome height (header + bottom border).
@@ -265,6 +271,7 @@ func (m *AppModel) viewWithTint() (v tea.View) {
 		allDialogs = append(allDialogs, m.dialog)
 	}
 
+	var dialogAreas []image.Rectangle // pictures draw over all text, so none go under these
 	for i, d := range allDialogs {
 		var content string
 		if vs, ok := d.(ViewStringer); ok {
@@ -300,6 +307,7 @@ func (m *AppModel) viewWithTint() (v tea.View) {
 			}
 
 			lx, ly := layout.DialogPosition(mode, fgWidth, fgHeight, m.width, targetHeight, m.config.Appearance.ForConnType(m.connType).Shadow, hasHalo, headerH)
+			dialogAreas = append(dialogAreas, dialogArea(lx, ly, fgWidth, fgHeight))
 
 			// Record the topmost dialog's position for HandleContextMenuKey
 			// (keyboard context-menu shortcut) -- a centered dialog (e.g. Main
@@ -362,12 +370,21 @@ func (m *AppModel) viewWithTint() (v tea.View) {
 	v = tea.NewView(comp.Render())
 	v.MouseMode = tea.MouseModeCellMotion
 	v.AltScreen = true
+	var pics []tea.Image
 	if m.backdrop != nil {
 		if logo, ok := m.backdrop.HeaderLogo(); ok {
-			v.Images = append(v.Images, logo)
+			pics = append(pics, logo)
 		}
 		if icon, ok := m.backdrop.HeaderIcon(); ok {
-			v.Images = append(v.Images, icon)
+			pics = append(pics, icon)
+		}
+	}
+	if pictureUser != nil {
+		pics = append(pics, pictureUser.HeaderPictures()...)
+	}
+	for _, p := range pics {
+		if !underDialog(p, dialogAreas) {
+			v.Images = append(v.Images, p)
 		}
 	}
 
@@ -475,6 +492,26 @@ func (m *AppModel) Backdrop() *displayengine.BackdropModel {
 // GetPanel returns the log panel model
 func (m AppModel) GetPanel() displayengine.PanelModel {
 	return m.panel
+}
+
+// dialogArea returns the cells a dialog at x, y, w by h cells covers,
+// with room for its shadow or halo.
+func dialogArea(x, y, w, h int) image.Rectangle {
+	layout := displayengine.GetLayout()
+	return image.Rect(
+		x-layout.HaloWidth/2, y-layout.HaloHeight/2,
+		x+w+max(displayengine.DialogShadowWidth, layout.HaloWidth/2), y+h+max(displayengine.DialogShadowHeight, layout.HaloHeight/2))
+}
+
+// underDialog reports whether any of picture p's cells is in one of areas.
+func underDialog(p tea.Image, areas []image.Rectangle) bool {
+	r := image.Rect(p.X, p.Y, p.X+p.Width, p.Y+p.Height)
+	for _, a := range areas {
+		if r.Overlaps(a) {
+			return true
+		}
+	}
+	return false
 }
 
 // compositorAddShadow adds a drop-shadow layer behind l in the compositor.

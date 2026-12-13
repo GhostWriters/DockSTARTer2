@@ -109,3 +109,23 @@ func TestCanonicalTintRefEmbedded(t *testing.T) {
 		t.Errorf("ResolveTintRefData(embedded:base24-ansi): %v", err)
 	}
 }
+
+// TestTintRefSlug checks a reference gives back the scheme name the Tint
+// list shows, for each system, and other forms come back unchanged.
+func TestTintRefSlug(t *testing.T) {
+	for ref, want := range map[string]string{
+		"repo:base24-alien-blood": "alien-blood",
+		"embedded:base16-ansi":    "ansi",
+		"user:base24-mine":        "mine",
+		"repo:other-x":            "repo:other-x",
+		"plain":                   "plain",
+	} {
+		if got := TintRefSlug(ref); got != want {
+			t.Errorf("TintRefSlug(%q) = %q, want %q", ref, got, want)
+		}
+	}
+	e := TintEntry{Source: "repo", Slug: "alien-blood", HasBase24: true}
+	if got := TintRefSlug(e.Ref()); got != e.Slug {
+		t.Errorf("TintRefSlug(Ref()) = %q, want %q", got, e.Slug)
+	}
+}

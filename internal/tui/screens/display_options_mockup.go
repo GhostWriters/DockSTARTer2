@@ -12,6 +12,7 @@ import (
 	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/displayengine"
 	"DockSTARTer2/internal/strutil"
+	"DockSTARTer2/internal/version"
 )
 
 // previewContentWidth is the fixed inner content width every piece of the
@@ -32,6 +33,8 @@ type previewContent struct {
 	showStrip     bool
 	fixedOverhead int
 	naturalHeight int
+	iconPicture   bool // the bar's settings icon is left blank for its picture
+	logoX, logoY  int  // the wordmark's blank in the preview's columns and rows, logoY -1 for none
 }
 
 // computePreviewContent renders the fake preview dialog's pieces from the
@@ -48,6 +51,9 @@ func (s *DisplayOptionsScreen) computePreviewContent() previewContent {
 		}
 	}
 	if key := s.previewContentKey(); key != s.previewCacheKey {
+		if s.previewBox != nil {
+			s.previewBox.SetTitle(s.previewTitle())
+		}
 		console.ActivateTintKey(s.previewTintKey, func() {
 			if s.previewElement() == "cli" {
 				s.previewCache = s.buildCLIPreviewContent()
@@ -156,7 +162,7 @@ func (s *DisplayOptionsScreen) buildCLIPreviewContent() previewContent {
 // theme, the shown tab's settings, the theme and tint styles (via their
 // generation), and the rendering scope and layout.
 func (s *DisplayOptionsScreen) previewContentKey() string {
-	return fmt.Sprint(s.previewTheme, s.previewElement(), s.editType, s.config.Appearance.ForConnType(s.editType),
+	return fmt.Sprint(s.previewTheme, s.previewElement(), s.editType, s.config.Appearance.ForConnType(s.editType), s.headerPics.key(),
 		displayengine.StyleGeneration(), displayengine.StylesScopeKey(), displayengine.GetLayout())
 }
 
@@ -254,8 +260,6 @@ func (s *DisplayOptionsScreen) buildPreviewContent() previewContent {
 	headerCtx := previewCtx
 	headerCtx.Dialog = hStyle // Ensure snapping back to StatusBar background
 
-	themeName := s.previewTheme
-
 	// Border style for the status bar frame (falls back to StatusBar if undefined).
 	// lipgloss v2 returns NoColor{} (never nil) for unset colors, so use type assertion
 	// to detect truly unset properties and fall back to hStyle colors.
@@ -287,17 +291,27 @@ func (s *DisplayOptionsScreen) buildPreviewContent() previewContent {
 	// Header content is width-2 (border chars occupy 1 char each side)
 	innerWidth := width - 2
 
+	// Pictures, when the terminal draws them, go over blanks (see HeaderPictures).
+	iconPicture, logoPicture := s.headerPics.shown(s.config.Appearance.Ptr(s.editType).Logo)
+
 	// Left: settings icon and host, with a divider between them on a one-row bar
 	lineChars := s.config.Appearance.Ptr(s.editType).LineCharacters
 	divider, tee := displayengine.SettingsDividerChars(lineChars, false)
-	iconText := displayengine.RenderThemeTextCtx(" "+displayengine.SettingsIconText(lineChars)+" ", headerCtx)
+	icon := displayengine.SettingsIconText(lineChars)
+	if iconPicture {
+		icon = strutil.Repeat(" ", displayengine.SettingsIconWidth)
+	}
+	iconText := displayengine.RenderThemeTextCtx(" "+icon+" ", headerCtx)
 	hostText := displayengine.RenderThemeTextCtx("{{|StatusHostname|}}HOST{{[-]}}", headerCtx)
 	leftRendered := iconText + hStyle.Render(" ") + hostText
 	leftW := lipgloss.Width(displayengine.GetPlainText(leftRendered))
 	iconW := lipgloss.Width(displayengine.GetPlainText(iconText))
 
 	// Center: App Name
-	centerText := "{{|StatusName|}}" + displayengine.GetPlainText(themeName) + "{{[-]}}"
+	centerText := "{{|StatusName|}}" + version.ApplicationName + "{{[-]}}"
+	if logoPicture {
+		centerText = strutil.Repeat(" ", s.headerPics.logoCols)
+	}
 	centerRendered := displayengine.RenderThemeTextCtx(centerText, headerCtx)
 	centerW := lipgloss.Width(displayengine.GetPlainText(centerRendered))
 
@@ -313,6 +327,9 @@ func (s *DisplayOptionsScreen) buildPreviewContent() previewContent {
 
 	fitsLine1 := leftW+1 <= centerX && centerX+centerW+1+rightW <= innerWidth
 
+	// The wordmark's blank in preview columns: the first row has the left
+	// border before it, the rows below don't.
+	logoX, logoY := 1+centerX, 0
 	var headerContent string
 	if fitsLine1 {
 		leftRendered = iconText + bStyle.Render(divider) + hostText
@@ -326,12 +343,16 @@ func (s *DisplayOptionsScreen) buildPreviewContent() previewContent {
 		line2 := strutil.Repeat(" ", innerWidth-rightW) + rightRendered
 		headerContent = hStyle.Render(line1) + "\n" + hStyle.Render(line2)
 	} else {
+		logoX, logoY = 0, 1
 		line1 := leftRendered + strutil.Repeat(" ", innerWidth-leftW)
 		line2 := centerRendered + strutil.Repeat(" ", innerWidth-centerW)
 		line3 := strutil.Repeat(" ", innerWidth-rightW) + rightRendered
 		headerContent = hStyle.Render(line1) + "\n" + hStyle.Render(line2) + "\n" + hStyle.Render(line3)
 	}
 	headerRow := bStyle.Render(leftChar) + headerContent + bStyle.Render(rightChar)
+	if !logoPicture {
+		logoY = -1
+	}
 
 	// Bottom border between header and content
 	bottom := strutil.Repeat(bottomChar, width-2)
@@ -467,6 +488,9 @@ func (s *DisplayOptionsScreen) buildPreviewContent() previewContent {
 		showStrip:     showStrip,
 		fixedOverhead: fixedOverhead,
 		naturalHeight: naturalHeight,
+		iconPicture:   iconPicture,
+		logoX:         logoX,
+		logoY:         logoY,
 	}
 }
 
@@ -525,7 +549,7 @@ func (s *DisplayOptionsScreen) menuPreviewDialog(previewCtx displayengine.StyleC
 }
 
 // buildPreviewSection builds the fake preview dialog as a submenu-mode
-// Content section (title "Preview"), for nesting inside the outer Appearance
+// Content section (titled by previewTitle), for nesting inside the outer Appearance
 // Settings dialog's own section tree instead of rendering as an independent
 // top-level dialog. Built once, like the settings sections, and reused for
 // the screen's lifetime: its ContentRenderer/SectionHeightOverride closures
@@ -563,6 +587,8 @@ func (s *DisplayOptionsScreen) buildPreviewSection() *displayengine.MenuModel {
 	// which this section reaches (see previewSectionWidth).
 	scrollSection.SetParentBorderScrollbar(&s.previewScroll, func() int { return s.previewViewport.YOffset() })
 	scrollSection.ExtraHitRegions = func(offsetX, offsetY, baseZ int) []displayengine.HitRegion {
+		// Called each frame the preview is placed: where HeaderPictures goes.
+		s.previewAt = &[2]int{offsetX, offsetY}
 		if !s.previewScroll.Info.Needed {
 			return nil
 		}
@@ -603,11 +629,12 @@ func (s *DisplayOptionsScreen) buildPreviewSection() *displayengine.MenuModel {
 		return nil, false
 	})
 
-	mockupMenu := displayengine.NewMenuModel("appearance_preview_mockup", "Preview", "", nil)
+	mockupMenu := displayengine.NewMenuModel("appearance_preview_mockup", s.previewTitle(), "", nil)
+	s.previewBox = mockupMenu
 	mockupMenu.SetButtons(nil)
 	mockupMenu.AddContentSection(scrollSection)
 
-	// Rendered as a nested submenu section (title "Preview") instead of a
+	// Rendered as a nested submenu section (see previewTitle) instead of a
 	// top-level dialog -- the caller (the row pairing this with the settings
 	// column) owns sizing, same as any other Content.
 	mockupMenu.SetSubMenuMode(true)

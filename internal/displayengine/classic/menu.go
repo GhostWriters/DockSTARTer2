@@ -241,6 +241,7 @@ type MenuModel struct {
 	// (titleControlFull..titleControlKey), set by renderBorderWithTitle so
 	// the title fits the box; hit regions use it too. Nil means all full.
 	titleControlStep []int
+	cutTitle         bool // renderBorderWithTitle's last resort: cut the title to the box (see TitleBarState.FixedWidth)
 
 	// nonFocusable excludes this section from Tab-cycled focus even though
 	// it isn't the plain-text kind (which is non-focusable by default) --
