@@ -128,7 +128,7 @@ func (m *HeaderModel) StopProcessing() { m.processing, m.bound = HeaderFocusNone
 // AdvanceSpinner moves the processing item's spinner on a frame when its
 // interval has passed, reporting whether it did.
 func (m *HeaderModel) AdvanceSpinner(now time.Time) bool {
-	if !(m.ProcessingBound() || m.optionsOpen) || !console.SpinnerEnabled() {
+	if !m.ProcessingBound() && !m.optionsOpen || !console.SpinnerEnabled() {
 		return false
 	}
 	fps := time.Duration(console.SpinnerSpeed()) * time.Millisecond
