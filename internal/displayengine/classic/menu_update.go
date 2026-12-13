@@ -253,7 +253,7 @@ func (m *MenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// Move selection and column focus for any click
 			m.list.Select(idx)
 			m.cursor = idx
-			menuSelectedIndices[m.persistKey()] = idx
+			saveMenuCursor(m.persistKey(), idx)
 			m.focusedItem = FocusList
 
 			// Handle column focus based on click region
@@ -442,7 +442,7 @@ func (m *MenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.list.CursorDown()
 			}
 			m.cursor = m.list.Index()
-			menuSelectedIndices[m.persistKey()] = m.cursor
+			saveMenuCursor(m.persistKey(), m.cursor)
 			return m, nil
 
 		case key.Matches(keyMsg, Keys.End):
@@ -452,7 +452,7 @@ func (m *MenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.list.CursorUp()
 			}
 			m.cursor = m.list.Index()
-			menuSelectedIndices[m.persistKey()] = m.cursor
+			saveMenuCursor(m.persistKey(), m.cursor)
 			return m, nil
 
 		// Right: move to next button (wraps within button row)
@@ -544,7 +544,7 @@ func (m *MenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 							if firstChar == keyChar {
 								m.list.Select(idx)
 								m.cursor = idx
-								menuSelectedIndices[m.persistKey()] = idx
+								saveMenuCursor(m.persistKey(), idx)
 								m.focusedItem = FocusList
 								m.updateDelegate()
 								// NAVIGATION ONLY: Move cursor, do not execute Action.
@@ -636,7 +636,7 @@ func (m *MenuModel) handleEnter() (tea.Model, tea.Cmd) {
 			if item, ok := selectedItem.(MenuItem); ok {
 				if item.Action != nil && !item.Locked && !item.SpaceOnly {
 					m.cursor = m.list.Index()
-					menuSelectedIndices[m.persistKey()] = m.cursor
+					saveMenuCursor(m.persistKey(), m.cursor)
 					m.processingItemIdx = m.cursor
 					m.titleSpinner.Start()
 					if len(m.buttons) > 0 {
@@ -673,7 +673,7 @@ func (m *MenuModel) handleEnter() (tea.Model, tea.Cmd) {
 				}
 				// Update cursor for persistence
 				m.cursor = m.list.Index()
-				menuSelectedIndices[m.persistKey()] = m.cursor
+				saveMenuCursor(m.persistKey(), m.cursor)
 				m.processingItemIdx = m.cursor
 				m.titleSpinner.Start()
 				m.btnRow.MarkProcessing("btn-select")
@@ -802,7 +802,7 @@ func (m *MenuModel) handleSpace() (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			m.cursor = m.list.Index()
-			menuSelectedIndices[m.persistKey()] = m.cursor
+			saveMenuCursor(m.persistKey(), m.cursor)
 			m.processingItemIdx = m.cursor
 			m.titleSpinner.Start()
 			m.InvalidateCache()
@@ -1100,7 +1100,7 @@ func (m *MenuModel) scrollLineUp() {
 		}
 	}
 	m.cursor = m.list.Index()
-	menuSelectedIndices[m.persistKey()] = m.cursor
+	saveMenuCursor(m.persistKey(), m.cursor)
 }
 
 func (m *MenuModel) scrollLineDown() {
@@ -1112,7 +1112,7 @@ func (m *MenuModel) scrollLineDown() {
 		}
 	}
 	m.cursor = m.list.Index()
-	menuSelectedIndices[m.persistKey()] = m.cursor
+	saveMenuCursor(m.persistKey(), m.cursor)
 }
 
 func (m *MenuModel) scrollPageUp() {
@@ -1138,7 +1138,7 @@ func (m *MenuModel) scrollPageUp() {
 		m.list.CursorDown()
 	}
 	m.cursor = m.list.Index()
-	menuSelectedIndices[m.persistKey()] = m.cursor
+	saveMenuCursor(m.persistKey(), m.cursor)
 }
 
 func (m *MenuModel) scrollHalfPageUp() { //nolint:unused
@@ -1155,7 +1155,7 @@ func (m *MenuModel) scrollHalfPageUp() { //nolint:unused
 		m.list.CursorDown()
 	}
 	m.cursor = m.list.Index()
-	menuSelectedIndices[m.persistKey()] = m.cursor
+	saveMenuCursor(m.persistKey(), m.cursor)
 }
 
 func (m *MenuModel) scrollPageDown() {
@@ -1181,7 +1181,7 @@ func (m *MenuModel) scrollPageDown() {
 		m.list.CursorUp()
 	}
 	m.cursor = m.list.Index()
-	menuSelectedIndices[m.persistKey()] = m.cursor
+	saveMenuCursor(m.persistKey(), m.cursor)
 }
 
 func (m *MenuModel) scrollHalfPageDown() { //nolint:unused
@@ -1198,7 +1198,7 @@ func (m *MenuModel) scrollHalfPageDown() { //nolint:unused
 		m.list.CursorUp()
 	}
 	m.cursor = m.list.Index()
-	menuSelectedIndices[m.persistKey()] = m.cursor
+	saveMenuCursor(m.persistKey(), m.cursor)
 }
 
 // EscapeAction implements EscapeActioner: runs back/cancel action if present, otherwise prompts to exit.
@@ -1339,5 +1339,5 @@ func (m *MenuModel) syncFlowWrapSelectionToViewport() {
 	}
 
 	m.cursor = m.list.Index()
-	menuSelectedIndices[m.persistKey()] = m.cursor
+	saveMenuCursor(m.persistKey(), m.cursor)
 }

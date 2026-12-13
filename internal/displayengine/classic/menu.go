@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"unicode"
 
@@ -674,8 +675,42 @@ func (m *MenuModel) SetContextMenuFunc(f func(idx int) []ContextMenuItem) {
 	m.contextMenuFunc = f
 }
 
-// menuSelectedIndices persists menu selection across visits
-var menuSelectedIndices = make(map[string]int)
+// menuCursors remembers each menu's cursor across visits, by persistKey.
+// Screens are built in commands, off the goroutine running Update, so every
+// access holds menuCursorsMu: a map read during a write is a fatal error.
+var (
+	menuCursorsMu sync.Mutex
+	menuCursors   = map[string]int{}
+)
+
+// savedMenuCursor returns the cursor saved under key.
+func savedMenuCursor(key string) (int, bool) {
+	menuCursorsMu.Lock()
+	defer menuCursorsMu.Unlock()
+	idx, ok := menuCursors[key]
+	return idx, ok
+}
+
+// saveMenuCursor saves idx as the cursor under key.
+func saveMenuCursor(key string, idx int) {
+	menuCursorsMu.Lock()
+	defer menuCursorsMu.Unlock()
+	menuCursors[key] = idx
+}
+
+// rekeyMenuCursor moves the cursor saved under oldKey to newKey. When oldKey
+// has none, it returns the cursor newKey already has.
+func rekeyMenuCursor(oldKey, newKey string) (int, bool) {
+	menuCursorsMu.Lock()
+	defer menuCursorsMu.Unlock()
+	if idx, ok := menuCursors[oldKey]; ok {
+		delete(menuCursors, oldKey)
+		menuCursors[newKey] = idx
+		return 0, false
+	}
+	idx, ok := menuCursors[newKey]
+	return idx, ok
+}
 
 // NewMenuModel creates a new menu model
 func NewMenuModel(id, title, subtitle string, items []MenuItem) *MenuModel {
@@ -688,7 +723,7 @@ func NewMenuModel(id, title, subtitle string, items []MenuItem) *MenuModel {
 
 	// Restore previous selection
 	cursor := 0
-	if idx, ok := menuSelectedIndices[id]; ok && idx >= 0 && idx < len(items) {
+	if idx, ok := savedMenuCursor(id); ok && idx >= 0 && idx < len(items) {
 		cursor = idx
 	} else {
 		// New: Auto-focus the currently selected radio option if no persistent session
@@ -1092,23 +1127,17 @@ func (m *MenuModel) MenuName() string {
 // so menus with different names don't share the same position slot.
 func (m *MenuModel) SetMenuName(name string) {
 	if name != "" && name != m.menuName {
-		oldKey := m.persistKey()
-		if idx, ok := menuSelectedIndices[oldKey]; ok {
-			// Migrate saved selection from old key (id) to new key (name)
-			delete(menuSelectedIndices, oldKey)
-			menuSelectedIndices[name] = idx
-		} else if idx, ok := menuSelectedIndices[name]; ok {
-			// Restore position that was previously saved under the name key
-			if idx >= 0 && idx < len(m.items) {
-				m.cursor = idx
-				m.list.Select(idx)
-			}
+		// A selection saved under the old key (id) moves to the name;
+		// with none, restore the one previously saved under the name.
+		if idx, ok := rekeyMenuCursor(m.persistKey(), name); ok && idx >= 0 && idx < len(m.items) {
+			m.cursor = idx
+			m.list.Select(idx)
 		}
 	}
 	m.menuName = name
 }
 
-// persistKey returns the key used in menuSelectedIndices.
+// persistKey returns the key used in menuCursors.
 // Prefers menuName when set so distinct menus with the same id don't collide.
 func (m *MenuModel) persistKey() string {
 	if m.menuName != "" {
@@ -1757,7 +1786,7 @@ func (m *MenuModel) Select(index int) {
 	if index >= 0 && index < len(m.items) {
 		m.cursor = index
 		m.list.Select(index)
-		menuSelectedIndices[m.persistKey()] = index
+		saveMenuCursor(m.persistKey(), index)
 	}
 }
 
