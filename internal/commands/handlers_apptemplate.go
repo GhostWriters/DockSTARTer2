@@ -88,7 +88,7 @@ func HandleAppTemplateExtract(ctx context.Context, group *CommandGroup) error {
 	destDir := filepath.Join(destBase, appName)
 
 	if _, statErr := os.Stat(destDir); statErr == nil {
-		if !console.GlobalForce {
+		if !console.ForceFor(ctx) {
 			logger.Error(ctx, "'"+console.FormatFolderPath(destDir)+
 				"' already exists. Use {{|UserCommand|}}-f{{[-]}}/{{|UserCommand|}}--force{{[-]}} to overwrite it.")
 			return fmt.Errorf("destination already exists: %s", destDir)

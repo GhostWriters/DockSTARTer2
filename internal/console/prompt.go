@@ -72,13 +72,12 @@ var DaemonArgs []string
 // drop it and start prompting for input again.
 var NonInteractive bool
 
-// GlobalYes is set to true when the -y/--yes flag is passed to the application.
 // QuestionPrompt prompts the user with a Yes/No question.
 // It returns true if the user answers Yes, false otherwise.
 // defaultValue determines the default action if the user just presses Enter ("Y"=Yes, "N"=No, ""=Require Input).
 // forceYes if true, immediately returns true without prompting (useful for -y flag).
 func QuestionPrompt(ctx context.Context, printer Printer, title, question string, defaultValue string, forceYes bool) (bool, error) {
-	if forceYes || GlobalYes {
+	if forceYes || AssumeYesFor(ctx) {
 		return true, nil
 	}
 

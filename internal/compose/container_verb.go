@@ -50,7 +50,7 @@ func NewContainerVerbDisplay(ctx context.Context, verb string, names []string) *
 	ascii := !conf.Appearance.ForConnType(console.ConnTypeFromContext(ctx)).LineCharacters
 	project := ProjectName()
 	p := NewConsoleEventProcessor(ctx, out, verb, map[string][]string{}, nil, map[string]string{}, project, ascii,
-		console.GlobalVerbose, staticOut, updateFn, nil).(*consoleEventProcessor)
+		console.VerboseLevelFor(ctx), staticOut, updateFn, nil).(*consoleEventProcessor)
 	p.containerVerb = "docker " + verb
 	p.containers = slices.Clone(names)
 	slices.Sort(p.containers)

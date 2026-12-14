@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/displayengine"
 )
 
@@ -114,7 +115,7 @@ func TestContextMenuClickOutsideRestoresDialog(t *testing.T) {
 // and Flags from the Options menu spins neither.
 func TestFlagsFromIconSpinsIcon(t *testing.T) {
 	m, _ := iconModel(t)
-	optionsIconItems = func(string) []displayengine.MenuItem { return RuntimeFlagsItems() }
+	optionsIconItems = func(string) []displayengine.MenuItem { return SessionFlagsItems() }
 	var row displayengine.ContextMenuItem
 	for _, it := range m.optionsIconMenuItems() {
 		if it.Label == FlagsItemTag {
@@ -166,7 +167,7 @@ func TestIconUnderDialog(t *testing.T) {
 	}
 
 	// A prompt the task box shows locks them, as any dialog does.
-	box.subDialog = NewFlagsToggleDialog().outer
+	box.subDialog = NewFlagsToggleDialog(console.NewSessionFlags()).outer
 	m.dialog, m.dialogStack = box, nil
 	if !m.flagsLocked() {
 		t.Error("flags open over a task's prompt")

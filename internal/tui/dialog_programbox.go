@@ -36,14 +36,17 @@ type Task struct {
 
 // ProgramBoxModel represents a dialog that displays streaming program output
 type ProgramBoxModel struct {
-	title        string
-	command      string // Command being executed (displayed above output)
-	sv           streamvp.Model
-	titleSpinner displayengine.TitleSpinner // title-bar spinner (advanced by global tick)
-	done         bool
-	err          error
-	width        int
-	height       int
+	title   string
+	command string // Command being executed (displayed above output)
+	// commandRaw and subtitleRaw are the command line and subtitle as given,
+	// with any console.FlagsMark not yet filled in (expandFlags).
+	commandRaw, subtitleRaw string
+	sv                      streamvp.Model
+	titleSpinner            displayengine.TitleSpinner // title-bar spinner (advanced by global tick)
+	done                    bool
+	err                     error
+	width                   int
+	height                  int
 
 	// Dialog behavior and auto-close
 	isDialog       bool
@@ -136,7 +139,9 @@ func newProgramBox(title, subtitle, command string) *ProgramBoxModel {
 
 	m := &ProgramBoxModel{
 		title:           title,
-		command:         command,
+		command:         console.ExpandFlagsMark(command, nil),
+		commandRaw:      command,
+		subtitleRaw:     subtitle,
 		sv:              sv,
 		Tasks:           []Task{},
 		focused:         true,
@@ -164,7 +169,7 @@ func newProgramBox(title, subtitle, command string) *ProgramBoxModel {
 	// No SetButtons call here -- the OK button is only added once the task
 	// completes (outputDoneMsg calls outer.SetButtons(m.okButtons())), so
 	// there's never a moment where a button exists but shouldn't be shown.
-	m.subtitleSection = displayengine.NewPlainTextSection("programbox_subtitle", subtitle)
+	m.subtitleSection = displayengine.NewPlainTextSection("programbox_subtitle", console.ExpandFlagsMark(subtitle, nil))
 	outer.AddContentSection(m.subtitleSection)
 	m.headerSection = newProgramBoxHeaderSection("programbox_header", m)
 	outer.AddContentSection(m.headerSection)
@@ -288,7 +293,27 @@ func (m *ProgramBoxModel) SetIsDialog(isDialog bool) {
 func (m *ProgramBoxModel) SetContext(ctx context.Context) {
 	if ctx != nil {
 		m.ctx = ctx
+		m.expandFlags()
 	}
+}
+
+// UseSessionFlags runs the task with the session's flags, unless its context
+// already carries flags (a console command's, with its own added).
+func (m *ProgramBoxModel) UseSessionFlags(f *console.SessionFlags) {
+	if console.SessionFlagsFrom(m.ctx) == nil {
+		m.ctx = console.WithSessionFlags(m.ctx, f)
+		m.expandFlags()
+	}
+}
+
+// expandFlags fills the subtitle's and command line's flags in from the
+// flags the task runs with.
+func (m *ProgramBoxModel) expandFlags() {
+	f := console.SessionFlagsFrom(m.ctx)
+	if m.subtitleSection != nil {
+		m.subtitleSection.SetPlainText(console.ExpandFlagsMark(m.subtitleRaw, f))
+	}
+	m.command = console.ExpandFlagsMark(m.commandRaw, f)
 }
 
 // SetSendFunc sets this dialog's session-scoped Send callback (see sendFunc).
@@ -571,10 +596,8 @@ func (m *ProgramBoxModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case SetProgramBoxHeaderMsg:
-		if m.subtitleSection != nil {
-			m.subtitleSection.SetPlainText(msg.Subtitle)
-		}
-		m.command = msg.Command
+		m.subtitleRaw, m.commandRaw = msg.Subtitle, msg.Command
+		m.expandFlags()
 		// InvalidateCache alone only clears the cached rendered string --
 		// row-height allocation is computed by calculateSectionLayout, which
 		// only runs from SetSize. Without re-triggering it, the header/

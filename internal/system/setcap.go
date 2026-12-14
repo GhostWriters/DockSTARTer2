@@ -88,7 +88,7 @@ func AutoSetcapStartup(ctx context.Context, asked, enabled, interactive bool) (n
 }
 
 // RunSetcapCommand implements the explicit "--setcap" CLI command: ask the
-// grant question (auto-accepted by -y/--yes via QuestionPrompt's GlobalYes
+// grant question (auto-accepted by -y/--yes via QuestionPrompt's YES
 // handling, making "ds2 -y --setcap" fully scriptable) and apply on yes.
 // Unlike the startup offer, this always asks -- an explicit --setcap is a
 // request to (re)decide, even if the question was answered before. Returns

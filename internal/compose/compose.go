@@ -574,7 +574,7 @@ func ExecuteCompose(ctx context.Context, yes bool, force bool, deps DepsMode, co
 				updateFn = console.ReplaceOutputLinesFn
 			}
 		}
-		bus = NewConsoleEventProcessor(ctx, outStream, command, imageServices, imageOrder, containerToService, project.Name, !conf.Appearance.ForConnType(console.ConnTypeFromContext(ctx)).LineCharacters, console.GlobalVerbose, staticOut, updateFn, dockerCLI.Client())
+		bus = NewConsoleEventProcessor(ctx, outStream, command, imageServices, imageOrder, containerToService, project.Name, !conf.Appearance.ForConnType(console.ConnTypeFromContext(ctx)).LineCharacters, console.VerboseLevelFor(ctx), staticOut, updateFn, dockerCLI.Client())
 		if p, ok := bus.(*consoleEventProcessor); ok {
 			p.dependsOn = dependencies
 			p.servicePorts = make(map[string][]types.ServicePortConfig, len(fullProject.Services))

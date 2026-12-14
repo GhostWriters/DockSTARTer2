@@ -126,8 +126,9 @@ func LogPruneReport(ctx context.Context, r PruneReport, imageServices map[string
 	// context across the write would deadlock this goroutine against the main loop.
 	var dispLines, errs []string
 	console.RenderWithSessionContext(ctx, func() {
-		dispLines, errs = buildPruneLines(r, imageServices, console.VerboseLevel() >= dockerlayout.VerboseLayers,
-			console.VerboseLevel() >= dockerlayout.VerboseDetails, pruneTermWidth())
+		level := console.VerboseLevelFor(ctx)
+		dispLines, errs = buildPruneLines(r, imageServices, level >= dockerlayout.VerboseLayers,
+			level >= dockerlayout.VerboseDetails, pruneTermWidth())
 	})
 	if len(dispLines) == 0 && len(errs) == 0 {
 		return

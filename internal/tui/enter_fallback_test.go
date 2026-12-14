@@ -11,7 +11,7 @@ import (
 // TestEnterFallbackInSectionDialogs checks Enter in Global Flags and in a
 // prefilled prompt cancels while there's nothing to apply.
 func TestEnterFallbackInSectionDialogs(t *testing.T) {
-	d := NewFlagsToggleDialog()
+	d := NewFlagsToggleDialog(console.NewSessionFlags())
 	d.SetSize(60, 30)
 	d.SetFocused(true)
 	_ = d.ViewString()

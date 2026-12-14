@@ -111,7 +111,7 @@ func CheckUpdatesIfDue(ctx context.Context) (ran bool) {
 // are available. Skipped if the check was performed within
 // updateCheckCacheDuration, unless --force is set.
 func CheckUpdates(ctx context.Context) {
-	if !console.Force() && updateCheckFresh() {
+	if !console.ForceFor(ctx) && updateCheckFresh() {
 		return
 	}
 

@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"DockSTARTer2/internal/config"
+	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/displayengine"
 )
 
@@ -260,12 +261,12 @@ func TestOptionsIconResumePage(t *testing.T) {
 func TestOptionsIconMenuRuntimeFlags(t *testing.T) {
 	m, _ := iconModel(t)
 	optionsIconItems = func(string) []displayengine.MenuItem {
-		return append([]displayengine.MenuItem{{Tag: "Appearance", Action: func() tea.Msg { return nil }}}, RuntimeFlagsItems()...)
+		return append([]displayengine.MenuItem{{Tag: "Appearance", Action: func() tea.Msg { return nil }}}, SessionFlagsItems()...)
 	}
 	items := m.optionsIconMenuItems()
-	if len(items) != 5 || !items[2].IsSeparator || items[2].Label != "Runtime" ||
+	if len(items) != 5 || !items[2].IsSeparator || items[2].Label != "Current Session" ||
 		items[3].Label != FlagsItemTag || items[3].SubLabel == "" || !items[4].IsSeparator {
-		t.Fatalf("items %+v; want Options, Appearance, the Runtime line, Flags, a separator", items)
+		t.Fatalf("items %+v; want Options, Appearance, the Current Session line, Flags, a separator", items)
 	}
 	pump(t, m, ShowOptionsMsg{})
 	items = m.optionsIconMenuItems()
@@ -276,7 +277,7 @@ func TestOptionsIconMenuRuntimeFlags(t *testing.T) {
 
 	// With the flags dialog open, showing or under another dialog, Flags is
 	// off, and asking for the dialog again leaves it be.
-	flags := NewFlagsToggleDialog()
+	flags := NewFlagsToggleDialog(console.NewSessionFlags())
 	m.dialog = flags
 	if !m.optionsIconMenuItems()[3].Disabled {
 		t.Error("Flags enabled with the flags dialog open")
@@ -284,7 +285,7 @@ func TestOptionsIconMenuRuntimeFlags(t *testing.T) {
 
 	// Over another dialog everything is off, the screens since they'd open
 	// behind it; over a task's output box Flags stays on, to change mid-run.
-	m.iconOptions, m.dialog = nil, NewFlagsToggleDialog().outer
+	m.iconOptions, m.dialog = nil, NewFlagsToggleDialog(console.NewSessionFlags()).outer
 	if items := m.optionsIconMenuItems(); !items[0].Disabled || !items[1].Disabled || !items[3].Disabled {
 		t.Errorf("disabled Options %v, Appearance %v, Flags %v over a dialog; want all",
 			items[0].Disabled, items[1].Disabled, items[3].Disabled)
@@ -298,7 +299,7 @@ func TestOptionsIconMenuRuntimeFlags(t *testing.T) {
 	if _, cmd := m.Update(ShowGlobalFlagsMsg{}); cmd != nil || m.dialog != flags {
 		t.Error("asking for the flags dialog again changed the open one")
 	}
-	m.dialogStack, m.dialog = []tea.Model{flags}, NewFlagsToggleDialog().outer
+	m.dialogStack, m.dialog = []tea.Model{flags}, NewFlagsToggleDialog(console.NewSessionFlags()).outer
 	if !m.optionsIconMenuItems()[3].Disabled {
 		t.Error("Flags enabled with the flags dialog under another dialog")
 	}

@@ -84,6 +84,15 @@ func SetUIProvider(p UIProvider) {
 	GlobalUIProvider = p
 }
 
+// runFlags returns a run's flags: the session's, plus the ones given with the
+// command, which state then holds too. The session's own are left as they are.
+func runFlags(session *console.SessionFlags, state *CmdState) *console.SessionFlags {
+	f := session.Copy()
+	f.Set(f.AssumeYes() || state.Yes, f.Force() || state.Force, f.Debug() || state.Debug, max(f.VerboseLevel(), state.Verbose))
+	state.Yes, state.Force, state.Debug, state.Verbose = f.AssumeYes(), f.Force(), f.Debug(), f.VerboseLevel()
+	return f
+}
+
 // Execute runs a sequence of command groups in console mode (no TUI, no GUI
 // wrapping). Non-consoleSafe commands are rejected with a warning line.
 // clientIP, connType, and sessionKey identify the owning session (not the
@@ -95,15 +104,11 @@ func SetUIProvider(p UIProvider) {
 // a Bubble Tea Program already owns input/output here, so a second reader
 // would race it. Returns the exit code (0 = success).
 func Execute(ctx context.Context, groups []CommandGroup, clientIP, connType, sessionKey string, graphicsSupported bool) int {
-	// Ensure globals are reset on exit so console flags don't leak into the TUI.
-	defer func() {
-		console.GlobalYes = false
-		console.GlobalForce = false
-		console.GlobalGUI = false
-		console.GlobalVerbose = 0
-		console.GlobalDebug = false
-		logger.SetLevel(logger.LevelNotice)
-	}()
+	// Reset -g on exit so it doesn't leak into the TUI. The other flags go
+	// with the context, so each run gets its session's flags plus its own,
+	// and no other session's change.
+	defer func() { console.GlobalGUI = false }()
+	sessionFlags := console.SessionFlagsFrom(ctx)
 
 	conf := config.LoadAppConfig()
 	_, _ = theme.Load(conf.Appearance.Local.Theme, "")
@@ -131,13 +136,7 @@ func Execute(ctx context.Context, groups []CommandGroup, clientIP, connType, ses
 			continue
 		}
 
-		// Reset global state.
-		console.GlobalYes = false
-		console.GlobalForce = false
 		console.GlobalGUI = false
-		console.GlobalVerbose = 0
-		console.GlobalDebug = false
-		logger.SetLevel(logger.LevelNotice)
 
 		state := CmdState{}
 
@@ -156,10 +155,8 @@ func Execute(ctx context.Context, groups []CommandGroup, clientIP, connType, ses
 				state.Debug = true
 			case "-f", "--force":
 				state.Force = true
-				console.GlobalForce = true
 			case "-y", "--yes":
 				state.Yes = true
-				console.GlobalYes = true
 			case "-g", "--gui":
 				state.GUI = true
 				console.GlobalGUI = true
@@ -178,21 +175,8 @@ func Execute(ctx context.Context, groups []CommandGroup, clientIP, connType, ses
 		}
 		logger.Notice(ctx, fmt.Sprintf("DockSTARTer2 Console command: '{{|UserCommand|}}%s{{[-]}}'", console.Literal(cmdStr)))
 
-		// Apply final state to globals
-		console.GlobalYes = state.Yes
-		console.GlobalForce = state.Force
 		console.GlobalGUI = state.GUI
-		console.GlobalVerbose = state.Verbose
-		console.GlobalDebug = state.Debug
-
-		// Sync logger level
-		if console.GlobalDebug {
-			logger.SetLevel(logger.LevelDebug)
-		} else if console.GlobalVerbose > 0 {
-			logger.SetLevel(logger.LevelInfo)
-		} else {
-			logger.SetLevel(logger.LevelNotice)
-		}
+		ctx := console.WithSessionFlags(ctx, runFlags(sessionFlags, &state))
 
 		// Block action commands when someone else is currently editing the configuration.
 		locked := GroupSessionLocked(group)

@@ -9,8 +9,8 @@ import (
 // TestFlagsChangedAndReset checks Global Flags marks a flag whose box
 // differs from the live setting, and Reset puts the live flags back.
 func TestFlagsChangedAndReset(t *testing.T) {
-	was := console.AssumeYes()
-	d := NewFlagsToggleDialog()
+	d := NewFlagsToggleDialog(console.NewSessionFlags())
+	was := d.flags.AssumeYes()
 	items := d.list.GetItems()
 	i := 0
 	for ; items[i].Tag != "YES"; i++ {
@@ -25,7 +25,7 @@ func TestFlagsChangedAndReset(t *testing.T) {
 	if got := d.list.GetItems()[i]; got.Changed || got.Selected != was || d.flagsChanged() {
 		t.Errorf("YES after Reset: changed %v, selected %v; want the live %v unmarked", got.Changed, got.Selected, was)
 	}
-	d.verbosity = console.VerboseLevel() + 1
+	d.verbosity = d.flags.VerboseLevel() + 1
 	if !d.verbosityItem().Changed {
 		t.Error("VERBOSE isn't marked at another level")
 	}
