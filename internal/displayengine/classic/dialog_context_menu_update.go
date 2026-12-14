@@ -17,7 +17,7 @@ func (m *ContextMenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.subMenu != nil {
 			m.subMenu.screenW = msg.Width
 			m.subMenu.screenH = msg.Height
-			m.subMenu.recalculate()
+			m.placeSubMenu()
 		}
 
 	case tea.KeyPressMsg:
@@ -139,8 +139,8 @@ func (m *ContextMenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // itemIndexAt returns the absolute item index at screen coordinates (x, y),
 // or -1 if the coordinates are outside the menu content area.
 func (m *ContextMenuModel) itemIndexAt(x, y int) int {
-	// Content rows begin at menuY+1 (inside the top border).
-	rowY := m.menuY + 1
+	// Content rows begin below the top border and any large title bar.
+	rowY := m.menuY + m.topRows()
 	pinned := m.pinnedCount()
 	for vi, item := range m.visibleItems() {
 		var absIdx int
@@ -150,7 +150,7 @@ func (m *ContextMenuModel) itemIndexAt(x, y int) int {
 			absIdx = pinned + m.offset + (vi - pinned)
 		}
 		h := m.itemHeight(item)
-		if y >= rowY && y < rowY+h && x >= m.menuX+1 && x < m.menuX+m.menuW+3 {
+		if y >= rowY && y < rowY+h && x >= m.menuX+1 && x < m.menuX+m.menuW+ctxChromeW-1 {
 			return absIdx
 		}
 		rowY += h

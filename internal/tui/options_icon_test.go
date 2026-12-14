@@ -254,3 +254,23 @@ func TestOptionsIconResumePage(t *testing.T) {
 		t.Errorf("page %q on Options opened normally; want options", CurrentPageName)
 	}
 }
+
+// TestOptionsIconMenuRuntimeFlags checks the Runtime heading becomes a
+// line carrying its label, and Flags stays on with the icon's Options open.
+func TestOptionsIconMenuRuntimeFlags(t *testing.T) {
+	m, _ := iconModel(t)
+	optionsIconItems = func(string) []displayengine.MenuItem {
+		return append([]displayengine.MenuItem{{Tag: "Appearance", Action: func() tea.Msg { return nil }}}, RuntimeFlagsItems()...)
+	}
+	items := m.optionsIconMenuItems()
+	if len(items) != 5 || !items[2].IsSeparator || items[2].Label != "Runtime" ||
+		items[3].Label != FlagsItemTag || items[3].SubLabel == "" || !items[4].IsSeparator {
+		t.Fatalf("items %+v; want Options, Appearance, the Runtime line, Flags, a separator", items)
+	}
+	pump(t, m, ShowOptionsMsg{})
+	items = m.optionsIconMenuItems()
+	if !items[1].Disabled || items[3].Disabled {
+		t.Errorf("disabled Appearance %v, Flags %v with the icon's Options open; want only Appearance",
+			items[1].Disabled, items[3].Disabled)
+	}
+}

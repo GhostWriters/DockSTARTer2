@@ -4,7 +4,7 @@ import tea "charm.land/bubbletea/v2"
 
 // ContextMenuItem is a single entry in a ContextMenuModel.
 type ContextMenuItem struct {
-	Label       string            // Displayed text (ignored when IsSeparator is true)
+	Label       string            // Displayed text; on a separator, a heading set in the line
 	SubLabel    string            // Optional second line shown below Label (e.g. the actual value)
 	Help        string            // Optional help text (shown in helpline when item is focused)
 	IsSeparator bool              // When true, renders as a horizontal divider and is not selectable

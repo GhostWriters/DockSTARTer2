@@ -652,7 +652,7 @@ const OptionsMenuDesc = "Customize settings"
 // optionsIconMenuItems returns the status bar icon's right-click items:
 // Options, as a left-click opens it, then its own items indented under it,
 // opening their screens as the icon's Options would. While that Options or
-// a screen from it is up they are disabled, as the icon is.
+// a screen from it is up they are disabled, as the icon is, except Flags.
 func (m *AppModel) optionsIconMenuItems() []displayengine.ContextMenuItem {
 	if optionsIconItems == nil {
 		return nil
@@ -675,12 +675,20 @@ func (m *AppModel) optionsIconMenuItems() []displayengine.ContextMenuItem {
 		),
 	}}
 	for _, it := range optionsIconItems(m.connType) {
+		if it.IsSeparator {
+			// A category heading keeps its label on the line, as the menu
+			// draws it.
+			items = append(items, displayengine.ContextMenuItem{IsSeparator: true, Label: it.Tag})
+			continue
+		}
 		action := it.Action
+		// Flags opens a dialog, not a screen, so it stays on in the chain.
+		off := busy && it.Tag != FlagsItemTag
 		items = append(items, displayengine.ContextMenuItem{
 			Label:    it.Tag,
 			SubLabel: it.Desc,
 			Help:     it.Help,
-			Disabled: busy || action == nil || page != "" && page == pageForItem(it.Tag),
+			Disabled: off || action == nil || page != "" && page == pageForItem(it.Tag),
 			Indent:   2,
 			Action: tea.Sequence(
 				func() tea.Msg { return displayengine.CloseDialogMsg{} },

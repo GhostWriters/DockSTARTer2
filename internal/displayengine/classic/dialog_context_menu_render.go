@@ -41,6 +41,7 @@ func (m *ContextMenuModel) ViewString() string {
 	itemDisabledStyle, _ := ResolveDisabledStyle("Item")
 	open, closeCh, openW, closeW := contextBracketSlots()
 	openSlot, closeSlot := strutil.Repeat(" ", openW), strutil.Repeat(" ", closeW)
+	rowW := m.menuW + ctxChromeW - 2 // inside the borders
 
 	// Compute which items are visible
 	visible := m.visibleItems()
@@ -59,20 +60,30 @@ func (m *ContextMenuModel) ViewString() string {
 			if !ctx.LineCharacters {
 				sepChar = "-"
 			}
-			sep := bgStyle.Render(" " + strutil.Repeat(sepChar, m.menuW) + " ")
-			lines = append(lines, sep)
+			// A line separates groups, from the marker column to a column
+			// short of the right border. A labeled one carries its label
+			// after one dash, like a menu's category line: "─Label───".
+			bar := strutil.Repeat(sepChar, m.menuW+1)
+			if item.Label != "" {
+				lbl := item.Label
+				if room := m.menuW; lipgloss.Width(lbl) > room {
+					lbl = TruncateRight(lbl, max(0, room))
+				}
+				bar = sepChar + lbl + strutil.Repeat(sepChar, max(0, m.menuW-lipgloss.Width(lbl)))
+			}
+			lines = append(lines, bgStyle.Render(bar+" "))
 			continue
 		}
 		if item.IsHeader {
 			headerStyle := theme.ThemeSemanticStyle("{{|EnvBuiltin|}}").Bold(true)
-			// A header starts where the separator bars do, as the menu's
-			// heading, not in the items' bracket slot.
+			// A header past the first row starts in the marker column, as a
+			// line does.
 			lbl := item.Label
-			if lipgloss.Width(lbl) > m.menuW {
-				lbl = TruncateRight(lbl, m.menuW)
+			if lipgloss.Width(lbl) > m.menuW+1 {
+				lbl = TruncateRight(lbl, m.menuW+1)
 			}
-			pad := max(0, m.menuW-lipgloss.Width(lbl))
-			lines = append(lines, bgStyle.Render(" ")+headerStyle.Render(lbl)+bgStyle.Render(strutil.Repeat(" ", pad)+" "))
+			pad := max(0, m.menuW+1-lipgloss.Width(lbl))
+			lines = append(lines, headerStyle.Render(lbl)+bgStyle.Render(strutil.Repeat(" ", pad)+" "))
 			continue
 		}
 
@@ -129,7 +140,7 @@ func (m *ContextMenuModel) ViewString() string {
 		}
 
 		if item.Disabled {
-			// The first column marks the row unavailable, as a menu's lock
+			// The marker column marks the row unavailable, as a menu's lock
 			// gutter does.
 			marker := lockedMarker
 			if !ctx.LineCharacters {
@@ -161,28 +172,21 @@ func (m *ContextMenuModel) ViewString() string {
 
 	content := strings.Join(lines, "\n")
 
-	// Draw border using the same ctx-driven approach as other dialogs
-	var border lipgloss.Border
-	if ctx.LineCharacters {
-		border = lipgloss.NormalBorder()
-	} else {
-		border = AsciiBorder
+	// Only the innermost open menu takes the keys, so only it has a focused
+	// border and title markers; a menu with a submenu open is unfocused.
+	focused := m.subMenu == nil
+	// A submenu's title is drawn as a submenu's, small, following the
+	// Submenu Title Align setting.
+	if m.isSub {
+		tag := "TitleSubMenu"
+		if focused {
+			tag = "TitleSubMenuFocused"
+		}
+		return RenderBorderedBoxCtx(m.title, content, rowW, 0, focused, true, false, ctx.SubmenuTitleAlign, tag, ctx)
 	}
-	borderBG := bgStyle.GetBackground()
-
-	boxStyle := lipgloss.NewStyle().
-		Border(border).
-		BorderTopForeground(ctx.BorderColor).
-		BorderLeftForeground(ctx.BorderColor).
-		BorderBottomForeground(ctx.Border2Color).
-		BorderRightForeground(ctx.Border2Color).
-		BorderTopBackground(borderBG).
-		BorderLeftBackground(borderBG).
-		BorderBottomBackground(borderBG).
-		BorderRightBackground(borderBG).
-		Background(borderBG)
-
-	return boxStyle.Render(content)
+	// The title is drawn as a dialog's, a large title bar with Large Title
+	// Bars on, always on the left.
+	return RenderBorderedBoxCtx(m.title, content, rowW, 0, focused, true, false, "left", "Title", ctx)
 }
 
 // View implements tea.Model.
@@ -214,7 +218,8 @@ func (m *ContextMenuModel) Layers() []*lipgloss.Layer {
 		if subContent != "" {
 			subX := m.subMenu.menuX - lx
 			subY := m.subMenu.menuY - ly
-			layers = append(layers, lipgloss.NewLayer(subContent).X(subX).Y(subY).Z(ZScreen+1).ID("Dialog.ContextMenu.Sub"))
+			// Two up, so its shadow (one below it) still sits above the menu.
+			layers = append(layers, lipgloss.NewLayer(subContent).X(subX).Y(subY).Z(ZScreen+2).ID("Dialog.ContextMenu.Sub"))
 		}
 	}
 	return layers
@@ -228,8 +233,8 @@ func (m *ContextMenuModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 	var regions []HitRegion
 
 	// The full box (border included) as a background catch-all
-	totalW := m.menuW + 2 + 2 // content + 2 padding + 2 border
-	totalH := m.menuH + 2     // menuH is already in display rows
+	totalW := m.menuW + ctxChromeW
+	totalH := m.menuH + m.topRows() + 1 // menuH is already in display rows
 	regions = append(regions, HitRegion{
 		ID:     "ctxmenu.bg",
 		X:      m.menuX,
@@ -243,7 +248,7 @@ func (m *ContextMenuModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 	// Per-item rows (always present; submenu regions have higher Z and take priority over their area)
 	visible := m.visibleItems()
 	pinned := m.pinnedCount()
-	rowY := m.menuY + 1
+	rowY := m.menuY + m.topRows()
 	for vi, item := range visible {
 		// Pinned items occupy their original indices; scrollable items follow.
 		var absIdx int
@@ -258,7 +263,7 @@ func (m *ContextMenuModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 				ID:     "ctxmenu.item-" + itoa(absIdx),
 				X:      m.menuX + 1,
 				Y:      rowY,
-				Width:  m.menuW + 2,
+				Width:  m.menuW + ctxChromeW - 2,
 				Height: h,
 				ZOrder: ZDialog + 10,
 				Label:  item.Label,

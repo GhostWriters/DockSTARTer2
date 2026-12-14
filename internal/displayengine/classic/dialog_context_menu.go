@@ -17,6 +17,31 @@ func (m *ContextMenuModel) itemHeight(item ContextMenuItem) int {
 	return 1
 }
 
+// ctxChromeW is the box's width beyond menuW: the borders, the marker
+// column and the right padding. A title needs a marker column each side;
+// in the top border, also a connector each side (titleBorderExtra), which a
+// large title bar doesn't have (largeTitleExtra).
+const (
+	ctxChromeW       = 2 + 1 + 1
+	titleBorderExtra = 4
+	largeTitleExtra  = 2
+)
+
+// largeTitle reports whether the title takes a large title bar, as a dialog's
+// do with Large Title Bars on.
+func (m *ContextMenuModel) largeTitle() bool {
+	return m.title != "" && !m.isSub && GetActiveContext().LargeTitleBars
+}
+
+// topRows returns the rows above the first item: the top border, and a
+// large title bar's extra rows.
+func (m *ContextMenuModel) topRows() int {
+	if m.largeTitle() {
+		return 1 + LargeTitleBarOverhead
+	}
+	return 1
+}
+
 // subLabelIndent is how far a description sits in from its label when
 // descriptions go underneath; descGap separates the label text from the
 // description column when they share a line, as in menus.
@@ -51,7 +76,9 @@ type ContextMenuModel struct {
 	// Computed positions (set in recalculate)
 	menuX int
 	menuY int
-	menuW int // inner content width (without border)
+	menuW int    // inner content width (without border)
+	title string // shown in the top border
+	isSub bool   // a submenu: its title stays small, as a dialog submenu's does
 	// inline puts every description on its label's line, descGap after the
 	// widest label's text (labelColW), when the whole menu fits that way.
 	inline    bool
@@ -68,7 +95,16 @@ type ContextMenuModel struct {
 // NewContextMenuModel creates a context menu positioned near (clickX, clickY).
 // screenW and screenH are the full terminal dimensions.
 func NewContextMenuModel(clickX, clickY, screenW, screenH int, items []ContextMenuItem) *ContextMenuModel {
+	// A leading header becomes the border's title, with the line under it.
+	var title string
+	if len(items) > 0 && items[0].IsHeader {
+		title, items = items[0].Label, items[1:]
+		if len(items) > 0 && items[0].IsSeparator && items[0].Label == "" {
+			items = items[1:]
+		}
+	}
 	m := &ContextMenuModel{
+		title:      title,
 		items:      items,
 		cursor:     0,
 		clickX:     clickX,
@@ -111,11 +147,15 @@ func (m *ContextMenuModel) recalculate() {
 	labelW, colW, stackedW, descW := 0, 0, 0, 0
 	for _, item := range m.items {
 		if item.IsSeparator {
+			if item.Label != "" {
+				// From the marker column: a dash, the label, a dash.
+				labelW = max(labelW, lipgloss.Width(item.Label)+1)
+			}
 			continue
 		}
 		if item.IsHeader {
-			// A header has no bracket slots and no part in the columns.
-			labelW = max(labelW, lipgloss.Width(item.Label))
+			// A header starts in the marker column, outside the columns.
+			labelW = max(labelW, lipgloss.Width(item.Label)-1)
 			continue
 		}
 		// The description column counts from the label's text, the close
@@ -136,13 +176,21 @@ func (m *ContextMenuModel) recalculate() {
 			stackedW = max(stackedW, item.Indent+openW+subLabelIndent+lipgloss.Width(item.SubLabel))
 		}
 	}
+	if m.title != "" {
+		// Room for the title and its markers.
+		extra := titleBorderExtra
+		if m.largeTitle() {
+			extra = largeTitleExtra
+		}
+		labelW = max(labelW, lipgloss.Width(m.title)+extra-(ctxChromeW-2))
+	}
 	// Cap to screen
 	maxAllowedW := m.screenW - 4
 	if maxAllowedW < 12 {
 		maxAllowedW = 12
 	}
 	inlineW := max(labelW, colW+descGap+descW)
-	m.inline = descW > 0 && inlineW+4 <= maxAllowedW
+	m.inline = descW > 0 && inlineW+ctxChromeW <= maxAllowedW
 	m.labelColW = colW
 	maxW := max(labelW, stackedW)
 	if m.inline {
@@ -151,11 +199,10 @@ func (m *ContextMenuModel) recalculate() {
 	if maxW < 8 {
 		maxW = 8
 	}
-	// Box total width = content + 2 padding + 2 border
-	totalBoxW := maxW + 4
+	totalBoxW := maxW + ctxChromeW
 	if totalBoxW > maxAllowedW {
 		totalBoxW = maxAllowedW
-		maxW = totalBoxW - 4
+		maxW = totalBoxW - ctxChromeW
 	}
 	m.menuW = maxW
 
@@ -175,8 +222,8 @@ func (m *ContextMenuModel) recalculate() {
 	}
 	m.menuH = visibleRows
 
-	// Total box height = rows + 2 border
-	totalBoxH := visibleRows + 2
+	// The rows, the top border with any large title bar, the bottom border.
+	totalBoxH := visibleRows + m.topRows() + 1
 
 	// Compute position: prefer right/below click
 	x := m.clickX + 1
@@ -296,14 +343,18 @@ func (m *ContextMenuModel) executeSelected() tea.Cmd {
 
 	// Item with sub-items: open submenu internally so parent stays visible.
 	if len(item.SubItems) > 0 {
-		subClickX := m.menuX + m.menuW + 1 // right edge of parent box, overlapping by 2 chars
 		// Count display rows from top of menu to the selected item
 		rowOffset := 0
 		for i := m.offset; i < m.cursor; i++ {
 			rowOffset += m.itemHeight(m.items[i])
 		}
-		subClickY := m.menuY + rowOffset
-		m.subMenu = NewContextMenuModel(subClickX, subClickY, m.screenW, m.screenH, item.SubItems)
+		subClickY := m.menuY + m.topRows() - 1 + rowOffset
+		// Titled with the row that opened it, in its top border; placeSubMenu
+		// sets its column.
+		sub := NewContextMenuModel(m.menuX, subClickY, m.screenW, m.screenH, item.SubItems)
+		sub.title, sub.isSub = item.Label, true
+		m.subMenu = sub
+		m.placeSubMenu()
 		return nil
 	}
 
@@ -311,6 +362,26 @@ func (m *ContextMenuModel) executeSelected() tea.Cmd {
 		return action
 	}
 	return func() tea.Msg { return CloseDialogMsg{} }
+}
+
+// subOverlap is how far a submenu's box sits over its parent's edge; its
+// shadow shows it lies on top.
+const subOverlap = 2
+
+// placeSubMenu sizes the open submenu and puts its box over the parent's
+// right edge (recalculate places a box one column past its click). Pushed
+// back from the screen's right edge it would cover more of the parent, so it
+// opens over the parent's left edge instead, when that fits.
+func (m *ContextMenuModel) placeSubMenu() {
+	sub := m.subMenu
+	rightX := m.menuX + m.menuW + ctxChromeW - subOverlap
+	sub.clickX = rightX - 1
+	sub.recalculate()
+	if sub.menuX != rightX {
+		if leftX := m.menuX - (sub.menuW + ctxChromeW) + subOverlap; leftX >= 1 {
+			sub.menuX = leftX
+		}
+	}
 }
 
 // pinnedCount returns the number of leading header/separator items that are

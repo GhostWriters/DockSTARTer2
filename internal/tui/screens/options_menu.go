@@ -27,7 +27,7 @@ func NewOptionsMenuFromIcon(connType string) tui.ScreenModel {
 // optionsMenuItems is the Options menu's item list, also the status bar
 // icon's right-click menu. noExit leaves Exit off the screens they open.
 func optionsMenuItems(connType string, noExit bool) []displayengine.MenuItem {
-	return []displayengine.MenuItem{
+	return append([]displayengine.MenuItem{
 		{
 			Tag:  "Appearance",
 			Desc: "Themes and Display Options",
@@ -45,7 +45,7 @@ func optionsMenuItems(connType string, noExit bool) []displayengine.MenuItem {
 			},
 			IsDestructive: true,
 		},
-	}
+	}, tui.RuntimeFlagsItems()...)
 }
 
 func newOptionsMenu(isRoot bool, connType string, noExit bool) tui.ScreenModel {
