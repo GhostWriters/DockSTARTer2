@@ -53,6 +53,8 @@ direct_suffix   = "]}}"
 # StatusLogo and StatusLogoFill color the status bar logo's letters and the
 # inside of its "2" when the logo setting is "theme" (foreground only);
 # unset, the letters are autocolor's and the fill a shade of them.
+# StatusName colors the app title and, with the text logo, the System Menu
+# icon (IconSettingsInactive falls back to it).
 # StatusFields          = "{{[-]}}"
 # StatusName            = "{{|StatusFields|}}"
 # StatusLogo            = "{{[-]}}"
