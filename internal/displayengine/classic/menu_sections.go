@@ -656,7 +656,8 @@ func (m *MenuModel) calculateSectionLayout() {
 		if maxAvailable < 1 {
 			maxAvailable = 1
 		}
-		naturalWidth := minSectionWidth
+		// Wide enough for the title bar too, so the sections fill the box.
+		naturalWidth := max(minSectionWidth, m.titleMinWidth()-layout.ContentMarginWidth())
 		for _, sec := range m.contentSections {
 			w := sec.SectionNaturalWidth(maxAvailable)
 			if w > naturalWidth {

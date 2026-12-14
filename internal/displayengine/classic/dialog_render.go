@@ -108,62 +108,37 @@ func largeTitleSepConnectors(border lipgloss.Border, lineChars bool) (left, righ
 	return "├", "┤"
 }
 
+// largeTitleParts are a large title row's rendered pieces.
+type largeTitleParts struct {
+	areaStyle         lipgloss.Style
+	titleCtx          StyleContext
+	title, indL, indR string
+	widget            string
+	sectionW, widgetW int
+}
+
+// minWidth returns the inner width the row needs: the title with its
+// markers, a gap, then the widgets and a space. A centred title keeps room
+// on its left to match.
+func (p largeTitleParts) minWidth(titleAlign string) int {
+	if p.widget == "" {
+		return p.sectionW
+	}
+	side := 1 + p.widgetW + 1
+	if titleAlign == "left" {
+		return p.sectionW + side
+	}
+	return p.sectionW + 2*side
+}
+
 // renderLargeTitleRow renders the title row and separator line for the large titlebar style.
 // Returns two lines (no trailing newline on the second): the title row and the separator.
 func renderLargeTitleRow(rawTitle string, actualWidth int, focused bool, showIndicators bool, titleTag string, titleAlign string, tbs TitleBarState, borderStyleLight, borderStyleDark lipgloss.Style, border lipgloss.Border, ctx StyleContext) string {
-	areaStyleName := "LargeTitleArea" + strings.TrimPrefix(titleTag, "Title")
-	areaStyle := semanticRawStyleCtx(areaStyleName, ctx)
-	if !hasExplicitBackground(areaStyle) {
-		areaStyle = semanticRawStyleCtx("LargeTitleArea", ctx)
-		if !hasExplicitBackground(areaStyle) {
-			areaStyle = areaStyle.Background(ctx.Dialog.GetBackground())
-		}
-	}
-	// Build title segment with LargeTitleArea as the reset base
-	titleCtx := ctx
-	titleCtx.Dialog = areaStyle
-	largeTitleTag := "Large" + titleTag
-	renderedTitle := RenderThemeTextCtx("{{|"+largeTitleTag+"|}}"+rawTitle+"{{[-]}}", titleCtx)
-	titleWidth := lipgloss.Width(renderedTitle)
-
-	// Focus indicators — plain spaces when not shown; spinner visible when running regardless of focus
-	indL, indR := " ", " "
-	if showIndicators {
-		if tbs.SpinnerIndicator != "" {
-			tag := "LargeTitleFocusIndicator"
-			if !focused {
-				tag = "LargeTitleUnfocusedIndicator"
-			}
-			indL = RenderThemeTextCtx("{{|"+tag+"|}}"+tbs.SpinnerIndicator+"{{[-]}}", titleCtx)
-			indR = RenderThemeTextCtx("{{|"+tag+"|}}"+tbs.rightSpinner()+"{{[-]}}", titleCtx)
-		} else if focused {
-			if ctx.LineCharacters {
-				indL = RenderThemeTextCtx("{{|LargeTitleFocusIndicator|}}▸{{[-]}}", titleCtx)
-				indR = RenderThemeTextCtx("{{|LargeTitleFocusIndicator|}}◂{{[-]}}", titleCtx)
-			} else {
-				indL = RenderThemeTextCtx("{{|LargeTitleFocusIndicator|}}>{{[-]}}", titleCtx)
-				indR = RenderThemeTextCtx("{{|LargeTitleFocusIndicator|}}<{{[-]}}", titleCtx)
-			}
-		}
-	}
-
-	// Total title section width (indicator + title + indicator)
-	indWidth := 0
-	if showIndicators {
-		indWidth = 1
-	}
-	titleSectionWidth := indWidth + titleWidth + indWidth
-
-	// Right widget — built from TitleBarState so large styles are always used in this path.
-	renderedWidget := strings.Join(tbs.RightSegments, "")
-	if tbs.LargeRightSegment != nil {
-		renderedWidget = tbs.LargeRightSegment(titleCtx)
-	}
-	if tbs.Show {
-		rawWidget := buildLargeTitleBarWidgets(tbs.Focused, tbs.ActiveWidget, tbs.PressedWidget, tbs.activeWidgets(), ctx)
-		renderedWidget += RenderThemeTextCtx(rawWidget, titleCtx)
-	}
-	rightWidgetWidth := lipgloss.Width(renderedWidget)
+	p := buildLargeTitleParts(rawTitle, focused, showIndicators, titleTag, tbs, ctx)
+	areaStyle, titleCtx := p.areaStyle, p.titleCtx
+	renderedTitle, indL, indR := p.title, p.indL, p.indR
+	titleSectionWidth := p.sectionW
+	renderedWidget, rightWidgetWidth := p.widget, p.widgetW
 	hasRight := renderedWidget != ""
 
 	// Center the title in the full inner width; widget floats to the right.
@@ -228,6 +203,72 @@ func renderLargeTitleRow(rawTitle string, actualWidth int, focused bool, showInd
 	row.WriteString(borderStyleDark.Render(sepR))
 
 	return row.String()
+}
+
+// buildLargeTitleParts renders a large title row's title, markers and widgets.
+func buildLargeTitleParts(rawTitle string, focused bool, showIndicators bool, titleTag string, tbs TitleBarState, ctx StyleContext) largeTitleParts {
+	areaStyleName := "LargeTitleArea" + strings.TrimPrefix(titleTag, "Title")
+	areaStyle := semanticRawStyleCtx(areaStyleName, ctx)
+	if !hasExplicitBackground(areaStyle) {
+		areaStyle = semanticRawStyleCtx("LargeTitleArea", ctx)
+		if !hasExplicitBackground(areaStyle) {
+			areaStyle = areaStyle.Background(ctx.Dialog.GetBackground())
+		}
+	}
+	// Build title segment with LargeTitleArea as the reset base
+	titleCtx := ctx
+	titleCtx.Dialog = areaStyle
+	largeTitleTag := "Large" + titleTag
+	renderedTitle := RenderThemeTextCtx("{{|"+largeTitleTag+"|}}"+rawTitle+"{{[-]}}", titleCtx)
+	titleWidth := lipgloss.Width(renderedTitle)
+
+	// Focus indicators — plain spaces when not shown; spinner visible when running regardless of focus
+	indL, indR := " ", " "
+	if showIndicators {
+		if tbs.SpinnerIndicator != "" {
+			tag := "LargeTitleFocusIndicator"
+			if !focused {
+				tag = "LargeTitleUnfocusedIndicator"
+			}
+			indL = RenderThemeTextCtx("{{|"+tag+"|}}"+tbs.SpinnerIndicator+"{{[-]}}", titleCtx)
+			indR = RenderThemeTextCtx("{{|"+tag+"|}}"+tbs.rightSpinner()+"{{[-]}}", titleCtx)
+		} else if focused {
+			if ctx.LineCharacters {
+				indL = RenderThemeTextCtx("{{|LargeTitleFocusIndicator|}}▸{{[-]}}", titleCtx)
+				indR = RenderThemeTextCtx("{{|LargeTitleFocusIndicator|}}◂{{[-]}}", titleCtx)
+			} else {
+				indL = RenderThemeTextCtx("{{|LargeTitleFocusIndicator|}}>{{[-]}}", titleCtx)
+				indR = RenderThemeTextCtx("{{|LargeTitleFocusIndicator|}}<{{[-]}}", titleCtx)
+			}
+		}
+	}
+
+	// Total title section width (indicator + title + indicator)
+	indWidth := 0
+	if showIndicators {
+		indWidth = 1
+	}
+	titleSectionWidth := indWidth + titleWidth + indWidth
+
+	// Right widget — built from TitleBarState so large styles are always used in this path.
+	renderedWidget := strings.Join(tbs.RightSegments, "")
+	if tbs.LargeRightSegment != nil {
+		renderedWidget = tbs.LargeRightSegment(titleCtx)
+	}
+	if tbs.Show {
+		rawWidget := buildLargeTitleBarWidgets(tbs.Focused, tbs.ActiveWidget, tbs.PressedWidget, tbs.activeWidgets(), ctx)
+		renderedWidget += RenderThemeTextCtx(rawWidget, titleCtx)
+	}
+	return largeTitleParts{
+		areaStyle: areaStyle,
+		titleCtx:  titleCtx,
+		title:     renderedTitle,
+		indL:      indL,
+		indR:      indR,
+		widget:    renderedWidget,
+		sectionW:  titleSectionWidth,
+		widgetW:   lipgloss.Width(renderedWidget),
+	}
 }
 
 // RenderDialog renders a dialog with optional title embedded in the top border.
@@ -655,6 +696,8 @@ func renderBorderedBoxCtxImpl(rawTitle, content string, contentWidth int, target
 	if useLarge {
 		// Large titlebar: plain top border, then title row + separator.
 		// renderLargeTitleRow builds large widgets internally from tbsState.
+		p := buildLargeTitleParts(rawTitle, focused, showIndicators, titleTag, tbsState, ctx)
+		actualWidth = max(actualWidth, p.minWidth(titleAlign))
 		result.WriteString(borderStyleLight.Render(border.TopLeft))
 		result.WriteString(borderStyleLight.Render(strutil.Repeat(border.Top, actualWidth)))
 		result.WriteString(borderStyleLight.Render(border.TopRight))
@@ -854,6 +897,8 @@ func renderDialogWithBorderCtx(title, content string, border lipgloss.Border, fo
 	if useLargeInner {
 		// Large titlebar: use renderLargeTitleRow with raw title and LargeTitle* styles,
 		// matching the menu/RenderBorderedBoxCtx path exactly.
+		p := buildLargeTitleParts(rawTitle, focused, true, titleTagFromAreaName(areaStyleName), tbs, ctx)
+		actualWidth = max(actualWidth, p.minWidth(ctx.DialogTitleAlign))
 		result.WriteString(borderStyleLight.Render(border.TopLeft))
 		result.WriteString(borderStyleLight.Render(strutil.Repeat(border.Top, actualWidth)))
 		result.WriteString(borderStyleLight.Render(border.TopRight))
