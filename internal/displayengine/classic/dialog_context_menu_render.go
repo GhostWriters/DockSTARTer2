@@ -22,6 +22,8 @@ func (m *ContextMenuModel) ViewString() string {
 	selectedStyle := theme.ThemeSemanticStyle("{{|ItemFocused|}}")
 	subLabelStyle := theme.ThemeSemanticStyle("{{|HelpItem|}}")
 	disabledStyle, _ := ResolveDisabledStyle("Item")
+	open, closeCh, openW, closeW := contextBracketSlots()
+	openSlot, closeSlot := strutil.Repeat(" ", openW), strutil.Repeat(" ", closeW)
 
 	// Compute which items are visible
 	visible := m.visibleItems()
@@ -47,32 +49,46 @@ func (m *ContextMenuModel) ViewString() string {
 		if item.IsHeader {
 			headerStyle := theme.ThemeSemanticStyle("{{|EnvBuiltin|}}").Bold(true)
 			lbl := item.Label
-			if lipgloss.Width(lbl) > m.menuW {
-				lbl = TruncateRight(lbl, m.menuW)
+			if lipgloss.Width(lbl) > m.menuW-openW {
+				lbl = TruncateRight(lbl, max(0, m.menuW-openW))
 			}
-			pad := m.menuW - lipgloss.Width(lbl)
-			if pad < 0 {
-				pad = 0
-			}
-			lines = append(lines, bgStyle.Render(" ")+headerStyle.Render(lbl)+bgStyle.Render(strutil.Repeat(" ", pad)+" "))
+			pad := max(0, m.menuW-openW-lipgloss.Width(lbl))
+			lines = append(lines, bgStyle.Render(" "+openSlot)+headerStyle.Render(lbl)+bgStyle.Render(strutil.Repeat(" ", pad)+" "))
 			continue
 		}
 
 		indent := strutil.Repeat(" ", item.Indent)
-		label := indent + item.Label
+		arrow := ""
 		if len(item.SubItems) > 0 {
-			label += " ▶"
+			// The expand glyph used elsewhere: down while its submenu is open.
+			expanded := m.subMenu != nil && absIdx == m.cursor
+			glyph := subMenuCollapsed
+			switch {
+			case expanded && ctx.LineCharacters:
+				glyph = subMenuExpanded
+			case expanded:
+				glyph = subMenuExpandedAscii
+			case !ctx.LineCharacters:
+				glyph = subMenuCollapsedAscii
+			}
+			arrow = " " + glyph
 		}
-		// Truncate if needed
-		if lipgloss.Width(label) > m.menuW {
-			label = TruncateRight(label, m.menuW)
+		label := item.Label
+		if room := m.menuW - item.Indent - openW - closeW - lipgloss.Width(arrow); lipgloss.Width(label) > room {
+			label = TruncateRight(label, max(0, room))
 		}
-		// Pad to full width
-		pad := m.menuW - lipgloss.Width(label)
-		if pad < 0 {
-			pad = 0
+		pad := max(0, m.menuW-item.Indent-openW-lipgloss.Width(label)-closeW-lipgloss.Width(arrow))
+		tail := arrow + strutil.Repeat(" ", pad) + " "
+		line := " " + indent + openSlot + label + closeSlot + tail
+
+		// sub renders a description line, lined up with the label.
+		sub := func(style lipgloss.Style) string {
+			sl := indent + openSlot + item.SubLabel
+			if lipgloss.Width(sl) > m.menuW {
+				sl = TruncateRight(sl, m.menuW)
+			}
+			return style.Render(" " + sl + strutil.Repeat(" ", max(0, m.menuW-lipgloss.Width(sl))) + " ")
 		}
-		line := " " + label + strutil.Repeat(" ", pad) + " "
 
 		if item.Disabled {
 			// The first column marks the row unavailable, as a menu's lock
@@ -84,30 +100,22 @@ func (m *ContextMenuModel) ViewString() string {
 			mark := RenderThemeText("{{|MarkerLocked|}}"+marker+"{{[-]}}", normalStyle)
 			lines = append(lines, MaintainBackground(mark+disabledStyle.Render(line[1:]), bgStyle))
 		} else if absIdx == m.cursor {
-			lines = append(lines, MaintainBackground(selectedStyle.Render(line), selectedStyle))
+			// Only the label is highlighted, as only a menu's tag is; the
+			// brackets, when on, hug it on the dialog background.
+			openB, closeB := normalStyle.Render(openSlot), normalStyle.Render(closeSlot)
+			if ctx.MenuBrackets {
+				openB = RenderThemeText("{{[-]}}{{|TagBrackets|}}"+open+"{{[-]}}", bgStyle)
+				closeB = RenderThemeText("{{[-]}}{{|TagBrackets|}}"+closeCh+"{{[-]}}", bgStyle)
+			}
+			row := normalStyle.Render(" "+indent) + openB + selectedStyle.Render(label) + closeB + normalStyle.Render(tail)
+			lines = append(lines, MaintainBackground(row, bgStyle))
 			if item.SubLabel != "" {
-				sl := indent + item.SubLabel
-				if lipgloss.Width(sl) > m.menuW {
-					sl = TruncateRight(sl, m.menuW)
-				}
-				slPad := m.menuW - lipgloss.Width(sl)
-				if slPad < 0 {
-					slPad = 0
-				}
-				lines = append(lines, MaintainBackground(selectedStyle.Render(" "+sl+strutil.Repeat(" ", slPad)+" "), selectedStyle))
+				lines = append(lines, MaintainBackground(sub(subLabelStyle.Background(bgStyle.GetBackground())), bgStyle))
 			}
 		} else {
 			lines = append(lines, MaintainBackground(normalStyle.Render(line), bgStyle))
 			if item.SubLabel != "" {
-				sl := indent + item.SubLabel
-				if lipgloss.Width(sl) > m.menuW {
-					sl = TruncateRight(sl, m.menuW)
-				}
-				slPad := m.menuW - lipgloss.Width(sl)
-				if slPad < 0 {
-					slPad = 0
-				}
-				lines = append(lines, MaintainBackground(subLabelStyle.Background(bgStyle.GetBackground()).Render(" "+sl+strutil.Repeat(" ", slPad)+" "), bgStyle))
+				lines = append(lines, MaintainBackground(sub(subLabelStyle.Background(bgStyle.GetBackground())), bgStyle))
 			}
 		}
 	}
