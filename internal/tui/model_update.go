@@ -442,7 +442,7 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.flagsLocked() {
 			return m, nil
 		}
-		d := NewFlagsToggleDialog()
+		d := NewFlagsToggleDialog(m.flags)
 		m.iconFlags, m.iconFlagsShown = d, false
 		return m, func() tea.Msg { return displayengine.ShowDialogMsg{Dialog: d} }
 
@@ -477,7 +477,7 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
-		return m, func() tea.Msg { return displayengine.ShowDialogMsg{Dialog: NewFlagsToggleDialog()} }
+		return m, func() tea.Msg { return displayengine.ShowDialogMsg{Dialog: NewFlagsToggleDialog(m.flags)} }
 
 	case ShowWebDisplaySettingsMsg:
 		if _, ok := m.dialog.(*WebDisplayDialog); ok {
@@ -738,6 +738,7 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// which session owns it, since it's constructed before being
 			// shown via this message.
 			if pb, ok := m.dialog.(*ProgramBoxModel); ok {
+				pb.UseSessionFlags(m.flags)
 				pb.SetSendFunc(m.Send)
 				pb.SetChoiceFunc(sessionChoiceFunc(m.program))
 			}

@@ -17,8 +17,27 @@ type TUIHandler struct {
 	global bool
 }
 
+// Enabled reports whether level is shown. A task box or console command
+// shows the levels its session's flags pick, when it runs with them.
 func (h *TUIHandler) Enabled(ctx context.Context, level slog.Level) bool {
+	if !h.global {
+		if f := console.SessionFlagsFrom(ctx); f != nil {
+			return level >= FlagsLevel(f)
+		}
+	}
 	return level >= h.level.Level()
+}
+
+// FlagsLevel returns the lowest level f's flags show: Debug with DEBUG,
+// Info with VERBOSE, else Notice.
+func FlagsLevel(f *console.SessionFlags) slog.Level {
+	switch {
+	case f.Debug():
+		return LevelDebug
+	case f.Verbose():
+		return LevelInfo
+	}
+	return LevelNotice
 }
 
 // tuiTimeLevel returns r's time and level in the TUI's format (TIME [LEVEL] ).

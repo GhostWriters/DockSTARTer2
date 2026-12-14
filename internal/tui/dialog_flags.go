@@ -9,7 +9,7 @@ import (
 	"DockSTARTer2/internal/displayengine"
 )
 
-// FlagsToggleDialog is the dialog for toggling global application flags.
+// FlagsToggleDialog is the dialog for toggling a session's flags.
 // Built as an outer container displayengine.MenuModel (title, buttons) with
 // submenu-mode content sections, matching the pattern used by Main Menu/Config
 // Menu/Options Menu/Config Apps Menu. The on/off flags are checkboxes in one
@@ -20,6 +20,7 @@ type FlagsToggleDialog struct {
 	list      *displayengine.MenuModel // the checkbox flags
 	levels    *displayengine.MenuModel // the VERBOSE row
 	verbosity int                      // the VERBOSE level picked, applied on Done
+	flags     *console.SessionFlags    // the session's flags it shows and changes
 }
 
 // flagsLevelsID is the VERBOSE section's id. Like displayengine.IDListPanel, it
@@ -49,24 +50,25 @@ func verbosityName(level int) string {
 // FlagsItemTag is the Options menu's row for the flags dialog.
 const FlagsItemTag = "Flags"
 
-// RuntimeFlagsItems returns the Options menu's Runtime heading and its Flags
-// row, which opens the flags dialog. Flags apply to the whole DS2 process,
-// every connected session included, and aren't saved.
-func RuntimeFlagsItems() []displayengine.MenuItem {
+// SessionFlagsItems returns the Options menu's Current Session heading and
+// its Flags row, which opens the flags dialog. Flags apply to this session
+// only and aren't saved.
+func SessionFlagsItems() []displayengine.MenuItem {
 	return []displayengine.MenuItem{
-		{Tag: "Runtime", IsSeparator: true, IsCategory: true},
+		{Tag: "Current Session", IsSeparator: true, IsCategory: true},
 		{
 			Tag:    FlagsItemTag,
-			Desc:   "Not saved; reset on exit",
-			Help:   "Toggle the runtime flags, as clicking them in the status bar does. They apply to every connected session and reset when DS2 exits.",
+			Desc:   "Not saved; reset when this session ends",
+			Help:   "Toggle this session's flags, as clicking them in the status bar does. Other sessions keep their own, and they reset when this session ends.",
 			Action: func() tea.Msg { return ShowGlobalFlagsMsg{} },
 		},
 	}
 }
 
-// NewFlagsToggleDialog creates a new FlagsToggleDialog
-func NewFlagsToggleDialog() *FlagsToggleDialog {
-	d := &FlagsToggleDialog{verbosity: console.VerboseLevel()}
+// NewFlagsToggleDialog creates a dialog showing and changing flags, a
+// session's own.
+func NewFlagsToggleDialog(flags *console.SessionFlags) *FlagsToggleDialog {
+	d := &FlagsToggleDialog{verbosity: flags.VerboseLevel(), flags: flags}
 	// Most used first: YES, then FORCE (riskier), then DEBUG (troubleshooting).
 	items := []displayengine.MenuItem{
 		{
@@ -75,8 +77,8 @@ func NewFlagsToggleDialog() *FlagsToggleDialog {
 			Help:       "Automatically answers 'yes' to confirmation prompts",
 			IsCheckbox: true,
 			Selectable: true,
-			Checked:    console.AssumeYes(),
-			Selected:   console.AssumeYes(),
+			Checked:    flags.AssumeYes(),
+			Selected:   flags.AssumeYes(),
 		},
 		{
 			Tag:        "FORCE",
@@ -84,8 +86,8 @@ func NewFlagsToggleDialog() *FlagsToggleDialog {
 			Help:       "Forces operations that might otherwise be skipped",
 			IsCheckbox: true,
 			Selectable: true,
-			Checked:    console.Force(),
-			Selected:   console.Force(),
+			Checked:    flags.Force(),
+			Selected:   flags.Force(),
 		},
 		{
 			Tag:        "DEBUG",
@@ -93,8 +95,8 @@ func NewFlagsToggleDialog() *FlagsToggleDialog {
 			Help:       "Shows internal debugging information",
 			IsCheckbox: true,
 			Selectable: true,
-			Checked:    console.Debug(),
-			Selected:   console.Debug(),
+			Checked:    flags.Debug(),
+			Selected:   flags.Debug(),
 		},
 	}
 
@@ -147,7 +149,7 @@ func NewFlagsToggleDialog() *FlagsToggleDialog {
 	outer.ConfigureWidgets(displayengine.ResetIconPressing(outer, displayengine.IDResetButton, d.reset), displayengine.WidgetHelp, displayengine.WidgetClose)
 	outer.SetDisabledEnterFallback("btn-cancel")
 	outer.SetEscAction(CloseDialog())
-	outer.AddContentSection(displayengine.NewPlainTextSection("global_flags_subtitle", "Toggle runtime flags"))
+	outer.AddContentSection(displayengine.NewPlainTextSection("global_flags_subtitle", "Toggle this session's flags"))
 	outer.AddContentSection(levels)
 	outer.AddContentSection(list)
 
@@ -158,11 +160,11 @@ func NewFlagsToggleDialog() *FlagsToggleDialog {
 // flagsChanged reports whether a flag's box or the verbosity level differs
 // from the live setting, so Done has something to apply.
 func (d *FlagsToggleDialog) flagsChanged() bool {
-	if d.verbosity != console.VerboseLevel() {
+	if d.verbosity != d.flags.VerboseLevel() {
 		return true
 	}
 	for _, it := range d.list.GetItems() {
-		if live, ok := liveFlag(it.Tag); ok && it.Selected != live {
+		if live, ok := d.liveFlag(it.Tag); ok && it.Selected != live {
 			return true
 		}
 	}
@@ -171,14 +173,14 @@ func (d *FlagsToggleDialog) flagsChanged() bool {
 
 // liveFlag returns the live setting of the flag named tag; ok is false for
 // any other tag.
-func liveFlag(tag string) (live, ok bool) {
+func (d *FlagsToggleDialog) liveFlag(tag string) (live, ok bool) {
 	switch tag {
 	case "DEBUG":
-		return console.Debug(), true
+		return d.flags.Debug(), true
 	case "FORCE":
-		return console.Force(), true
+		return d.flags.Force(), true
 	case "YES":
-		return console.AssumeYes(), true
+		return d.flags.AssumeYes(), true
 	}
 	return false, false
 }
@@ -186,7 +188,7 @@ func liveFlag(tag string) (live, ok bool) {
 // markChanged marks each flag whose box differs from the live setting.
 func (d *FlagsToggleDialog) markChanged() {
 	for i, it := range d.list.GetItems() {
-		live, ok := liveFlag(it.Tag)
+		live, ok := d.liveFlag(it.Tag)
 		if changed := ok && it.Selected != live; changed != it.Changed {
 			it.Changed = changed
 			d.list.SetItem(i, it)
@@ -206,7 +208,7 @@ func (d *FlagsToggleDialog) verbosityItem() displayengine.MenuItem {
 		Help:       "Shows more detailed output (Space for list)",
 		SpaceOnly:  true,
 		Selectable: true,
-		Changed:    d.verbosity != console.VerboseLevel(),
+		Changed:    d.verbosity != d.flags.VerboseLevel(),
 		Action:     d.showVerbosityDropdown(),
 	}
 }
@@ -226,7 +228,7 @@ func (d *FlagsToggleDialog) showVerbosityDropdown() tea.Cmd {
 		}
 		menu := displayengine.NewMenuModel("verbosity_dropdown", "Verbose", "Select the verbosity level", items)
 		menu.SetUpdateInterceptor(RadioGroupInterceptor("verbosity_dropdown"))
-		menu.SetSavedRadio(min(console.VerboseLevel(), len(verbosityLevels)-1))
+		menu.SetSavedRadio(min(d.flags.VerboseLevel(), len(verbosityLevels)-1))
 		menu.SetButtons([]displayengine.ButtonDef{
 			{Label: "Done", ZoneID: "btn-select", Help: "Confirm the marked level.", Disabled: menu.ChecksUnchanged(), Action: func() tea.Msg {
 				for i, it := range menu.GetItems() {
@@ -259,12 +261,12 @@ func (d *FlagsToggleDialog) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return d, nil
 	case resetFlagsMsg:
 		for i, it := range d.list.GetItems() {
-			if live, ok := liveFlag(it.Tag); ok {
+			if live, ok := d.liveFlag(it.Tag); ok {
 				it.Selected, it.Checked = live, live
 				d.list.SetItem(i, it)
 			}
 		}
-		d.verbosity = console.VerboseLevel()
+		d.verbosity = d.flags.VerboseLevel()
 		d.levels.SetItems([]displayengine.MenuItem{d.verbosityItem()})
 		d.markChanged()
 		d.outer.ClearProcessingState()
@@ -276,17 +278,18 @@ func (d *FlagsToggleDialog) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return d, d.outer.SetProcessingBtnDeferred(displayengine.IDResetButton, d.reset)
 		}
 	case TriggerApplyFlagsMsg:
+		yes, force, debug := d.flags.AssumeYes(), d.flags.Force(), d.flags.Debug()
 		for _, it := range d.list.GetItems() {
 			switch it.Tag {
 			case "DEBUG":
-				console.SetDebug(it.Selected)
+				debug = it.Selected
 			case "FORCE":
-				console.SetForce(it.Selected)
+				force = it.Selected
 			case "YES":
-				console.SetAssumeYes(it.Selected)
+				yes = it.Selected
 			}
 		}
-		console.SetVerboseLevel(d.verbosity)
+		d.flags.Set(yes, force, debug, d.verbosity)
 		// Refresh header and close dialog
 		return d, tea.Batch(
 			func() tea.Msg { return displayengine.RefreshHeaderMsg{} },

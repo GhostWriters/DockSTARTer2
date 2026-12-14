@@ -52,7 +52,9 @@ type HeaderModel struct {
 	// Cached values
 	hostname string
 	flags    []string
-	focus    HeaderFocus
+
+	sessionFlags *console.SessionFlags // the session's flags it shows; nil, the process's
+	focus        HeaderFocus
 
 	// processing is the item whose dialog is up (HeaderFocusNone: none):
 	// it spins, showing where that dialog came from. bound is set once the
@@ -200,20 +202,27 @@ func (m *HeaderModel) SetConnType(ct string) {
 	m.ConnType = ct
 }
 
-// SyncFlags re-reads the global console flags into the header's cache, in
+// SetSessionFlags makes the header show the session's own flags.
+func (m *HeaderModel) SetSessionFlags(f *console.SessionFlags) {
+	m.sessionFlags = f
+	m.SyncFlags()
+}
+
+// SyncFlags re-reads the session's flags into the header's cache, in
 // alphabetical order (the flags dialog orders them by use instead).
 func (m *HeaderModel) SyncFlags() {
+	f := m.sessionFlags
 	var flags []string
-	if console.Verbose() {
-		flags = append(flags, verboseFlagLabel())
+	if f.Verbose() {
+		flags = append(flags, verboseFlagLabel(f.VerboseLevel()))
 	}
-	if console.Debug() {
+	if f.Debug() {
 		flags = append(flags, "DEBUG")
 	}
-	if console.Force() {
+	if f.Force() {
 		flags = append(flags, "FORCE")
 	}
-	if console.AssumeYes() {
+	if f.AssumeYes() {
 		flags = append(flags, "YES")
 	}
 
@@ -718,8 +727,8 @@ func (m *HeaderModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 
 // verboseFlagLabel returns the header's VERBOSE flag, with its level when above 1:
 // VERBOSE(2) for -vv.
-func verboseFlagLabel() string {
-	if level := console.VerboseLevel(); level > 1 {
+func verboseFlagLabel(level int) string {
+	if level > 1 {
 		return fmt.Sprintf("VERBOSE(%d)", level)
 	}
 	return "VERBOSE"

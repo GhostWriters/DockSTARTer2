@@ -1383,30 +1383,14 @@ func GetNavArgs() []string {
 	return nil
 }
 
-// CmdLine builds a styled command string for program box subtitles. Flags
-// are read live from console's current state (not console.CurrentFlags,
-// which is fixed at the flags this process was originally invoked with) so
-// the displayed command line reflects flags the user toggled at runtime via
-// the Global Flags dialog, not just how the process was started.
+// CmdLine builds a styled command string for program box subtitles. Its
+// flags are a console.FlagsMark, which the program box fills in with the
+// flags of the session it runs in, so the line shows flags toggled in that
+// session's flags dialog, not just how the process was started.
 func CmdLine(args ...string) string {
-	parts := []string{version.CommandName}
-	switch level := console.VerboseLevel(); {
-	case level == 1:
-		parts = append(parts, "--verbose")
-	case level > 1:
-		parts = append(parts, fmt.Sprintf("--verbose=%d", level))
-	}
-	if console.Debug() {
-		parts = append(parts, "--debug")
-	}
-	if console.Force() {
-		parts = append(parts, "--force")
-	}
+	parts := []string{version.CommandName + console.FlagsMark}
 	if console.GUI() {
 		parts = append(parts, "--gui")
-	}
-	if console.AssumeYes() {
-		parts = append(parts, "--yes")
 	}
 	parts = append(parts, args...)
 	return "{{[-]}} {{|CommandLine|}}" + strings.Join(parts, " ") + "{{[-]}}"
@@ -1420,8 +1404,8 @@ func TriggerAppUpdate() tea.Cmd {
 			// Redirect logger to the task writer so output is captured by the viewport
 			ctx = console.WithTUIWriter(ctx, w)
 
-			force := console.Force()
-			yes := console.AssumeYes()
+			force := console.ForceFor(ctx)
+			yes := console.AssumeYesFor(ctx)
 
 			// Re-exec args restore the active screen after update.
 			// When running inside a daemon, re-exec must restart as a daemon.
@@ -1476,8 +1460,8 @@ func TriggerTemplateUpdate() tea.Cmd {
 			// Redirect logger to the task writer so output is captured by the viewport
 			ctx = console.WithTUIWriter(ctx, w)
 
-			force := console.Force()
-			yes := console.AssumeYes()
+			force := console.ForceFor(ctx)
+			yes := console.AssumeYesFor(ctx)
 
 			err := update.UpdateTemplates(ctx, force, yes, "")
 			if err == nil {
@@ -1506,8 +1490,8 @@ func TriggerUpdate() tea.Cmd {
 			// Redirect logger to the task writer so output is captured by the viewport
 			ctx = console.WithTUIWriter(ctx, w)
 
-			force := console.Force()
-			yes := console.AssumeYes()
+			force := console.ForceFor(ctx)
+			yes := console.AssumeYesFor(ctx)
 
 			templInfo, templErr := update.CheckTemplatesUpdate(ctx, force, "")
 			if templErr == nil && templInfo.HasUpdate && sessionlocks.Sessions.IsEditLocked() {
@@ -1616,7 +1600,7 @@ func doTriggerComposeUpdate(clientIP, connType, sessionKey string) tea.Msg {
 		defer sessionlocks.Sessions.ReleaseEditLockAs(sessionKey)
 		ctx = console.WithTUIWriter(ctx, w)
 		ctx = console.WithReplaceOutputFunc(ctx, dialog.ReplaceOutput)
-		if err := compose.ExecuteCompose(ctx, console.AssumeYes(), console.Force(), compose.DepsDefault, "update"); err != nil {
+		if err := compose.ExecuteCompose(ctx, console.AssumeYesFor(ctx), console.ForceFor(ctx), compose.DepsDefault, "update"); err != nil {
 			if !errors.Is(err, compose.ErrReported) {
 				logger.Error(ctx, "%v", err)
 			}
@@ -1647,7 +1631,7 @@ func doTriggerComposeStop(clientIP, connType, sessionKey string) tea.Msg {
 		switch choice {
 		case 0: // Stop
 			SetProgramBoxHeader(compose.YesNotice("stop", ""), CmdLine("--compose", "stop"))
-			if err := compose.ExecuteCompose(ctx, true, console.Force(), compose.DepsDefault, "stop"); err != nil {
+			if err := compose.ExecuteCompose(ctx, true, console.ForceFor(ctx), compose.DepsDefault, "stop"); err != nil {
 				if !errors.Is(err, compose.ErrReported) {
 					logger.Error(ctx, "%v", err)
 				}
@@ -1655,7 +1639,7 @@ func doTriggerComposeStop(clientIP, connType, sessionKey string) tea.Msg {
 			}
 		case 1: // Down
 			SetProgramBoxHeader(compose.YesNotice("down", ""), CmdLine("--compose", "down"))
-			if err := compose.ExecuteCompose(ctx, true, console.Force(), compose.DepsDefault, "down"); err != nil {
+			if err := compose.ExecuteCompose(ctx, true, console.ForceFor(ctx), compose.DepsDefault, "down"); err != nil {
 				if !errors.Is(err, compose.ErrReported) {
 					logger.Error(ctx, "%v", err)
 				}
@@ -1690,7 +1674,7 @@ func doTriggerDockerPrune(clientIP, connType, sessionKey string, profile colorpr
 		// session instead of reading semstyle's global profile/tint unscoped --
 		// see console.RenderWithSessionContext.
 		ctx = console.WithSessionRenderContext(ctx, connType, profile)
-		if err := docker.Prune(ctx, console.AssumeYes()); err != nil {
+		if err := docker.Prune(ctx, console.AssumeYesFor(ctx)); err != nil {
 			logger.Error(ctx, "%v", err)
 			return err
 		}

@@ -441,6 +441,7 @@ func (m *PanelModel) runDS2Groups(cmdStr string, groups []commands.CommandGroup)
 	// never overtakes the lines written before it.
 	out := linebatch.New()
 	cmdCtx := console.WithPanelWriter(ctx, out)
+	cmdCtx = console.WithSessionFlags(cmdCtx, m.sessionFlags)
 	cmdCtx = console.WithReplaceOutputFunc(cmdCtx, out.Replace)
 	if fn := m.ConfirmFunc(); fn != nil {
 		cmdCtx = console.WithConfirmFunc(cmdCtx, fn)

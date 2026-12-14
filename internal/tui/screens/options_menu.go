@@ -45,7 +45,7 @@ func optionsMenuItems(connType string, noExit bool) []displayengine.MenuItem {
 			},
 			IsDestructive: true,
 		},
-	}, tui.RuntimeFlagsItems()...)
+	}, tui.SessionFlagsItems()...)
 }
 
 func newOptionsMenu(isRoot bool, connType string, noExit bool) tui.ScreenModel {

@@ -119,6 +119,7 @@ type PanelModel struct {
 	graphicsSupported  bool                                               // whether the terminal shows Kitty placeholder images -- see AppModel.kittyImages; kept in sync via SetGraphicsSupported
 	clientIP           string                                             // the owning session's real client IP/address, for edit-lock terminal attribution (see sessionlocks.SessionManager.AcquireEditLock)
 	sessionKey         string                                             // identifies the owning TUI session for edit-lock re-entry (see sessionlocks.SessionManager.localSessionKey)
+	sessionFlags       *console.SessionFlags                              // the session's flags its ds2 commands start from
 	logSub             <-chan []logger.LogLine                            // this panel's own subscription to logger.SubscribeLogLines -- see UnsubscribeLog
 	logUnsub           func()                                             // releases logSub; call once when this panel's session ends (see UnsubscribeLog)
 	confirmFunc        func(title, question string, defaultYes bool) bool // this session's own confirm callback, set via SetConfirmFunc; attached to console commands' ctx so their prompts reach this session, not whichever session's Program is currently the global tui.program
@@ -247,6 +248,10 @@ func NewPanelModel(panelMode string, connType string, clientIP string, sessionKe
 	}
 	return m
 }
+
+// SetSessionFlags gives the panel its session's flags, for the ds2 commands
+// typed in it.
+func (m *PanelModel) SetSessionFlags(f *console.SessionFlags) { m.sessionFlags = f }
 
 // UnsubscribeLog releases this panel's log-line subscription. Call once when
 // the owning session ends -- otherwise its subscription (and the goroutine

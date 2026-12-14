@@ -305,6 +305,9 @@ type AppModel struct {
 	// iconUnwinding keeps going Back until iconOptions has closed too.
 	iconUnwind    ScreenModel
 	iconUnwinding bool
+
+	// flags are this session's own flags (YES, FORCE, DEBUG, VERBOSE).
+	flags *console.SessionFlags
 	// iconFlags is the flags dialog the icon's right-click menu opened,
 	// while open; iconFlagsShown: it has been shown, so leaving means it
 	// closed.
@@ -422,7 +425,7 @@ func NewAppModel(ctx context.Context, cfg config.AppConfig, clientIP, connType, 
 
 	bd := displayengine.NewBackdropModel(helpText)
 	bd.SetConnType(connType)
-	return &AppModel{
+	m := &AppModel{
 		ctx:          ctx,
 		config:       cfg,
 		clientIP:     clientIP,
@@ -435,13 +438,15 @@ func NewAppModel(ctx context.Context, cfg config.AppConfig, clientIP, connType, 
 		backdrop:     bd,
 		panel:        displayengine.NewPanelModel(displayengine.EffectivePanelMode(cfg, connType), connType, clientIP, sessionKey),
 	}
+	m.useSessionFlags()
+	return m
 }
 
 // NewAppModelStandalone creates a new application model that starts with a modal dialog only
 func NewAppModelStandalone(ctx context.Context, cfg config.AppConfig, clientIP, connType, sessionKey string, environ []string, dialog tea.Model) *AppModel {
 	bd := displayengine.NewBackdropModel("")
 	bd.SetConnType(connType)
-	return &AppModel{
+	m := &AppModel{
 		ctx:          ctx,
 		config:       cfg,
 		clientIP:     clientIP,
@@ -453,6 +458,18 @@ func NewAppModelStandalone(ctx context.Context, cfg config.AppConfig, clientIP, 
 		panel:        displayengine.NewPanelModel(displayengine.EffectivePanelMode(cfg, connType), connType, clientIP, sessionKey),
 		dialog:       dialog,
 	}
+	m.useSessionFlags()
+	return m
+}
+
+// useSessionFlags gives the session its own flags, starting as the ones DS2
+// was started with: what it runs reads them through its context, and its
+// status bar and console panel use them.
+func (m *AppModel) useSessionFlags() {
+	m.flags = console.NewSessionFlags()
+	m.ctx = console.WithSessionFlags(m.ctx, m.flags)
+	m.backdrop.Header.SetSessionFlags(m.flags)
+	m.panel.SetSessionFlags(m.flags)
 }
 
 // Cleanup releases per-session resources that would otherwise leak for the

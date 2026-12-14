@@ -196,7 +196,7 @@ func (s *AppSelectionScreen) handleSave() tea.Msg {
 		}
 
 		tui.Send(tui.UpdateTaskMsg{Label: "Updating variable files", Status: tui.StatusInProgress, ActiveApp: ""})
-		_ = appenv.CreateAll(ctx, console.Force(), s.conf)
+		_ = appenv.CreateAll(ctx, console.ForceFor(ctx), s.conf)
 		completedSteps++
 		tui.Send(tui.UpdateTaskMsg{Label: "Updating variable files", Status: tui.StatusCompleted, ActiveApp: ""})
 		updateProgress()
