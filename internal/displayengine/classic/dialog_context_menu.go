@@ -15,6 +15,14 @@ func itemHeight(item ContextMenuItem) int {
 	return 1
 }
 
+// contextBracketSlots returns the glyphs a focused row's label is bracketed
+// with when Menu Brackets is on, and the columns each takes. Every row keeps
+// those columns either way, as menus do, so the setting never moves a label.
+func contextBracketSlots() (open, closeCh string, openW, closeW int) {
+	open, closeCh = bracketGlyphs(GetActiveContext())
+	return open, closeCh, lipgloss.Width(open), lipgloss.Width(closeCh)
+}
+
 // ContextMenuModel is a small positioned popup menu that appears near the cursor.
 // It is designed to be shown via ShowDialogMsg so AppModel stacks it on the dialog stack.
 //
@@ -80,18 +88,20 @@ func (m *ContextMenuModel) HelpText() string {
 
 func (m *ContextMenuModel) recalculate() {
 	// Compute content width = max label/sublabel length, capped to screen.
-	// Items with SubItems get a " ▶" suffix (2 extra columns).
+	// Items with SubItems get a space and an expand glyph (2 extra columns).
+	// Every label keeps a bracket slot on each side.
+	_, _, openW, closeW := contextBracketSlots()
 	maxW := 0
 	for _, item := range m.items {
 		if !item.IsSeparator {
-			w := item.Indent + lipgloss.Width(item.Label)
+			w := item.Indent + openW + lipgloss.Width(item.Label) + closeW
 			if len(item.SubItems) > 0 {
-				w += 2 // " ▶"
+				w += 2 // space and expand glyph
 			}
 			if w > maxW {
 				maxW = w
 			}
-			if sw := item.Indent + lipgloss.Width(item.SubLabel); sw > maxW {
+			if sw := item.Indent + openW + lipgloss.Width(item.SubLabel); sw > maxW {
 				maxW = sw
 			}
 		}
