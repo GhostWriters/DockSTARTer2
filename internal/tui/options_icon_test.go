@@ -273,4 +273,33 @@ func TestOptionsIconMenuRuntimeFlags(t *testing.T) {
 		t.Errorf("disabled Appearance %v, Flags %v with the icon's Options open; want only Appearance",
 			items[1].Disabled, items[3].Disabled)
 	}
+
+	// With the flags dialog open, showing or under another dialog, Flags is
+	// off, and asking for the dialog again leaves it be.
+	flags := NewFlagsToggleDialog()
+	m.dialog = flags
+	if !m.optionsIconMenuItems()[3].Disabled {
+		t.Error("Flags enabled with the flags dialog open")
+	}
+
+	// Over another dialog everything is off, the screens since they'd open
+	// behind it; over a task's output box Flags stays on, to change mid-run.
+	m.iconOptions, m.dialog = nil, NewFlagsToggleDialog().outer
+	if items := m.optionsIconMenuItems(); !items[0].Disabled || !items[1].Disabled || !items[3].Disabled {
+		t.Errorf("disabled Options %v, Appearance %v, Flags %v over a dialog; want all",
+			items[0].Disabled, items[1].Disabled, items[3].Disabled)
+	}
+	m.dialog = NewProgramBoxModel("Task", "", "")
+	if items := m.optionsIconMenuItems(); !items[1].Disabled || items[3].Disabled {
+		t.Errorf("disabled Appearance %v, Flags %v over a task's output box; want only Appearance",
+			items[1].Disabled, items[3].Disabled)
+	}
+	m.dialog = flags
+	if _, cmd := m.Update(ShowGlobalFlagsMsg{}); cmd != nil || m.dialog != flags {
+		t.Error("asking for the flags dialog again changed the open one")
+	}
+	m.dialogStack, m.dialog = []tea.Model{flags}, NewFlagsToggleDialog().outer
+	if !m.optionsIconMenuItems()[3].Disabled {
+		t.Error("Flags enabled with the flags dialog under another dialog")
+	}
 }

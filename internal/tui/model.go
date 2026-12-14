@@ -305,6 +305,11 @@ type AppModel struct {
 	// iconUnwinding keeps going Back until iconOptions has closed too.
 	iconUnwind    ScreenModel
 	iconUnwinding bool
+	// iconFlags is the flags dialog the icon's right-click menu opened,
+	// while open; iconFlagsShown: it has been shown, so leaving means it
+	// closed.
+	iconFlags      tea.Model
+	iconFlagsShown bool
 
 	// needsInit tracks screens pushed onto screenStack via
 	// NavigateMsg.PushStack that haven't been made active (and therefore

@@ -652,14 +652,15 @@ const OptionsMenuDesc = "Customize settings"
 // optionsIconMenuItems returns the status bar icon's right-click items:
 // Options, as a left-click opens it, then its own items indented under it,
 // opening their screens as the icon's Options would. While that Options or
-// a screen from it is up they are disabled, as the icon is, except Flags.
+// a screen from it is up, or a dialog is open, which a screen would open
+// behind, they are disabled, except Flags, a dialog itself: see flagsLocked.
 func (m *AppModel) optionsIconMenuItems() []displayengine.ContextMenuItem {
 	if optionsIconItems == nil {
 		return nil
 	}
-	// Inside the icon's chain every item is off, so it stays one level deep;
-	// elsewhere only the page already showing is.
-	busy := m.iconOptions != nil
+	// Inside the icon's chain every item is off, so it stays one level deep,
+	// and under a dialog too; elsewhere only the page already showing is.
+	busy := m.iconOptions != nil || m.dialogOpen()
 	page := ""
 	if m.activeScreen != nil {
 		page = m.activeScreen.MenuName()
@@ -683,7 +684,7 @@ func (m *AppModel) optionsIconMenuItems() []displayengine.ContextMenuItem {
 		}
 		action := it.Action
 		// Flags opens a dialog, not a screen, so it stays on in the chain.
-		off := busy && it.Tag != FlagsItemTag
+		off := busy && it.Tag != FlagsItemTag || it.Tag == FlagsItemTag && m.flagsLocked()
 		items = append(items, displayengine.ContextMenuItem{
 			Label:    it.Tag,
 			SubLabel: it.Desc,
@@ -697,12 +698,53 @@ func (m *AppModel) optionsIconMenuItems() []displayengine.ContextMenuItem {
 					if nav, ok := msg.(NavigateMsg); ok {
 						return openFromIconMsg{Screen: nav.Screen}
 					}
+					if _, ok := msg.(ShowGlobalFlagsMsg); ok {
+						return flagsFromIconMsg{}
+					}
 					return msg
 				},
 			),
 		})
 	}
 	return append(items, displayengine.ContextMenuItem{IsSeparator: true})
+}
+
+// dialogOpen reports whether a dialog other than a context menu is open.
+func (m *AppModel) dialogOpen() bool {
+	if len(m.dialogStack) > 0 {
+		return true
+	}
+	_, ctxMenu := m.dialog.(*displayengine.ContextMenuModel)
+	return m.dialog != nil && !ctxMenu
+}
+
+// flagsOpen reports whether the flags dialog is showing or under another
+// dialog.
+func (m *AppModel) flagsOpen() bool {
+	for _, d := range append([]tea.Model{m.dialog}, m.dialogStack...) {
+		if _, ok := d.(*FlagsToggleDialog); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// flagsLocked reports whether the flags dialog can't open: it's open
+// already, or another dialog is, except a task's output box with no prompt
+// of its own up, over which the flags can still change mid-run.
+func (m *AppModel) flagsLocked() bool {
+	if m.flagsOpen() {
+		return true
+	}
+	top := m.dialog
+	if _, ok := top.(*displayengine.ContextMenuModel); ok {
+		top = nil
+		if n := len(m.dialogStack); n > 0 {
+			top = m.dialogStack[n-1]
+		}
+	}
+	pb, taskBox := top.(*ProgramBoxModel)
+	return top != nil && (!taskBox || pb.subDialog != nil)
 }
 
 // onOptions reports whether an Options menu is the active screen.

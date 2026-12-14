@@ -24,6 +24,10 @@ type ShowOptionsMsg struct{}
 // treated like the Options menu the icon opens.
 type openFromIconMsg struct{ Screen ScreenModel }
 
+// flagsFromIconMsg opens the flags dialog from the status bar icon's
+// right-click menu, so the icon spins while it is open.
+type flagsFromIconMsg struct{}
+
 // OptionsScreenID is the Options menu screen's ID.
 const OptionsScreenID = "options_menu_outer"
 
