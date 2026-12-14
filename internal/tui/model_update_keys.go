@@ -645,6 +645,10 @@ func (m *AppModel) showContextMenuCmd() tea.Cmd {
 	return m.showGlobalContextMenu(x, y, nil)
 }
 
+// OptionsMenuDesc describes Options in the main menu, the System Menu and
+// the Options screen's subtitle.
+const OptionsMenuDesc = "Customize settings"
+
 // optionsIconMenuItems returns the status bar icon's right-click items:
 // Options, as a left-click opens it, then its own items indented under it,
 // opening their screens as the icon's Options would. While that Options or
@@ -662,6 +666,7 @@ func (m *AppModel) optionsIconMenuItems() []displayengine.ContextMenuItem {
 	}
 	items := []displayengine.ContextMenuItem{{
 		Label:    "Options",
+		SubLabel: OptionsMenuDesc,
 		Help:     "Open the Options menu, as clicking the icon does.",
 		Disabled: busy || m.onOptions(),
 		Action: tea.Sequence(
@@ -673,6 +678,7 @@ func (m *AppModel) optionsIconMenuItems() []displayengine.ContextMenuItem {
 		action := it.Action
 		items = append(items, displayengine.ContextMenuItem{
 			Label:    it.Tag,
+			SubLabel: it.Desc,
 			Help:     it.Help,
 			Disabled: busy || action == nil || page != "" && page == pageForItem(it.Tag),
 			Indent:   2,

@@ -30,7 +30,7 @@ func NewMainMenuScreen(connType string) tui.ScreenModel {
 		},
 		{
 			Tag:    "Options",
-			Desc:   "Customize settings",
+			Desc:   tui.OptionsMenuDesc,
 			Help:   "Theme, display options, and more",
 			Action: navigateToOptionsMenu(connType),
 		},

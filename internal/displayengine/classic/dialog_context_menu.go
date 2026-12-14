@@ -1,19 +1,29 @@
 package classic
 
 import (
+	"strings"
+
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 )
 
-// itemHeight returns the number of display rows an item occupies. Matches
-// ViewString exactly: disabled items never render their SubLabel line, even
-// when SubLabel is set.
-func itemHeight(item ContextMenuItem) int {
-	if !item.Disabled && !item.IsSeparator && !item.IsHeader && item.SubLabel != "" {
+// itemHeight returns the number of display rows an item occupies: two for
+// an enabled item with a description, unless descriptions share their
+// labels' lines. A disabled item's description shows only on its line.
+func (m *ContextMenuModel) itemHeight(item ContextMenuItem) int {
+	if !m.inline && !item.Disabled && !item.IsSeparator && !item.IsHeader && item.SubLabel != "" {
 		return 2
 	}
 	return 1
 }
+
+// subLabelIndent is how far a description sits in from its label when
+// descriptions go underneath; descGap separates the label text from the
+// description column when they share a line, as in menus.
+const (
+	subLabelIndent = 2
+	descGap        = 3
+)
 
 // contextBracketSlots returns the glyphs a focused row's label is bracketed
 // with when Menu Brackets is on, and the columns each takes. Every row keeps
@@ -42,7 +52,11 @@ type ContextMenuModel struct {
 	menuX int
 	menuY int
 	menuW int // inner content width (without border)
-	menuH int // inner content height (without border)
+	// inline puts every description on its label's line, descGap after the
+	// widest label's text (labelColW), when the whole menu fits that way.
+	inline    bool
+	labelColW int
+	menuH     int // inner content height (without border)
 
 	offset     int // scroll offset for long menus
 	maxVisible int // max items to show at once (default 12)
@@ -89,33 +103,56 @@ func (m *ContextMenuModel) HelpText() string {
 func (m *ContextMenuModel) recalculate() {
 	// Compute content width = max label/sublabel length, capped to screen.
 	// Items with SubItems get a space and an expand glyph (2 extra columns).
-	// Every label keeps a bracket slot on each side.
+	// Every item label keeps a bracket slot on each side.
+	// Descriptions share their labels' lines, in their own column, when the
+	// whole menu fits that way; otherwise they all go underneath, except
+	// disabled items', which are left off.
 	_, _, openW, closeW := contextBracketSlots()
-	maxW := 0
+	labelW, colW, stackedW, descW := 0, 0, 0, 0
 	for _, item := range m.items {
-		if !item.IsSeparator {
-			w := item.Indent + openW + lipgloss.Width(item.Label) + closeW
-			if len(item.SubItems) > 0 {
-				w += 2 // space and expand glyph
-			}
-			if w > maxW {
-				maxW = w
-			}
-			if sw := item.Indent + openW + lipgloss.Width(item.SubLabel); sw > maxW {
-				maxW = sw
-			}
+		if item.IsSeparator {
+			continue
 		}
+		if item.IsHeader {
+			// A header has no bracket slots and no part in the columns.
+			labelW = max(labelW, lipgloss.Width(item.Label))
+			continue
+		}
+		// The description column counts from the label's text, the close
+		// slot inside the gap, as a menu's close bracket sits in its gap.
+		col := item.Indent + openW + lipgloss.Width(item.Label)
+		w := col + closeW
+		if len(item.SubItems) > 0 {
+			w += 2 // space and expand glyph
+			col = w
+		}
+		labelW = max(labelW, w)
+		colW = max(colW, col)
+		if item.SubLabel == "" {
+			continue
+		}
+		descW = max(descW, lipgloss.Width(item.SubLabel))
+		if !item.Disabled {
+			stackedW = max(stackedW, item.Indent+openW+subLabelIndent+lipgloss.Width(item.SubLabel))
+		}
+	}
+	// Cap to screen
+	maxAllowedW := m.screenW - 4
+	if maxAllowedW < 12 {
+		maxAllowedW = 12
+	}
+	inlineW := max(labelW, colW+descGap+descW)
+	m.inline = descW > 0 && inlineW+4 <= maxAllowedW
+	m.labelColW = colW
+	maxW := max(labelW, stackedW)
+	if m.inline {
+		maxW = inlineW
 	}
 	if maxW < 8 {
 		maxW = 8
 	}
 	// Box total width = content + 2 padding + 2 border
 	totalBoxW := maxW + 4
-	// Cap to screen
-	maxAllowedW := m.screenW - 4
-	if maxAllowedW < 12 {
-		maxAllowedW = 12
-	}
 	if totalBoxW > maxAllowedW {
 		totalBoxW = maxAllowedW
 		maxW = totalBoxW - 4
@@ -134,7 +171,7 @@ func (m *ContextMenuModel) recalculate() {
 		if i >= visibleItems {
 			break
 		}
-		visibleRows += itemHeight(item)
+		visibleRows += m.itemHeight(item)
 	}
 	m.menuH = visibleRows
 
@@ -197,6 +234,23 @@ func (m *ContextMenuModel) moveCursor(delta int) {
 	}
 }
 
+// jumpToLetter moves the cursor to the next enabled item whose label starts
+// with letter, wrapping around, as a menu's hotkeys do.
+func (m *ContextMenuModel) jumpToLetter(letter string) {
+	letter = strings.ToLower(letter)
+	for i := 1; i <= len(m.items); i++ {
+		idx := (m.cursor + i) % len(m.items)
+		it := m.items[idx]
+		if it.IsSeparator || it.IsHeader || it.Disabled {
+			continue
+		}
+		if r := []rune(strings.TrimSpace(it.Label)); len(r) > 0 && strings.ToLower(string(r[0])) == letter {
+			m.moveCursor(idx - m.cursor)
+			return
+		}
+	}
+}
+
 func (m *ContextMenuModel) scrollBy(delta int) {
 	pinned := m.pinnedCount()
 	scrollable := len(m.items) - pinned
@@ -246,7 +300,7 @@ func (m *ContextMenuModel) executeSelected() tea.Cmd {
 		// Count display rows from top of menu to the selected item
 		rowOffset := 0
 		for i := m.offset; i < m.cursor; i++ {
-			rowOffset += itemHeight(m.items[i])
+			rowOffset += m.itemHeight(m.items[i])
 		}
 		subClickY := m.menuY + rowOffset
 		m.subMenu = NewContextMenuModel(subClickX, subClickY, m.screenW, m.screenH, item.SubItems)

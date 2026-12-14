@@ -48,6 +48,8 @@ func (m *ContextMenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case key.Matches(msg, Keys.Esc), key.Matches(msg, Keys.Left):
 			m.isClosed = true
 			return m, func() tea.Msg { return CloseDialogMsg{} }
+		case len([]rune(msg.Text)) == 1:
+			m.jumpToLetter(msg.Text)
 		}
 
 	case LayerHitMsg:
@@ -147,7 +149,7 @@ func (m *ContextMenuModel) itemIndexAt(x, y int) int {
 		} else {
 			absIdx = pinned + m.offset + (vi - pinned)
 		}
-		h := itemHeight(item)
+		h := m.itemHeight(item)
 		if y >= rowY && y < rowY+h && x >= m.menuX+1 && x < m.menuX+m.menuW+3 {
 			return absIdx
 		}
