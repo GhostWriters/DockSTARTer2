@@ -954,6 +954,8 @@ func (m *MenuModel) calculateLayout() {
 	if m.maximized {
 		listWidth = maxListWidth
 	} else {
+		// Wide enough for the title bar too, so the list fills the box.
+		listWidth = max(listWidth, m.titleMinWidth()-layout.BorderWidth()-layout.ContentMarginWidth())
 		if listWidth < minWidth {
 			listWidth = minWidth
 		}

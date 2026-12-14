@@ -448,6 +448,27 @@ func (m *MenuModel) renderBorderWithTitle(content string, contentWidth int, targ
 	return cut()
 }
 
+// titleMinWidth returns the inner width a dialog's title bar needs, measured
+// by drawing it: in the border, and as a large title bar when Large Title
+// Bars is on, since the height may still drop it. Submenus cut their titles
+// instead, so they need none.
+func (m *MenuModel) titleMinWidth() int {
+	if m.title == "" || m.subMenuMode || m.frameTitle != nil {
+		return 0
+	}
+	saveLarge, saveBG, saveStep, saveCut := m.Layout.LargeTitleBar, m.sectionLineBackgrounds, m.titleControlStep, m.cutTitle
+	defer func() {
+		m.Layout.LargeTitleBar, m.sectionLineBackgrounds, m.titleControlStep, m.cutTitle = saveLarge, saveBG, saveStep, saveCut
+	}()
+	m.titleControlStep, m.cutTitle = nil, false
+	need := 0
+	for _, large := range []bool{false, ActiveAppearance().LargeTitleBars} {
+		m.Layout.LargeTitleBar = large
+		need = max(need, boxTopWidth(m.renderTitledBox("", 1, 0, true, false, "Title"))-GetLayout().BorderWidth())
+	}
+	return need
+}
+
 // nextTitleControlStep returns the shortening step after step for c, or -1
 // when it can't shorten further. A control without a Short label goes
 // straight to its key letter.
