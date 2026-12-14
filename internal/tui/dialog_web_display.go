@@ -127,13 +127,9 @@ func buildFamilyMenu(current string) *displayengine.MenuModel {
 		effectiveCurrent = "monospace"
 	}
 	var items []displayengine.MenuItem
-	checkedIdx := 0
-	for i, f := range webDisplayFontFamilies {
+	for _, f := range webDisplayFontFamilies {
 		fCopy := f
 		checked := fCopy.value == effectiveCurrent
-		if checked {
-			checkedIdx = i
-		}
 		items = append(items, displayengine.MenuItem{
 			Tag:           fCopy.label,
 			IsRadioButton: true,
@@ -154,7 +150,6 @@ func buildFamilyMenu(current string) *displayengine.MenuModel {
 	m.SetFlowMode(true)
 	m.SetFlowColumns(2)
 	m.SetUpdateInterceptor(RadioGroupInterceptor("web_display_family"))
-	m.Select(checkedIdx)
 	return m
 }
 

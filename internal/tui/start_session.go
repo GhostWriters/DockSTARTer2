@@ -73,11 +73,7 @@ func StartForSession(ctx context.Context, startMenu string, opts ProgramOptions)
 
 	var initialStack []ScreenModel
 	if !isRoot {
-		for _, parentName := range entry.parents {
-			if parentEntry, ok := screenRegistry[parentName]; ok {
-				initialStack = append(initialStack, parentEntry.create(false, connType))
-			}
-		}
+		initialStack = parentStack(entry, connType)
 	}
 
 	model := NewAppModel(ctx, displayengine.CurrentConfig(), clientIP, connType, sessionKey, opts.Environ, startScreen, initialStack...)

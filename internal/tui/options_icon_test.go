@@ -193,3 +193,32 @@ func TestConfigChangedReachesStack(t *testing.T) {
 	}
 	t.Error("the editor under Options didn't get ConfigChangedMsg")
 }
+
+// TestOptionsIconResumePage checks a restart from the icon's Options, or a
+// screen opened from it, resumes on the screen the icon was clicked from,
+// keeping the editor's app.
+func TestOptionsIconResumePage(t *testing.T) {
+	wasPage, wasApp := CurrentPageName, CurrentEditorApp
+	t.Cleanup(func() { CurrentPageName, CurrentEditorApp = wasPage, wasApp })
+	m, editor := iconModel(t)
+	editor.id = "tabbed_vars"
+	CurrentPageName, CurrentEditorApp = "tabbed_vars", "sonarr"
+
+	pump(t, m, ShowOptionsMsg{})
+	if CurrentPageName != "tabbed_vars" {
+		t.Errorf("page %q on the icon's Options; want tabbed_vars", CurrentPageName)
+	}
+	pump(t, m, NavigateMsg{Screen: &fakeScreen{id: "appearance"}})
+	if CurrentPageName != "tabbed_vars" {
+		t.Errorf("page %q on Appearance from the icon; want tabbed_vars", CurrentPageName)
+	}
+	pump(t, m, ShowOptionsMsg{})
+	if CurrentPageName != "tabbed_vars" || CurrentEditorApp != "sonarr" {
+		t.Errorf("page %q, app %q back on the editor; want tabbed_vars, sonarr", CurrentPageName, CurrentEditorApp)
+	}
+
+	pump(t, m, NavigateMsg{Screen: &fakeScreen{id: "options"}})
+	if CurrentPageName != "options" {
+		t.Errorf("page %q on Options opened normally; want options", CurrentPageName)
+	}
+}

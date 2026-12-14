@@ -398,6 +398,10 @@ func (s *DisplayOptionsScreen) buildTintMenus() {
 	overrides.SetMaximized(true)
 	overrides.SetShowLockGutter(false)
 	overrides.SetNoLeftMargin(true)
+	// A rebuild keeps the row the Overrides list was on.
+	if s.overrideMenu != nil {
+		overrides.Select(s.overrideMenu.Index())
+	}
 	s.overrideMenu = overrides
 }
 

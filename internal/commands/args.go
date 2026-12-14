@@ -125,10 +125,15 @@ func parseCompose(p *argParser) error {
 
 // menuPages are the pages -M opens, each also as start-<page>.
 var menuPages = map[string]bool{
-	"main": true, "config": true, "options": true,
+	"main": true, "config": true, "options": true, "server": true,
 	"options-display": true, "display": true,
 	"options-theme": true, "theme": true, "appearance": true,
 	"config-app-select": true, "app-select": true, "select": true,
+}
+
+// IsMenuPage reports whether page, or start-<page>, is a page -M opens.
+func IsMenuPage(page string) bool {
+	return menuPages[strings.TrimPrefix(page, "start-")]
 }
 
 // parseMenu takes -M's optional page.
@@ -137,7 +142,7 @@ func parseMenu(p *argParser) error {
 		return nil
 	}
 	sub := p.args[p.i]
-	if !menuPages[strings.TrimPrefix(sub, "start-")] {
+	if !IsMenuPage(sub) {
 		return p.fail(p.i, "Invalid option %o")
 	}
 	p.take()

@@ -256,13 +256,6 @@ func newDisplayOptionsScreen(isRoot bool, connType string, noExit bool) *Display
 	runtime.AddCleanup(s, releasePreviewTintKeys, s.previewTintKey)
 
 	s.initMenus()
-	// The theme list opens on the theme in use, not where it was left.
-	for i, it := range s.themeMenu.GetItems() {
-		if it.Checked && !it.IsSeparator {
-			s.themeMenu.Select(i)
-			break
-		}
-	}
 	s.focused = true // Default to focused initially
 	return s
 }

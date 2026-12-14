@@ -983,7 +983,7 @@ var commandTable = []usageEntry{
 			"	Load the page as the root (no Back button, Exit goes to shell).",
 			"{{|UsageCommand|}}-M --menu{{[-]}} < {{|UsageOption|}}start-page{{[-]}} >{{[-]}}",
 			"	Load the page with full navigation history (Back returns to parent).",
-			"	Pages: {{|UsageOption|}}main{{[-]}} | {{|UsageOption|}}config{{[-]}} | {{|UsageOption|}}options{{[-]}}",
+			"	Pages: {{|UsageOption|}}main{{[-]}} | {{|UsageOption|}}config{{[-]}} | {{|UsageOption|}}options{{[-]}} | {{|UsageOption|}}server{{[-]}}",
 			"	       {{|UsageOption|}}appearance{{[-]}} (also: {{|UsageOption|}}display{{[-]}} | {{|UsageOption|}}theme{{[-]}} | {{|UsageOption|}}options-display{{[-]}} | {{|UsageOption|}}options-theme{{[-]}})",
 			"	       {{|UsageOption|}}app-select{{[-]}} (also: {{|UsageOption|}}select{{[-]}} | {{|UsageOption|}}config-app-select{{[-]}})",
 		},

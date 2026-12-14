@@ -28,6 +28,24 @@ func (m *AppModel) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	return model, cmd
 }
 
+// pageName returns the page a restart resumes on: the active screen's, or,
+// while the icon's Options or a screen opened from it is up, the page of the
+// screen under that Options.
+func (m *AppModel) pageName() string {
+	if m.activeScreen == nil {
+		return ""
+	}
+	if m.iconOptions != nil {
+		chain := append(slices.Clone(m.screenStack), m.activeScreen)
+		if i := slices.Index(chain, m.iconOptions); i > 0 {
+			return chain[i-1].MenuName()
+		} else if i == 0 {
+			return ""
+		}
+	}
+	return m.activeScreen.MenuName()
+}
+
 // syncOptionsSpinner spins the status bar icon while the Options menu it
 // opened, or a screen reached from it, is showing, and forgets that menu once
 // it has closed.
@@ -570,7 +588,7 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.activeScreen = msg.Screen
 		if m.activeScreen != nil {
-			CurrentPageName = m.activeScreen.MenuName()
+			CurrentPageName = m.pageName()
 			// Size the screen first so calculateLayout populates SubtitleHeight (needed by MinHeight).
 			caW, caH := m.getContentArea()
 			m.activeScreen.SetSize(caW, caH)
@@ -614,7 +632,7 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 		// Pop from stack and return to previous screen
-		if CurrentPageName == "tabbed_vars" {
+		if m.activeScreen != nil && m.activeScreen.MenuName() == "tabbed_vars" {
 			CurrentEditorApp = ""
 		}
 		if len(m.screenStack) > 0 {
@@ -624,7 +642,7 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if cp, ok := m.activeScreen.(interface{ ClearProcessingState() }); ok {
 					cp.ClearProcessingState()
 				}
-				CurrentPageName = m.activeScreen.MenuName()
+				CurrentPageName = m.pageName()
 				// Size the screen first so calculateLayout populates SubtitleHeight (needed by MinHeight).
 				caW, caH := m.getContentArea()
 				m.activeScreen.SetSize(caW, caH)

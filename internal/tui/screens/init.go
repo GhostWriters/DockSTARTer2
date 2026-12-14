@@ -33,16 +33,18 @@ func init() {
 		specs := buildAppEditorSpecs(appName)
 		return NewTabbedVarsEditorScreen(onClose, "Configure "+appenv.GetNiceName(context.Background(), appName), specs, showBack, connType)
 	})
-	// Register each screen with its canonical page name, creator, and parent stack.
-	// Parents are ordered outermost-first and define the navigation stack that is
-	// pre-populated when the screen is started via "-M start-<name>".
+	// Register each screen with its canonical page name, creator, the row in
+	// its parent menu that opens it, and parent stack. Parents are ordered
+	// outermost-first and define the navigation stack that is pre-populated
+	// when the screen is started via "-M start-<name>", each parent on the row
+	// leading to the next screen.
 	tui.RegisterScreen("main",
 		func(isRoot bool, connType string) tui.ScreenModel { return NewMainMenuScreen(connType) },
-		nil)
+		"", nil)
 
 	tui.RegisterScreen("config",
 		func(isRoot bool, connType string) tui.ScreenModel { return NewConfigMenuScreen(isRoot, connType) },
-		[]string{"main"})
+		"Configuration", []string{"main"})
 
 	tui.RegisterOptionsFromIcon(NewOptionsMenuFromIcon, func(connType string) []displayengine.MenuItem {
 		return optionsMenuItems(connType, true)
@@ -50,19 +52,19 @@ func init() {
 
 	tui.RegisterScreen("options",
 		func(isRoot bool, connType string) tui.ScreenModel { return NewOptionsMenuScreen(isRoot, connType) },
-		[]string{"main"})
+		"Options", []string{"main"})
 
 	tui.RegisterScreen("appearance",
 		func(isRoot bool, connType string) tui.ScreenModel { return NewDisplayOptionsScreen(isRoot, connType) },
-		[]string{"main", "options"})
+		"Appearance", []string{"main", "options"})
 
 	tui.RegisterScreen("server",
 		func(isRoot bool, connType string) tui.ScreenModel { return NewServerOptionsScreen(isRoot, connType) },
-		[]string{"main", "options"})
+		"Server", []string{"main", "options"})
 
 	tui.RegisterScreen("app-select",
 		func(isRoot bool, connType string) tui.ScreenModel {
 			return NewAppSelectionScreen(config.LoadAppConfig(), isRoot, connType)
 		},
-		[]string{"main", "config"})
+		"Select Applications", []string{"main", "config"})
 }
