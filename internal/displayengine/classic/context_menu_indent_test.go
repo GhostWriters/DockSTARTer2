@@ -24,3 +24,23 @@ func TestContextMenuIndent(t *testing.T) {
 		t.Errorf("menu %d wide; want room for the indented description", m.menuW)
 	}
 }
+
+// TestContextMenuDisabledMarker checks a disabled item is marked in the
+// first column and an enabled one isn't.
+func TestContextMenuDisabledMarker(t *testing.T) {
+	m := NewContextMenuModel(0, 0, 80, 24, []ContextMenuItem{
+		{Label: "Copy"},
+		{Label: "Cut", Disabled: true},
+	})
+	marker := lockedMarkerAscii
+	if GetActiveContext().LineCharacters {
+		marker = lockedMarker
+	}
+	view := ansi.Strip(m.ViewString())
+	if !strings.Contains(view, marker+"Cut") {
+		t.Errorf("no %q before the disabled item in:\n%s", marker, view)
+	}
+	if strings.Contains(view, marker+"Copy") {
+		t.Errorf("the enabled item is marked in:\n%s", view)
+	}
+}

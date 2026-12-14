@@ -21,7 +21,7 @@ func (m *ContextMenuModel) ViewString() string {
 	normalStyle := theme.ThemeSemanticStyle("{{|Item|}}")
 	selectedStyle := theme.ThemeSemanticStyle("{{|ItemFocused|}}")
 	subLabelStyle := theme.ThemeSemanticStyle("{{|HelpItem|}}")
-	disabledStyle := normalStyle.Faint(true)
+	disabledStyle, _ := ResolveDisabledStyle("Item")
 
 	// Compute which items are visible
 	visible := m.visibleItems()
@@ -75,7 +75,14 @@ func (m *ContextMenuModel) ViewString() string {
 		line := " " + label + strutil.Repeat(" ", pad) + " "
 
 		if item.Disabled {
-			lines = append(lines, MaintainBackground(disabledStyle.Render(line), bgStyle))
+			// The first column marks the row unavailable, as a menu's lock
+			// gutter does.
+			marker := lockedMarker
+			if !ctx.LineCharacters {
+				marker = lockedMarkerAscii
+			}
+			mark := RenderThemeText("{{|MarkerLocked|}}"+marker+"{{[-]}}", normalStyle)
+			lines = append(lines, MaintainBackground(mark+disabledStyle.Render(line[1:]), bgStyle))
 		} else if absIdx == m.cursor {
 			lines = append(lines, MaintainBackground(selectedStyle.Render(line), selectedStyle))
 			if item.SubLabel != "" {

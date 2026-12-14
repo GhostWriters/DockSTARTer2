@@ -427,8 +427,9 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, func() tea.Msg { return NavigateMsg{Screen: msg.Screen} }
 
 	case ShowOptionsMsg:
-		if s, ok := m.activeScreen.(interface{ ID() string }); ok && s.ID() == OptionsScreenID {
-			return m, func() tea.Msg { return NavigateBackMsg{} }
+		// On Options already, the icon does nothing; Back or Esc leaves.
+		if m.onOptions() {
+			return m, nil
 		}
 		// From a screen the icon's Options led to, the icon goes Back as Esc
 		// does, prompting about unsaved changes, then on out past Options.
