@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -594,11 +596,7 @@ func Start(ctx context.Context, startMenu string, opts ...ProgramOptions) error 
 	// navigation stack so that Back navigates naturally rather than quitting.
 	var initialStack []ScreenModel
 	if !isRoot {
-		for _, parentName := range entry.parents {
-			if parentEntry, ok := screenRegistry[parentName]; ok {
-				initialStack = append(initialStack, parentEntry.create(false, connType))
-			}
-		}
+		initialStack = parentStack(entry, connType)
 	}
 
 	// Create the app model
@@ -1220,8 +1218,10 @@ func RunCommand(ctx context.Context, title, subtitle, command string, task func(
 
 // screenEntry holds a screen's creator function and its canonical parent stack.
 // parents is ordered outermost-first (e.g. ["main", "options"] for the appearance screen).
+// item is the tag of the row in its parent menu that opens it.
 type screenEntry struct {
 	create  func(isRoot bool, connType string) ScreenModel
+	item    string
 	parents []string
 }
 
@@ -1243,11 +1243,50 @@ var screenAliases = map[string]string{
 }
 
 // RegisterScreen registers a screen with its canonical page name, a creator function
-// that accepts isRoot and connType, and an optional ordered list of parent page names.
+// that accepts isRoot and connType, the tag of the row in its parent menu that
+// opens it, and an optional ordered list of parent page names.
 // parents should be outermost-first; they are pushed onto the navigation stack
 // when the screen is started via "-M start-<name>" so that Back navigates naturally.
-func RegisterScreen(name string, create func(isRoot bool, connType string) ScreenModel, parents []string) {
-	screenRegistry[name] = &screenEntry{create: create, parents: parents}
+func RegisterScreen(name string, create func(isRoot bool, connType string) ScreenModel, item string, parents []string) {
+	screenRegistry[name] = &screenEntry{create: create, item: item, parents: parents}
+}
+
+// RegisteredPages returns the canonical names of the registered screens.
+func RegisteredPages() []string {
+	return slices.Sorted(maps.Keys(screenRegistry))
+}
+
+// ParentStack builds the screens under page, as starting on page builds them.
+func ParentStack(page, connType string) []ScreenModel {
+	entry, ok := screenRegistry[page]
+	if !ok {
+		return nil
+	}
+	return parentStack(entry, connType)
+}
+
+// parentStack builds entry's parent screens, outermost first, each on the row
+// that opens the next screen down to entry's own.
+func parentStack(entry *screenEntry, connType string) []ScreenModel {
+	var stack []ScreenModel
+	for i, name := range entry.parents {
+		parent, ok := screenRegistry[name]
+		if !ok {
+			continue
+		}
+		screen := parent.create(false, connType)
+		next := entry
+		if i+1 < len(entry.parents) {
+			if e, ok := screenRegistry[entry.parents[i+1]]; ok {
+				next = e
+			}
+		}
+		if s, ok := screen.(interface{ SelectTag(string) bool }); ok && next.item != "" {
+			s.SelectTag(next.item)
+		}
+		stack = append(stack, screen)
+	}
+	return stack
 }
 
 // PromptText displays a blocking text prompt dialog.

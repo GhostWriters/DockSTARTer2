@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"unicode"
 
@@ -100,7 +99,7 @@ func calculateMaxTagAndDescLength(items []MenuItem) (maxTagLen, maxDescLen int) 
 
 // MenuModel represents a selectable menu
 type MenuModel struct {
-	id             string // Identifier for selection persistence and zone IDs (may be shared across screens)
+	id             string // Identifier for zone IDs (may be shared across screens)
 	instanceID     string // Globally unique per-instance ID for spinner tick and deferred action messages
 	title          string // Menu title
 	subtitle       string // Optional subtitle/description shown on-screen
@@ -675,41 +674,23 @@ func (m *MenuModel) SetContextMenuFunc(f func(idx int) []ContextMenuItem) {
 	m.contextMenuFunc = f
 }
 
-// menuCursors remembers each menu's cursor across visits, by persistKey.
-// Screens are built in commands, off the goroutine running Update, so every
-// access holds menuCursorsMu: a map read during a write is a fatal error.
-var (
-	menuCursorsMu sync.Mutex
-	menuCursors   = map[string]int{}
-)
-
-// savedMenuCursor returns the cursor saved under key.
-func savedMenuCursor(key string) (int, bool) {
-	menuCursorsMu.Lock()
-	defer menuCursorsMu.Unlock()
-	idx, ok := menuCursors[key]
-	return idx, ok
-}
-
-// saveMenuCursor saves idx as the cursor under key.
-func saveMenuCursor(key string, idx int) {
-	menuCursorsMu.Lock()
-	defer menuCursorsMu.Unlock()
-	menuCursors[key] = idx
-}
-
-// rekeyMenuCursor moves the cursor saved under oldKey to newKey. When oldKey
-// has none, it returns the cursor newKey already has.
-func rekeyMenuCursor(oldKey, newKey string) (int, bool) {
-	menuCursorsMu.Lock()
-	defer menuCursorsMu.Unlock()
-	if idx, ok := menuCursors[oldKey]; ok {
-		delete(menuCursors, oldKey)
-		menuCursors[newKey] = idx
-		return 0, false
+// checkedChoice returns the checked item's index when items is a pick-one
+// list: every row other than separators and unselectable headers is a radio
+// button.
+func checkedChoice(items []MenuItem) (int, bool) {
+	checked := -1
+	for i, it := range items {
+		switch {
+		case it.IsSeparator:
+		case it.IsRadioButton:
+			if it.Checked && checked < 0 {
+				checked = i
+			}
+		case it.Selectable:
+			return 0, false
+		}
 	}
-	idx, ok := menuCursors[newKey]
-	return idx, ok
+	return checked, checked >= 0
 }
 
 // NewMenuModel creates a new menu model
@@ -721,18 +702,11 @@ func NewMenuModel(id, title, subtitle string, items []MenuItem) *MenuModel {
 		}
 	}
 
-	// Restore previous selection
+	// A new menu opens at the top, or a pick-one list on its checked item.
+	// Going back to a dialog keeps its cursor, as the dialog itself is kept.
 	cursor := 0
-	if idx, ok := savedMenuCursor(id); ok && idx >= 0 && idx < len(items) {
+	if idx, ok := checkedChoice(items); ok {
 		cursor = idx
-	} else {
-		// New: Auto-focus the currently selected radio option if no persistent session
-		for i, item := range items {
-			if item.IsRadioButton && item.Checked {
-				cursor = i
-				break
-			}
-		}
 	}
 
 	// Convert MenuItems to list.Items
@@ -1123,27 +1097,9 @@ func (m *MenuModel) MenuName() string {
 	return m.menuName
 }
 
-// SetMenuName sets the persistent menu name and re-keys any saved selection
-// so menus with different names don't share the same position slot.
+// SetMenuName sets the name used for --menu or -M to return to this screen.
 func (m *MenuModel) SetMenuName(name string) {
-	if name != "" && name != m.menuName {
-		// A selection saved under the old key (id) moves to the name;
-		// with none, restore the one previously saved under the name.
-		if idx, ok := rekeyMenuCursor(m.persistKey(), name); ok && idx >= 0 && idx < len(m.items) {
-			m.cursor = idx
-			m.list.Select(idx)
-		}
-	}
 	m.menuName = name
-}
-
-// persistKey returns the key used in menuCursors.
-// Prefers menuName when set so distinct menus with the same id don't collide.
-func (m *MenuModel) persistKey() string {
-	if m.menuName != "" {
-		return m.menuName
-	}
-	return m.id
 }
 
 // SetFocusedItem explicitly sets which UI element has focus (list or a button).
@@ -1781,12 +1737,28 @@ func (m *MenuModel) FocusedItem() FocusItem {
 	return m.focusedItem
 }
 
+// SelectTag moves the cursor to the row tagged tag, in this menu or in one
+// of its content sections, and reports whether it found one.
+func (m *MenuModel) SelectTag(tag string) bool {
+	for i, it := range m.items {
+		if it.Tag == tag && !it.IsSeparator {
+			m.Select(i)
+			return true
+		}
+	}
+	for _, sec := range m.contentSections {
+		if s, ok := sec.(interface{ SelectTag(string) bool }); ok && s.SelectTag(tag) {
+			return true
+		}
+	}
+	return false
+}
+
 // Select programmatically sets the cursor index
 func (m *MenuModel) Select(index int) {
 	if index >= 0 && index < len(m.items) {
 		m.cursor = index
 		m.list.Select(index)
-		saveMenuCursor(m.persistKey(), index)
 	}
 }
 

@@ -66,9 +66,6 @@ func NewConfigMenuScreen(isRoot bool, connType string) tui.ScreenModel {
 	}
 
 	list := displayengine.NewMenuModel(displayengine.IDListPanel, "", "", items)
-	// Unique key for cursor-position persistence, distinct from other
-	// screens' lists that share the IDListPanel id.
-	list.SetMenuName("config_menu")
 	list.SetConnType(connType)
 	list.SetHelpPageText("Docker and " + version.ApplicationName + " configuration tasks. Run the full setup wizard, edit environment variables, enable or disable applications, and manage your running containers.")
 	list.SetHelpItemPrefix("Action")
@@ -84,6 +81,7 @@ func NewConfigMenuScreen(isRoot bool, connType string) tui.ScreenModel {
 	list.SetNoLeftMargin(true)
 
 	outer := displayengine.NewMenuModel("config_menu_outer", "Configuration", "", nil)
+	outer.SetMenuName("config")
 	outer.SetShowButtons(true)
 	selectAction := func() tea.Msg {
 		item := list.SelectedItem()

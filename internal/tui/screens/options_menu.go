@@ -52,9 +52,6 @@ func newOptionsMenu(isRoot bool, connType string, noExit bool) tui.ScreenModel {
 	items := optionsMenuItems(connType, noExit)
 
 	list := displayengine.NewMenuModel(displayengine.IDListPanel, "", "", items)
-	// Unique key for cursor-position persistence, distinct from other
-	// screens' lists that share the IDListPanel id.
-	list.SetMenuName("options_menu")
 	list.SetConnType(connType)
 	list.SetHelpPageText("Application settings and preferences. Configure the visual theme, UI display options, and other tool behaviors.")
 	list.SetHelpItemPrefix("Action")
@@ -70,6 +67,7 @@ func newOptionsMenu(isRoot bool, connType string, noExit bool) tui.ScreenModel {
 	list.SetNoLeftMargin(true)
 
 	outer := displayengine.NewMenuModel(tui.OptionsScreenID, "Options", "", nil)
+	outer.SetMenuName("options")
 	selectAction := func() tea.Msg {
 		item := list.SelectedItem()
 		if item.Action != nil {

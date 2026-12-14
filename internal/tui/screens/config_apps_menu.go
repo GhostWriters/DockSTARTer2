@@ -168,7 +168,6 @@ func NewConfigAppsMenuScreen(connType string) tui.ScreenModel {
 	envFile := filepath.Join(cfg.ComposeDir, constants.EnvFileName)
 
 	list := displayengine.NewMenuModel(displayengine.IDListPanel, "", "", buildConfigAppItems(ctx, apps, envFile, connType))
-	list.SetMenuName("config_apps")
 	list.SetConnType(connType)
 	list.SetVariableHeight(true)
 	list.SetHelpPageText("Select an application to browse and edit its environment variables. Each application's settings are stored in your .env file.")

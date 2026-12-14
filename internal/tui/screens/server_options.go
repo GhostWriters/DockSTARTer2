@@ -250,7 +250,9 @@ func (s *ServerOptionsScreen) refreshStatus() {
 		focusedBtnIndex = s.outerMenu.GetFocusedBtnIndex()
 	}
 
+	cursor := s.statusMenu.Index()
 	s.statusMenu = s.buildStatusMenu()
+	s.statusMenu.Select(cursor)
 	// Rebuild the outer container so it holds the updated section reference.
 	outer := s.buildOuterMenu()
 	if s.width != 0 && s.height != 0 {
