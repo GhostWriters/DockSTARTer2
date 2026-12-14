@@ -684,8 +684,8 @@ func (m *AppModel) optionsIconMenuItems() []displayengine.ContextMenuItem {
 		}
 		action := it.Action
 		// Flags opens a dialog, not a screen, so it stays on in the chain.
-		off := busy && it.Tag != FlagsItemTag || it.Tag == FlagsItemTag && m.flagsLocked()
-		items = append(items, displayengine.ContextMenuItem{
+		off := busy && it.Tag != FlagsItemTag
+		item := displayengine.ContextMenuItem{
 			Label:    it.Tag,
 			SubLabel: it.Desc,
 			Help:     it.Help,
@@ -704,7 +704,19 @@ func (m *AppModel) optionsIconMenuItems() []displayengine.ContextMenuItem {
 					return msg
 				},
 			),
-		})
+		}
+		if it.Tag == FlagsItemTag {
+			// A split row: the label opens the flags dialog, the arrow the
+			// flags themselves. Those stay on under other dialogs, so the
+			// row is off only with the flags dialog open; when the dialog
+			// can't open, the row only opens the flags.
+			item.SubItems = m.flagsMenuItems(0)
+			item.Disabled = m.flagsOpen()
+			if m.flagsLocked() {
+				item.Action = nil
+			}
+		}
+		items = append(items, item)
 	}
 	return append(items, displayengine.ContextMenuItem{IsSeparator: true})
 }
@@ -754,7 +766,43 @@ func (m *AppModel) onOptions() bool {
 }
 
 // showGlobalContextMenu shows a context menu with global actions like Help.
+// It rebuilds its items when a flag in it changes (refreshFlagsMenu).
 func (m *AppModel) showGlobalContextMenu(x, y int, hit *displayengine.HitRegion) tea.Cmd {
+	build := func() []displayengine.ContextMenuItem { return m.globalContextMenuItems(hit) }
+	menu := displayengine.NewContextMenuModel(x, y, m.width, m.height, build())
+	menu.SetBuilder(build)
+	m.markMenuOrigin(hit, menu)
+	return func() tea.Msg { return displayengine.ShowDialogMsg{Dialog: menu} }
+}
+
+// menuOrigins are the status-bar items whose right-click menu makes them
+// spin, by hit region.
+var menuOrigins = map[string]displayengine.HeaderFocus{
+	displayengine.IDHeaderFlags:      displayengine.HeaderFocusFlags,
+	displayengine.IDAppVersion:       displayengine.HeaderFocusApp,
+	displayengine.IDTmplVersion:      displayengine.HeaderFocusTmpl,
+	displayengine.IDHeaderWebDisplay: displayengine.HeaderFocusWebDisplay,
+}
+
+// markMenuOrigin makes the status-bar item hit, if any, spin while its
+// right-click menu is up, as a menu bar's title stays lit while its menu is
+// open. An item already spinning for a dialog keeps that.
+func (m *AppModel) markMenuOrigin(hit *displayengine.HitRegion, menu tea.Model) {
+	if hit == nil || m.backdrop == nil {
+		return
+	}
+	if hit.ID == displayengine.IDHeaderSettings {
+		m.iconMenu, m.iconMenuShown = menu, false
+		return
+	}
+	if item, ok := menuOrigins[hit.ID]; ok && !m.backdrop.Header.ProcessingBound() {
+		m.backdrop.Header.StartProcessing(item)
+	}
+}
+
+// globalContextMenuItems returns the global context menu's items for a
+// right-click on hit.
+func (m *AppModel) globalContextMenuItems(hit *displayengine.HitRegion) []displayengine.ContextMenuItem {
 	var items []displayengine.ContextMenuItem
 
 	header := "Main Menu"
@@ -776,7 +824,7 @@ func (m *AppModel) showGlobalContextMenu(x, y int, hit *displayengine.HitRegion)
 			case displayengine.IDTmplVersion:
 				header = "Template Version"
 			case displayengine.IDHeaderFlags:
-				header = "Global Flags"
+				header = "Session Flags"
 			case displayengine.IDStatusBar:
 				header = "Status Bar"
 			case displayengine.IDPanel, displayengine.IDPanelViewport, displayengine.IDPanelToggle, displayengine.IDPanelResize:
@@ -791,6 +839,19 @@ func (m *AppModel) showGlobalContextMenu(x, y int, hit *displayengine.HitRegion)
 	if hit != nil && hit.ID == displayengine.IDHeaderSettings {
 		items = append(items, m.optionsIconMenuItems()...)
 	}
+	if hit != nil && hit.ID == displayengine.IDHeaderFlags {
+		// Laid out as the System Menu is: Flags, opening the dialog, a
+		// line, and the flags under it.
+		row := flagsRow()
+		items = append(items, displayengine.ContextMenuItem{
+			Label:    row.Tag,
+			SubLabel: row.Desc,
+			Help:     "Open the flags dialog, as clicking the flags does.",
+			Disabled: m.flagsLocked(),
+			Action:   CloseDialogThen(func() tea.Msg { return flagsFromMenuMsg{} }),
+		}, displayengine.ContextMenuItem{IsSeparator: true})
+		items = append(items, m.flagsMenuItems(2)...)
+	}
 	// You could add "Refresh" or "App Version" here if they are useful as menu items.
 
 	// Use the tail helper to add Clipboard and Help
@@ -799,9 +860,5 @@ func (m *AppModel) showGlobalContextMenu(x, y int, hit *displayengine.HitRegion)
 	if hit != nil {
 		hCtx = hit.Help
 	}
-	items = displayengine.AppendContextMenuTail(items, nil, hCtx)
-
-	return func() tea.Msg {
-		return displayengine.ShowDialogMsg{Dialog: displayengine.NewContextMenuModel(x, y, m.width, m.height, items)}
-	}
+	return displayengine.AppendContextMenuTail(items, nil, hCtx)
 }

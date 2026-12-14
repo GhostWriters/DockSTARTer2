@@ -23,15 +23,7 @@ func (m *ContextMenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		// Route keyboard to submenu when open
 		if m.subMenu != nil {
-			updated, cmd := m.subMenu.Update(msg)
-			if sub, ok := updated.(*ContextMenuModel); ok {
-				if sub.isClosed {
-					m.subMenu = nil
-					return m, nil
-				}
-				m.subMenu = sub
-			}
-			return m, cmd
+			return m, m.routeToSub(msg)
 		}
 		switch {
 		case key.Matches(msg, Keys.Up):
@@ -42,9 +34,7 @@ func (m *ContextMenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.executeSelected()
 		case key.Matches(msg, Keys.Right):
 			// Right arrow opens a submenu if the focused item has one.
-			if m.cursor >= 0 && m.cursor < len(m.items) && len(m.items[m.cursor].SubItems) > 0 {
-				return m, m.executeSelected()
-			}
+			m.openSubMenu()
 		case key.Matches(msg, Keys.Esc), key.Matches(msg, Keys.Left):
 			m.isClosed = true
 			return m, func() tea.Msg { return CloseDialogMsg{} }
@@ -57,30 +47,12 @@ func (m *ContextMenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.subMenu != nil && strings.HasPrefix(msg.ID, "ctxmenu.sub.") {
 			subMsg := msg
 			subMsg.ID = strings.TrimPrefix(msg.ID, "ctxmenu.sub.")
-			updated, cmd := m.subMenu.Update(subMsg)
-			if sub, ok := updated.(*ContextMenuModel); ok {
-				if sub.isClosed {
-					m.subMenu = nil
-					return m, nil
-				}
-				m.subMenu = sub
-			}
-			return m, cmd
+			return m, m.routeToSub(subMsg)
 		}
 		// Middle click selects the focused item (cursor), not the item under the mouse.
 		if msg.Button == tea.MouseMiddle {
 			if m.subMenu != nil {
-				subMsg := msg
-				subMsg.Button = tea.MouseMiddle
-				updated, cmd := m.subMenu.Update(subMsg)
-				if sub, ok := updated.(*ContextMenuModel); ok {
-					if sub.isClosed {
-						m.subMenu = nil
-						return m, nil
-					}
-					m.subMenu = sub
-				}
-				return m, cmd
+				return m, m.routeToSub(msg)
 			}
 			if m.cursor >= 0 && m.cursor < len(m.items) && !m.items[m.cursor].IsSeparator && !m.items[m.cursor].IsHeader && !m.items[m.cursor].Disabled {
 				return m, m.executeSelected()
@@ -96,14 +68,29 @@ func (m *ContextMenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// Click outside — close everything
 			return m, func() tea.Msg { return CloseDialogMsg{} }
 		}
-		// Per-item hit: "ctxmenu.item-N"
-		if strings.HasPrefix(msg.ID, "ctxmenu.item-") {
-			idxStr := strings.TrimPrefix(msg.ID, "ctxmenu.item-")
-			idx := parseIntSafe(idxStr)
+		// Per-item hit: "ctxmenu.item-N", or a split row's arrow:
+		// "ctxmenu.arrow-N". A left- or right-click selects the item, as
+		// with the menu opened by a right-click it's the button at hand;
+		// on a split row a right-click, like its arrow, opens the submenu.
+		arrow := strings.HasPrefix(msg.ID, "ctxmenu.arrow-")
+		if arrow || strings.HasPrefix(msg.ID, "ctxmenu.item-") {
+			idx := parseIntSafe(msg.ID[strings.LastIndex(msg.ID, "-")+1:])
 			if idx >= 0 && idx < len(m.items) && !m.items[idx].IsSeparator && !m.items[idx].IsHeader && !m.items[idx].Disabled {
+				// A click that would open the row's submenu closes it when
+				// it's open, as the arrow, then pointing down, shows.
+				wasOpen := m.subMenu != nil && m.cursor == idx
 				m.subMenu = nil // clicking a parent item closes any open submenu
 				m.cursor = idx
-				if msg.Button == tea.MouseLeft {
+				item := m.items[idx]
+				switch {
+				case arrow, msg.Button == tea.MouseRight && item.split():
+					if !wasOpen {
+						m.openSubMenu()
+					}
+				case msg.Button == tea.MouseLeft, msg.Button == tea.MouseRight:
+					if wasOpen && !item.split() {
+						return m, nil
+					}
 					return m, m.executeSelected()
 				}
 			}
@@ -134,6 +121,26 @@ func (m *ContextMenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	return m, nil
+}
+
+// routeToSub passes msg to the open submenu. When that closes, it's
+// dropped, and its command runs only if a pick closed it: an Esc or Left
+// that closes it closes nothing else.
+func (m *ContextMenuModel) routeToSub(msg tea.Msg) tea.Cmd {
+	updated, cmd := m.subMenu.Update(msg)
+	sub, ok := updated.(*ContextMenuModel)
+	if !ok {
+		return cmd
+	}
+	if sub.isClosed {
+		m.subMenu = nil
+		if sub.picked {
+			return cmd
+		}
+		return nil
+	}
+	m.subMenu = sub
+	return cmd
 }
 
 // itemIndexAt returns the absolute item index at screen coordinates (x, y),

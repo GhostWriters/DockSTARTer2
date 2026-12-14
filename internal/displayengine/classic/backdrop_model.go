@@ -88,7 +88,7 @@ func (m *BackdropModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.Header.GetFocus() != prevFocus {
 			m.invalidateCache()
 		}
-		// RefreshHeaderMsg (e.g. after the Global Flags dialog applies changes
+		// RefreshHeaderMsg (e.g. after the flags dialog applies changes
 		// via SyncFlags) updates the Header's underlying data but doesn't
 		// change focus -- without this, the stale cachedHeader string keeps
 		// rendering until some unrelated event (focus change, resize, theme

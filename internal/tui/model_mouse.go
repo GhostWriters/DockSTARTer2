@@ -719,7 +719,8 @@ func (m *AppModel) handleMouseMsg(msg tea.MouseMsg) (tea.Model, tea.Cmd, bool) {
 		// Final Fallback for unhandled right-clicks: trigger global context menu
 		if click, ok := msg.(tea.MouseClickMsg); ok && click.Button == tea.MouseRight {
 			// If we didn't show a context menu or handle the click semantically, show global menu.
-			if semanticCmd == nil && backdropCmd == nil {
+			// A context menu's own rows handle theirs, opening a submenu with no command.
+			if semanticCmd == nil && backdropCmd == nil && !strings.HasPrefix(hitID, "ctxmenu.") {
 				return m, m.showGlobalContextMenu(click.X, click.Y, hit), true
 			}
 		}

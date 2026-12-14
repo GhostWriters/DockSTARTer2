@@ -177,7 +177,7 @@ func (m *HeaderModel) Init() tea.Cmd {
 
 // HeaderUpdateHook handles header interaction messages (clicks, wheel, focus
 // cycling) and dispatches app-level actions in response (e.g. opening the
-// Global Flags dialog, triggering an app/template update). HeaderModel itself
+// flags dialog, triggering an app/template update). HeaderModel itself
 // only owns rendering/hit-region/focus-state; the reaction to a hit is an
 // app-navigation concern that classic can't own directly, so BackdropModel.Update
 // delegates to this injectable hook. internal/tui's registerCallbacks() sets
@@ -658,13 +658,13 @@ func (m *HeaderModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 		Width:  flagsW,
 		Height: m.rowsFree(iconW+hostnameW+1, flagsW),
 		ZOrder: ZHeader + 1,
-		Label:  "Global Flags",
+		Label:  "Session Flags",
 		Help: &HelpContext{
-			ScreenName: "Global Flags",
+			ScreenName: "Session Flags",
 			PageTitle:  "Status",
-			PageText:   "Shows the currently active global flags (DEBUG, FORCE, VERBOSE, YES).",
-			ItemTitle:  "Global Flags",
-			ItemText:   "Click or press Enter to open the Global Flags toggle dialog.",
+			PageText:   "Shows this session's flags (DEBUG, FORCE, VERBOSE, YES).",
+			ItemTitle:  "Session Flags",
+			ItemText:   "Click or press Enter to open the flags dialog; right-click to toggle them here.",
 		},
 	})
 

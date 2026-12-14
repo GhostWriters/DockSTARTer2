@@ -48,9 +48,10 @@ func (m *AppModel) pageName() string {
 
 // syncOptionsSpinner spins the status bar icon while the Options menu it
 // opened, or a screen reached from it, is showing, or the flags dialog it
-// opened is open, and forgets each once it has closed.
+// opened, or its right-click menu, the System Menu, is open, and forgets
+// each once it has closed.
 func (m *AppModel) syncOptionsSpinner() {
-	if m.iconOptions == nil && m.iconFlags == nil || m.backdrop == nil || m.backdrop.Header == nil {
+	if m.iconOptions == nil && m.iconFlags == nil && m.iconMenu == nil || m.backdrop == nil || m.backdrop.Header == nil {
 		return
 	}
 	open := false
@@ -68,6 +69,15 @@ func (m *AppModel) syncOptionsSpinner() {
 			m.iconFlagsShown = true
 		} else if m.iconFlagsShown {
 			m.iconFlags, m.iconFlagsShown = nil, false
+		}
+		open = open || up
+	}
+	if m.iconMenu != nil {
+		up := m.dialog == m.iconMenu
+		if up {
+			m.iconMenuShown = true
+		} else if m.iconMenuShown {
+			m.iconMenu, m.iconMenuShown = nil, false
 		}
 		open = open || up
 	}
@@ -467,6 +477,38 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, func() tea.Msg { return NavigateMsg{Screen: s} }
 		}
 		return m, nil
+
+	case toggleSessionFlagMsg:
+		if m.flagsOpen() {
+			return m, nil
+		}
+		yes, force, debug := m.flags.AssumeYes(), m.flags.Force(), m.flags.Debug()
+		switch msg.Tag {
+		case "YES":
+			yes = !yes
+		case "FORCE":
+			force = !force
+		case "DEBUG":
+			debug = !debug
+		}
+		m.flags.Set(yes, force, debug, m.flags.VerboseLevel())
+		m.refreshFlagsMenu()
+		return m, func() tea.Msg { return displayengine.RefreshHeaderMsg{} }
+
+	case setSessionVerbosityMsg:
+		if m.flagsOpen() {
+			return m, nil
+		}
+		m.flags.Set(m.flags.AssumeYes(), m.flags.Force(), m.flags.Debug(), msg.Level)
+		m.refreshFlagsMenu()
+		return m, func() tea.Msg { return displayengine.RefreshHeaderMsg{} }
+
+	case flagsFromMenuMsg:
+		// From the flags' own menu: they spin on into the dialog.
+		if !m.flagsLocked() {
+			m.backdrop.Header.StartProcessing(displayengine.HeaderFocusFlags)
+		}
+		return m, func() tea.Msg { return ShowGlobalFlagsMsg{} }
 
 	case ShowGlobalFlagsMsg:
 		// With the flags dialog already open, or another dialog but a task's

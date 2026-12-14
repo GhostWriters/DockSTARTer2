@@ -47,6 +47,90 @@ func verbosityName(level int) string {
 	return verbosityLevels[min(max(level, 0), len(verbosityLevels)-1)].name
 }
 
+// sessionFlagRows are the on/off flags, most used first: YES, then FORCE
+// (riskier), then DEBUG (troubleshooting).
+var sessionFlagRows = []struct{ tag, desc, help string }{
+	{"YES", "Answer yes", "Automatically answers 'yes' to confirmation prompts"},
+	{"FORCE", "Force operations", "Forces operations that might otherwise be skipped"},
+	{"DEBUG", "Debug logging", "Shows internal debugging information"},
+}
+
+// sessionFlag returns whether the flag named tag is on in f; ok is false
+// for any other tag.
+func sessionFlag(f *console.SessionFlags, tag string) (on, ok bool) {
+	switch tag {
+	case "DEBUG":
+		return f.Debug(), true
+	case "FORCE":
+		return f.Force(), true
+	case "YES":
+		return f.AssumeYes(), true
+	}
+	return false, false
+}
+
+// flagsFromMenuMsg opens the flags dialog from the flags' right-click menu.
+type flagsFromMenuMsg struct{}
+
+// toggleSessionFlagMsg turns the session's flag named Tag on or off, from
+// the flags menu.
+type toggleSessionFlagMsg struct{ Tag string }
+
+// setSessionVerbosityMsg sets the session's VERBOSE level, from the flags
+// menu.
+type setSessionVerbosityMsg struct{ Level int }
+
+// flagsMenuItems returns the session's flags as context menu rows, indent
+// columns in: VERBOSE with its levels in a submenu, then YES, FORCE and
+// DEBUG checkboxes. A pick applies at once; the menu stays open, a level
+// closing only its list. They're off while the flags dialog is open, whose
+// boxes would go stale.
+func (m *AppModel) flagsMenuItems(indent int) []displayengine.ContextMenuItem {
+	off := m.flagsOpen()
+	level := min(m.flags.VerboseLevel(), len(verbosityLevels)-1)
+	levels := make([]displayengine.ContextMenuItem, len(verbosityLevels))
+	for i, l := range verbosityLevels {
+		levels[i] = displayengine.ContextMenuItem{
+			Label:         l.name,
+			Help:          l.help,
+			IsRadioButton: true,
+			Checked:       i == level,
+			Action:        func() tea.Msg { return setSessionVerbosityMsg{i} },
+		}
+	}
+	// In the dialog's order: VERBOSE, then the on/off flags.
+	items := []displayengine.ContextMenuItem{{
+		Label:    "VERBOSE",
+		SubLabel: verbosityName(level),
+		Help:     "Shows more detailed output",
+		Disabled: off,
+		SubItems: levels,
+		Indent:   indent,
+	}}
+	for _, r := range sessionFlagRows {
+		on, _ := sessionFlag(m.flags, r.tag)
+		tag := r.tag
+		items = append(items, displayengine.ContextMenuItem{
+			Label:      r.tag,
+			SubLabel:   r.desc,
+			Help:       r.help,
+			IsCheckbox: true,
+			Checked:    on,
+			Disabled:   off,
+			Indent:     indent,
+			Action:     func() tea.Msg { return toggleSessionFlagMsg{tag} },
+		})
+	}
+	return items
+}
+
+// refreshFlagsMenu redraws an open context menu after a flag in it changed.
+func (m *AppModel) refreshFlagsMenu() {
+	if menu, ok := m.dialog.(*displayengine.ContextMenuModel); ok {
+		menu.Rebuild()
+	}
+}
+
 // FlagsItemTag is the Options menu's row for the flags dialog.
 const FlagsItemTag = "Flags"
 
@@ -56,12 +140,17 @@ const FlagsItemTag = "Flags"
 func SessionFlagsItems() []displayengine.MenuItem {
 	return []displayengine.MenuItem{
 		{Tag: "Current Session", IsSeparator: true, IsCategory: true},
-		{
-			Tag:    FlagsItemTag,
-			Desc:   "Not saved; reset when this session ends",
-			Help:   "Toggle this session's flags, as clicking them in the status bar does. Other sessions keep their own, and they reset when this session ends.",
-			Action: func() tea.Msg { return ShowGlobalFlagsMsg{} },
-		},
+		flagsRow(),
+	}
+}
+
+// flagsRow returns the Flags row, which opens the flags dialog.
+func flagsRow() displayengine.MenuItem {
+	return displayengine.MenuItem{
+		Tag:    FlagsItemTag,
+		Desc:   "Toggle this session's flags",
+		Help:   "Toggle this session's flags, as clicking them in the status bar does. Other sessions keep their own, and they reset when this session ends.",
+		Action: func() tea.Msg { return ShowGlobalFlagsMsg{} },
 	}
 }
 
@@ -69,35 +158,18 @@ func SessionFlagsItems() []displayengine.MenuItem {
 // session's own.
 func NewFlagsToggleDialog(flags *console.SessionFlags) *FlagsToggleDialog {
 	d := &FlagsToggleDialog{verbosity: flags.VerboseLevel(), flags: flags}
-	// Most used first: YES, then FORCE (riskier), then DEBUG (troubleshooting).
-	items := []displayengine.MenuItem{
-		{
-			Tag:        "YES",
-			Desc:       "Answer yes",
-			Help:       "Automatically answers 'yes' to confirmation prompts",
+	var items []displayengine.MenuItem
+	for _, r := range sessionFlagRows {
+		on, _ := sessionFlag(flags, r.tag)
+		items = append(items, displayengine.MenuItem{
+			Tag:        r.tag,
+			Desc:       r.desc,
+			Help:       r.help,
 			IsCheckbox: true,
 			Selectable: true,
-			Checked:    flags.AssumeYes(),
-			Selected:   flags.AssumeYes(),
-		},
-		{
-			Tag:        "FORCE",
-			Desc:       "Force operations",
-			Help:       "Forces operations that might otherwise be skipped",
-			IsCheckbox: true,
-			Selectable: true,
-			Checked:    flags.Force(),
-			Selected:   flags.Force(),
-		},
-		{
-			Tag:        "DEBUG",
-			Desc:       "Debug logging",
-			Help:       "Shows internal debugging information",
-			IsCheckbox: true,
-			Selectable: true,
-			Checked:    flags.Debug(),
-			Selected:   flags.Debug(),
-		},
+			Checked:    on,
+			Selected:   on,
+		})
 	}
 
 	// displayengine.IDListPanel (not e.g. "global_flags") deliberately avoids being a
@@ -136,7 +208,7 @@ func NewFlagsToggleDialog(flags *console.SessionFlags) *FlagsToggleDialog {
 	list.SetMinTagWidth(tagWidth)
 	levels.SetMinTagWidth(tagWidth)
 
-	outer := displayengine.NewMenuModel("global_flags_outer", "Application Flags", "", nil)
+	outer := displayengine.NewMenuModel("global_flags_outer", "Session Flags", "", nil)
 	outer.SetMaximized(false) // Ensure it is NOT maximized -- grow to fit, matching original behavior
 	outer.SetIsDialog(true)   // Mark this menu as a modal dialog so it elevates ZOrder
 	outer.SetDialogType(displayengine.DialogTypeConfirm)
@@ -149,7 +221,7 @@ func NewFlagsToggleDialog(flags *console.SessionFlags) *FlagsToggleDialog {
 	outer.ConfigureWidgets(displayengine.ResetIconPressing(outer, displayengine.IDResetButton, d.reset), displayengine.WidgetHelp, displayengine.WidgetClose)
 	outer.SetDisabledEnterFallback("btn-cancel")
 	outer.SetEscAction(CloseDialog())
-	outer.AddContentSection(displayengine.NewPlainTextSection("global_flags_subtitle", "Toggle this session's flags"))
+	outer.AddContentSection(displayengine.NewPlainTextSection("global_flags_subtitle", "Toggle this session's flags. They aren't saved, and reset when this session ends."))
 	outer.AddContentSection(levels)
 	outer.AddContentSection(list)
 
@@ -174,15 +246,7 @@ func (d *FlagsToggleDialog) flagsChanged() bool {
 // liveFlag returns the live setting of the flag named tag; ok is false for
 // any other tag.
 func (d *FlagsToggleDialog) liveFlag(tag string) (live, ok bool) {
-	switch tag {
-	case "DEBUG":
-		return d.flags.Debug(), true
-	case "FORCE":
-		return d.flags.Force(), true
-	case "YES":
-		return d.flags.AssumeYes(), true
-	}
-	return false, false
+	return sessionFlag(d.flags, tag)
 }
 
 // markChanged marks each flag whose box differs from the live setting.
