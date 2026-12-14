@@ -351,13 +351,13 @@ const SettingsIconWidth = 3
 const settingsAreaWidth = SettingsIconWidth + 2
 
 // SettingsIconText is the status bar's settings icon as theme-tagged text,
-// on the large title bar's colors so it matches the large Close icon.
+// on the bar's colors so it matches the app title.
 func SettingsIconText(lineCharacters bool) string {
 	glyph := settingsWidgetAscii
 	if lineCharacters {
 		glyph = settingsWidget
 	}
-	return "{{|LargeTitleArea|}}{{|IconSettingsInactive|}}[" + glyph + "]{{[-]}}"
+	return "{{|StatusBar|}}{{|IconSettingsInactive|}}[" + glyph + "]{{[-]}}"
 }
 
 // SettingsDividerChars returns the divider after the settings icon and the
