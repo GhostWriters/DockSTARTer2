@@ -222,8 +222,8 @@ func (m *MenuModel) renderVariableHeightList() string {
 		}
 
 		if item.IsSeparator {
-			// A labeled separator is a divider line with its label set in
-			// near the left end: "── Label ──────".
+			// A labeled separator is a divider line with its label one column
+			// in, a column left of the tags: "─Label──────".
 			lineStyle := neutralStyle.PaddingLeft(0)
 			sepChar := GetStyles().SepChar
 			if item.IsCategory {
@@ -241,9 +241,9 @@ func (m *MenuModel) renderVariableHeightList() string {
 			line := lineStyle.Render(strutil.Repeat(sepChar, sepWidth))
 			if item.Tag != "" {
 				label := GetPlainText(item.Tag)
-				lead := min(2, sepWidth)
-				fill := max(sepWidth-lead-2-lipgloss.Width(label), 0)
-				line = lineStyle.Render(strutil.Repeat(sepChar, lead) + " " + label + " " + strutil.Repeat(sepChar, fill))
+				lead := min(1, sepWidth)
+				fill := max(sepWidth-lead-lipgloss.Width(label), 0)
+				line = lineStyle.Render(strutil.Repeat(sepChar, lead) + label + strutil.Repeat(sepChar, fill))
 			}
 			renderedItems = append(renderedItems, line)
 			itemHeights = append(itemHeights, 1)

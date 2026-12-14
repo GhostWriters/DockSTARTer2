@@ -46,6 +46,24 @@ func verbosityName(level int) string {
 	return verbosityLevels[min(max(level, 0), len(verbosityLevels)-1)].name
 }
 
+// FlagsItemTag is the Options menu's row for the flags dialog.
+const FlagsItemTag = "Flags"
+
+// RuntimeFlagsItems returns the Options menu's Runtime heading and its Flags
+// row, which opens the flags dialog. Flags apply to the whole DS2 process,
+// every connected session included, and aren't saved.
+func RuntimeFlagsItems() []displayengine.MenuItem {
+	return []displayengine.MenuItem{
+		{Tag: "Runtime", IsSeparator: true, IsCategory: true},
+		{
+			Tag:    FlagsItemTag,
+			Desc:   "Not saved; reset on exit",
+			Help:   "Toggle the runtime flags, as clicking them in the status bar does. They apply to every connected session and reset when DS2 exits.",
+			Action: func() tea.Msg { return ShowGlobalFlagsMsg{} },
+		},
+	}
+}
+
 // NewFlagsToggleDialog creates a new FlagsToggleDialog
 func NewFlagsToggleDialog() *FlagsToggleDialog {
 	d := &FlagsToggleDialog{verbosity: console.VerboseLevel()}

@@ -92,22 +92,69 @@ func TestContextMenuDisabledDescription(t *testing.T) {
 	}
 }
 
-// TestContextMenuHeaderAlign checks a header starts in the separator's
-// column, left of the items' bracket slot.
-func TestContextMenuHeaderAlign(t *testing.T) {
-	view := ansi.Strip(NewContextMenuModel(0, 0, 80, 24, []ContextMenuItem{
-		{Label: "Title", IsHeader: true},
-		{IsSeparator: true},
-		{Label: "Options"},
-	}).ViewString())
+// sepColumn returns the column the separator on row starts in.
+func sepColumn(t *testing.T, view string, row int) int {
+	t.Helper()
 	sep := "─"
 	if !GetActiveContext().LineCharacters {
 		sep = "-"
 	}
-	headCol, _ := columnOf(t, view, "Title")
-	// The space keeps the box's top border from matching.
-	if sepCol, _ := columnOf(t, view, " "+sep+sep); headCol != sepCol+1 {
-		t.Errorf("header at column %d; want the separator's %d", headCol, sepCol+1)
+	line := strings.Split(view, "\n")[row]
+	j := strings.Index(line, sep)
+	if j < 0 {
+		t.Fatalf("no separator on row %d: %q", row, line)
+	}
+	return len([]rune(line[:j]))
+}
+
+// TestContextMenuTitleInBorder checks a leading header becomes the top
+// border's title, taking the line under it along, and that the lines
+// between groups start in the disabled marker's column.
+func TestContextMenuTitleInBorder(t *testing.T) {
+	m := NewContextMenuModel(0, 0, 80, 24, []ContextMenuItem{
+		{Label: "Title", IsHeader: true},
+		{IsSeparator: true},
+		{Label: "Options"},
+		{Label: "Cut", Disabled: true},
+		{IsSeparator: true},
+		{Label: "Help"},
+	})
+	if m.title != "Title" || len(m.items) != 4 || m.items[0].Label != "Options" {
+		t.Fatalf("title %q, items %+v; want the header as the title and Options first", m.title, m.items)
+	}
+	view := ansi.Strip(m.ViewString())
+	if _, row := columnOf(t, view, "Title"); row != 0 {
+		t.Errorf("title on row %d; want the top border", row)
+	}
+	marker := lockedMarker
+	if !GetActiveContext().LineCharacters {
+		marker = lockedMarkerAscii
+	}
+	markCol, markRow := columnOf(t, view, marker)
+	if groupCol := sepColumn(t, view, markRow+1); groupCol != markCol {
+		t.Errorf("group line at column %d; want the marker's %d", groupCol, markCol)
+	}
+}
+
+// TestContextMenuTitledSeparator checks a separator's label follows a single
+// dash, in the top-level bracket slot, with the line running on after it.
+func TestContextMenuTitledSeparator(t *testing.T) {
+	view := ansi.Strip(NewContextMenuModel(0, 0, 80, 24, []ContextMenuItem{
+		{Label: "Options"},
+		{Label: "Appearance", Indent: 2},
+		{Label: "Runtime", IsSeparator: true},
+		{Label: "Flags", Indent: 2},
+	}).ViewString())
+	optCol, _ := columnOf(t, view, "Options")
+	runCol, runRow := columnOf(t, view, "Runtime")
+	_, _, openW, _ := contextBracketSlots()
+	if start := sepColumn(t, view, runRow); runCol != start+1 || runCol != optCol-openW {
+		t.Errorf("Runtime at column %d, line from %d; want one dash in, in Options' bracket slot at %d",
+			runCol, start, optCol-openW)
+	}
+	line := []rune(strings.Split(view, "\n")[runRow])
+	if end := runCol + len("Runtime"); end >= len(line) || line[end] == ' ' {
+		t.Errorf("Runtime line %q; want the line running on after it", string(line))
 	}
 }
 
@@ -202,5 +249,157 @@ func TestContextMenuLetterKeys(t *testing.T) {
 		if got := press(step.key); got != step.want {
 			t.Errorf("%q: on %q; want %q", step.key, got, step.want)
 		}
+	}
+}
+
+// withStyles runs f with the active styles changed by edit.
+func withStyles(t *testing.T, edit func(*Styles), f func()) {
+	t.Helper()
+	st := GetStyles()
+	edit(&st)
+	key := StylesScopeKey()
+	stylesMu.Lock()
+	stylesCache[key] = st
+	stylesMu.Unlock()
+	defer func() {
+		stylesMu.Lock()
+		delete(stylesCache, key)
+		stylesMu.Unlock()
+	}()
+	f()
+}
+
+// TestContextMenuLargeTitle checks a titled menu takes a large title bar
+// with Large Title Bars on, and its rows and click areas sit below it.
+func TestContextMenuLargeTitle(t *testing.T) {
+	withStyles(t, func(s *Styles) { s.DrawBorders, s.LineCharacters, s.LargeTitleBars = true, true, true }, func() {
+		m := NewContextMenuModel(0, 0, 80, 24, []ContextMenuItem{
+			{Label: "Title", IsHeader: true},
+			{IsSeparator: true},
+			{Label: "Options"},
+			{Label: "Help"},
+		})
+		if m.topRows() != 1+LargeTitleBarOverhead {
+			t.Fatalf("top rows %d; want the border and a large title bar", m.topRows())
+		}
+		view := ansi.Strip(m.ViewString())
+		if rows := len(strings.Split(view, "\n")); rows != m.menuH+m.topRows()+1 {
+			t.Errorf("%d rows drawn; want %d:\n%s", rows, m.menuH+m.topRows()+1, view)
+		}
+		_, optRow := columnOf(t, view, "Options")
+		for _, r := range m.GetHitRegions(0, 0) {
+			if r.ID == "ctxmenu.item-0" && r.Y-m.menuY != optRow {
+				t.Errorf("Options' click area on box row %d; want its drawn row %d:\n%s", r.Y-m.menuY, optRow, view)
+			}
+		}
+		if titleCol, _ := columnOf(t, view, "Title"); titleCol > 4 {
+			t.Errorf("title at column %d; want it on the left:\n%s", titleCol, view)
+		}
+	})
+	withStyles(t, func(s *Styles) { s.LargeTitleBars = true }, func() {
+		if m := NewContextMenuModel(0, 0, 80, 24, []ContextMenuItem{{Label: "Cut"}}); m.topRows() != 1 {
+			t.Errorf("an untitled menu has %d top rows; want just the border", m.topRows())
+		}
+	})
+}
+
+// TestContextMenuTitleFocus checks the title carries the focus markers until
+// a submenu opens from it, when the submenu's title takes them.
+func TestContextMenuTitleFocus(t *testing.T) {
+	for _, large := range []bool{false, true} {
+		t.Run(map[bool]string{false: "small", true: "large"}[large], func(t *testing.T) { testContextMenuTitleFocus(t, large) })
+	}
+}
+
+func testContextMenuTitleFocus(t *testing.T, large bool) {
+	withStyles(t, func(s *Styles) { s.DrawBorders, s.LineCharacters, s.LargeTitleBars = true, true, large }, func() {
+		m := NewContextMenuModel(0, 0, 80, 24, []ContextMenuItem{
+			{Label: "Title", IsHeader: true},
+			{IsSeparator: true},
+			{Label: "Clipboard", SubItems: []ContextMenuItem{{Label: "Copy"}}},
+		})
+		if view := ansi.Strip(m.ViewString()); !strings.Contains(view, "▸Title◂") {
+			t.Errorf("no focus markers on the title:\n%s", view)
+		}
+		m.executeSelected()
+		if m.subMenu == nil {
+			t.Fatal("no submenu opened")
+		}
+		if view := ansi.Strip(m.ViewString()); strings.Contains(view, "▸") {
+			t.Errorf("focus markers kept with a submenu open:\n%s", view)
+		}
+		if view := ansi.Strip(m.subMenu.ViewString()); !strings.Contains(view, "▸Clipboard◂") {
+			t.Errorf("no focus markers on the submenu's title:\n%s", view)
+		}
+	})
+}
+
+// TestContextMenuSubmenuTitle checks a submenu takes the label of the row that
+// opened it as a small title in its top border, even with Large Title Bars on,
+// and its first item stays level with that row.
+func TestContextMenuSubmenuTitle(t *testing.T) {
+	withStyles(t, func(s *Styles) { s.DrawBorders, s.LineCharacters, s.LargeTitleBars = true, true, true }, func() {
+		m := NewContextMenuModel(0, 0, 80, 24, []ContextMenuItem{
+			{Label: "Title", IsHeader: true},
+			{IsSeparator: true},
+			{Label: "Set Value", SubItems: []ContextMenuItem{{Label: "Original"}, {Label: "Default"}}},
+		})
+		m.executeSelected()
+		sub := m.subMenu
+		if sub == nil || sub.title != "Set Value" || sub.topRows() != 1 {
+			t.Fatalf("submenu %+v; want the small title Set Value", sub)
+		}
+		view := ansi.Strip(sub.ViewString())
+		if !strings.Contains(strings.Split(view, "\n")[0], "▸Set Value◂") {
+			t.Errorf("no focused title in the top border:\n%s", view)
+		}
+		parentRow := -1
+		for _, r := range m.GetHitRegions(0, 0) {
+			if r.ID == "ctxmenu.item-0" {
+				parentRow = r.Y
+			}
+		}
+		for _, r := range sub.GetHitRegions(0, 0) {
+			if r.ID == "ctxmenu.item-0" && r.Y != parentRow {
+				t.Errorf("submenu's first item on row %d; want level with Set Value on %d", r.Y, parentRow)
+			}
+		}
+	})
+}
+
+// TestContextMenuSubmenuBeside checks a submenu opens over the parent's right
+// edge, and over its left edge when the right has no room.
+func TestContextMenuSubmenuBeside(t *testing.T) {
+	items := []ContextMenuItem{{Label: "Clipboard", SubItems: []ContextMenuItem{{Label: "Copy Item Title"}}}}
+	m := NewContextMenuModel(0, 0, 80, 24, items)
+	m.executeSelected()
+	if want := m.menuX + m.menuW + ctxChromeW - subOverlap; m.subMenu.menuX != want {
+		t.Errorf("submenu at column %d; want %d, over the parent's right edge", m.subMenu.menuX, want)
+	}
+	m = NewContextMenuModel(70, 0, 80, 24, items)
+	m.executeSelected()
+	if sub := m.subMenu; sub.menuX+sub.menuW+ctxChromeW != m.menuX+subOverlap {
+		t.Errorf("submenu at column %d, %d wide; want it ending %d over the parent's left edge %d",
+			sub.menuX, sub.menuW+ctxChromeW, subOverlap, m.menuX)
+	}
+}
+
+// TestContextMenuTitleWidth checks a title wider than the items sizes the box
+// to the title and its markers, with no spare columns, small or large.
+func TestContextMenuTitleWidth(t *testing.T) {
+	for _, large := range []bool{false, true} {
+		withStyles(t, func(s *Styles) { s.DrawBorders, s.LineCharacters, s.LargeTitleBars = true, true, large }, func() {
+			m := NewContextMenuModel(0, 0, 80, 24, []ContextMenuItem{
+				{Label: "DOCKER_VOLUME_CONFIG", IsHeader: true},
+				{Label: "Set"},
+			})
+			want := len("DOCKER_VOLUME_CONFIG") + largeTitleExtra
+			if !large {
+				want = len("DOCKER_VOLUME_CONFIG") + titleBorderExtra
+			}
+			if got := m.menuW + ctxChromeW - 2; got != want {
+				t.Errorf("large %v: %d columns inside the borders; want %d", large, got, want)
+			}
+		})
 	}
 }

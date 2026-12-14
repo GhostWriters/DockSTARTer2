@@ -319,31 +319,32 @@ func (m *AppModel) viewWithTint() (v tea.View) {
 
 			modalZBase := maxZ + displayengine.ZModalBaseOffset + (i * displayengine.ZModalStackStep)
 
-			// Context menus are small positioned popups, not full dialogs -- a
-			// shadow/halo behind them looks out of place, so skip both.
+			// A context menu and its submenu each cast a dialog's shadow,
+			// never a halo.
 			_, isContextMenu := d.(*displayengine.ContextMenuModel)
+			shadow := m.config.Appearance.ForConnType(m.connType).Shadow
 
 			if lv, ok := d.(LayeredView); ok {
 				for _, l := range lv.Layers() {
 					// Apply modal offset to ensure it sits above the background content
 					l = l.X(l.GetX() + lx).Y(l.GetY() + ly).Z(l.GetZ() + modalZBase - displayengine.ZScreen)
 					if isContextMenu {
-						// No shadow/halo.
+						compositorAddShadow(comp, l, l.GetZ(), shadow)
 					} else if hasHalo {
 						compositorAddHalo(comp, l, modalZBase, d.(HaloProvider).HaloColor())
 					} else {
-						compositorAddShadow(comp, l, modalZBase, m.config.Appearance.ForConnType(m.connType).Shadow)
+						compositorAddShadow(comp, l, modalZBase, shadow)
 					}
 					comp.AddLayers(l)
 				}
 			} else {
 				l := lipgloss.NewLayer(content).X(lx).Y(ly).Z(modalZBase)
 				if isContextMenu {
-					// No shadow/halo.
+					compositorAddShadow(comp, l, modalZBase, shadow)
 				} else if hasHalo {
 					compositorAddHalo(comp, l, modalZBase, d.(HaloProvider).HaloColor())
 				} else {
-					compositorAddShadow(comp, l, modalZBase, m.config.Appearance.ForConnType(m.connType).Shadow)
+					compositorAddShadow(comp, l, modalZBase, shadow)
 				}
 				comp.AddLayers(l)
 			}
