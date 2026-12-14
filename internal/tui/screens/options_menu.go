@@ -86,7 +86,7 @@ func newOptionsMenu(isRoot bool, connType string, noExit bool) tui.ScreenModel {
 		}
 		outer.SetButtons(buttons)
 	}
-	outer.AddContentSection(displayengine.NewPlainTextSection("options_menu_subtitle", "Customize settings"))
+	outer.AddContentSection(displayengine.NewPlainTextSection("options_menu_subtitle", tui.OptionsMenuDesc))
 	outer.AddContentSection(list)
 
 	return outer

@@ -10,6 +10,16 @@ import (
 	"DockSTARTer2/internal/theme"
 )
 
+// keyed renders label with its first letter, the hotkey, in key and the
+// rest in style.
+func keyed(label string, key, style lipgloss.Style) string {
+	r := []rune(label)
+	if len(r) == 0 {
+		return ""
+	}
+	return key.Render(string(r[0])) + style.Render(string(r[1:]))
+}
+
 // ViewString renders the context menu as a string.
 func (m *ContextMenuModel) ViewString() string {
 	if m.menuW <= 0 {
@@ -18,10 +28,17 @@ func (m *ContextMenuModel) ViewString() string {
 
 	ctx := GetActiveContext()
 	bgStyle := theme.ThemeSemanticStyle("{{|Dialog|}}")
-	normalStyle := theme.ThemeSemanticStyle("{{|Item|}}")
-	selectedStyle := theme.ThemeSemanticStyle("{{|ItemFocused|}}")
-	subLabelStyle := theme.ThemeSemanticStyle("{{|HelpItem|}}")
-	disabledStyle, _ := ResolveDisabledStyle("Item")
+	// Labels are drawn as menus draw their tags, first letter as the hotkey.
+	normalStyle := theme.ThemeSemanticStyle("{{|Tag|}}")
+	selectedStyle := theme.ThemeSemanticStyle("{{|TagFocused|}}")
+	keyStyle := theme.ThemeSemanticStyle("{{|TagKey|}}")
+	keySelStyle := theme.ThemeSemanticStyle("{{|TagKeyFocused|}}")
+	keyDisabledStyle, _ := ResolveDisabledStyle("TagKey")
+	// Descriptions are drawn as menus draw theirs.
+	itemStyle := theme.ThemeSemanticStyle("{{|Item|}}")
+	itemSelStyle := theme.ThemeSemanticStyle("{{|ItemFocused|}}")
+	disabledStyle, _ := ResolveDisabledStyle("Tag")
+	itemDisabledStyle, _ := ResolveDisabledStyle("Item")
 	open, closeCh, openW, closeW := contextBracketSlots()
 	openSlot, closeSlot := strutil.Repeat(" ", openW), strutil.Repeat(" ", closeW)
 
@@ -48,12 +65,14 @@ func (m *ContextMenuModel) ViewString() string {
 		}
 		if item.IsHeader {
 			headerStyle := theme.ThemeSemanticStyle("{{|EnvBuiltin|}}").Bold(true)
+			// A header starts where the separator bars do, as the menu's
+			// heading, not in the items' bracket slot.
 			lbl := item.Label
-			if lipgloss.Width(lbl) > m.menuW-openW {
-				lbl = TruncateRight(lbl, max(0, m.menuW-openW))
+			if lipgloss.Width(lbl) > m.menuW {
+				lbl = TruncateRight(lbl, m.menuW)
 			}
-			pad := max(0, m.menuW-openW-lipgloss.Width(lbl))
-			lines = append(lines, bgStyle.Render(" "+openSlot)+headerStyle.Render(lbl)+bgStyle.Render(strutil.Repeat(" ", pad)+" "))
+			pad := max(0, m.menuW-lipgloss.Width(lbl))
+			lines = append(lines, bgStyle.Render(" ")+headerStyle.Render(lbl)+bgStyle.Render(strutil.Repeat(" ", pad)+" "))
 			continue
 		}
 
@@ -77,17 +96,36 @@ func (m *ContextMenuModel) ViewString() string {
 		if room := m.menuW - item.Indent - openW - closeW - lipgloss.Width(arrow); lipgloss.Width(label) > room {
 			label = TruncateRight(label, max(0, room))
 		}
-		pad := max(0, m.menuW-item.Indent-openW-lipgloss.Width(label)-closeW-lipgloss.Width(arrow))
-		tail := arrow + strutil.Repeat(" ", pad) + " "
-		line := " " + indent + openSlot + label + closeSlot + tail
-
-		// sub renders a description line, lined up with the label.
-		sub := func(style lipgloss.Style) string {
-			sl := indent + openSlot + item.SubLabel
-			if lipgloss.Width(sl) > m.menuW {
-				sl = TruncateRight(sl, m.menuW)
+		used := item.Indent + openW + lipgloss.Width(label) + closeW + lipgloss.Width(arrow)
+		// tail renders the row after the close slot: the description in
+		// style when it shares the line, then the fill. Only the label and
+		// description take their own styles; the rest is the dialog's, as in
+		// menus.
+		tail := func(style lipgloss.Style) string {
+			if !m.inline || item.SubLabel == "" {
+				return bgStyle.Render(arrow + strutil.Repeat(" ", max(0, m.menuW-used)) + " ")
 			}
-			return style.Render(" " + sl + strutil.Repeat(" ", max(0, m.menuW-lipgloss.Width(sl))) + " ")
+			desc := item.SubLabel
+			if room := m.menuW - m.labelColW - descGap; lipgloss.Width(desc) > room {
+				desc = TruncateRight(desc, max(0, room))
+			}
+			fill := max(0, m.menuW-m.labelColW-descGap-lipgloss.Width(desc))
+			return bgStyle.Render(arrow+strutil.Repeat(" ", max(0, m.labelColW+descGap-used))) +
+				style.Render(desc) + bgStyle.Render(strutil.Repeat(" ", fill)+" ")
+		}
+		lead := bgStyle.Render(" " + indent + openSlot)
+		closeB := bgStyle.Render(closeSlot)
+
+		// sub renders a description line indented under the label, only its
+		// text in style.
+		sub := func(style lipgloss.Style) string {
+			sl := item.SubLabel
+			lead := item.Indent + openW + subLabelIndent
+			if room := m.menuW - lead; lipgloss.Width(sl) > room {
+				sl = TruncateRight(sl, max(0, room))
+			}
+			pad := max(0, m.menuW-lead-lipgloss.Width(sl))
+			return bgStyle.Render(" "+strutil.Repeat(" ", lead)) + style.Render(sl) + bgStyle.Render(strutil.Repeat(" ", pad)+" ")
 		}
 
 		if item.Disabled {
@@ -97,25 +135,26 @@ func (m *ContextMenuModel) ViewString() string {
 			if !ctx.LineCharacters {
 				marker = lockedMarkerAscii
 			}
-			mark := RenderThemeText("{{|MarkerLocked|}}"+marker+"{{[-]}}", normalStyle)
-			lines = append(lines, MaintainBackground(mark+disabledStyle.Render(line[1:]), bgStyle))
+			mark := RenderThemeText("{{|MarkerLocked|}}"+marker+"{{[-]}}", bgStyle)
+			row := mark + bgStyle.Render(indent+openSlot) + keyed(label, keyDisabledStyle, disabledStyle) + closeB + tail(itemDisabledStyle)
+			lines = append(lines, MaintainBackground(row, bgStyle))
 		} else if absIdx == m.cursor {
 			// Only the label is highlighted, as only a menu's tag is; the
 			// brackets, when on, hug it on the dialog background.
-			openB, closeB := normalStyle.Render(openSlot), normalStyle.Render(closeSlot)
+			row := lead + keyed(label, keySelStyle, selectedStyle) + closeB + tail(itemSelStyle)
 			if ctx.MenuBrackets {
-				openB = RenderThemeText("{{[-]}}{{|TagBrackets|}}"+open+"{{[-]}}", bgStyle)
-				closeB = RenderThemeText("{{[-]}}{{|TagBrackets|}}"+closeCh+"{{[-]}}", bgStyle)
+				openB := RenderThemeText("{{[-]}}{{|TagBrackets|}}"+open+"{{[-]}}", bgStyle)
+				closeBr := RenderThemeText("{{[-]}}{{|TagBrackets|}}"+closeCh+"{{[-]}}", bgStyle)
+				row = bgStyle.Render(" "+indent) + openB + keyed(label, keySelStyle, selectedStyle) + closeBr + tail(itemSelStyle)
 			}
-			row := normalStyle.Render(" "+indent) + openB + selectedStyle.Render(label) + closeB + normalStyle.Render(tail)
 			lines = append(lines, MaintainBackground(row, bgStyle))
-			if item.SubLabel != "" {
-				lines = append(lines, MaintainBackground(sub(subLabelStyle.Background(bgStyle.GetBackground())), bgStyle))
+			if !m.inline && item.SubLabel != "" {
+				lines = append(lines, MaintainBackground(sub(itemSelStyle), bgStyle))
 			}
 		} else {
-			lines = append(lines, MaintainBackground(normalStyle.Render(line), bgStyle))
-			if item.SubLabel != "" {
-				lines = append(lines, MaintainBackground(sub(subLabelStyle.Background(bgStyle.GetBackground())), bgStyle))
+			lines = append(lines, MaintainBackground(lead+keyed(label, keyStyle, normalStyle)+closeB+tail(itemStyle), bgStyle))
+			if !m.inline && item.SubLabel != "" {
+				lines = append(lines, MaintainBackground(sub(itemStyle), bgStyle))
 			}
 		}
 	}
@@ -213,7 +252,7 @@ func (m *ContextMenuModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 		} else {
 			absIdx = pinned + m.offset + (vi - pinned)
 		}
-		h := itemHeight(item)
+		h := m.itemHeight(item)
 		if !item.IsSeparator && !item.IsHeader {
 			regions = append(regions, HitRegion{
 				ID:     "ctxmenu.item-" + itoa(absIdx),
