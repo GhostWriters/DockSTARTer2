@@ -313,6 +313,10 @@ type AppModel struct {
 	// closed.
 	iconFlags      tea.Model
 	iconFlagsShown bool
+	// iconMenu is the icon's right-click menu, the System Menu, while open;
+	// iconMenuShown: it has been shown, so leaving means it closed.
+	iconMenu      tea.Model
+	iconMenuShown bool
 
 	// needsInit tracks screens pushed onto screenStack via
 	// NavigateMsg.PushStack that haven't been made active (and therefore

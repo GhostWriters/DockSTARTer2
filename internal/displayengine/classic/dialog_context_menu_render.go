@@ -20,6 +20,40 @@ func keyed(label string, key, style lipgloss.Style) string {
 	return key.Render(string(r[0])) + style.Render(string(r[1:]))
 }
 
+// rowLabel returns item's label, cut to leave room for the rest of its row.
+func (m *ContextMenuModel) rowLabel(item ContextMenuItem) string {
+	_, _, openW, closeW := contextBracketSlots()
+	arrowW := 0
+	if len(item.SubItems) > 0 {
+		arrowW = 2 // space and expand glyph
+	}
+	label := item.Label
+	if room := m.menuW - item.Indent - m.markW(item) - openW - closeW - arrowW; lipgloss.Width(label) > room {
+		label = TruncateRight(label, max(0, room))
+	}
+	return label
+}
+
+// markCell renders the columns before a label for checkboxes: item's
+// checkbox or radio button and a space, drawn as menu lists draw them, or
+// blank for a row without one. Empty at an indent with none.
+func (m *ContextMenuModel) markCell(item ContextMenuItem, focused bool, bg lipgloss.Style) string {
+	w := m.markW(item)
+	if w == 0 {
+		return ""
+	}
+	if !item.marked() {
+		return bg.Render(strutil.Repeat(" ", w))
+	}
+	ctx := GetActiveContext()
+	mode := ctx.CheckboxBrackets
+	if item.IsRadioButton {
+		mode = ctx.RadioBrackets
+	}
+	content, bracket := checkboxStylePair(item.IsRadioButton, item.Checked, focused, item.Disabled)
+	return renderCheckbox(item.IsRadioButton, item.Checked, ctx.LineCharacters, focused, mode, content, bracket) + bg.Render(" ")
+}
+
 // ViewString renders the context menu as a string.
 func (m *ContextMenuModel) ViewString() string {
 	if m.menuW <= 0 {
@@ -87,7 +121,9 @@ func (m *ContextMenuModel) ViewString() string {
 			continue
 		}
 
-		indent := strutil.Repeat(" ", item.Indent)
+		focused := absIdx == m.cursor && !item.Disabled
+		// The indent, then any checkbox or radio button and its space.
+		indent := bgStyle.Render(strutil.Repeat(" ", item.Indent)) + m.markCell(item, focused, bgStyle)
 		arrow := ""
 		if len(item.SubItems) > 0 {
 			// The expand glyph used elsewhere: down while its submenu is open.
@@ -103,11 +139,8 @@ func (m *ContextMenuModel) ViewString() string {
 			}
 			arrow = " " + glyph
 		}
-		label := item.Label
-		if room := m.menuW - item.Indent - openW - closeW - lipgloss.Width(arrow); lipgloss.Width(label) > room {
-			label = TruncateRight(label, max(0, room))
-		}
-		used := item.Indent + openW + lipgloss.Width(label) + closeW + lipgloss.Width(arrow)
+		label := m.rowLabel(item)
+		used := item.Indent + m.markW(item) + openW + lipgloss.Width(label) + closeW + lipgloss.Width(arrow)
 		// tail renders the row after the close slot: the description in
 		// style when it shares the line, then the fill. Only the label and
 		// description take their own styles; the rest is the dialog's, as in
@@ -124,14 +157,14 @@ func (m *ContextMenuModel) ViewString() string {
 			return bgStyle.Render(arrow+strutil.Repeat(" ", max(0, m.labelColW+descGap-used))) +
 				style.Render(desc) + bgStyle.Render(strutil.Repeat(" ", fill)+" ")
 		}
-		lead := bgStyle.Render(" " + indent + openSlot)
+		lead := bgStyle.Render(" ") + indent + bgStyle.Render(openSlot)
 		closeB := bgStyle.Render(closeSlot)
 
 		// sub renders a description line indented under the label, only its
 		// text in style.
 		sub := func(style lipgloss.Style) string {
 			sl := item.SubLabel
-			lead := item.Indent + openW + subLabelIndent
+			lead := item.Indent + m.markW(item) + openW + subLabelIndent
 			if room := m.menuW - lead; lipgloss.Width(sl) > room {
 				sl = TruncateRight(sl, max(0, room))
 			}
@@ -147,16 +180,16 @@ func (m *ContextMenuModel) ViewString() string {
 				marker = lockedMarkerAscii
 			}
 			mark := RenderThemeText("{{|MarkerLocked|}}"+marker+"{{[-]}}", bgStyle)
-			row := mark + bgStyle.Render(indent+openSlot) + keyed(label, keyDisabledStyle, disabledStyle) + closeB + tail(itemDisabledStyle)
+			row := mark + indent + bgStyle.Render(openSlot) + keyed(label, keyDisabledStyle, disabledStyle) + closeB + tail(itemDisabledStyle)
 			lines = append(lines, MaintainBackground(row, bgStyle))
-		} else if absIdx == m.cursor {
+		} else if focused {
 			// Only the label is highlighted, as only a menu's tag is; the
 			// brackets, when on, hug it on the dialog background.
 			row := lead + keyed(label, keySelStyle, selectedStyle) + closeB + tail(itemSelStyle)
 			if ctx.MenuBrackets {
 				openB := RenderThemeText("{{[-]}}{{|TagBrackets|}}"+open+"{{[-]}}", bgStyle)
 				closeBr := RenderThemeText("{{[-]}}{{|TagBrackets|}}"+closeCh+"{{[-]}}", bgStyle)
-				row = bgStyle.Render(" "+indent) + openB + keyed(label, keySelStyle, selectedStyle) + closeBr + tail(itemSelStyle)
+				row = bgStyle.Render(" ") + indent + openB + keyed(label, keySelStyle, selectedStyle) + closeBr + tail(itemSelStyle)
 			}
 			lines = append(lines, MaintainBackground(row, bgStyle))
 			if !m.inline && item.SubLabel != "" {
@@ -268,6 +301,21 @@ func (m *ContextMenuModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 				ZOrder: ZDialog + 10,
 				Label:  item.Label,
 			})
+			if item.split() {
+				// A split row's arrow opens its submenu: the space before
+				// the glyph, the glyph and the space after.
+				_, _, openW, closeW := contextBracketSlots()
+				col := 1 + item.Indent + m.markW(item) + openW + lipgloss.Width(m.rowLabel(item)) + closeW
+				regions = append(regions, HitRegion{
+					ID:     "ctxmenu.arrow-" + itoa(absIdx),
+					X:      m.menuX + 1 + col,
+					Y:      rowY,
+					Width:  3,
+					Height: 1,
+					ZOrder: ZDialog + 11,
+					Label:  item.Label,
+				})
+			}
 		}
 		rowY += h
 	}

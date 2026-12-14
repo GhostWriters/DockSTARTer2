@@ -256,9 +256,10 @@ func TestOptionsIconResumePage(t *testing.T) {
 	}
 }
 
-// TestOptionsIconMenuRuntimeFlags checks the Runtime heading becomes a
-// line carrying its label, and Flags stays on with the icon's Options open.
-func TestOptionsIconMenuRuntimeFlags(t *testing.T) {
+// TestOptionsIconMenuSessionFlags checks the Current Session heading
+// becomes a line carrying its label, and Flags stays on with the icon's
+// Options open.
+func TestOptionsIconMenuSessionFlags(t *testing.T) {
 	m, _ := iconModel(t)
 	optionsIconItems = func(string) []displayengine.MenuItem {
 		return append([]displayengine.MenuItem{{Tag: "Appearance", Action: func() tea.Msg { return nil }}}, SessionFlagsItems()...)
@@ -283,12 +284,13 @@ func TestOptionsIconMenuRuntimeFlags(t *testing.T) {
 		t.Error("Flags enabled with the flags dialog open")
 	}
 
-	// Over another dialog everything is off, the screens since they'd open
-	// behind it; over a task's output box Flags stays on, to change mid-run.
+	// Over another dialog the screens are off, since they'd open behind it,
+	// and Flags only opens the flags, not their dialog; over a task's output
+	// box Flags stays whole, to change mid-run.
 	m.iconOptions, m.dialog = nil, NewFlagsToggleDialog(console.NewSessionFlags()).outer
-	if items := m.optionsIconMenuItems(); !items[0].Disabled || !items[1].Disabled || !items[3].Disabled {
-		t.Errorf("disabled Options %v, Appearance %v, Flags %v over a dialog; want all",
-			items[0].Disabled, items[1].Disabled, items[3].Disabled)
+	if items := m.optionsIconMenuItems(); !items[0].Disabled || !items[1].Disabled || items[3].Disabled || items[3].Action != nil {
+		t.Errorf("disabled Options %v, Appearance %v, Flags %v (dialog action %v) over a dialog; want the screens off, Flags without its dialog",
+			items[0].Disabled, items[1].Disabled, items[3].Disabled, items[3].Action != nil)
 	}
 	m.dialog = NewProgramBoxModel("Task", "", "")
 	if items := m.optionsIconMenuItems(); !items[1].Disabled || items[3].Disabled {

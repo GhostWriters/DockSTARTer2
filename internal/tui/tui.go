@@ -105,7 +105,7 @@ func registerCallbacks() {
 	displayengine.SetConfirmExitFallback(ConfirmExitAction)
 
 	// classic's displayengine.HeaderModel only owns rendering/hit-regions; header click/wheel
-	// reactions (opening Global Flags, triggering app/template updates) are
+	// reactions (opening the flags dialog, triggering app/template updates) are
 	// app-navigation concerns, so wire the real handler in here.
 	displayengine.SetHeaderUpdateHook(headerUpdate)
 
