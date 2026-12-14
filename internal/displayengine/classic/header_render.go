@@ -616,7 +616,7 @@ func (m *HeaderModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 			PageTitle:  "Status",
 			PageText:   "Opens the Options menu from any screen.",
 			ItemTitle:  "System Menu",
-			ItemText:   "Click to open the Options menu; click again to go back. Right-click to go straight to one of its screens.",
+			ItemText:   "Click to open the Options menu; from a screen it opened, click to go back out. Right-click to go straight to one of its screens; items that can't be used right now are greyed out.",
 		},
 	})
 

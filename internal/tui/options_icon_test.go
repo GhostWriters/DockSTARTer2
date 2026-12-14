@@ -98,7 +98,8 @@ func iconModel(t *testing.T) (*AppModel, *fakeScreen) {
 }
 
 // TestOptionsIconToggles checks the icon opens Options over the current
-// screen, spins while it is up, and a second click goes back.
+// screen and spins while it is up; a second click does nothing, and Back
+// closes it.
 func TestOptionsIconToggles(t *testing.T) {
 	m, editor := iconModel(t)
 	pump(t, m, ShowOptionsMsg{})
@@ -108,7 +109,12 @@ func TestOptionsIconToggles(t *testing.T) {
 	if m.iconOptions == nil || !m.iconOptionsShown {
 		t.Error("the icon's Options isn't tracked once shown")
 	}
+	options := m.activeScreen
 	pump(t, m, ShowOptionsMsg{})
+	if m.activeScreen != options {
+		t.Fatalf("active %v; want Options still up after a second click", m.activeScreen)
+	}
+	pump(t, m, NavigateBackMsg{})
 	if m.activeScreen != ScreenModel(editor) {
 		t.Errorf("active %v; want the editor back", m.activeScreen)
 	}
@@ -176,6 +182,32 @@ func TestOptionsIconMenuItemsDisabled(t *testing.T) {
 	pump(t, m, ShowOptionsMsg{})
 	if items := m.optionsIconMenuItems(); !items[0].Disabled || !items[1].Disabled {
 		t.Error("an item is enabled with the icon's Options open")
+	}
+}
+
+// TestOptionsIconMenuCurrentPage checks, outside the icon's chain, only the
+// item for the page already showing is disabled.
+func TestOptionsIconMenuCurrentPage(t *testing.T) {
+	m, _ := iconModel(t)
+	t.Cleanup(func() { delete(screenRegistry, "appearance") })
+	RegisterScreen("appearance", nil, "Appearance", []string{"main", "options"})
+	optionsIconItems = func(string) []displayengine.MenuItem {
+		return []displayengine.MenuItem{
+			{Tag: "Appearance", Action: func() tea.Msg { return nil }},
+			{Tag: "Server", Action: func() tea.Msg { return nil }},
+		}
+	}
+	pump(t, m, NavigateMsg{Screen: &fakeScreen{id: "appearance"}})
+	items := m.optionsIconMenuItems()
+	if items[0].Disabled || !items[1].Disabled || items[2].Disabled {
+		t.Errorf("disabled Options %v, Appearance %v, Server %v; want only Appearance",
+			items[0].Disabled, items[1].Disabled, items[2].Disabled)
+	}
+
+	pump(t, m, NavigateMsg{Screen: &fakeScreen{id: OptionsScreenID}})
+	if items := m.optionsIconMenuItems(); !items[0].Disabled || items[1].Disabled {
+		t.Errorf("disabled Options %v, Appearance %v on Options; want only Options",
+			items[0].Disabled, items[1].Disabled)
 	}
 }
 

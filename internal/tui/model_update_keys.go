@@ -653,11 +653,17 @@ func (m *AppModel) optionsIconMenuItems() []displayengine.ContextMenuItem {
 	if optionsIconItems == nil {
 		return nil
 	}
+	// Inside the icon's chain every item is off, so it stays one level deep;
+	// elsewhere only the page already showing is.
 	busy := m.iconOptions != nil
+	page := ""
+	if m.activeScreen != nil {
+		page = m.activeScreen.MenuName()
+	}
 	items := []displayengine.ContextMenuItem{{
 		Label:    "Options",
 		Help:     "Open the Options menu, as clicking the icon does.",
-		Disabled: busy,
+		Disabled: busy || m.onOptions(),
 		Action: tea.Sequence(
 			func() tea.Msg { return displayengine.CloseDialogMsg{} },
 			func() tea.Msg { return ShowOptionsMsg{} },
@@ -668,7 +674,7 @@ func (m *AppModel) optionsIconMenuItems() []displayengine.ContextMenuItem {
 		items = append(items, displayengine.ContextMenuItem{
 			Label:    it.Tag,
 			Help:     it.Help,
-			Disabled: busy || action == nil,
+			Disabled: busy || action == nil || page != "" && page == pageForItem(it.Tag),
 			Indent:   2,
 			Action: tea.Sequence(
 				func() tea.Msg { return displayengine.CloseDialogMsg{} },
@@ -683,6 +689,12 @@ func (m *AppModel) optionsIconMenuItems() []displayengine.ContextMenuItem {
 		})
 	}
 	return append(items, displayengine.ContextMenuItem{IsSeparator: true})
+}
+
+// onOptions reports whether an Options menu is the active screen.
+func (m *AppModel) onOptions() bool {
+	s, ok := m.activeScreen.(interface{ ID() string })
+	return ok && s.ID() == OptionsScreenID
 }
 
 // showGlobalContextMenu shows a context menu with global actions like Help.

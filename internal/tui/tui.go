@@ -1251,6 +1251,16 @@ func RegisterScreen(name string, create func(isRoot bool, connType string) Scree
 	screenRegistry[name] = &screenEntry{create: create, item: item, parents: parents}
 }
 
+// pageForItem returns the page a parent menu's row tagged tag opens.
+func pageForItem(tag string) string {
+	for name, e := range screenRegistry {
+		if e.item == tag {
+			return name
+		}
+	}
+	return ""
+}
+
 // RegisteredPages returns the canonical names of the registered screens.
 func RegisteredPages() []string {
 	return slices.Sorted(maps.Keys(screenRegistry))

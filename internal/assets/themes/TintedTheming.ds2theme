@@ -165,6 +165,7 @@ focus_border    = "base05" # "Focus elements" borders: the focus indicators
   TagKey                      = "{{[$accent::-B]}}"                 # = "{{[-:-:B]}}"
   Tag                         = "{{[$subtle:$secondary:-]}}"        # = "{{[-:-:-]}}"
   Item                        = "{{|Dialog|}}"                      # = "{{[-:-:-]}}"
+# ItemDisabled                = "{{|Item:::bD|}}"
   TagKeyFocused               = "{{[$accent:$selection:-B]}}"       # = "{{|TagFocused|}}"
 # PositionIndicator           = "{{|TagKey:::B|}}"
 # ListCount                   = "{{|PositionIndicator|}}"
