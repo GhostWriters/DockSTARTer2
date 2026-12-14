@@ -1,6 +1,7 @@
 package classic
 
 import (
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -158,5 +159,38 @@ func TestHeaderSettingsSpinner(t *testing.T) {
 	h.SetOptionsOpen(false)
 	if ansi.Strip(h.ViewString()) != before {
 		t.Error("the icon's spaces didn't come back after Options closed")
+	}
+}
+
+// TestBackdropSettingsBox checks clicks on the left border, the divider and
+// the bottom border around the icon land on the icon, and that the bottom
+// border stays the status bar's when something sits below the icon.
+func TestBackdropSettingsBox(t *testing.T) {
+	b := NewBackdropModel("")
+	seen := map[string]bool{}
+	for _, width := range []int{142, 60, 22} {
+		b.SetSize(width, 40)
+		regions := HitRegions(b.GetHitRegions(0, 0))
+		sort.SliceStable(regions, func(i, j int) bool { return regions[i].ZOrder < regions[j].ZOrder })
+		headerH := b.Header.Height()
+		for _, x := range []int{0, 1 + settingsAreaWidth} {
+			if hit := regions.FindHit(x, 0); hit == nil || hit.ID != IDHeaderSettings {
+				t.Errorf("width %d: border column %d hit %v, want the icon", width, x, hit)
+			}
+		}
+		if hit := regions.FindHit(2+settingsAreaWidth, 0); hit != nil && hit.ID == IDHeaderSettings {
+			t.Errorf("width %d: the icon's area runs past its divider", width)
+		}
+		want := IDStatusBar
+		if b.Header.SettingsDividerX() >= 0 {
+			want = IDHeaderSettings
+		}
+		seen[want] = true
+		if hit := regions.FindHit(2, headerH); hit == nil || hit.ID != want {
+			t.Errorf("width %d: bottom border under the icon hit %v, want %s", width, hit, want)
+		}
+	}
+	if !seen[IDHeaderSettings] || !seen[IDStatusBar] {
+		t.Errorf("widths covered %v; want a bar with and without a row under the icon", seen)
 	}
 }

@@ -278,6 +278,17 @@ func (m *BackdropModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 	if m.Header != nil {
 		// Version click targets are 1 char in from the left border char.
 		regions = append(regions, m.Header.GetHitRegions(offsetX+1, offsetY)...)
+		// The settings icon's box takes in the left border, the column
+		// after it where the divider is drawn, and the bottom border under
+		// it when nothing sits below the icon.
+		for i := range regions {
+			if r := &regions[i]; r.ID == IDHeaderSettings {
+				r.X, r.Width = offsetX, r.Width+2
+				if r.Y+r.Height == offsetY+headerH {
+					r.Height += layout.SeparatorHeight
+				}
+			}
+		}
 	}
 
 	// Helpline
