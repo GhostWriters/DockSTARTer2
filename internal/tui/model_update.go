@@ -47,17 +47,29 @@ func (m *AppModel) pageName() string {
 }
 
 // syncOptionsSpinner spins the status bar icon while the Options menu it
-// opened, or a screen reached from it, is showing, and forgets that menu once
-// it has closed.
+// opened, or a screen reached from it, is showing, or the flags dialog it
+// opened is open, and forgets each once it has closed.
 func (m *AppModel) syncOptionsSpinner() {
-	if m.iconOptions == nil || m.backdrop == nil || m.backdrop.Header == nil {
+	if m.iconOptions == nil && m.iconFlags == nil || m.backdrop == nil || m.backdrop.Header == nil {
 		return
 	}
-	open := m.activeScreen == m.iconOptions || (m.iconOptionsShown && slices.Contains(m.screenStack, m.iconOptions))
-	if m.activeScreen == m.iconOptions {
-		m.iconOptionsShown = true
-	} else if m.iconOptionsShown && !open {
-		m.iconOptions, m.iconOptionsShown = nil, false
+	open := false
+	if m.iconOptions != nil {
+		open = m.activeScreen == m.iconOptions || (m.iconOptionsShown && slices.Contains(m.screenStack, m.iconOptions))
+		if m.activeScreen == m.iconOptions {
+			m.iconOptionsShown = true
+		} else if m.iconOptionsShown && !open {
+			m.iconOptions, m.iconOptionsShown = nil, false
+		}
+	}
+	if m.iconFlags != nil {
+		up := m.dialog == m.iconFlags || slices.Contains(m.dialogStack, m.iconFlags)
+		if up {
+			m.iconFlagsShown = true
+		} else if m.iconFlagsShown {
+			m.iconFlags, m.iconFlagsShown = nil, false
+		}
+		open = open || up
 	}
 	if m.backdrop.Header.SetOptionsOpen(open) {
 		m.backdrop.InvalidateBackdropCache()
@@ -426,9 +438,18 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.iconOptions, m.iconOptionsShown = msg.Screen, false
 		return m, func() tea.Msg { return NavigateMsg{Screen: msg.Screen} }
 
+	case flagsFromIconMsg:
+		if m.flagsLocked() {
+			return m, nil
+		}
+		d := NewFlagsToggleDialog()
+		m.iconFlags, m.iconFlagsShown = d, false
+		return m, func() tea.Msg { return displayengine.ShowDialogMsg{Dialog: d} }
+
 	case ShowOptionsMsg:
 		// On Options already, the icon does nothing; Back or Esc leaves.
-		if m.onOptions() {
+		// Under a dialog too, since Options would open behind it.
+		if m.onOptions() || m.dialogOpen() {
 			return m, nil
 		}
 		// From a screen the icon's Options led to, the icon goes Back as Esc
@@ -448,13 +469,13 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case ShowGlobalFlagsMsg:
-		// If the flags dialog is already open, close it (toggle behaviour);
-		// nothing opens, so the flags' spinner doesn't start.
-		if _, ok := m.dialog.(*FlagsToggleDialog); ok {
+		// With the flags dialog already open, or another dialog but a task's
+		// output box, nothing opens, so the flags' spinner doesn't start.
+		if m.flagsLocked() {
 			if m.backdrop.Header.ProcessingPending() {
 				m.backdrop.Header.StopProcessing()
 			}
-			return m, func() tea.Msg { return displayengine.CloseDialogMsg{} }
+			return m, nil
 		}
 		return m, func() tea.Msg { return displayengine.ShowDialogMsg{Dialog: NewFlagsToggleDialog()} }
 
@@ -1171,31 +1192,7 @@ func (m *AppModel) handleCloseDialog(msg displayengine.CloseDialogMsg) (tea.Mode
 			return m, nil
 		}
 
-		// Pop parent dialog from stack and restore it.
-		m.dialog = m.dialogStack[len(m.dialogStack)-1]
-		m.dialogStack = m.dialogStack[:len(m.dialogStack)-1]
-
-		// Re-focus and re-size the popped dialog
-		if m.dialog != nil {
-			dW, dH := m.getDialogArea(m.dialog)
-			if sizable, ok := m.dialog.(interface{ SetSize(int, int) }); ok {
-				sizable.SetSize(dW, dH)
-			}
-			if focusable, ok := m.dialog.(interface{ SetFocused(bool) }); ok {
-				focusable.SetFocused(true)
-			}
-			// Blur the title bar of the restored dialog so widgets don't stay focused.
-			if tb, ok := m.dialog.(displayengine.TitleBarFocusable); ok {
-				tb.BlurTitleBar()
-			}
-			// The dialog on top has resolved, so stop the spinner of the
-			// button whose action opened it (e.g. Exit, answered No), as
-			// returning to the screen does below. It spins while that
-			// dialog is open.
-			if cp, ok := m.dialog.(interface{ ClearProcessingState() }); ok {
-				cp.ClearProcessingState()
-			}
-		}
+		m.restoreParentDialog()
 
 		// ForwardToParent: deliver Result to the restored parent dialog.
 		if msg.ForwardToParent && shouldForwardResult(msg.Result) {
@@ -1246,6 +1243,35 @@ func (m *AppModel) handleCloseDialog(msg displayengine.CloseDialogMsg) (tea.Mode
 		}
 	}
 	return m, nil
+}
+
+// restoreParentDialog pops the dialog under the one that closed and gives it
+// back the focus.
+func (m *AppModel) restoreParentDialog() {
+	m.dialog = m.dialogStack[len(m.dialogStack)-1]
+	m.dialogStack = m.dialogStack[:len(m.dialogStack)-1]
+
+	// Re-focus and re-size the popped dialog
+	if m.dialog != nil {
+		dW, dH := m.getDialogArea(m.dialog)
+		if sizable, ok := m.dialog.(interface{ SetSize(int, int) }); ok {
+			sizable.SetSize(dW, dH)
+		}
+		if focusable, ok := m.dialog.(interface{ SetFocused(bool) }); ok {
+			focusable.SetFocused(true)
+		}
+		// Blur the title bar of the restored dialog so widgets don't stay focused.
+		if tb, ok := m.dialog.(displayengine.TitleBarFocusable); ok {
+			tb.BlurTitleBar()
+		}
+		// The dialog on top has resolved, so stop the spinner of the
+		// button whose action opened it (e.g. Exit, answered No), as
+		// handleCloseDialog does on returning to the screen. It spins
+		// while that dialog is open.
+		if cp, ok := m.dialog.(interface{ ClearProcessingState() }); ok {
+			cp.ClearProcessingState()
+		}
+	}
 }
 
 // setPanelFocus updates panelFocused and tells the active screen to

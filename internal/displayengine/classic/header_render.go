@@ -66,13 +66,16 @@ type HeaderModel struct {
 
 	logo        headerLogo
 	icon        *LogoArt // the settings icon as a picture, or nil for its text
-	optionsOpen bool     // the Options menu the icon opened is up; the icon spins
+	optionsOpen bool     // what the icon opened is up; the icon spins
 	dividerOn   bool     // the divider after the icon reaches the bottom border, set by ViewString
 	lowerBlank  []int    // blank columns at the left of each row below the first, set by ViewString
 }
 
-// SetOptionsOpen records whether the Options menu the icon opened is up,
-// reporting whether that changed.
+// OptionsOpen reports whether what the icon opened is up, so it spins.
+func (m *HeaderModel) OptionsOpen() bool { return m.optionsOpen }
+
+// SetOptionsOpen records whether what the icon opened, the Options menu or
+// the flags dialog, is up, reporting whether that changed.
 func (m *HeaderModel) SetOptionsOpen(open bool) bool {
 	if m.optionsOpen == open {
 		return false

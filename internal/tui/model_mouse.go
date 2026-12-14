@@ -233,7 +233,11 @@ func (m *AppModel) handleMouseMsg(msg tea.MouseMsg) (tea.Model, tea.Cmd, bool) {
 				// Close the context menu, then let the click fall through so:
 				// - left-click activates whatever is under the cursor
 				// - right-click is picked up by 4b with fresh context (no stale dialog)
+				// A dialog it opened over takes the focus back, as Esc gives it.
 				m.dialog = nil
+				if len(m.dialogStack) > 0 {
+					m.restoreParentDialog()
+				}
 				m.updateComponentFocus()
 				// Don't consume — fall through to normal dispatch
 			}
