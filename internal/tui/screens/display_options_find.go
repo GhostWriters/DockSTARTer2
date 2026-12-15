@@ -167,6 +167,7 @@ func (s *DisplayOptionsScreen) syncThemeList() {
 		return
 	}
 	s.themeMenu.SetItems(s.themeListItems(s.config.Appearance.ForConnType(s.editType).Theme))
+	s.markSavedTheme()
 	s.themeMenu.Select(0)
 	for i, it := range s.themeMenu.GetItems() {
 		if it.Checked && !it.IsSeparator {

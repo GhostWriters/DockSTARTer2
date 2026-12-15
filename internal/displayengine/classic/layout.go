@@ -371,7 +371,7 @@ func (l Layout) CheckboxWidth() int {
 // SubItemOffset returns the horizontal indentation for nested/sub-items, which
 // puts the instance list's left border under its app's expand arrow.
 func (l Layout) SubItemOffset() int {
-	return l.StatusGutterWidth() + 3 + aeColumnGap + 3 + aeEnableTrail + 1
+	return l.StatusGutterWidth() + aeAddLead + 3 + aeColumnGap + 3 + aeEnableTrail + 1
 }
 
 // StatusGutterWidth returns the standard width of the status gutter (typically 2).

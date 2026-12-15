@@ -33,6 +33,34 @@ func buttonBracketGlyphs(ctx StyleContext) (open, closeCh string) {
 	return buttonBracketOpenAscii, buttonBracketCloseAscii
 }
 
+// rowMarkers returns the marker columns' contents for a row of a list that
+// marks changes: the theme-set markers while a theme just set the row
+// (IsNew), else the changed markers while it's changed, else blanks.
+func rowMarkers(item MenuItem, changed bool, ctx StyleContext, style lipgloss.Style) (left, right string) {
+	switch {
+	case item.IsNew:
+		l, r := ">", "<"
+		if ctx.LineCharacters {
+			l, r = "▸", "◂"
+		}
+		return RenderThemeText("{{|MarkerAdded|}}"+l+"{{[-]}}", style), RenderThemeText("{{|MarkerAdded|}}"+r+"{{[-]}}", style)
+	case changed:
+		return RenderChangedMarkers(ctx)
+	}
+	return style.Render(" "), style.Render(" ")
+}
+
+// boxBracketSlots returns the menu brackets for a focused checkbox, row or
+// cell: the brackets when show and Menu Brackets is on, else blanks of the
+// same width.
+func boxBracketSlots(show bool, ctx StyleContext, style lipgloss.Style) (open, closeCh string) {
+	o, c := bracketGlyphs(ctx)
+	if !show || !ctx.MenuBrackets {
+		return style.Render(strutil.Repeat(" ", lipgloss.Width(o))), style.Render(strutil.Repeat(" ", lipgloss.Width(c)))
+	}
+	return RenderThemeText("{{[-]}}{{|TagBrackets|}}"+o+"{{[-]}}", style), RenderThemeText("{{[-]}}{{|TagBrackets|}}"+c+"{{[-]}}", style)
+}
+
 // renderVariableHeightList renders items vertically with dynamic heights for word wrapping
 func (m *MenuModel) renderVariableHeightList() string {
 	ctx := GetActiveContext()
@@ -151,14 +179,15 @@ func (m *MenuModel) renderVariableHeightList() string {
 	cacheRows := !m.rowCacheOff && m.processingItemIdx < 0
 	if stamp := fmt.Sprint(m.width, m.variableHeight, StyleGeneration(), StylesScopeKey(), ActiveAppearance(), ctx.LineCharacters,
 		m.activeColumn, m.itemPaddingWidth, m.showLockGutter, m.activityGutterWidth, m.disabled, filter, maxTagLen,
-		m.IsListActive(), savedTag, hasAnyCheckboxes); stamp != m.rowCacheStamp || m.rowCache == nil || len(m.rowCache) > rowCacheLimit {
+		m.IsListActive(), savedTag, hasAnyCheckboxes, m.marksChanges()); stamp != m.rowCacheStamp || m.rowCache == nil || len(m.rowCache) > rowCacheLimit {
 		m.rowCache = map[string]cachedRow{}
 		m.rowCacheStamp = stamp
 	}
 
 	for i := 0; i < len(visibleItems); i++ {
 		item := visibleItems[i]
-		item.Changed = item.Changed || (savedTag != "" && item.IsRadioButton && item.Tag == savedTag)
+		// Only a marking list shows changed markers (see SetChangeMarks).
+		item.Changed = m.marksChanges() && (item.Changed || (savedTag != "" && item.IsRadioButton && item.Tag == savedTag))
 		isAppSelect := m.id == "app-select"
 		isSelected := i == selectedVisibleIndex && m.IsListActive()
 
@@ -298,7 +327,10 @@ func (m *MenuModel) renderVariableHeightList() string {
 		}
 
 		var cbAdd3, cbEnabled3, cbExpand3 string
+		var addOpen, addClose, enableOpen, enableClose string
 		if isAppSelect && (item.IsCheckbox || item.IsGroupHeader) {
+			addOpen, addClose = boxBracketSlots(isSelected && m.activeColumn == ColAdd, ctx, neutralStyle)
+			enableOpen, enableClose = boxBracketSlots(isSelected && m.activeColumn == ColEnable, ctx, neutralStyle)
 			cbXStyle := neutralStyle
 			if isSelected && m.activeColumn == ColExpand {
 				cbXStyle = checkboxStyleSel
@@ -437,8 +469,18 @@ func (m *MenuModel) renderVariableHeightList() string {
 
 		tagStr := ""
 		isProcessingItem := m.processingItemIdx >= 0 && i == m.processingItemIdx
-		menuBracketsShown := ctx.MenuBrackets && isSelected && !isProcessingItem && !isAppSelect &&
+		// A list that marks changes keeps a column before every row's box or
+		// label for its leading changed marker, and one after its label (or
+		// dropdown value) for the trailing one; a focused row is bracketed
+		// whole, outside those columns.
+		marks := m.marksChanges() && !isAppSelect
+		rowBracketed := marks && ctx.MenuBrackets && isSelected && !isProcessingItem && !item.IsGroupHeader
+		menuBracketsShown := ctx.MenuBrackets && isSelected && !isProcessingItem && !isAppSelect && !marks &&
 			!item.IsCheckbox && !item.IsRadioButton && !item.IsGroupHeader
+		// A row whose description is a dropdown value keeps a column after
+		// the value for its close bracket.
+		isDropdown := strings.HasPrefix(item.Desc, dropdownValuePrefix)
+		dropdownRow := menuBracketsShown && isDropdown
 		if len(item.Tag) > 0 {
 			runes := []rune(item.Tag)
 			letterIdx := 0
@@ -471,6 +513,9 @@ func (m *MenuModel) renderVariableHeightList() string {
 				if spinL != "" {
 					spinStyle := GetStyles().TagSpinner
 					tagStr = spinStyle.Render(spinL) + tagStr + spinStyle.Render(spinR)
+				} else {
+					// Spinners off: blanks keep the slots the widths assume.
+					tagStr = neutralStyle.Render(" ") + tagStr + neutralStyle.Render(" ")
 				}
 			}
 			if menuBracketsShown {
@@ -484,7 +529,12 @@ func (m *MenuModel) renderVariableHeightList() string {
 				open, closeCh := bracketGlyphs(ctx)
 				openB := RenderThemeText("{{[-]}}{{|TagBrackets|}}"+open+"{{[-]}}", neutralStyle)
 				closeB := RenderThemeText("{{[-]}}{{|TagBrackets|}}"+closeCh+"{{[-]}}", neutralStyle)
-				tagStr = openB + tagStr + closeB
+				// A dropdown row is bracketed whole: its close bracket follows
+				// the value (see lines below).
+				tagStr = openB + tagStr
+				if !dropdownRow {
+					tagStr += closeB
+				}
 			}
 		}
 
@@ -496,6 +546,9 @@ func (m *MenuModel) renderVariableHeightList() string {
 			menuPrefixWidth = aeRowPrefixWidth
 		} else if hasAnyCheckboxes {
 			menuPrefixWidth = layout.CheckboxWidth()
+		}
+		if marks {
+			menuPrefixWidth++ // the leading changed marker's column
 		}
 		minGap := 3
 
@@ -537,6 +590,13 @@ func (m *MenuModel) renderVariableHeightList() string {
 		// its own lines below the tag instead, at the width under the tag.
 		stacked := m.variableHeight && item.Desc != "" && availableWidth < MinDescBesideWidth
 		descWidth := availableWidth
+		if isDropdown {
+			_, closeCh := bracketGlyphs(ctx)
+			descWidth = max(descWidth-lipgloss.Width(closeCh), 1)
+			if marks {
+				descWidth = max(descWidth-1, 1) // the trailing changed marker's column
+			}
+		}
 		if stacked {
 			descWidth = max(listContentWidth-totalGutterWidth-menuPrefixWidth, 1)
 		}
@@ -544,6 +604,16 @@ func (m *MenuModel) renderVariableHeightList() string {
 		lines := strings.Split(strings.TrimSuffix(wrapped, "\n"), "\n")
 		for k, l := range lines {
 			lines[k] = strings.TrimRight(l, " ")
+		}
+		if dropdownRow {
+			_, closeCh := bracketGlyphs(ctx)
+			lines[len(lines)-1] += RenderThemeText("{{[-]}}{{|TagBrackets|}}"+closeCh+"{{[-]}}", neutralStyle)
+		}
+		// rowOpen and rowClose are a marking list's row brackets.
+		rowOpen, rowClose := boxBracketSlots(rowBracketed, ctx, neutralStyle)
+		markL, markR := rowMarkers(item, item.Changed, ctx, neutralStyle)
+		if marks && isDropdown {
+			lines[len(lines)-1] += markR + rowClose
 		}
 		if stacked {
 			lines = append([]string{""}, lines...)
@@ -581,28 +651,39 @@ func (m *MenuModel) renderVariableHeightList() string {
 
 		prefixPadding := ""
 		prefixWidth := 0
+		// A focused checkbox or radio row is bracketed whole: the opening menu
+		// bracket takes the separator before its box (see sep below), the
+		// closing one the gap column after the label. App Select brackets the
+		// focused box alone (see addOpen).
+		boxShown := (item.IsCheckbox || item.IsRadioButton) && isSelected && !isProcessingItem && !marks && !isAppSelect
+		boxOpen, boxClose := boxBracketSlots(boxShown, ctx, neutralStyle)
+		// leadMark is a marking list's leading marker column.
+		leadMark := ""
+		if marks {
+			leadMark = markL
+		}
 		if item.IsCheckbox || item.IsRadioButton || item.IsGroupHeader {
 			if isAppSelect && (item.IsCheckbox || item.IsGroupHeader) {
-				// Slot1(3) + Gap + Slot2(3) + Trail + Slot3(3) + Space(1) = aeRowPrefixWidth.
-				// The gap and trail let each column header center over its checkbox.
+				// Lead + Slot1(3) + Gap + Slot2(3) + Trail + Slot3(3) + Space(1) = aeRowPrefixWidth.
+				// The gap and trail let each column header center over its
+				// checkbox; the lead, the gap's ends and the trail's start hold
+				// the focused checkbox's menu brackets, under its label's indicators.
 				// No separator between Slot2 and Slot3 -- the Expand slot's own
 				// leading character (a blank when unfocused, "[" when focused)
 				// already acts as that gap, matching the single space everywhere
 				// else instead of doubling up.
 				// This MUST match menuPrefixWidth above to align with standard app-select rows.
-				prefixPadding = cbAdd3 + neutralStyle.Render(strutil.Repeat(" ", aeColumnGap)) + cbEnabled3 + neutralStyle.Render(strutil.Repeat(" ", aeEnableTrail)) + cbExpand3 + nameSep
+				prefixPadding = addOpen + cbAdd3 + addClose + neutralStyle.Render(strutil.Repeat(" ", aeColumnGap-2)) + enableOpen +
+					cbEnabled3 + enableClose + neutralStyle.Render(strutil.Repeat(" ", aeEnableTrail-1)) + cbExpand3 + nameSep
 			} else {
-				// Standard menus or Radio buttons: indicator followed by one space
-				// (the leading changed marker when the item is changed).
-				space := neutralStyle.Render(" ")
-				if item.Changed {
-					space = RenderChangedMarker(ctx)
-				}
-				prefixPadding = checkbox + space
+				// Standard menus or Radio buttons: indicator followed by one space.
+				prefixPadding = leadMark + checkbox + neutralStyle.Render(" ")
 			}
 		} else if m.checkboxColumn && !isAppSelect {
 			// The checkbox and the space after it, as on a checkbox row.
-			prefixPadding = neutralStyle.Render(strutil.Repeat(" ", layout.CheckboxWidth()+1))
+			prefixPadding = leadMark + neutralStyle.Render(strutil.Repeat(" ", layout.CheckboxWidth()+1))
+		} else {
+			prefixPadding = leadMark
 		}
 		prefixWidth = lipgloss.Width(GetPlainText(prefixPadding))
 
@@ -620,16 +701,22 @@ func (m *MenuModel) renderVariableHeightList() string {
 			// Unicode variant (2 cells) shrinks the gap correctly too, not
 			// just the 1-cell ASCII glyphs.
 			open, closeCh := bracketGlyphs(ctx)
-			spinTagExtra = (lipgloss.Width(open) - m.itemPaddingWidth) + lipgloss.Width(closeCh)
+			spinTagExtra = lipgloss.Width(open) - m.itemPaddingWidth
+			if !dropdownRow {
+				spinTagExtra += lipgloss.Width(closeCh)
+			}
 		}
 		if nameFocused {
 			spinTagExtra += nameCloseWidth
 		}
 		gapWidth := (maxTagLen - lipgloss.Width(GetPlainText(item.Tag))) + (menuPrefixWidth - prefixWidth) + minGap - spinTagExtra
 		padding := neutralStyle.Render(strutil.Repeat(" ", max(0, gapWidth)))
-		if item.Changed && gapWidth > 0 {
-			_, after := RenderChangedMarkers(ctx)
-			padding = after + neutralStyle.Render(strutil.Repeat(" ", gapWidth-1))
+		if marks && !isDropdown && gapWidth > 1 {
+			// The trailing marker's column, then the close bracket's.
+			padding = markR + rowClose + neutralStyle.Render(strutil.Repeat(" ", gapWidth-2))
+		} else if boxShown && gapWidth > 0 {
+			// The close bracket hugs the label.
+			padding = boxClose + neutralStyle.Render(strutil.Repeat(" ", gapWidth-1))
 		}
 
 		firstLine := prefixPadding + tagStr + nameClose + padding + lines[0]
@@ -652,10 +739,10 @@ func (m *MenuModel) renderVariableHeightList() string {
 		sep := paddingStr
 		if isAppSelect || isProcessingItem || menuBracketsShown {
 			sep = ""
-		} else if item.Changed && prefixPadding == "" && m.itemPaddingWidth > 0 {
-			// No checkbox space to hold the leading changed marker: it takes
-			// the padding before the label instead.
-			sep = RenderChangedMarker(ctx) + neutralStyle.Render(strutil.Repeat(" ", m.itemPaddingWidth-1))
+		} else if boxShown && m.itemPaddingWidth > 0 {
+			sep = neutralStyle.Render(strutil.Repeat(" ", m.itemPaddingWidth-1)) + boxOpen
+		} else if marks && m.itemPaddingWidth > 0 {
+			sep = neutralStyle.Render(strutil.Repeat(" ", m.itemPaddingWidth-1)) + rowOpen
 		}
 		// Continuation lines always use the normal separator width so they align
 		// with the description column on line 0 (the spinner only affects line 0).
@@ -748,19 +835,19 @@ func (m *MenuModel) renderVariableHeightList() string {
 						// Specific Regions (Add, Enable, Expand)
 						newHitRegions = append(newHitRegions, HitRegion{
 							ID:     itemID + "-add",
-							X:      baseShift + layout.SingleBorder()*2,
+							X:      baseShift + layout.SingleBorder()*2 + aeAddLead,
 							Y:      aggY,
 							Width:  layout.CheckboxWidth(),
 							Height: h,
 						})
 						newHitRegions = append(newHitRegions, HitRegion{
 							ID:     itemID + "-enable",
-							X:      baseShift + layout.SingleBorder()*2 + layout.CheckboxWidth() + aeColumnGap,
+							X:      baseShift + layout.SingleBorder()*2 + aeAddLead + layout.CheckboxWidth() + aeColumnGap,
 							Y:      aggY,
 							Width:  layout.CheckboxWidth(),
 							Height: h,
 						})
-						tagX := baseShift + layout.SingleBorder()*2 + layout.CheckboxWidth()*2 + aeColumnGap + aeEnableTrail
+						tagX := baseShift + layout.SingleBorder()*2 + aeAddLead + layout.CheckboxWidth()*2 + aeColumnGap + aeEnableTrail
 						// Simple rows and group headers have a dedicated 3-char-wide arrow
 						// column at tagX. Clicks past it (the app name / description) fall
 						// through to "-border" so the name's own hyperlink hit region
@@ -898,19 +985,19 @@ func (m *MenuModel) renderVariableHeightList() string {
 						// Specific Regions (Add, Enable, Expand)
 						newHitRegions = append(newHitRegions, HitRegion{
 							ID:     itemID + "-add",
-							X:      baseShift + layout.SingleBorder()*2,
+							X:      baseShift + layout.SingleBorder()*2 + aeAddLead,
 							Y:      y,
 							Width:  layout.CheckboxWidth(),
 							Height: itemH,
 						})
 						newHitRegions = append(newHitRegions, HitRegion{
 							ID:     itemID + "-enable",
-							X:      baseShift + layout.SingleBorder()*2 + layout.CheckboxWidth() + aeColumnGap,
+							X:      baseShift + layout.SingleBorder()*2 + aeAddLead + layout.CheckboxWidth() + aeColumnGap,
 							Y:      y,
 							Width:  layout.CheckboxWidth(),
 							Height: itemH,
 						})
-						tagX := baseShift + layout.SingleBorder()*2 + layout.CheckboxWidth()*2 + aeColumnGap + aeEnableTrail
+						tagX := baseShift + layout.SingleBorder()*2 + aeAddLead + layout.CheckboxWidth()*2 + aeColumnGap + aeEnableTrail
 						// See the corresponding comment in the non-scrolled render path above:
 						// widen the arrow's hit region by 1 char on each side for easier clicking.
 						expandX, expandWidth := tagX-1, 3
@@ -1020,14 +1107,14 @@ func (m *MenuModel) renderSubListSequence(items []MenuItem, startVisibleIndex in
 		}
 	}
 
-	// Instance Grid: Indent SubItemOffset, Left Pad 1, Right Pad 1. The left pad sits
-	// under the Add label's opening focus indicator.
-	// Prefix = 1(sp_l) + 3(cbA) + gap + 3(cbE) + trail + 1(sp) -- that single
+	// Instance Grid: Indent SubItemOffset, Left Pad 1, Right Pad 1, then the
+	// Add checkbox's lead column, under its label's opening focus indicator.
+	// Prefix = 1(sp_l) + lead + 3(cbA) + gap + 3(cbE) + trail + 1(sp) -- that single
 	// separator space becomes "[" while editing (see nameSep below), same as
 	// the top-level Name column, rather than reserving a permanent extra one.
 	// Total width: 1(│l) + prefix + maxTag + 1(sp_r) + 1(│r).
 	// It is at least wide enough for the border's corners and column labels.
-	subListWidth := max(1+(1+3+aeColumnGap+3+aeEnableTrail+1)+subGroupTagMaxW+1+1, 2+aeLabelsWidth)
+	subListWidth := max(1+(1+aeAddLead+3+aeColumnGap+3+aeEnableTrail+1)+subGroupTagMaxW+1+1, 2+aeAddLead+aeLabelsWidth)
 	if subListWidth > maxWidth {
 		subListWidth = maxWidth
 	}
@@ -1050,8 +1137,8 @@ func (m *MenuModel) renderSubListSequence(items []MenuItem, startVisibleIndex in
 	var resH []int
 	var resM []int
 
-	// 1. Build Top Border with no dash before the Add label.
-	topBorder := BuildAETopBorder(subListWidth, 0, aeBorderFocused, m.activeColumn, ctx)
+	// 1. Build Top Border, its Add label over the checkbox.
+	topBorder := BuildAETopBorder(subListWidth, aeAddLead, aeBorderFocused, m.activeColumn, ctx)
 	resLines = append(resLines, neutralStyle.Render(strutil.Repeat(" ", GetLayout().SubItemOffset()))+topBorder)
 	resH = append(resH, 1)
 	resM = append(resM, startVisibleIndex|vIdxBorderFlag) // Flag as border
@@ -1165,6 +1252,8 @@ func (m *MenuModel) renderSubListSequence(items []MenuItem, startVisibleIndex in
 		enableBrackets := enableFocused || ctx.CheckboxBrackets == "always" || (ctx.CheckboxBrackets == "selected" && item.Enabled)
 		cAContent, cABracket := checkboxStylePair(false, item.Checked, addFocused, isDisabled)
 		cEContent, cEBracket := checkboxStylePair(false, item.Enabled, enableFocused, isDisabled)
+		addOpen, addClose := boxBracketSlots(addFocused, ctx, neutralStyle)
+		enableOpen, enableClose := boxBracketSlots(enableFocused, ctx, neutralStyle)
 
 		var checkboxA3, checkboxE3 string
 		if ctx.LineCharacters {
@@ -1235,7 +1324,8 @@ func (m *MenuModel) renderSubListSequence(items []MenuItem, startVisibleIndex in
 			}
 			leadSpace = RenderThemeText("{{|MarkerAdded|}}"+arrow+"{{[-]}}", neutralStyle)
 		}
-		rowContent := vStyleLight.Render(vBorderChar) + leadSpace + checkboxA3 + neutralStyle.Render(strutil.Repeat(" ", aeColumnGap)) + checkboxE3 + neutralStyle.Render(strutil.Repeat(" ", aeEnableTrail)) + nameSep + tagStr
+		rowContent := vStyleLight.Render(vBorderChar) + leadSpace + addOpen + checkboxA3 + addClose + neutralStyle.Render(strutil.Repeat(" ", aeColumnGap-2)) +
+			enableOpen + checkboxE3 + enableClose + neutralStyle.Render(strutil.Repeat(" ", aeEnableTrail-1)) + nameSep + tagStr
 		rowWidth := subListWidth - 1
 		pContent := rowContent + neutralStyle.Render(strutil.Repeat(" ", max(0, rowWidth-lipgloss.Width(GetPlainText(rowContent)))))
 
@@ -1250,8 +1340,8 @@ func (m *MenuModel) renderSubListSequence(items []MenuItem, startVisibleIndex in
 		resM = append(resM, visibleIdx)
 	}
 
-	// 3. Build Bottom Border with no dash before the Add label.
-	bottomBorder := BuildAEBottomBorder(subListWidth, 0, aeBorderFocused, m.activeColumn, -1, ctx)
+	// 3. Build Bottom Border, its Add label over the checkbox.
+	bottomBorder := BuildAEBottomBorder(subListWidth, aeAddLead, aeBorderFocused, m.activeColumn, -1, ctx)
 	resLines = append(resLines, neutralStyle.Render(strutil.Repeat(" ", GetLayout().SubItemOffset()))+bottomBorder+semstyle.CodeReset)
 	resH = append(resH, 1)
 	resM = append(resM, startVisibleIndex|vIdxBorderFlag) // Flag as border

@@ -183,30 +183,13 @@ func (m *AppModel) handleKeyMsg(msg tea.KeyMsg) (tea.Model, tea.Cmd, bool) {
 	// Arrow Key Navigation within Header
 	// We handle this regardless of m.dialog != nil because the header should trap its keys if focused
 	if m.backdrop.Header.GetFocus() != displayengine.HeaderFocusNone {
-		isWeb := m.backdrop.Header.ConnType == "web" && displayengine.WebDisplaySettingsEnabled
-		// Left-to-right order: WebDisplay (hostname, web only) -> Flags -> App -> Tmpl.
+		// Left and Right move along the stops (see NextHeaderFocus).
 		if key.Matches(msg, displayengine.Keys.Right) {
-			switch m.backdrop.Header.GetFocus() {
-			case displayengine.HeaderFocusWebDisplay:
-				m.setHeaderFocus(displayengine.HeaderFocusFlags)
-			case displayengine.HeaderFocusFlags:
-				m.setHeaderFocus(displayengine.HeaderFocusApp)
-			case displayengine.HeaderFocusApp:
-				m.setHeaderFocus(displayengine.HeaderFocusTmpl)
-			}
+			m.setHeaderFocus(displayengine.NextHeaderFocus(m.backdrop.Header.GetFocus(), 1))
 			return m, nil, true
 		}
 		if key.Matches(msg, displayengine.Keys.Left) {
-			switch m.backdrop.Header.GetFocus() {
-			case displayengine.HeaderFocusTmpl:
-				m.setHeaderFocus(displayengine.HeaderFocusApp)
-			case displayengine.HeaderFocusApp:
-				m.setHeaderFocus(displayengine.HeaderFocusFlags)
-			case displayengine.HeaderFocusFlags:
-				if isWeb {
-					m.setHeaderFocus(displayengine.HeaderFocusWebDisplay)
-				}
-			}
+			m.setHeaderFocus(displayengine.NextHeaderFocus(m.backdrop.Header.GetFocus(), -1))
 			return m, nil, true
 		}
 		// Trap Up/Down keys so they don't leak to underlying screens/dialogs
@@ -225,20 +208,9 @@ func (m *AppModel) handleKeyMsg(msg tea.KeyMsg) (tea.Model, tea.Cmd, bool) {
 		if m.awaitingAnswer() {
 			return m, nil, true // see awaitingAnswer
 		}
-		m.backdrop.Header.StartProcessing(m.backdrop.Header.GetFocus())
-		switch m.backdrop.Header.GetFocus() {
-		case displayengine.HeaderFocusFlags:
-			return m, func() tea.Msg { return ShowGlobalFlagsMsg{} }, true
-		case displayengine.HeaderFocusWebDisplay:
-			return m, func() tea.Msg { return ShowWebDisplaySettingsMsg{} }, true
-		case displayengine.HeaderFocusApp:
-			if update.RestartPending {
-				return m, func() tea.Msg { return ShowPendingRestartMsg{} }, true
-			}
-			return m, TriggerAppUpdate(), true
-		case displayengine.HeaderFocusTmpl:
-			return m, TriggerTemplateUpdate(), true
-		}
+		cmd := headerActivate(m.backdrop.Header, m.backdrop.Header.GetFocus())
+		m.backdrop.InvalidateBackdropCache()
+		return m, cmd, true
 	}
 
 	// Panel Title Bar Focus: keyboard resize actions.
@@ -518,19 +490,8 @@ func (m *AppModel) focusedPanelHelpContext() *displayengine.HelpContext {
 	if focus == displayengine.HeaderFocusNone {
 		return nil
 	}
-	var targetID string
-	switch focus {
-	case displayengine.HeaderFocusFlags:
-		targetID = displayengine.IDHeaderFlags
-	case displayengine.HeaderFocusWebDisplay:
-		targetID = displayengine.IDHeaderWebDisplay
-	case displayengine.HeaderFocusApp:
-		targetID = displayengine.IDAppVersion
-	case displayengine.HeaderFocusTmpl:
-		targetID = displayengine.IDTmplVersion
-	}
 	for _, r := range m.backdrop.Header.GetHitRegions(0, 0) {
-		if r.ID == targetID && r.Help != nil {
+		if headerHitFocus[r.ID] == focus && r.Help != nil {
 			return r.Help
 		}
 	}

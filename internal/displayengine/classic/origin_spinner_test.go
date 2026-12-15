@@ -52,9 +52,9 @@ func TestFlowProcessingSpinner(t *testing.T) {
 }
 
 // TestHeaderProcessingBrackets checks a processing header item spins only
-// once its dialog is bound: a version's brackets become the spinner's
-// frames (same width), the flags get one in the space either side, and an
-// unbound mark expires.
+// once its dialog is bound: a version gets the spinner's frames in its
+// bracket columns (same width), the flags in the space either
+// side, and an unbound mark expires.
 func TestHeaderProcessingBrackets(t *testing.T) {
 	spinnersOn(t)
 	h := NewHeaderModel()
@@ -67,8 +67,8 @@ func TestHeaderProcessingBrackets(t *testing.T) {
 	h.BindProcessing()
 	after := ansi.Strip(h.ViewString())
 	l, r := console.TitleSpinnerFrames(h.spinnerFrame, GetStyles().LineCharacters)
-	if !strings.Contains(after, "A:"+l) || !strings.Contains(after, r) {
-		t.Errorf("app version brackets aren't the spinner:\n%s", after)
+	if !strings.Contains(after, l+"A:[v") || !strings.Contains(after, "]"+r) {
+		t.Errorf("no spinner around the app version:\n%s", after)
 	}
 	if ansi.StringWidth(before) != ansi.StringWidth(after) {
 		t.Errorf("header width %d before, %d after", ansi.StringWidth(before), ansi.StringWidth(after))

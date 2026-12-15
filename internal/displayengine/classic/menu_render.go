@@ -71,6 +71,12 @@ func RenderCheckboxGlyph(checked, focused, disabled bool) string {
 	return renderCheckbox(false, checked, ctx.LineCharacters, focused, ctx.CheckboxBrackets, content, bracket)
 }
 
+// RenderBoxBrackets returns a list row's menu brackets: the brackets when
+// focused and Menu Brackets is on, else blanks of the same width.
+func RenderBoxBrackets(focused bool, bg lipgloss.Style) (open, closeCh string) {
+	return boxBracketSlots(focused, GetActiveContext(), bg)
+}
+
 // RenderSomeCheckedGlyph is RenderCheckboxGlyph's "some checked" form (see
 // glyphs.CheckSome), for a checkbox standing for several: styled and
 // bracketed as a checked one.
@@ -279,7 +285,7 @@ func (m *MenuModel) renderView() string {
 		if m.Scroll.Info.Needed {
 			pct = m.listScrollPercent()
 		}
-		borderedList = borderedList + "\n" + BuildAEBottomBorder(totalWidth, 1, showAEFocus, m.activeColumn, pct, ctx)
+		borderedList = borderedList + "\n" + BuildAEBottomBorder(totalWidth, 1+aeAddLead, showAEFocus, m.activeColumn, pct, ctx)
 	} else if m.Scroll.Info.Needed {
 		borderedList = borderedList + "\n" + BuildScrollPercentBottomBorder(totalWidth, m.listScrollPercent(), m.focused, ctx)
 	} else {
@@ -289,7 +295,7 @@ func (m *MenuModel) renderView() string {
 	// 4. Add AE top border
 	if m.groupedMode {
 		if nl := strings.Index(borderedList, "\n"); nl >= 0 {
-			borderedList = BuildAETopBorder(totalWidth, 1, showAEFocus, m.activeColumn, ctx) + borderedList[nl:]
+			borderedList = BuildAETopBorder(totalWidth, 1+aeAddLead, showAEFocus, m.activeColumn, ctx) + borderedList[nl:]
 		}
 	}
 
@@ -532,6 +538,7 @@ func (m *MenuModel) renderTitledBox(content string, contentWidth int, targetHeig
 	tbs := m.State()
 	tbs.Show = m.title != "" && (!m.subMenuMode || m.submenuWidgets)
 	tbs.Changed = m.titleChanged != nil && m.titleChanged()
+	tbs.MarksChanges = m.titleChanged != nil
 	tbs.FixedWidth = m.cutTitle
 	if m.titleSpinnerIndicator != nil {
 		tbs.SpinnerIndicator, tbs.SpinnerIndicatorRight = m.titleSpinnerIndicator()

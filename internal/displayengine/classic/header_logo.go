@@ -18,6 +18,9 @@ import (
 // projectURL is where the application name in the header links to.
 const projectURL = "https://dockstarter.com"
 
+// ProjectURL is where the application name in the header links to.
+const ProjectURL = projectURL
+
 // minLogoDistance is the OKLab distance between the logo's letters and the
 // status bar below which the logo gets an outline. Hue counts, so blue
 // letters read on black but not on another blue.

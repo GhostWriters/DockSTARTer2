@@ -47,6 +47,7 @@ type TitleBarState struct {
 	SpinnerIndicator      string      // When non-empty, replaces left focus indicator with this spinner frame
 	SpinnerIndicatorRight string      // When non-empty, replaces right focus indicator (defaults to SpinnerIndicator)
 	Changed               bool        // When true, the title carries the changed marker (see RenderMarkedTitleSegmentCtx)
+	MarksChanges          bool        // The title keeps its changed markers' columns, blank while unchanged
 	// FixedWidth keeps the box its given width: a title too long for it is
 	// cut short with an ellipsis instead of widening the box.
 	FixedWidth bool
@@ -397,9 +398,13 @@ func RenderChangedMarkers(ctx StyleContext) (left, right string) {
 		reset + style.Render(theme.ToANSI("{{|PanelTitleChangedIndicator|}}"+r+"{{[-]}}", ctx.Prefix))
 }
 
+// TitleMarkReserved, as RenderMarkedTitleSegmentCtx's marker, keeps the
+// changed markers' columns blank, so marking the title moves nothing.
+const TitleMarkReserved = " "
+
 // RenderMarkedTitleSegmentCtx is RenderTitleSegmentCtx with, when marker is
 // non-empty, the changed markers (see RenderChangedMarkers) on both sides of
-// the title outside the indicators.
+// the title outside the indicators; blanks for TitleMarkReserved.
 func RenderMarkedTitleSegmentCtx(rawTitle, marker string, borderFocused bool, contentFocused bool, showIndicators bool, titleTag string, ctx StyleContext, spinnerIndicator ...string) string {
 	spinInd := ""
 	spinIndR := ""
@@ -443,7 +448,12 @@ func RenderMarkedTitleSegmentCtx(rawTitle, marker string, borderFocused bool, co
 		Background(borderBG)
 
 	markerL, markerR := "", ""
-	if marker != "" {
+	switch marker {
+	case "":
+	case TitleMarkReserved:
+		blank := borderStyleLight.Render(theme.ToANSI("{{|TitleUnfocusedIndicator|}} {{[-]}}", ctx.Prefix))
+		markerL, markerR = blank, blank
+	default:
 		markerL, markerR = RenderChangedMarkers(ctx)
 	}
 
@@ -728,6 +738,8 @@ func renderBorderedBoxCtxImpl(rawTitle, content string, contentWidth int, target
 				marker := ""
 				if tbsState.Changed {
 					marker = changedIndicatorChar(ctx.LineCharacters)
+				} else if tbsState.MarksChanges {
+					marker = TitleMarkReserved
 				}
 				decoration := WidthOfTitleSegment("", showIndicators, ctx) + 2*WidthWithoutZones(marker)
 				if tbsState.FixedWidth {

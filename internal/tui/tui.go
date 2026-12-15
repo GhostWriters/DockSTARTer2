@@ -253,7 +253,8 @@ func SendWebMsg(msg []byte) {
 	}
 }
 
-// OpenAppLink opens url using whichever mechanism fits the current session.
+// OpenAppLink opens url using whichever mechanism fits the current session;
+// title names the link in the dialog an SSH session shows.
 //
 // Web sessions relay the URL to the browser over the WebSocket, since a
 // keyboard-triggered open (unlike a mouse click on a rendered OSC8
@@ -268,7 +269,7 @@ func SendWebMsg(msg []byte) {
 // WezTerm, not MobaXterm). So keyboard-triggered opens over SSH copy the URL
 // to the client's clipboard via OSC52 as a best effort, and always also show
 // it in a message dialog so the user can read/copy it manually regardless.
-func OpenAppLink(ctx context.Context, url string) tea.Cmd {
+func OpenAppLink(ctx context.Context, url, title string) tea.Cmd {
 	if url == "" {
 		return nil
 	}
@@ -295,7 +296,7 @@ func OpenAppLink(ctx context.Context, url string) tea.Cmd {
 			tea.SetClipboard(url),
 			func() tea.Msg {
 				return ShowMessageDialogMsg{
-					Title:   "Docs Page",
+					Title:   title,
 					Message: "Copied to clipboard (if your terminal supports it):\n{{|URL::::|}}" + url + "{{[-]}}",
 					Type:    MessageInfo,
 				}

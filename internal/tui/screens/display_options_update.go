@@ -661,9 +661,9 @@ func (s *DisplayOptionsScreen) syncOptionsMenu() {
 		case "Panel Mode":
 			items[i].Desc = s.dropdownDesc(s.panelModeToDesc(a.Panel))
 		case "Refresh Rate":
-			items[i].Desc = fmt.Sprintf("{{|OptionValue|}}%dms{{[-]}}", a.RefreshRate)
+			items[i].Desc = displayengine.InputValueMarkup(fmt.Sprintf("%dms", a.RefreshRate))
 		case "Spinner Speed":
-			items[i].Desc = fmt.Sprintf("{{|OptionValue|}}%dms{{[-]}}", a.SpinnerSpeed)
+			items[i].Desc = displayengine.InputValueMarkup(fmt.Sprintf("%dms", a.SpinnerSpeed))
 		case "Checkbox Brackets":
 			items[i].Desc = s.dropdownDesc(bracketModeDesc(s.config.Appearance.Ptr(s.editType).CheckboxBrackets))
 		case "Radio Brackets":

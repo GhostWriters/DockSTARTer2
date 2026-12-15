@@ -263,6 +263,7 @@ func (l *addVarList) renderItem(it addVarItem, focused bool) []string {
 				glyph = displayengine.RenderSomeCheckedGlyph(focused, l.disabled)
 			}
 			opts.Lead = glyph + lipgloss.NewStyle().Background(bg).Render(" ")
+			opts.Bracketed = focused
 		}
 	}
 	rowW := l.itemW + l.leadW // RenderTwoColumnRow takes the lead out

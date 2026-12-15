@@ -190,12 +190,14 @@ func NewFlagsToggleDialog(flags *console.SessionFlags) *FlagsToggleDialog {
 	// margin to avoid doubling up (matches the convention used by every
 	// other migrated section-owning screen).
 	list.SetNoLeftMargin(true)
+	list.SetChangeMarks(true)
 
 	// The VERBOSE section keeps a blank checkbox column, and both sections share the
 	// widest tag, so its tag and value line up with the flags below. It's fixed
 	// height: two variable-height sections would split the rows evenly.
 	levels := displayengine.NewMenuModel(flagsLevelsID, "", "", []displayengine.MenuItem{d.verbosityItem()})
 	levels.SetSubMenuMode(true)
+	levels.SetChangeMarks(true)
 	levels.SetIsDialog(false)
 	levels.SetButtons([]displayengine.ButtonDef{})
 	levels.SetMaximized(true)

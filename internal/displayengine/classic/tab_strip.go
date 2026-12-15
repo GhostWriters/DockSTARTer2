@@ -31,11 +31,15 @@ type TabStrip struct {
 	scroll int // index of the leftmost visible tab
 }
 
-// marker returns the changed marker drawn on both sides of tab i's label,
-// or "" when it has no changes.
+// marker returns the changed marker drawn on both sides of tab i's label:
+// TitleMarkReserved while it has no changes, so marking it moves no tab, or
+// "" for a strip that doesn't mark changes.
 func (t *TabStrip) marker(i int, ctx StyleContext) string {
-	if t.Changed == nil || !t.Changed(i) {
+	switch {
+	case t.Changed == nil:
 		return ""
+	case !t.Changed(i):
+		return TitleMarkReserved
 	}
 	return changedIndicatorChar(ctx.LineCharacters)
 }

@@ -416,6 +416,7 @@ type MenuModel struct {
 	statusGutterWidth   int
 	activityGutterWidth int
 	itemPaddingWidth    int    // Optional padding after getters
+	changeMarks         bool   // keep changed marker columns (see SetChangeMarks)
 	menuName            string // Name used for --menu or -M to return to this screen
 	connType            string // "local", "ssh", or "web"
 	externalLock        bool   // Whether destructive items are locked by an external session (persists across SetItems)
@@ -664,9 +665,12 @@ const (
 	// aeEnableTrail is the part of ColEnableLabel right of its checkbox,
 	// kept clear so the expand column and instance names start after it.
 	aeEnableTrail = len(ColEnableLabel) - 3 - (len(ColEnableLabel)-3)/2
+	// aeAddLead is the column before the Add checkbox, under its label's
+	// opening indicator, holding the focused Add checkbox's menu bracket.
+	aeAddLead = 1
 	// aeRowPrefixWidth is an App Select row's width before the app name:
-	// cbAdd(3) + gap + cbEnabled(3) + trail + cbExpand(3) + sp(1).
-	aeRowPrefixWidth = 3 + aeColumnGap + 3 + aeEnableTrail + 3 + 1
+	// lead(1) + cbAdd(3) + gap + cbEnabled(3) + trail + cbExpand(3) + sp(1).
+	aeRowPrefixWidth = aeAddLead + 3 + aeColumnGap + 3 + aeEnableTrail + 3 + 1
 )
 
 // SetContextMenuFunc sets the callback that provides custom context menu items for this menu
@@ -784,6 +788,18 @@ func NewMenuModel(id, title, subtitle string, items []MenuItem) *MenuModel {
 func (m *MenuModel) SetConnType(connType string) {
 	m.connType = connType
 }
+
+// SetChangeMarks makes the list show its rows' changed markers, in columns
+// kept around each row, so marking a row or bracketing it moves nothing. A
+// list that doesn't mark changes shows none.
+func (m *MenuModel) SetChangeMarks(on bool) {
+	m.changeMarks = on
+	m.InvalidateCache()
+}
+
+// marksChanges reports whether the list shows changed markers (see
+// SetChangeMarks); a list with a saved radio row always does.
+func (m *MenuModel) marksChanges() bool { return m.changeMarks }
 
 // SetItemPaddingWidth sets the optional padding width after the gutters.
 func (m *MenuModel) SetItemPaddingWidth(width int) {
@@ -1502,8 +1518,18 @@ func titleControlRender(markup string, ctx StyleContext, large bool) string {
 // value in the OptionValue style, the parentheses and arrow in
 // OptionValueBrackets.
 func DropdownValueMarkup(value string) string {
-	return "{{|OptionValueBrackets|}}({{[-]}}{{|OptionValue|}}" + value + "{{[-]}}{{|OptionValueBrackets|}})▼{{[-]}}"
+	return dropdownValuePrefix + "{{[-]}}{{|OptionValue|}}" + value + "{{[-]}}{{|OptionValueBrackets|}})▼{{[-]}}"
 }
+
+// InputValueMarkup returns value as a row that opens a text box shows it,
+// "(value)": DropdownValueMarkup without the arrow, since there's no list.
+func InputValueMarkup(value string) string {
+	return dropdownValuePrefix + "{{[-]}}{{|OptionValue|}}" + value + "{{[-]}}{{|OptionValueBrackets|}}){{[-]}}"
+}
+
+// dropdownValuePrefix starts every DropdownValueMarkup and InputValueMarkup
+// value; a row whose value starts with it is bracketed whole.
+const dropdownValuePrefix = "{{|OptionValueBrackets|}}("
 
 // Title control shortening steps, tried in turn until a title fits its box.
 const (
@@ -1665,9 +1691,11 @@ func (m *MenuModel) titleControlRegions(offsetX, offsetY, zOrder int) []HitRegio
 }
 
 // SetSavedRadio names the radio row holding the saved value: while another
-// row is checked, it carries the changed marker. -1 turns this off.
+// row is checked, it carries the changed marker. -1 names none. Either way
+// the list marks changes (see SetChangeMarks).
 func (m *MenuModel) SetSavedRadio(index int) {
 	m.savedRadio = index + 1
+	m.changeMarks = true
 }
 
 // savedRadioTag returns the saved radio row's tag when another row is
