@@ -11,6 +11,7 @@ import (
 	"DockSTARTer2/internal/graphics"
 	"DockSTARTer2/internal/logger"
 	"DockSTARTer2/internal/sessionlocks"
+	"DockSTARTer2/internal/terminals"
 	"DockSTARTer2/internal/theme"
 	"DockSTARTer2/internal/version"
 )
@@ -130,11 +131,20 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	if reply, ok := msg.(uv.KittyGraphicsEvent); ok {
-		if graphics.IsKittyProbeReply(reply.Options.ID, reply.Payload) {
+		if graphics.IsKittyProbeReply(reply.Options.ID, reply.Payload) && !m.noPlaceholders {
 			m.kittyImages = true
 			m.panel.SetGraphicsSupported(true)
 		}
 		return m, nil
+	}
+
+	if version, ok := msg.(tea.TerminalVersionMsg); ok {
+		// Either reply may come first.
+		if info, ok := terminals.Lookup(version.Name); ok && info.NoKittyPlaceholders {
+			m.noPlaceholders = true
+			m.kittyImages = false
+			m.panel.SetGraphicsSupported(false)
+		}
 	}
 
 	if support, ok := msg.(tea.ImageSupportMsg); ok {

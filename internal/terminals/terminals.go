@@ -22,6 +22,9 @@ type Entry struct {
 	DA1        string `toml:"da1"`
 	Color      string `toml:"color"`
 	MinVersion string `toml:"min_version"`
+	// KittyPlaceholders is false for a terminal that can't place Kitty
+	// images by Unicode placeholders; unset means it can.
+	KittyPlaceholders *bool `toml:"kitty_placeholders"`
 
 	re    *regexp.Regexp
 	da1re *regexp.Regexp
@@ -36,6 +39,16 @@ type Info struct {
 	// colorprofile.Unknown when the entry says "auto" or the version is
 	// below min_version.
 	Profile colorprofile.Profile
+
+	// NoKittyPlaceholders reports that the entry says the terminal can't place
+	// Kitty images by Unicode placeholders.
+	NoKittyPlaceholders bool
+}
+
+// noPlaceholders reports whether e says its terminal can't place Kitty
+// images by Unicode placeholders.
+func (e Entry) noPlaceholders() bool {
+	return e.KittyPlaceholders != nil && !*e.KittyPlaceholders
 }
 
 var (
@@ -116,7 +129,7 @@ func lookup(list []Entry, xtversion string) (Info, bool) {
 		if m == nil {
 			continue
 		}
-		info := Info{Name: e.Name}
+		info := Info{Name: e.Name, NoKittyPlaceholders: e.noPlaceholders()}
 		if len(m) > 1 {
 			info.Version = m[1]
 		}
@@ -145,7 +158,7 @@ func lookupDA1(list []Entry, params string) (Info, bool) {
 			continue
 		}
 		p, _ := parseColor(e.Color)
-		return Info{Name: e.Name, Profile: p}, true
+		return Info{Name: e.Name, Profile: p, NoKittyPlaceholders: e.noPlaceholders()}, true
 	}
 	return Info{}, false
 }
