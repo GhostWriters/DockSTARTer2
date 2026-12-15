@@ -343,5 +343,9 @@ func (m *ContextMenuModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 		regions = append(regions, subRegions...)
 	}
 
+	// A right-click acts on a menu's rows as a left-click does.
+	for i := range regions {
+		regions[i].RightClick = true
+	}
 	return regions
 }

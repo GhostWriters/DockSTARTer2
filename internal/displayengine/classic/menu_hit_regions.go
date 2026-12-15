@@ -227,14 +227,15 @@ func (m *MenuModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 			}
 
 			regions = append(regions, HitRegion{
-				ID:     r.ID,
-				X:      offsetX + listX + r.X,
-				Y:      offsetY + listY + r.Y,
-				Width:  r.Width,
-				Height: r.Height,
-				ZOrder: baseZ + 10,
-				Label:  label,
-				Help:   help,
+				ID:         r.ID,
+				X:          offsetX + listX + r.X,
+				Y:          offsetY + listY + r.Y,
+				Width:      r.Width,
+				Height:     r.Height,
+				ZOrder:     baseZ + 10,
+				Label:      label,
+				Help:       help,
+				RightClick: true, // the row's menu
 			})
 		}
 	} else if m.FlowColumns >= 2 {
@@ -305,13 +306,14 @@ func (m *MenuModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 				continue
 			}
 			regions = append(regions, HitRegion{
-				ID:     GetMenuItemID(m.id, ii),
-				X:      offsetX + lineContentX + colOffsets[col],
-				Y:      offsetY + listY + (row - startRow),
-				Width:  itemWidths[ni],
-				Height: 1,
-				ZOrder: baseZ + 10,
-				Label:  GetPlainText(m.items[ii].Tag),
+				ID:         GetMenuItemID(m.id, ii),
+				RightClick: true, // the row's menu
+				X:          offsetX + lineContentX + colOffsets[col],
+				Y:          offsetY + listY + (row - startRow),
+				Width:      itemWidths[ni],
+				Height:     1,
+				ZOrder:     baseZ + 10,
+				Label:      GetPlainText(m.items[ii].Tag),
 				Help: &HelpContext{
 					ScreenName: m.title,
 					PageTitle:  "Menu Item",
@@ -392,7 +394,8 @@ func (m *MenuModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 			}
 
 			flowRegions = append(flowRegions, flowRegion{line: flowLine, region: HitRegion{
-				ID: GetMenuItemID(m.id, i),
+				ID:         GetMenuItemID(m.id, i),
+				RightClick: true, // the row's menu
 				// The gutter sits before the cell's opening bracket slot, so
 				// the cell's text starts past both.
 				X:      offsetX + lineContentX + itemX + lockMarkerWidth,

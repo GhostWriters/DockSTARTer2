@@ -254,26 +254,17 @@ func (m *AppModel) handleMouseMsg(msg tea.MouseMsg) (tea.Model, tea.Cmd, bool) {
 		}
 	}
 
-	// 4b. GLOBAL RIGHT-CLICK: Intercept right-click on background or anywhere
-	// if it wasn't intercepted by a modal blockade above.
+	// 4b. GLOBAL RIGHT-CLICK: a right-click reaches only a region that
+	// handles its own (HitRegion.RightClick); anywhere else it opens the
+	// global context menu for what was clicked, so no handler takes it for
+	// a left-click.
 	if click, ok := msg.(tea.MouseClickMsg); ok && click.Button == tea.MouseRight {
 		hit := m.hitRegions.FindHitUnderLinks(click.X, click.Y)
-		hitID := ""
-		if hit != nil {
-			hitID = hit.ID
-		}
-
-		// 1. If hitting a context menu already open, let the hit region dispatch it.
-		// Stale ctxmenu regions (no dialog open) are treated as a miss → show global menu.
-		if strings.HasPrefix(hitID, "ctxmenu.") && m.dialog != nil {
-			// Fall through to normal hit dispatch
-		} else if hit == nil || strings.HasPrefix(hitID, "ctxmenu.") || hitID == displayengine.IDStatusBar || hitID == displayengine.IDPanel || hitID == displayengine.IDPanelViewport || hitID == displayengine.IDPanelToggle || hitID == displayengine.IDPanelResize || hitID == displayengine.IDPanelResizeUp || hitID == displayengine.IDPanelResizeDn || hitID == displayengine.IDConsoleInput ||
-			hitID == displayengine.IDAppVersion || hitID == displayengine.IDTmplVersion || hitID == displayengine.IDHeaderFlags || hitID == displayengine.IDHeaderSettings {
-			// 2. If hitting background or a global element that doesn't usually have a context menu,
-			// show the global context menu.
+		// Stale context menu regions (no menu open) count as a miss.
+		_, menuOpen := m.dialog.(*displayengine.ContextMenuModel)
+		if hit == nil || !hit.RightClick || (strings.HasPrefix(hit.ID, "ctxmenu.") && !menuOpen) {
 			return m, m.showGlobalContextMenu(click.X, click.Y, hit), true
 		}
-		// 3. Otherwise, fall through to hit region dispatch (to allow sinput/vars-editor right-click menus)
 	}
 
 	// 4. HOVER-AWARE WHEEL AND MIDDLE-CLICK

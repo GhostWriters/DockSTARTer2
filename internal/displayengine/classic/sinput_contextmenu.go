@@ -11,20 +11,23 @@ import (
 
 // ShowInputContextMenu builds a right-click context menu for a sinput field and
 // returns a Cmd that opens it. Call from a dialog's LayerHitMsg handler when
-// msg.Button == tea.MouseRight on the input hit region.
+// msg.Button == tea.MouseRight on the input hit region, which sets
+// HitRegion.RightClick so the right-click reaches it.
 func ShowInputContextMenu(input sinput.Model, x, y, screenW, screenH int) tea.Cmd {
-	return ShowInputContextMenuWithTitle(input, "", x, y, screenW, screenH)
+	return ShowInputContextMenuWithTitle(input, "", nil, x, y, screenW, screenH)
 }
 
-// ShowInputContextMenuWithTitle is like ShowInputContextMenu but overrides the header label.
-func ShowInputContextMenuWithTitle(input sinput.Model, titleOverride string, x, y, screenW, screenH int) tea.Cmd {
-	items := buildInputContextMenuItems(input, titleOverride)
+// ShowInputContextMenuWithTitle is like ShowInputContextMenu but overrides
+// the header label and gives the Help item help, the input's own as F1
+// shows it; nil opens the general help.
+func ShowInputContextMenuWithTitle(input sinput.Model, titleOverride string, help *HelpContext, x, y, screenW, screenH int) tea.Cmd {
+	items := buildInputContextMenuItems(input, titleOverride, help)
 	return func() tea.Msg {
 		return ShowDialogMsg{Dialog: NewContextMenuModel(x, y, screenW, screenH, items)}
 	}
 }
 
-func buildInputContextMenuItems(input sinput.Model, titleOverride string) []ContextMenuItem {
+func buildInputContextMenuItems(input sinput.Model, titleOverride string, help *HelpContext) []ContextMenuItem {
 	sel := input.SelectedText()
 	hasValue := input.Value() != ""
 	hasClip := false
@@ -99,5 +102,5 @@ func buildInputContextMenuItems(input sinput.Model, titleOverride string) []Cont
 		},
 	}
 
-	return AppendContextMenuTail(items, clipItems, nil)
+	return AppendContextMenuTail(items, clipItems, help)
 }
