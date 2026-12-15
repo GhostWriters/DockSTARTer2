@@ -219,3 +219,5 @@ require (
 // bubbletea v2.3.0 with hyperlinks kept under images, so the status-bar logo links in the terminal.
 // Remove once upstream has the fix: drop this line and bump charm.land/bubbletea/v2.
 replace charm.land/bubbletea/v2 => github.com/CLHatch/bubbletea/v2 v2.3.1-links.1
+
+replace github.com/charmbracelet/ultraviolet => github.com/CLHatch/ultraviolet v0.0.0-20261215103012-b10507f940e0
