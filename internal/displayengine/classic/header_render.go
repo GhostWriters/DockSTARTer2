@@ -182,9 +182,13 @@ func (m HeaderModel) spinnerSlots() (left, right string) {
 	return "{{[-]}}{{|TagSpinner|}}" + l + "{{[-]}}", "{{[-]}}{{|TagSpinner|}}" + r + "{{[-]}}"
 }
 
+// osHostname returns the machine's name for the status bar; tests set a
+// fixed one.
+var osHostname = os.Hostname
+
 // NewHeaderModel creates a new header model with default values
 func NewHeaderModel() *HeaderModel {
-	hostname, _ := os.Hostname()
+	hostname, _ := osHostname()
 
 	m := &HeaderModel{
 		hostname: hostname,
