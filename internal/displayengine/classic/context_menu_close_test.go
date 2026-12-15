@@ -85,3 +85,22 @@ func TestContextMenuCloseIconCloses(t *testing.T) {
 		t.Fatalf("menu's close: %T; want CloseDialogMsg", cmd())
 	}
 }
+
+// TestContextMenuBackgroundClick checks a click on a menu's box outside its
+// items, a line say, keeps it open; on the parent of an open submenu, it
+// closes just the submenu.
+func TestContextMenuBackgroundClick(t *testing.T) {
+	root, _, _ := ctxCloseMenus()
+	_, cmd := root.Update(LayerHitMsg{ID: "ctxmenu.sub.ctxmenu.bg", Button: tea.MouseLeft})
+	if root.subMenu == nil || cmd != nil {
+		t.Fatalf("submenu's box: submenu open %v, cmd %v; want it left open", root.subMenu != nil, cmd != nil)
+	}
+	_, cmd = root.Update(LayerHitMsg{ID: "ctxmenu.bg", Button: tea.MouseLeft})
+	if root.subMenu != nil || cmd != nil {
+		t.Fatalf("menu's box with a submenu open: submenu open %v, cmd %v; want just the submenu closed", root.subMenu != nil, cmd != nil)
+	}
+	_, cmd = root.Update(LayerHitMsg{ID: "ctxmenu.bg", Button: tea.MouseLeft})
+	if cmd != nil {
+		t.Fatalf("menu's box: cmd %v; want the menu left open", cmd())
+	}
+}

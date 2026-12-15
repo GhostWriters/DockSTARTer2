@@ -230,17 +230,27 @@ func (m *AppModel) handleMouseMsg(msg tea.MouseMsg) (tea.Model, tea.Cmd, bool) {
 				hitID = hit.ID
 			}
 			if !strings.HasPrefix(hitID, "ctxmenu.") {
-				// Close the context menu, then let the click fall through so:
-				// - left-click activates whatever is under the cursor
-				// - right-click is picked up by 4b with fresh context (no stale dialog)
-				// A dialog it opened over takes the focus back, as Esc gives it.
+				// Close the context menu. A dialog it opened over takes the
+				// focus back, as Esc gives it. A left-click only closes, as
+				// desktop menus do, so it never presses what's under it; a
+				// right-click falls through to 4b, opening a menu there.
 				m.dialog = nil
 				if len(m.dialogStack) > 0 {
 					m.restoreParentDialog()
 				}
 				m.updateComponentFocus()
-				// Don't consume — fall through to normal dispatch
+				if click.Button == tea.MouseLeft {
+					return m, nil, true
+				}
 			}
+		}
+	}
+
+	// 4a'. HELP OUTSIDE CLICK: a left- or right-click outside Help only
+	// closes it, so nothing opens over it.
+	if click, ok := msg.(tea.MouseClickMsg); ok && (click.Button == tea.MouseLeft || click.Button == tea.MouseRight) {
+		if _, ok := m.dialog.(*HelpDialogModel); ok && !m.insideRegion("help_dialog", click.X, click.Y) {
+			return m, func() tea.Msg { return displayengine.CloseDialogMsg{} }, true
 		}
 	}
 
@@ -253,7 +263,7 @@ func (m *AppModel) handleMouseMsg(msg tea.MouseMsg) (tea.Model, tea.Cmd, bool) {
 			hitID = hit.ID
 		}
 
-		// 1. If hitting a context menu already open, let the hit region dispatch it (usually closes).
+		// 1. If hitting a context menu already open, let the hit region dispatch it.
 		// Stale ctxmenu regions (no dialog open) are treated as a miss → show global menu.
 		if strings.HasPrefix(hitID, "ctxmenu.") && m.dialog != nil {
 			// Fall through to normal hit dispatch
@@ -749,4 +759,15 @@ func (m *AppModel) handleMouseMsg(msg tea.MouseMsg) (tea.Model, tea.Cmd, bool) {
 	// 8. DEFAULT: No hits, no modal.
 	m.updateComponentFocus()
 	return m, nil, false
+}
+
+// insideRegion reports whether (x, y) lies in the hit region id, whatever
+// regions sit above it.
+func (m *AppModel) insideRegion(id string, x, y int) bool {
+	for _, r := range m.hitRegions {
+		if r.ID == id && x >= r.X && x < r.X+r.Width && y >= r.Y && y < r.Y+r.Height {
+			return true
+		}
+	}
+	return false
 }
