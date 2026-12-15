@@ -24,13 +24,13 @@ const (
 	HeaderFocusApp
 	HeaderFocusTmpl
 	HeaderFocusFlags
-	HeaderFocusWebDisplay
+	HeaderFocusHostname // the hostname, for its help; Enter does nothing
 	HeaderFocusSettings // the System Menu icon
 	HeaderFocusTitle    // the app title, a link to the project site
 )
 
 // headerFocusOrder is the status bar's focus stops, left to right.
-var headerFocusOrder = []HeaderFocus{HeaderFocusSettings, HeaderFocusFlags, HeaderFocusTitle, HeaderFocusApp, HeaderFocusTmpl}
+var headerFocusOrder = []HeaderFocus{HeaderFocusSettings, HeaderFocusHostname, HeaderFocusFlags, HeaderFocusTitle, HeaderFocusApp, HeaderFocusTmpl}
 
 // FirstHeaderFocus is the stop focus lands on entering the status bar.
 func FirstHeaderFocus() HeaderFocus { return headerFocusOrder[0] }
@@ -46,8 +46,8 @@ func NextHeaderFocus(f HeaderFocus, step int) HeaderFocus {
 	return FirstHeaderFocus()
 }
 
-// WebDisplaySettingsEnabled gates the header's WebDisplay entry (hostname,
-// web sessions only) on top of the existing ConnType == "web" check. Off for
+// WebDisplaySettingsEnabled gates Web Display Settings, for web sessions,
+// which goes in the Options menu, and so the System Menu, when on. Off for
 // now: sip (the web terminal library) has no channel for the server to push
 // a live appearance change into an already-open session, so Apply in that
 // dialog can no longer reach the browser. The dialog/message plumbing
@@ -462,15 +462,23 @@ func (m HeaderModel) renderLeft() string {
 func (m HeaderModel) renderLeftWith(divider bool) string {
 	styles := GetStyles()
 	isFlagsFocused := m.focus == HeaderFocusFlags
-	// Web Display Settings' click target lives on the hostname (not the title) --
-	// only reachable for web sessions, matching GetHitRegions' gating.
-	isWebFocused := WebDisplaySettingsEnabled && m.ConnType == "web" && m.focus == HeaderFocusWebDisplay
 
-	// The flags' spinner takes the spaces either side of them while their
-	// dialog is up: the one after the hostname, and the first of the gap
-	// after the flags, so nothing moves. With Menu Brackets on, the menu
-	// brackets (TagBrackets, from a reset) take them while the flags have focus.
+	// The hostname and the flags each have a column either side, for their
+	// spinner while what they opened is up, else their menu brackets
+	// (TagBrackets, from a reset) while they have focus, so nothing moves:
+	// the hostname's are the spaces before and after it; the flags' the
+	// next space and the first of the gap after them.
+	hostL, hostR, hostStyle := " ", " ", "{{|StatusHostname|}}"
 	spinL, spinR := " ", ""
+	if m.focus == HeaderFocusHostname {
+		hostStyle = "{{|StatusBarFocused|}}"
+	}
+	if m.spinning(HeaderFocusHostname) {
+		hostL, hostR = m.spinnerSlots()
+	} else if ctx := GetActiveContext(); m.focus == HeaderFocusHostname && ctx.MenuBrackets {
+		l, r := bracketGlyphs(ctx)
+		hostL, hostR = "{{[-]}}{{|TagBrackets|}}"+l+"{{[-]}}", "{{[-]}}{{|TagBrackets|}}"+r+"{{[-]}}"
+	}
 	if m.spinning(HeaderFocusFlags) {
 		spinL, spinR = m.spinnerSlots()
 	} else if ctx := GetActiveContext(); isFlagsFocused && ctx.MenuBrackets {
@@ -503,18 +511,13 @@ func (m HeaderModel) renderLeftWith(divider bool) string {
 		div, _ := SettingsDividerChars(styles.LineCharacters, m.focus != HeaderFocusNone)
 		iconPart = MaintainBackground(RenderThemeText(icon, styles.HeaderBG), styles.HeaderBG) +
 			StatusBarBorderStyle().Background(styles.HeaderBG.GetBackground()).Render(div) +
-			MaintainBackground(" ", styles.HeaderBG)
+			MaintainBackground(RenderThemeText(hostL, styles.HeaderBG), styles.HeaderBG)
 	} else {
-		iconPart = MaintainBackground(RenderThemeText(icon+"  ", styles.HeaderBG), styles.HeaderBG)
+		iconPart = MaintainBackground(RenderThemeText(icon+" "+hostL, styles.HeaderBG), styles.HeaderBG)
 	}
 
-	// 2. Hostname, then the space before the flags
-	var leftText string
-	if isWebFocused {
-		leftText = "{{|StatusBarFocused|}}" + m.hostname + "{{[-]}}" + spinL
-	} else {
-		leftText = "{{|StatusHostname|}}" + m.hostname + "{{[-]}}" + spinL
-	}
+	// 2. Hostname and the column after it, then the flags' open column
+	leftText := hostStyle + m.hostname + "{{[-]}}" + hostR + spinL
 
 	// 3. Start selection if focused
 	if isFlagsFocused {
@@ -685,12 +688,12 @@ func (m HeaderModel) renderVersions() (appText, tmplText string) {
 
 // headerSpinItems are the status bar items that can spin, by hit region.
 var headerSpinItems = map[string]HeaderFocus{
-	IDHeaderSettings:   HeaderFocusSettings,
-	IDHeaderFlags:      HeaderFocusFlags,
-	IDHeaderTitle:      HeaderFocusTitle,
-	IDAppVersion:       HeaderFocusApp,
-	IDTmplVersion:      HeaderFocusTmpl,
-	IDHeaderWebDisplay: HeaderFocusWebDisplay,
+	IDHeaderSettings: HeaderFocusSettings,
+	IDHeaderFlags:    HeaderFocusFlags,
+	IDHeaderTitle:    HeaderFocusTitle,
+	IDAppVersion:     HeaderFocusApp,
+	IDTmplVersion:    HeaderFocusTmpl,
+	IDHeaderHostname: HeaderFocusHostname,
 }
 
 // GetHitRegions returns clickable regions for the header version labels
@@ -708,7 +711,7 @@ func (m *HeaderModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 
 	iconW := settingsAreaWidth + 2 // the icon, the divider's column and a space
 	hostnameW := lipgloss.Width(m.hostname)
-	flagsW := leftW - iconW - hostnameW - 1
+	flagsW := leftW - iconW - hostnameW - 2
 	m.ViewString() // sets lowerBlank, for click areas over blank rows below
 
 	regions = append(regions, HitRegion{
@@ -728,24 +731,22 @@ func (m *HeaderModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 		},
 	})
 
-	if WebDisplaySettingsEnabled && m.ConnType == "web" {
-		regions = append(regions, HitRegion{
-			ID:     IDHeaderWebDisplay,
-			X:      offsetX + iconW,
-			Y:      offsetY,
-			Width:  hostnameW,
-			Height: m.rowsFree(iconW, hostnameW),
-			ZOrder: ZHeader + 1,
-			Label:  "Display Settings",
-			Help: &HelpContext{
-				ScreenName: "Display Settings",
-				PageTitle:  "Web Display",
-				PageText:   "Configure xterm.js display settings for this browser session.",
-				ItemTitle:  "Display Settings",
-				ItemText:   "Click or press Enter to open font and display settings for the web terminal.",
-			},
-		})
-	}
+	regions = append(regions, HitRegion{
+		ID:     IDHeaderHostname,
+		X:      offsetX + iconW,
+		Y:      offsetY,
+		Width:  hostnameW,
+		Height: m.rowsFree(iconW, hostnameW),
+		ZOrder: ZHeader + 1,
+		Label:  "Hostname",
+		Help: &HelpContext{
+			ScreenName: "Hostname",
+			PageTitle:  "Status",
+			PageText:   "Shows the machine this session runs on.",
+			ItemTitle:  "Hostname",
+			ItemText:   "The hostname of the machine " + version.ApplicationName + " is running on. Each session shows its own host's name, so you can tell windows on different machines apart.",
+		},
+	})
 
 	titleX, titleY := centerX(m.width, centerW), 0
 	if leftW+1 > titleX {
@@ -770,10 +771,10 @@ func (m *HeaderModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 
 	regions = append(regions, HitRegion{
 		ID:     IDHeaderFlags,
-		X:      offsetX + iconW + hostnameW + 1,
+		X:      offsetX + iconW + hostnameW + 2,
 		Y:      offsetY,
 		Width:  flagsW,
-		Height: m.rowsFree(iconW+hostnameW+1, flagsW),
+		Height: m.rowsFree(iconW+hostnameW+2, flagsW),
 		ZOrder: ZHeader + 1,
 		Label:  "Session Flags",
 		Help: &HelpContext{

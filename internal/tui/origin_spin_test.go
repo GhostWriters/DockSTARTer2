@@ -105,9 +105,10 @@ func TestHelpKeySpinsFocusedRow(t *testing.T) {
 // versions spin while their context menu is up.
 func TestRightClickSpinsStatusBarItems(t *testing.T) {
 	for id, item := range map[string]displayengine.HeaderFocus{
-		displayengine.IDHeaderTitle: displayengine.HeaderFocusTitle,
-		displayengine.IDAppVersion:  displayengine.HeaderFocusApp,
-		displayengine.IDTmplVersion: displayengine.HeaderFocusTmpl,
+		displayengine.IDHeaderTitle:    displayengine.HeaderFocusTitle,
+		displayengine.IDAppVersion:     displayengine.HeaderFocusApp,
+		displayengine.IDTmplVersion:    displayengine.HeaderFocusTmpl,
+		displayengine.IDHeaderHostname: displayengine.HeaderFocusHostname,
 	} {
 		m, _ := iconModel(t)
 		h := m.backdrop.Header
@@ -327,5 +328,34 @@ func TestRightClickKeepsFocus(t *testing.T) {
 	click(t, m, m.width-2, m.height-6, tea.MouseLeft)
 	if d.outer.GetFocusedSection() != section || d.list.Index() != listRow {
 		t.Errorf("sections: section %d, row %d; want section %d, row %d, as before", d.outer.GetFocusedSection(), d.list.Index(), section, listRow)
+	}
+}
+
+// TestHostnameKeyboardHelp checks the keyboard reaches the hostname, the
+// stop after the System Menu, where F1 gives its help and Enter does
+// nothing.
+func TestHostnameKeyboardHelp(t *testing.T) {
+	m, _ := iconModel(t)
+	h := m.backdrop.Header
+	h.SetFocus(displayengine.FirstHeaderFocus())
+	pumpAll(t, m, tea.KeyPressMsg{Code: tea.KeyRight})
+	if h.GetFocus() != displayengine.HeaderFocusHostname {
+		t.Fatalf("focus %v after the System Menu; want the hostname", h.GetFocus())
+	}
+	pumpAll(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.dialog != nil || h.GetFocus() != displayengine.HeaderFocusHostname {
+		t.Errorf("Enter opened %T, focus %v; want nothing, focus kept", m.dialog, h.GetFocus())
+	}
+	_ = m.View() // the frame the key is pressed on
+	pumpAll(t, m, tea.KeyPressMsg{Code: tea.KeyF1})
+	help, ok := m.dialog.(*HelpDialogModel)
+	if !ok {
+		t.Fatalf("dialog %T; want help", m.dialog)
+	}
+	if view := ansi.Strip(help.ViewString()); !strings.Contains(view, "tell windows on different machines apart") {
+		t.Errorf("help lacks the hostname's own text:\n%s", view)
+	}
+	if !h.Spinning(displayengine.HeaderFocusHostname) {
+		t.Error("the hostname doesn't spin with its help up")
 	}
 }

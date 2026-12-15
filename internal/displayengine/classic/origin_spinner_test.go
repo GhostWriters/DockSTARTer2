@@ -84,21 +84,53 @@ func TestHeaderProcessingBrackets(t *testing.T) {
 	if got := ansi.Strip(h.renderLeft()); !strings.Contains(got, l+"||"+r) {
 		t.Errorf("flags %q; want a spinner either side of ||", got)
 	}
-	// The left spinner takes the space after the hostname, so the flags
-	// don't move; the right one only adds the column after them.
+	// The left spinner takes the flags' own column, after the hostname's,
+	// so the flags don't move; the right one only adds the column after them.
 	h.StopProcessing()
 	plainBefore := []rune(ansi.Strip(h.renderLeft()))
 	h.StartProcessing(HeaderFocusFlags)
 	h.BindProcessing()
 	plainAfter := []rune(ansi.Strip(h.renderLeft()))
 	host := settingsAreaWidth + 2 + len([]rune(h.hostname))
-	if plainBefore[host] != ' ' || string(plainAfter[host]) != l || len(plainAfter) != len(plainBefore)+1 {
-		t.Errorf("flags %q -> %q; want the left spinner in the space after the hostname", string(plainBefore), string(plainAfter))
+	if plainBefore[host+1] != ' ' || plainAfter[host] != ' ' || string(plainAfter[host+1]) != l || len(plainAfter) != len(plainBefore)+1 {
+		t.Errorf("flags %q -> %q; want the left spinner in the flags' column, after the hostname's", string(plainBefore), string(plainAfter))
 	}
 	h.StopProcessing()
 
 	h.StartProcessing(HeaderFocusTmpl)
 	if !h.ExpirePending(time.Now().Add(2*pendingTimeout)) || h.ProcessingPending() {
 		t.Error("an unbound mark didn't expire")
+	}
+}
+
+// TestHostnameSpinsAndHelps checks the hostname has its own help in every
+// connection, and spins in the spaces either side of it without moving it
+// or the flags.
+func TestHostnameSpinsAndHelps(t *testing.T) {
+	spinnersOn(t)
+	for _, conn := range []string{"local", "ssh", "web"} {
+		h := NewHeaderModel()
+		h.ConnType = conn
+		h.SetWidth(120)
+		var host *HitRegion
+		for _, r := range h.GetHitRegions(0, 0) {
+			if r.ID == IDHeaderHostname {
+				host = &r
+			}
+		}
+		if host == nil || host.Help == nil || host.Help.ItemTitle != "Hostname" || host.Spin == nil {
+			t.Fatalf("%s: hostname region %+v; want one with its own help that spins", conn, host)
+		}
+		before := []rune(ansi.Strip(h.renderLeft()))
+		host.Spin()
+		h.BindProcessing()
+		after := []rune(ansi.Strip(h.renderLeft()))
+		l, r := console.TitleSpinnerFrames(h.spinnerFrame, GetStyles().LineCharacters)
+		at := host.X
+		end := at + len([]rune(h.hostname))
+		if len(after) != len(before) || string(after[at:end]) != h.hostname || string(after[at-1]) != l || string(after[end]) != r {
+			t.Errorf("%s: %q -> %q; want the spinner either side of the hostname, nothing moved", conn, string(before), string(after))
+		}
+		h.StopProcessing()
 	}
 }

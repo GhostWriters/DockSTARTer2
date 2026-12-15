@@ -62,7 +62,7 @@ const (
 	HeaderFocusApp            = classic.HeaderFocusApp
 	HeaderFocusTmpl           = classic.HeaderFocusTmpl
 	HeaderFocusFlags          = classic.HeaderFocusFlags
-	HeaderFocusWebDisplay     = classic.HeaderFocusWebDisplay
+	HeaderFocusHostname       = classic.HeaderFocusHostname
 	HeaderFocusSettings       = classic.HeaderFocusSettings
 	HeaderFocusTitle          = classic.HeaderFocusTitle
 	WebDisplaySettingsEnabled = classic.WebDisplaySettingsEnabled
@@ -88,7 +88,7 @@ const (
 	IDBackButton              = classic.IDBackButton
 	IDExitButton              = classic.IDExitButton
 	IDHeaderFlags             = classic.IDHeaderFlags
-	IDHeaderWebDisplay        = classic.IDHeaderWebDisplay
+	IDHeaderHostname          = classic.IDHeaderHostname
 	IDHeaderSettings          = classic.IDHeaderSettings
 	IDHeaderTitle             = classic.IDHeaderTitle
 	LogoText                  = classic.LogoText
