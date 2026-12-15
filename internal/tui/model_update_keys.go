@@ -735,6 +735,13 @@ func (m *AppModel) onOptions() bool {
 // It rebuilds its items when a flag in it changes (refreshFlagsMenu).
 func (m *AppModel) showGlobalContextMenu(x, y int, hit *displayengine.HitRegion) tea.Cmd {
 	build := func() []displayengine.ContextMenuItem { return m.globalContextMenuItems(hit) }
+	// A menu from the status bar opens on its bottom border, not over its
+	// rows below the item.
+	if m.backdrop != nil {
+		if border := m.backdrop.Header.Height(); y < border {
+			y = border
+		}
+	}
 	menu := displayengine.NewContextMenuModel(x, y, m.width, m.height, build())
 	menu.SetBuilder(build)
 	m.spinOrigin(hit)

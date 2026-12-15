@@ -46,6 +46,14 @@ const (
 	LogoTheme     = "theme"     // the theme's StatusLogo and StatusLogoFill colours
 )
 
+// The status bar sizes of the appearance setting "status_bar_size": the
+// fewest rows the status bar takes.
+const (
+	StatusBarSmall  = "small"  // one row when it fits
+	StatusBarMedium = "medium" // the wrapped layout's two rows
+	StatusBarLarge  = "large"  // the titled layout's three rows
+)
+
 // logoArtGen numbers each LogoArt, so a new one is a new picture to the terminal.
 var logoArtGen atomic.Int64
 
@@ -68,25 +76,26 @@ type LogoArt struct {
 // outline is added at screen size, so shrinking the picture can't blend it
 // into the letters.
 func NewLogoArt(img image.Image, cellW, cellH int) *LogoArt {
-	return newLogoArt(img, cellW, cellH, 0)
+	return newLogoArt(img, cellW, cellH, 0, 1)
 }
 
 // NewIconArt is NewLogoArt for a picture exactly cols cells wide, centred,
 // and shrunk when it is wider.
 func NewIconArt(img image.Image, cellW, cellH, cols int) *LogoArt {
-	return newLogoArt(img, cellW, cellH, cols)
+	return newLogoArt(img, cellW, cellH, cols, 1)
 }
 
-// newLogoArt prepares img as NewLogoArt does, fixedCols cells wide when not 0.
-func newLogoArt(img image.Image, cellW, cellH, fixedCols int) *LogoArt {
-	if cellW < 2 || cellH < 6 {
-		cellW, cellH = 10, 20
-	}
-	pad := max(1, cellH/40)
-	// A margin above and below keeps the picture inside its row.
-	vpad := max(pad, cellH/8)
+// NewTallIconArt is NewIconArt for a picture rows cells tall.
+func NewTallIconArt(img image.Image, cellW, cellH, cols, rows int) *LogoArt {
+	return newLogoArt(img, cellW, cellH, cols, rows)
+}
+
+// newLogoArt prepares img as NewLogoArt does, fixedCols cells wide when not
+// 0, and rows cells tall.
+func newLogoArt(img image.Image, cellW, cellH, fixedCols, rows int) *LogoArt {
+	cellW, cellH, pad, vpad := logoCell(cellW, cellH)
 	src := img.Bounds()
-	h := cellH - 2*vpad
+	h := rows*cellH - 2*vpad
 	w := (src.Dx()*h + src.Dy()/2) / src.Dy()
 	// Whole cells wide, so the terminal doesn't scale the picture.
 	cols := (w + 2*pad + cellW - 1) / cellW
@@ -98,19 +107,73 @@ func newLogoArt(img image.Image, cellW, cellH, fixedCols int) *LogoArt {
 		}
 	}
 
+	return drawLogoArt(img, cols*cellW, rows*cellH, w, h, (rows*cellH-h)/2, pad)
+}
+
+// logoCell returns the cell size, cellW×cellH pixels or 10×20 when unknown,
+// and the margins a picture keeps beside and above and below it in its
+// cells: room for its outline, and to keep it inside its rows.
+func logoCell(cellW, cellH int) (w, h, pad, vpad int) {
+	if cellW < 2 || cellH < 6 {
+		cellW, cellH = 10, 20
+	}
+	pad = max(1, cellH/40)
+	return cellW, cellH, pad, max(pad, cellH/8)
+}
+
+// drawLogoArt prepares img drawn w×h pixels, centred across a picture
+// boxW×boxH and y0 from its top, with an outline pad pixels wide.
+func drawLogoArt(img image.Image, boxW, boxH, w, h, y0, pad int) *LogoArt {
 	a := &LogoArt{
-		base:     image.NewNRGBA(image.Rect(0, 0, cols*cellW, cellH)),
+		base:     image.NewNRGBA(image.Rect(0, 0, boxW, boxH)),
 		gen:      logoArtGen.Add(1),
 		cache:    map[color.RGBA]*image.NRGBA{},
 		recolour: map[[2]color.RGBA]*image.NRGBA{},
 	}
-	x0 := (cols*cellW - w) / 2
-	y0 := (cellH - h) / 2
-	xdraw.CatmullRom.Scale(a.base, image.Rect(x0, y0, x0+w, y0+h), img, src, draw.Src, nil)
+	x0 := (boxW - w) / 2
+	xdraw.CatmullRom.Scale(a.base, image.Rect(x0, y0, x0+w, y0+h), img, img.Bounds(), draw.Src, nil)
 	a.letter, a.fill = logoColours(img)
 	a.cover = outlineCover(a.base, float64(pad))
 	a.fillPart = fillParts(a.base)
 	return a
+}
+
+// MaxTitleRows is the most rows the title's picture takes.
+const MaxTitleRows = 3
+
+// logoFit is a size of the title's picture: its width and rows in cells,
+// and its height in pixels.
+type logoFit struct {
+	cols, rows, h int
+}
+
+// logoFits lists the title picture's sizes, widest first, for a source
+// src.Dx()×src.Dy() pixels in cells cellW×cellH: from MaxTitleRows full rows
+// tall down to one, each width in cells at its tallest, and again at the
+// tallest that takes a row fewer, down to the one-row picture.
+func logoFits(src image.Rectangle, cellW, cellH int) []logoFit {
+	if src.Dx() <= 0 || src.Dy() <= 0 {
+		return nil
+	}
+	cellW, cellH, pad, vpad := logoCell(cellW, cellH)
+	var fits []logoFit
+	for h := MaxTitleRows*cellH - 2*vpad; h >= cellH-2*vpad; h-- {
+		w := (src.Dx()*h + src.Dy()/2) / src.Dy()
+		f := logoFit{cols: (w + 2*pad + cellW - 1) / cellW, rows: (h + 2*vpad + cellH - 1) / cellH, h: h}
+		if n := len(fits); n == 0 || fits[n-1].cols != f.cols || fits[n-1].rows != f.rows {
+			fits = append(fits, f)
+		}
+	}
+	return fits
+}
+
+// newFitLogoArt prepares img drawn as f, top-aligned in its rows, so its
+// top edge stays put whatever its size.
+func newFitLogoArt(img image.Image, cellW, cellH int, f logoFit) *LogoArt {
+	cellW, cellH, pad, vpad := logoCell(cellW, cellH)
+	src := img.Bounds()
+	w := (src.Dx()*f.h + src.Dy()/2) / src.Dy()
+	return drawLogoArt(img, f.cols*cellW, f.rows*cellH, w, f.h, vpad, pad)
 }
 
 // Image returns the logo without an outline, which has the size of every
@@ -509,16 +572,74 @@ func contrast(a, b color.Color) float64 {
 // the picture over (see BackdropModel.HeaderLogo).
 type headerLogo struct {
 	art    *LogoArt
-	cols   int         // width of the blank, in cells; 0 shows the name as text
-	shown  bool        // the logo fits the header's width, set by ViewString
-	x, y   int         // the blank's cell in the header content, set by ViewString
-	termBG color.Color // the terminal's own background, or nil when unknown
+	cols   int // width of the blank, in cells; 0 shows the name as text
+	src    image.Image
+	cellW  int
+	cellH  int
+	fits   []logoFit     // the sizes taller than one row can take, widest first
+	built  *logoFitCache // the pictures at those sizes, as shown
+	fit    logoFit       // the size shown; zero: the one-row picture
+	shown  bool          // the logo fits the header's width, set by ViewString
+	rows   int           // the rows it takes, set by ViewString
+	x, y   int           // the blank's cell in the header content, set by ViewString
+	termBG color.Color   // the terminal's own background, or nil when unknown
+}
+
+// logoFitCache keeps the last few pictures shown at a size taller than one
+// row, so dragging the width back and forth reuses them.
+type logoFitCache struct {
+	keys []logoFit
+	art  map[logoFit]*LogoArt
+}
+
+// logoFitCacheSize is how many sizes logoFitCache keeps.
+const logoFitCacheSize = 8
+
+// shownArt returns the logo's picture and width at the size it is shown.
+func (l headerLogo) shownArt() (*LogoArt, int) {
+	if l.fit.rows <= 1 || l.src == nil || l.built == nil {
+		return l.art, l.cols
+	}
+	c := l.built
+	if a := c.art[l.fit]; a != nil {
+		return a, l.fit.cols
+	}
+	if len(c.keys) >= logoFitCacheSize {
+		delete(c.art, c.keys[0])
+		c.keys = c.keys[1:]
+	}
+	a := newFitLogoArt(l.src, l.cellW, l.cellH, l.fit)
+	c.keys = append(c.keys, l.fit)
+	c.art[l.fit] = a
+	return a, l.fit.cols
+}
+
+// shownCols returns the logo's width at the size it is shown.
+func (l headerLogo) shownCols() int {
+	if l.fit.rows > 1 {
+		return l.fit.cols
+	}
+	return l.cols
 }
 
 // SetIcon shows art in place of the settings icon's text, which it matches
 // in width. A nil art keeps the text.
 func (m *HeaderModel) SetIcon(art *LogoArt) {
 	m.icon = art
+}
+
+// SetTallIcon sets the icon's picture TallIconWidth cells wide and
+// TallIconRows tall, shown where the icon has rows to itself. A nil art
+// keeps the one-row picture there.
+func (m *HeaderModel) SetTallIcon(art *LogoArt) {
+	m.iconTall = art
+}
+
+// SetLargeIcon sets the icon's picture LargeIconWidth cells wide and
+// LargeIconRows tall, shown where the titled layout gives it all three rows.
+// A nil art keeps the two-row picture there.
+func (m *HeaderModel) SetLargeIcon(art *LogoArt) {
+	m.iconLarge = art
 }
 
 // iconShown reports whether the settings icon is a picture.
@@ -534,6 +655,23 @@ func (m *HeaderModel) SetLogo(art *LogoArt, cols int) {
 		return
 	}
 	m.logo.art, m.logo.cols = art, cols
+}
+
+// SetLogoSource sets the picture the logo is drawn from where the layout
+// gives it more than one row, in cells cellW×cellH pixels: it grows into
+// them a column at a time, top-aligned. A nil img keeps it one row tall.
+func (m *HeaderModel) SetLogoSource(img image.Image, cellW, cellH int) {
+	m.logo.src, m.logo.cellW, m.logo.cellH = img, cellW, cellH
+	m.logo.fits, m.logo.built, m.logo.fit = nil, nil, logoFit{}
+	if img == nil {
+		return
+	}
+	for _, f := range logoFits(img.Bounds(), cellW, cellH) {
+		if f.rows > 1 {
+			m.logo.fits = append(m.logo.fits, f)
+		}
+	}
+	m.logo.built = &logoFitCache{art: map[logoFit]*LogoArt{}}
 }
 
 // Pictures returns the header's logo, its width in cells, and the settings
@@ -568,10 +706,10 @@ func (m *BackdropModel) HeaderLogo() (tea.Image, bool) {
 		return tea.Image{}, false
 	}
 	l := m.Header.logo
-	bg := m.logoBackground()
-	img, key := m.logoPicture(l.art, bg)
+	art, cols := l.shownArt()
+	img, key := m.logoPicture(art, m.logoBackground())
 	// The header content starts one cell in, after the left border.
-	return tea.Image{Image: img, Key: key, X: 1 + l.x, Y: l.y, Width: l.cols, Height: 1}, true
+	return tea.Image{Image: img, Key: key, X: 1 + l.x, Y: l.y, Width: cols, Height: max(l.rows, 1)}, true
 }
 
 // HeaderIcon returns the header's settings icon placed on screen, or false
@@ -580,9 +718,17 @@ func (m *BackdropModel) HeaderIcon() (tea.Image, bool) {
 	if m.Header == nil || !m.Header.iconShown() {
 		return tea.Image{}, false
 	}
-	img, key := m.logoPicture(m.Header.icon, m.logoBackground())
-	// After the left border and the spinner's column.
-	return tea.Image{Image: img, Key: key, X: 2, Y: 0, Width: SettingsIconWidth, Height: 1}, true
+	h := m.Header
+	art := h.icon
+	switch h.iconRows() {
+	case LargeIconRows:
+		art = h.iconLarge
+	case TallIconRows:
+		art = h.iconTall
+	}
+	img, key := m.logoPicture(art, m.logoBackground())
+	// After the left border and the spinner's column, from the icon's top row.
+	return tea.Image{Image: img, Key: key, X: 2, Y: h.iconTop(), Width: h.iconCols(), Height: h.iconRows()}, true
 }
 
 // logoPicture returns art in the logo mode for a status bar of colour bg.

@@ -586,6 +586,7 @@ func sanitizeAppearance(a *Appearance, def Appearance, keyPrefix string, warn fu
 	oneOf("checkbox_brackets", &a.CheckboxBrackets, def.CheckboxBrackets, "never", "selected", "always")
 	oneOf("radio_brackets", &a.RadioBrackets, def.RadioBrackets, "never", "selected", "always")
 	oneOf("logo", &a.Logo, def.Logo, "text", "original", "autocolor", "theme")
+	oneOf("status_bar_size", &a.StatusBarSize, def.StatusBarSize, "small", "medium", "large")
 }
 
 // ResolveComposeFolder runs compose folder detection and, when multiple candidates
@@ -1466,6 +1467,7 @@ func ShowAppConfigWithTitleAndPresent(ctx context.Context, conf *AppConfig, titl
 		{"LineNumberBrackets", "Line Number Brackets", func(_ string, a Appearance) string { return boolToYesNo(a.LineNumberBrackets) }},
 		{"TabLayout", "Tab Layout", func(_ string, a Appearance) string { return varValue(a.TabLayout) }},
 		{"Logo", "Logo", func(_ string, a Appearance) string { return varValue(a.Logo) }},
+		{"StatusBarSize", "Status Bar Size", func(_ string, a Appearance) string { return varValue(a.StatusBarSize) }},
 		{"Panel", "Panel", func(_ string, a Appearance) string { return varValue(a.Panel) }},
 		{"ShowPreview", "Show Preview", func(_ string, a Appearance) string { return boolToYesNo(a.ShowPreview) }},
 		{"PaneLayout", "Theme/Tint Layout", func(_ string, a Appearance) string { return varValue(a.PaneLayout) }},

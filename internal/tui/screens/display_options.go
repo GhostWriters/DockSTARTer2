@@ -347,6 +347,13 @@ func (s *DisplayOptionsScreen) initMenus() {
 			Action:    s.showLogoDropdown(),
 		},
 		{
+			Tag:       "Status Bar Size",
+			Desc:      s.dropdownDesc(statusBarSizeDesc(s.config.Appearance.Ptr(s.editType).StatusBarSize)),
+			Help:      "The status bar's fewest rows; a narrow terminal adds more (Space for list)",
+			SpaceOnly: true,
+			Action:    s.showStatusBarSizeDropdown(),
+		},
+		{
 			Tag:         "Shadows",
 			Desc:        "Enable drop shadows",
 			Help:        "Toggle drop shadow effect (Space to toggle)",
@@ -1265,6 +1272,53 @@ func (s *DisplayOptionsScreen) showLogoDropdown() tea.Cmd {
 		menu.SetDisabledEnterFallback("btn-cancel")
 		menu.AddSavedReset()
 		menu.Select(slices.Index(logoModes, current))
+		return displayengine.ShowDialogMsg{Dialog: menu}
+	}
+}
+
+// statusBarSizes lists the status bar size setting's values, in picker order.
+var statusBarSizes = []string{"small", "medium", "large"}
+
+func statusBarSizeDesc(v string) string {
+	switch strings.ToLower(v) {
+	case "small":
+		return "Small"
+	case "large":
+		return "Large"
+	default:
+		return "Medium"
+	}
+}
+
+// showStatusBarSizeDropdown shows the picker for the status bar size setting.
+func (s *DisplayOptionsScreen) showStatusBarSizeDropdown() tea.Cmd {
+	return func() tea.Msg {
+		current := strings.ToLower(s.config.Appearance.Ptr(s.editType).StatusBarSize)
+		if !slices.Contains(statusBarSizes, current) {
+			current = "medium"
+		}
+		descs := map[string]string{
+			"small":  "One row when it fits",
+			"medium": "Two rows: the flags and the template version on the second",
+			"large":  "Three rows: the title on a row of its own",
+		}
+		apply := func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).StatusBarSize = v }
+		var items []displayengine.MenuItem
+		var applyFuncs []tea.Cmd
+		for _, size := range statusBarSizes {
+			items = append(items, displayengine.MenuItem{Tag: statusBarSizeDesc(size), Desc: descs[size], Help: descs[size], IsRadioButton: true, Selectable: true, Checked: current == size})
+			applyFuncs = append(applyFuncs, s.titleAlignAction(apply, size))
+		}
+		menu := displayengine.NewMenuModel("status_bar_size", "Status Bar Size", "Select size", items)
+		menu.SetSavedRadio(savedIndex(statusBarSizes, s.savedSetting("status_bar_size"), 1))
+		menu.SetUpdateInterceptor(tui.RadioGroupInterceptor("status_bar_size"))
+		menu.SetButtons([]displayengine.ButtonDef{
+			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked size."},
+			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
+		})
+		menu.SetDisabledEnterFallback("btn-cancel")
+		menu.AddSavedReset()
+		menu.Select(slices.Index(statusBarSizes, current))
 		return displayengine.ShowDialogMsg{Dialog: menu}
 	}
 }

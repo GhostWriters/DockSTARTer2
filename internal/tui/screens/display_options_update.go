@@ -605,6 +605,7 @@ var optionTagToUIField = map[string]string{
 	"Radio Brackets":       "RadioBrackets",
 	"Tab Layout":           "TabLayout",
 	"Logo":                 "Logo",
+	"Status Bar Size":      "StatusBarSize",
 	"Show Preview":         "ShowPreview",
 	"Theme/Tint Layout":    "PaneLayout",
 	"Markdown Hyperlinks":  "MarkdownHyperlinks",
@@ -644,6 +645,8 @@ func (s *DisplayOptionsScreen) syncOptionsMenu() {
 			items[i].Desc = s.dropdownDesc(tabLayoutDesc(s.config.Appearance.Ptr(s.editType).TabLayout))
 		case "Logo":
 			items[i].Desc = s.dropdownDesc(logoDesc(a.Logo))
+		case "Status Bar Size":
+			items[i].Desc = s.dropdownDesc(statusBarSizeDesc(a.StatusBarSize))
 		case "Markdown Hyperlinks":
 			items[i].Desc = s.dropdownDesc(markdownHyperlinksDesc(a.MarkdownHyperlinks))
 		case "Hyperlinks":

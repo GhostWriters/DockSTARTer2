@@ -53,14 +53,25 @@ func (m *AppModel) applyImageSupport(msg tea.ImageSupportMsg) {
 	}
 	logger.Debug(m.ctx, "Image support: %s, cell %dx%d px, status bar logo %d cells", msg.Protocol, msg.CellWidth, msg.CellHeight, cols)
 	m.backdrop.Header.SetLogo(art, cols)
+	// Taller sizes, for the rows a bigger status bar leaves the title.
+	var src image.Image
+	if art != nil {
+		src = img
+	}
+	m.backdrop.Header.SetLogoSource(src, msg.CellWidth, msg.CellHeight)
 
-	var iconArt *classic.LogoArt
+	// The icon one row tall, and two or three where the bar gives it them.
+	var iconArt, tallArt, largeArt *classic.LogoArt
 	if icon, err := statusIcon(); err != nil {
 		logger.Warn(m.ctx, "Status bar icon unavailable: %v", err)
 	} else if msg.Protocol != tea.ImageProtocolHalfBlocks {
 		iconArt = classic.NewIconArt(icon, msg.CellWidth, msg.CellHeight, classic.SettingsIconWidth)
+		tallArt = classic.NewTallIconArt(icon, msg.CellWidth, msg.CellHeight, classic.TallIconWidth, classic.TallIconRows)
+		largeArt = classic.NewTallIconArt(icon, msg.CellWidth, msg.CellHeight, classic.LargeIconWidth, classic.LargeIconRows)
 	}
 	m.backdrop.Header.SetIcon(iconArt)
+	m.backdrop.Header.SetTallIcon(tallArt)
+	m.backdrop.Header.SetLargeIcon(largeArt)
 	m.backdrop.InvalidateBackdropCache()
 }
 

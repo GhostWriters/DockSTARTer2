@@ -329,6 +329,7 @@ type ThemeDefaults struct {
 	PanelTitleAlign    *string `mapstructure:"panel_title_align"`
 	TabLayout          *string `mapstructure:"tab_layout"`
 	Logo               *string `mapstructure:"logo"`
+	StatusBarSize      *string `mapstructure:"status_bar_size"`
 }
 
 // decodeThemeDefaults converts the opaque [defaults] table from a parsed theme into DS2's
@@ -474,6 +475,10 @@ func ApplyThemeDefaults(a *config.Appearance, defaults ThemeDefaults) map[string
 	if defaults.Logo != nil {
 		a.Logo = *defaults.Logo
 		applied["Logo"] = a.Logo
+	}
+	if defaults.StatusBarSize != nil {
+		a.StatusBarSize = *defaults.StatusBarSize
+		applied["Status Bar Size"] = a.StatusBarSize
 	}
 	return applied
 }

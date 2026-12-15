@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -66,6 +67,7 @@ const (
 // HeaderModel represents the header bar at the top of the TUI
 type HeaderModel struct {
 	width    int
+	termH    int // the terminal's height; 0: unknown
 	ConnType string
 
 	// Cached values
@@ -85,11 +87,16 @@ type HeaderModel struct {
 	spinnerFrame int
 	lastSpinner  time.Time
 
-	logo        headerLogo
-	icon        *LogoArt // the settings icon as a picture, or nil for its text
-	optionsOpen bool     // what the icon opened is up; the icon spins
-	dividerOn   bool     // the divider after the icon reaches the bottom border, set by ViewString
-	lowerBlank  []int    // blank columns at the left of each row below the first, set by ViewString
+	logo           headerLogo
+	icon           *LogoArt     // the settings icon as a picture, or nil for its text
+	iconTall       *LogoArt     // the icon's picture over two rows, where it has them; nil: the one-row one
+	iconLarge      *LogoArt     // the icon's picture over three rows, where it has them; nil: the two-row one
+	largeIconFits  bool         // the titled layout's title leaves the icon room on the first row, set by ViewString
+	titleX, titleW int          // the title's column and width with its marker columns, set by ViewString
+	optionsOpen    bool         // what the icon opened is up; the icon spins
+	dividerOn      bool         // the divider after the icon reaches the bottom border, set by ViewString
+	lowerBlank     []int        // blank columns at the left of each row below the icon's, set by ViewString
+	layout         headerLayout // how the bar fits its width, set by ViewString
 }
 
 // OptionsOpen reports whether what the icon opened is up, so it spins.
@@ -164,11 +171,7 @@ func (m *HeaderModel) AdvanceSpinner(now time.Time) bool {
 		return false
 	}
 	m.lastSpinner = now
-	frames := console.SpinnerFramesTitleUnicode
-	if !GetStyles().LineCharacters {
-		frames = console.SpinnerFramesTitleASCII
-	}
-	m.spinnerFrame = (m.spinnerFrame + 1) % len(frames)
+	m.spinnerFrame = (m.spinnerFrame + 1) % console.SpinnerFrameCycle
 	return true
 }
 
@@ -216,6 +219,41 @@ func (m *HeaderModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // SetWidth sets the header width
 func (m *HeaderModel) SetWidth(width int) {
 	m.width = width
+}
+
+// SetTerminalHeight sets the terminal's whole height, which caps the status
+// bar's size (see statusBarSize). 0 leaves it uncapped.
+func (m *HeaderModel) SetTerminalHeight(h int) {
+	m.termH = h
+}
+
+// The terminal rows Medium and Large need: the main menu's, with the
+// default options, plus the bar's extra rows. Below them the bar takes the
+// next size down, so the main menu still fits.
+const (
+	MediumStatusBarMinRows = 21
+	LargeStatusBarMinRows  = 22
+)
+
+// statusBarSize returns the size the bar starts from: the configured one,
+// Medium when unset or unknown, a size down while the terminal is shorter
+// than it needs. It goes by the terminal's height alone, never the bar's,
+// so the two can't push each other back and forth.
+func (m HeaderModel) statusBarSize() string {
+	size := ActiveAppearance().StatusBarSize
+	if size != StatusBarSmall && size != StatusBarLarge {
+		size = StatusBarMedium
+	}
+	if m.termH <= 0 {
+		return size
+	}
+	if size == StatusBarLarge && m.termH < LargeStatusBarMinRows {
+		size = StatusBarMedium
+	}
+	if size == StatusBarMedium && m.termH < MediumStatusBarMinRows {
+		size = StatusBarSmall
+	}
+	return size
 }
 
 // SetConnType sets the connection type ("local", "ssh", "web")
@@ -277,6 +315,9 @@ func (m *HeaderModel) ViewString() string {
 
 	// A window narrower than the logo shows the name as text.
 	m.logo.shown = m.logo.cols > 0 && m.logo.cols <= m.width && ActiveAppearance().Logo != LogoText
+	m.logo.rows, m.logo.fit = 1, logoFit{}
+	// Each layout is measured as it draws: the icon is wider from wrapped on.
+	m.layout, m.largeIconFits = headerOneLine, false
 	left := m.renderLeft()
 	center := m.renderCenter()
 	appVer, tmplVer := m.renderVersions()
@@ -292,75 +333,183 @@ func (m *HeaderModel) ViewString() string {
 	titleSlot := lipgloss.Width(bracketGlyphsOpen())
 	m.logo.x, m.logo.y = centerX+titleSlot, 0
 	m.dividerOn, m.lowerBlank = false, nil
+	least := statusBarLeast(m.statusBarSize())
 
-	// 1. Single Line Layout: [Left] [Center] [App] [Tmpl]
-	// Requirements:
-	// - Left doesn't collide with Center (min 1 space)
-	// - Center doesn't collide with Right (min 1 space)
-	// - Right fits in terminal
+	// 1. One line: [Left] [Center] [App] [Tmpl], with at least a space
+	// either side of the title.
 	rightW := appW + tmplW
-	fitsLine1 := leftW+1 <= centerX
-
-	if centerX+centerW+1+rightW > m.width {
-		fitsLine1 = false
-	}
-
-	if fitsLine1 {
+	if least <= headerOneLine && leftW+1 <= centerX && centerX+centerW+1+rightW <= m.width {
 		m.dividerOn = true
 		left = m.renderLeftWith(true)
 		fullLine := left + strutil.Repeat(" ", centerX-leftW) + center + strutil.Repeat(" ", m.width-(centerX+centerW)-rightW) + appVer + tmplVer
 		return MaintainBackground(fullLine, styles.HeaderBG)
 	}
 
-	// 2. Wrap Stage 1: [Left] [Center] [App] on Line 1, [Tmpl] on Line 2
-	fitsStage1 := leftW+1 <= centerX
-
-	if centerX+centerW+1+appW > m.width {
-		fitsStage1 = false
-	}
-
-	if fitsStage1 {
-		// The divider runs down to the bottom border past the right-aligned rows.
-		m.lowerBlank = []int{m.width - tmplW}
-		m.dividerOn = m.width-tmplW > settingsAreaWidth
-		left = m.renderLeftWith(m.dividerOn)
-		line1 := left + strutil.Repeat(" ", centerX-leftW) + center + strutil.Repeat(" ", m.width-(centerX+centerW)-appW) + appVer
-		line2 := m.dividerGap(m.width-tmplW) + tmplVer
+	// 2. Wrapped, both sides: the flags under the hostname, from their open
+	// column under its, and the template version under the app version.
+	// From here the icon has two rows, so its picture can be taller.
+	m.layout = headerWrapped
+	flagsX := m.flagsUnderX()
+	hostPart, flagsPart := m.renderLeftParts(false)
+	hostPartW, flagsPartW := WidthWithoutZones(hostPart), WidthWithoutZones(flagsPart)
+	if least <= headerWrapped && hostPartW+1 <= centerX && centerX+centerW+1+appW <= m.width && flagsX+flagsPartW+1+tmplW <= m.width {
+		m.lowerBlank = []int{flagsX}
+		m.dividerOn = true
+		host, flags := m.renderLeftParts(true)
+		center, centerX, centerW = m.growTitle(centerW, [][2]int{{hostPartW, m.width - appW}, {flagsX + flagsPartW, m.width - tmplW}})
+		line1 := host + strutil.Repeat(" ", centerX-hostPartW) + center + strutil.Repeat(" ", m.width-(centerX+centerW)-appW) + appVer
+		line2 := m.iconLower(true) + flags + m.titleGap(flagsX+flagsPartW, m.width-flagsX-flagsPartW-tmplW, 1) + tmplVer
 		return MaintainBackground(line1, styles.HeaderBG) + "\n" + MaintainBackground(line2, styles.HeaderBG)
 	}
 
-	// 3. Wrap Stage 2: [Left] [Center] on Line 1, [App] on Line 2, [Tmpl] on Line 3
-	if leftW+1 <= centerX {
-		m.lowerBlank = []int{m.width - appW, m.width - tmplW}
-		m.dividerOn = m.width-appW > settingsAreaWidth && m.width-tmplW > settingsAreaWidth
-		left = m.renderLeftWith(m.dividerOn)
-		line1 := left + strutil.Repeat(" ", centerX-leftW) + center
-		line1 = line1 + strutil.Repeat(" ", m.width-WidthWithoutZones(line1))
-		line2 := m.dividerGap(m.width-appW) + appVer
-		line3 := m.dividerGap(m.width-tmplW) + tmplVer
+	// 3. Titled: the title alone, centred, over the two wrapped lines.
+	// The divider runs down from the title's line where the title leaves
+	// its column free. The icon takes all three rows where the title leaves
+	// it room on the first, which makes the left side wider.
+	m.layout = headerTitled
+	m.largeIconFits = centerX >= LargeIconWidth+2+2
+	flagsX = m.flagsUnderX()
+	hostPart, flagsPart = m.renderLeftParts(false)
+	hostPartW, flagsPartW = WidthWithoutZones(hostPart), WidthWithoutZones(flagsPart)
+	if hostPartW+1+appW <= m.width && flagsX+flagsPartW+1+tmplW <= m.width {
+		m.lowerBlank = []int{flagsX}
+		m.dividerOn = true
+		host, flags := m.renderLeftParts(true)
+		center, centerX, centerW = m.growTitle(centerW, [][2]int{{m.iconAreaW() + 1, m.width}, {hostPartW, m.width - appW}, {flagsX + flagsPartW, m.width - tmplW}})
+		line1 := m.dividerGap(centerX) + center + strutil.Repeat(" ", max(m.width-centerX-centerW, 0))
+		line2 := host + m.titleGap(hostPartW, m.width-hostPartW-appW, 1) + appVer
+		line3 := m.iconLower(true) + flags + m.titleGap(flagsX+flagsPartW, m.width-flagsX-flagsPartW-tmplW, 2) + tmplVer
 		return MaintainBackground(line1, styles.HeaderBG) + "\n" +
 			MaintainBackground(line2, styles.HeaderBG) + "\n" +
 			MaintainBackground(line3, styles.HeaderBG)
 	}
 
-	// Fallback: Total Stacked Layout
-	m.logo.x, m.logo.y = titleSlot, 1
-	m.lowerBlank = []int{0, m.width - appW, m.width - tmplW}
-	line1 := left
-	if WidthWithoutZones(line1) < m.width {
-		line1 += strutil.Repeat(" ", m.width-WidthWithoutZones(line1))
+	// 4. Stacked: the title, the hostname, the flags under it, the app
+	// version and the template version, a line each.
+	m.layout, m.largeIconFits = headerStacked, false
+	flagsX = m.flagsUnderX()
+	hostPart, flagsPart = m.renderLeftParts(false)
+	m.lowerBlank = []int{flagsX} // the icon reaches down beside the flags, not the versions
+	lines := []string{
+		center + strutil.Repeat(" ", max(m.width-centerX-centerW, 0)),
+		hostPart,
+		m.iconLower(false) + flagsPart,
+		strutil.Repeat(" ", max(m.width-appW, 0)) + appVer,
+		strutil.Repeat(" ", max(m.width-tmplW, 0)) + tmplVer,
 	}
-	line2 := center
-	if WidthWithoutZones(line2) < m.width {
-		line2 += strutil.Repeat(" ", m.width-WidthWithoutZones(line2))
+	lines[0] = strutil.Repeat(" ", centerX) + lines[0]
+	for i, line := range lines {
+		if w := WidthWithoutZones(line); w < m.width {
+			line += strutil.Repeat(" ", m.width-w)
+		}
+		lines[i] = MaintainBackground(line, styles.HeaderBG)
 	}
-	line3 := strutil.Repeat(" ", m.width-appW) + appVer
-	line4 := strutil.Repeat(" ", m.width-tmplW) + tmplVer
+	return strings.Join(lines, "\n")
+}
 
-	return MaintainBackground(line1, styles.HeaderBG) + "\n" +
-		MaintainBackground(line2, styles.HeaderBG) + "\n" +
-		MaintainBackground(line3, styles.HeaderBG) + "\n" +
-		MaintainBackground(line4, styles.HeaderBG)
+// growTitle makes the title's picture as many rows tall as fit: rows gives,
+// for each row of the layout from the top, the end of what is left of the
+// title and the start of what is right of it. A taller picture is wider. On
+// the first row the title, with its spinner columns, needs a space clear of
+// both sides, as one row tall; below it the title's spinner columns need
+// only to clear them, as they keep blank columns of their own at their
+// ends. It returns the title as drawn on the first row, its column and its
+// width; w is its width one row tall.
+func (m *HeaderModel) growTitle(w int, rows [][2]int) (center string, x, width int) {
+	m.logo.rows, m.logo.fit = 1, logoFit{}
+	if m.logo.shown {
+		for _, f := range m.logo.fits {
+			if f.rows > len(rows) {
+				continue
+			}
+			tw := w - m.logo.cols + f.cols
+			tx := centerX(m.width, tw)
+			fits := true
+			for i, row := range rows[:f.rows] {
+				start, end := tx-1, tx+tw+1
+				if i > 0 {
+					start, end = tx, tx+tw
+				}
+				if row[0] > start || end > row[1] {
+					fits = false
+					break
+				}
+			}
+			if fits {
+				m.logo.rows, m.logo.fit = f.rows, f
+				break
+			}
+		}
+	}
+	center = m.renderCenter()
+	width = WidthWithoutZones(center)
+	x = centerX(m.width, width)
+	titleSlot := lipgloss.Width(bracketGlyphsOpen())
+	m.logo.x = x + titleSlot
+	m.titleX, m.titleW = x, width
+	return center, x, width
+}
+
+// titleGap returns n blank columns of row, a row of the title below its
+// first, from column from: with the title's marker columns where a taller
+// title reaches down beside them.
+func (m HeaderModel) titleGap(from, n, row int) string {
+	slot := lipgloss.Width(bracketGlyphsOpen())
+	lx, rx := m.titleX, m.titleX+m.titleW-slot
+	if row >= m.logo.rows || lx < from || rx+slot > from+n {
+		return strutil.Repeat(" ", max(n, 0))
+	}
+	l, r := m.titleMarkers(row)
+	styles := GetStyles()
+	return strutil.Repeat(" ", lx-from) +
+		MaintainBackground(RenderThemeText(l, styles.HeaderBG), styles.HeaderBG) +
+		strutil.Repeat(" ", rx-lx-slot) +
+		MaintainBackground(RenderThemeText(r, styles.HeaderBG), styles.HeaderBG) +
+		strutil.Repeat(" ", from+n-rx-slot)
+}
+
+// titleMarkers returns the title's marker columns on its row'th row: its
+// spinner while what it opened is up, as tall as a taller title, else its
+// menu brackets while it has focus, else blanks.
+func (m HeaderModel) titleMarkers(row int) (slotL, slotR string) {
+	ctx := GetActiveContext()
+	l, r := bracketGlyphs(ctx)
+	slotL, slotR = "{{[-]}}"+strutil.Repeat(" ", lipgloss.Width(l)), "{{[-]}}"+strutil.Repeat(" ", lipgloss.Width(r))
+	switch {
+	case m.spinning(HeaderFocusTitle):
+		sl, sr := m.spinnerSlots()
+		if m.logo.rows > 1 && GetStyles().LineCharacters {
+			tl, tr := console.TallTitleSpinnerFrames(m.spinnerFrame, m.logo.rows)
+			sl, sr = "{{[-]}}{{|TagSpinner|}}"+tl[row]+"{{[-]}}", "{{[-]}}{{|TagSpinner|}}"+tr[row]+"{{[-]}}"
+		}
+		slotL = sl + strutil.Repeat(" ", lipgloss.Width(l)-1)
+		slotR = sr + strutil.Repeat(" ", lipgloss.Width(r)-1)
+	case m.focus == HeaderFocusTitle && ctx.MenuBrackets:
+		slotL, slotR = "{{[-]}}{{|TagBrackets|}}"+l+"{{[-]}}", "{{[-]}}{{|TagBrackets|}}"+r+"{{[-]}}"
+	}
+	return slotL, slotR
+}
+
+// statusBarLeast returns the first layout the status bar size allows: the
+// one with its rows.
+func statusBarLeast(size string) headerLayout {
+	switch size {
+	case StatusBarSmall:
+		return headerOneLine
+	case StatusBarLarge:
+		return headerTitled
+	default:
+		return headerWrapped
+	}
+}
+
+// leftRow is the row of the icon and the hostname: under the title when
+// it has a line of its own.
+func (m *HeaderModel) leftRow() int {
+	if m.layout == headerTitled || m.layout == headerStacked {
+		return 1
+	}
+	return 0
 }
 
 // centerX returns where the title, w wide, starts on a bar width wide.
@@ -377,9 +526,125 @@ func bracketGlyphsOpen() string {
 // SettingsIconWidth is the settings icon's width in columns, as text or picture.
 const SettingsIconWidth = 3
 
-// settingsAreaWidth is the icon with a column either side, where its spinner
-// turns while the Options menu it opened is up.
+// TallIconWidth and TallIconRows are the icon's picture where it has two
+// rows to itself, and LargeIconWidth and LargeIconRows where the titled
+// layout gives it all three: round at the usual cell shape.
+const (
+	TallIconWidth  = 4
+	TallIconRows   = 2
+	LargeIconWidth = 6
+	LargeIconRows  = 3
+)
+
+// settingsAreaWidth is the one-row icon with a column either side, where its
+// spinner turns while the Options menu it opened is up.
 const settingsAreaWidth = SettingsIconWidth + 2
+
+// iconRows returns how many rows the icon's picture takes: three beside the
+// titled layout's three rows, two where the layout gives it a second row,
+// else one.
+func (m HeaderModel) iconRows() int {
+	large := m.layout == headerTitled && m.largeIconFits
+	switch {
+	case !m.iconShown() && large:
+		return LargeIconRows
+	case !m.iconShown() && m.layout != headerOneLine:
+		return TallIconRows
+	case !m.iconShown():
+		return 1
+	case large && m.iconLarge != nil:
+		return LargeIconRows
+	case m.layout != headerOneLine && m.iconTall != nil:
+		return TallIconRows
+	}
+	return 1
+}
+
+// TextIconWidth is the icon's width as text two or three rows tall.
+const TextIconWidth = 6
+
+// textIconRow returns row of the icon as text rows tall, without and with
+// line characters: a bracket, a bar's ends and middle, a bracket. With line
+// characters one bar sits in the middle, inside the brackets' hooks: two
+// rows tall, on the rows' join, half on each row; three rows tall, the
+// whole middle row, thicker to match the bigger icon.
+func textIconRow(lines bool, rows, row int) [5]string {
+	switch {
+	case !lines:
+		return [5]string{"[", "=", "=", "=", "]"}
+	case rows == 2 && row == 0:
+		return [5]string{"┏", " ", "▁", " ", "┓"}
+	case rows == 2:
+		return [5]string{"┗", " ", "▔", " ", "┛"}
+	case row == 0:
+		return [5]string{"┏", " ", " ", " ", "┓"}
+	case row == rows-1:
+		return [5]string{"┗", " ", " ", " ", "┛"}
+	}
+	return [5]string{"┃", " ", "█", " ", "┃"}
+}
+
+// iconBody returns the icon's row'th row between its marker columns: blank
+// under a picture, a row of the taller icon as text, else the one-row icon.
+func (m HeaderModel) iconBody(row int) string {
+	switch {
+	case m.iconShown():
+		return strutil.Repeat(" ", m.iconCols())
+	case m.iconRows() > 1:
+		part := textIconRow(GetStyles().LineCharacters, m.iconRows(), row)
+		tag := "{{|IconSettingsInactive|}}"
+		if m.focus == HeaderFocusSettings {
+			tag = "{{|IconSettingsFocused|}}"
+		}
+		return "{{|StatusBar|}}" + tag + part[0] + part[1] + strutil.Repeat(part[2], m.iconCols()-4) + part[3] + part[4] + "{{[-]}}"
+	}
+	return settingsIconMarkup(GetStyles().LineCharacters, m.focus == HeaderFocusSettings)
+}
+
+// iconCols returns the icon's width in columns at its rows.
+func (m HeaderModel) iconCols() int {
+	if !m.iconShown() && m.iconRows() > 1 {
+		return TextIconWidth
+	}
+	switch m.iconRows() {
+	case LargeIconRows:
+		return LargeIconWidth
+	case TallIconRows:
+		return TallIconWidth
+	}
+	return SettingsIconWidth
+}
+
+// iconTop returns the icon's first row: the top, when it takes the title's
+// row too, else the hostname's.
+func (m HeaderModel) iconTop() int {
+	if m.iconRows() == LargeIconRows {
+		return 0
+	}
+	return m.leftRow()
+}
+
+// iconAreaW is the icon with its marker column either side.
+func (m HeaderModel) iconAreaW() int {
+	return m.iconCols() + 2
+}
+
+// hostnameX is the hostname's column: past the icon area, the divider's
+// column and the hostname's open column.
+func (m HeaderModel) hostnameX() int { return m.iconAreaW() + 2 }
+
+// flagsUnderX is the flags' open column under the hostname's.
+func (m HeaderModel) flagsUnderX() int { return m.hostnameX() - 1 }
+
+// headerLayout is how the status bar fits its width (see ViewString).
+type headerLayout int
+
+const (
+	headerOneLine headerLayout = iota // everything on one line
+	headerWrapped                     // flags and template version on a second line
+	headerTitled                      // the title on a line of its own over the wrapped two
+	headerStacked                     // title, hostname, flags, app and template version a line each
+)
 
 // SettingsIconText is the status bar's settings icon as theme-tagged text,
 // on the bar's colors so it matches the app title.
@@ -423,7 +688,7 @@ func (m *HeaderModel) SettingsDividerX() int {
 	if !m.dividerOn {
 		return -1
 	}
-	return settingsAreaWidth
+	return m.iconAreaW()
 }
 
 // rowsFree returns how many rows a click area over columns x to x+w-1
@@ -442,14 +707,56 @@ func (m *HeaderModel) rowsFree(x, w int) int {
 // dividerGap returns n blank columns of a lower header row, with the divider
 // in its column when it is drawn.
 func (m *HeaderModel) dividerGap(n int) string {
-	if !m.dividerOn || n <= settingsAreaWidth {
+	area := m.iconAreaW()
+	if !m.dividerOn || n <= area {
 		return strutil.Repeat(" ", n)
 	}
 	styles := GetStyles()
 	div, _ := SettingsDividerChars(styles.LineCharacters, m.focus != HeaderFocusNone)
-	return strutil.Repeat(" ", settingsAreaWidth) +
+	icon := strutil.Repeat(" ", area)
+	if m.iconTop() == 0 && m.leftRow() > 0 {
+		l, r := m.iconMarkers(0)
+		icon = MaintainBackground(RenderThemeText(l+m.iconBody(0)+r, styles.HeaderBG), styles.HeaderBG)
+	}
+	return icon +
 		StatusBarBorderStyle().Background(styles.HeaderBG.GetBackground()).Render(div) +
-		strutil.Repeat(" ", n-settingsAreaWidth-1)
+		strutil.Repeat(" ", n-area-1)
+}
+
+// iconMarkers returns the icon's marker columns on its row'th row: its
+// spinner while what it opened is up, as tall as a tall picture, else its
+// menu brackets while it has focus, else blanks.
+func (m HeaderModel) iconMarkers(row int) (l, r string) {
+	if m.optionsOpen && console.SpinnerEnabled() || m.spinning(HeaderFocusSettings) {
+		if rows := m.iconRows(); rows > 1 && GetStyles().LineCharacters {
+			tl, tr := console.TallTitleSpinnerFrames(m.spinnerFrame, rows)
+			return "{{[-]}}{{|TagSpinner|}}" + tl[row] + "{{[-]}}", "{{[-]}}{{|TagSpinner|}}" + tr[row] + "{{[-]}}"
+		}
+		return m.spinnerSlots()
+	}
+	if ctx := GetActiveContext(); m.focus == HeaderFocusSettings && ctx.MenuBrackets {
+		l, r := bracketGlyphs(ctx)
+		return "{{[-]}}{{|TagBrackets|}}" + l + "{{[-]}}", "{{[-]}}{{|TagBrackets|}}" + r + "{{[-]}}"
+	}
+	return " ", " "
+}
+
+// iconLower returns the start of the row under the hostname's, up to the
+// flags' open column: a tall picture's next row with its markers, else
+// blanks, then the divider when divider and it's drawn, else a blank.
+func (m HeaderModel) iconLower(divider bool) string {
+	styles := GetStyles()
+	area := strutil.Repeat(" ", m.iconAreaW())
+	if row := m.leftRow() - m.iconTop() + 1; row < m.iconRows() {
+		l, r := m.iconMarkers(row)
+		area = l + m.iconBody(row) + r
+	}
+	out := MaintainBackground(RenderThemeText(area, styles.HeaderBG), styles.HeaderBG)
+	if divider && m.dividerOn {
+		div, _ := SettingsDividerChars(styles.LineCharacters, m.focus != HeaderFocusNone)
+		return out + StatusBarBorderStyle().Background(styles.HeaderBG.GetBackground()).Render(div)
+	}
+	return out + MaintainBackground(" ", styles.HeaderBG)
 }
 
 // renderLeft returns the left part with a space in the divider's column.
@@ -460,6 +767,14 @@ func (m HeaderModel) renderLeft() string {
 // renderLeftWith returns the left part; divider puts the border-colored
 // divider after the settings icon instead of a space.
 func (m HeaderModel) renderLeftWith(divider bool) string {
+	host, flags := m.renderLeftParts(divider)
+	return host + flags
+}
+
+// renderLeftParts returns the left part in two: the icon and the hostname,
+// with its columns, then the flags, from their open column, which the
+// wrapped layout puts under the hostname's.
+func (m HeaderModel) renderLeftParts(divider bool) (host, flags string) {
 	styles := GetStyles()
 	isFlagsFocused := m.focus == HeaderFocusFlags
 
@@ -490,22 +805,9 @@ func (m HeaderModel) renderLeftWith(divider bool) string {
 	// space before the hostname, matching the one after the template
 	// version; a picture is drawn over the icon's blank (see
 	// BackdropModel.HeaderIcon)
-	isIconFocused := m.focus == HeaderFocusSettings
-	icon := settingsIconMarkup(styles.LineCharacters, isIconFocused)
-	if m.iconShown() {
-		icon = strutil.Repeat(" ", SettingsIconWidth)
-	}
-	// A column either side holds its spinner while what it opened is up,
-	// else its menu brackets while it has focus.
-	if m.optionsOpen && console.SpinnerEnabled() || m.spinning(HeaderFocusSettings) {
-		l, r := m.spinnerSlots()
-		icon = l + icon + r
-	} else if ctx := GetActiveContext(); isIconFocused && ctx.MenuBrackets {
-		l, r := bracketGlyphs(ctx)
-		icon = "{{[-]}}{{|TagBrackets|}}" + l + "{{[-]}}" + icon + "{{[-]}}{{|TagBrackets|}}" + r + "{{[-]}}"
-	} else {
-		icon = " " + icon + " "
-	}
+	icon := m.iconBody(m.leftRow() - m.iconTop())
+	iconL, iconR := m.iconMarkers(m.leftRow() - m.iconTop())
+	icon = iconL + icon + iconR
 	var iconPart string
 	if divider {
 		div, _ := SettingsDividerChars(styles.LineCharacters, m.focus != HeaderFocusNone)
@@ -516,19 +818,22 @@ func (m HeaderModel) renderLeftWith(divider bool) string {
 		iconPart = MaintainBackground(RenderThemeText(icon+" "+hostL, styles.HeaderBG), styles.HeaderBG)
 	}
 
-	// 2. Hostname and the column after it, then the flags' open column
-	leftText := hostStyle + m.hostname + "{{[-]}}" + hostR + spinL
+	// 2. Hostname and the column after it
+	hostText := hostStyle + m.hostname + "{{[-]}}" + hostR
+
+	// The flags' open column
+	flagsText := spinL
 
 	// 3. Start selection if focused
 	if isFlagsFocused {
-		leftText += "{{|StatusBarFocused|}}"
+		flagsText += "{{|StatusBarFocused|}}"
 	}
 
 	// 4. Open bracket for flags
 	if !isFlagsFocused {
-		leftText += "{{|StatusFlagsBrackets|}}"
+		flagsText += "{{|StatusFlagsBrackets|}}"
 	}
-	leftText += "|"
+	flagsText += "|"
 
 	// 5. Flags content
 	if len(m.flags) > 0 {
@@ -536,28 +841,29 @@ func (m HeaderModel) renderLeftWith(divider bool) string {
 			if i > 0 {
 				// Internal separator
 				if isFlagsFocused {
-					leftText += "|"
+					flagsText += "|"
 				} else {
-					leftText += "{{[-]}}{{|StatusFlagsBrackets|}}|{{[-]}}{{|StatusFlags|}}"
+					flagsText += "{{[-]}}{{|StatusFlagsBrackets|}}|{{[-]}}{{|StatusFlags|}}"
 				}
 			} else if !isFlagsFocused {
-				leftText += "{{[-]}}{{|StatusFlags|}}"
+				flagsText += "{{[-]}}{{|StatusFlags|}}"
 			}
-			leftText += flag
+			flagsText += flag
 		}
 	}
 
 	// 6. Close bracket for flags
 	if !isFlagsFocused {
-		leftText += "{{[-]}}{{|StatusFlagsBrackets|}}"
+		flagsText += "{{[-]}}{{|StatusFlagsBrackets|}}"
 	}
-	leftText += "|"
+	flagsText += "|"
 
 	// 7. Close selection
-	leftText += "{{[-]}}" + spinR
+	flagsText += "{{[-]}}" + spinR
 
 	// Translate theme tags and render with lipgloss, using header background as default
-	return iconPart + MaintainBackground(RenderThemeText(leftText, styles.HeaderBG), styles.HeaderBG)
+	return iconPart + MaintainBackground(RenderThemeText(hostText, styles.HeaderBG), styles.HeaderBG),
+		MaintainBackground(RenderThemeText(flagsText, styles.HeaderBG), styles.HeaderBG)
 }
 
 func (m HeaderModel) renderCenter() string {
@@ -572,20 +878,11 @@ func (m HeaderModel) renderCenter() string {
 	centerText := "{{|" + style + "::::" + projectURL + "|}}" + version.ApplicationName + "{{[-]}}"
 	if m.logo.shown {
 		// The logo's transparent parts show the blank's background: the bar's, not the name's.
-		centerText = "{{|StatusBar::::" + projectURL + "|}}" + strutil.Repeat(" ", m.logo.cols) + "{{[-]}}"
+		centerText = "{{|StatusBar::::" + projectURL + "|}}" + strutil.Repeat(" ", m.logo.shownCols()) + "{{[-]}}"
 	}
 	// A column either side holds its spinner while what it opened is up,
 	// else its menu brackets while it has focus.
-	ctx := GetActiveContext()
-	l, r := bracketGlyphs(ctx)
-	slotL, slotR := "{{[-]}}"+strutil.Repeat(" ", lipgloss.Width(l)), "{{[-]}}"+strutil.Repeat(" ", lipgloss.Width(r))
-	if m.spinning(HeaderFocusTitle) {
-		sl, sr := m.spinnerSlots()
-		slotL = sl + strutil.Repeat(" ", lipgloss.Width(l)-1)
-		slotR = sr + strutil.Repeat(" ", lipgloss.Width(r)-1)
-	} else if m.focus == HeaderFocusTitle && ctx.MenuBrackets {
-		slotL, slotR = "{{[-]}}{{|TagBrackets|}}"+l+"{{[-]}}", "{{[-]}}{{|TagBrackets|}}"+r+"{{[-]}}"
-	}
+	slotL, slotR := m.titleMarkers(0)
 	centerText = slotL + centerText + slotR
 	return MaintainBackground(RenderThemeText(centerText, styles.HeaderBG), styles.HeaderBG)
 }
@@ -700,6 +997,7 @@ var headerSpinItems = map[string]HeaderFocus{
 func (m *HeaderModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 	var regions []HitRegion
 
+	m.ViewString() // sets layout, and lowerBlank for click areas over blank rows below
 	left := m.renderLeft()
 	center := m.renderCenter()
 	appVer, tmplVer := m.renderVersions()
@@ -709,17 +1007,22 @@ func (m *HeaderModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 	appW := WidthWithoutZones(appVer)
 	tmplW := WidthWithoutZones(tmplVer)
 
-	iconW := settingsAreaWidth + 2 // the icon, the divider's column and a space
+	iconW := m.hostnameX()
+	areaW := m.iconAreaW()
 	hostnameW := lipgloss.Width(m.hostname)
 	flagsW := leftW - iconW - hostnameW - 2
-	m.ViewString() // sets lowerBlank, for click areas over blank rows below
+	leftY := m.leftRow()
 
+	iconH := m.rowsFree(0, areaW)
+	if m.iconRows() == LargeIconRows {
+		iconH = LargeIconRows
+	}
 	regions = append(regions, HitRegion{
 		ID:     IDHeaderSettings,
 		X:      offsetX,
-		Y:      offsetY,
-		Width:  settingsAreaWidth,
-		Height: m.rowsFree(0, settingsAreaWidth),
+		Y:      offsetY + m.iconTop(),
+		Width:  areaW,
+		Height: iconH,
 		ZOrder: ZHeader + 1,
 		Label:  version.ApplicationName,
 		Help: &HelpContext{
@@ -734,7 +1037,7 @@ func (m *HeaderModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 	regions = append(regions, HitRegion{
 		ID:     IDHeaderHostname,
 		X:      offsetX + iconW,
-		Y:      offsetY,
+		Y:      offsetY + leftY,
 		Width:  hostnameW,
 		Height: m.rowsFree(iconW, hostnameW),
 		ZOrder: ZHeader + 1,
@@ -749,15 +1052,12 @@ func (m *HeaderModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 	})
 
 	titleX, titleY := centerX(m.width, centerW), 0
-	if leftW+1 > titleX {
-		titleX, titleY = 0, 1 // the stacked layout
-	}
 	regions = append(regions, HitRegion{
 		ID:     IDHeaderTitle,
 		X:      offsetX + titleX,
 		Y:      offsetY + titleY,
 		Width:  centerW,
-		Height: 1,
+		Height: m.logo.rows,
 		ZOrder: ZHeader + 1,
 		Label:  version.ApplicationName,
 		Help: &HelpContext{
@@ -769,12 +1069,17 @@ func (m *HeaderModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 		},
 	})
 
+	// The flags follow the hostname, or are under it.
+	flagsX, flagsY, flagsH := iconW+hostnameW+2, 0, m.rowsFree(iconW+hostnameW+2, flagsW)
+	if m.layout != headerOneLine {
+		flagsX, flagsY, flagsH = iconW, leftY+1, 1
+	}
 	regions = append(regions, HitRegion{
 		ID:     IDHeaderFlags,
-		X:      offsetX + iconW + hostnameW + 2,
-		Y:      offsetY,
+		X:      offsetX + flagsX,
+		Y:      offsetY + flagsY,
 		Width:  flagsW,
-		Height: m.rowsFree(iconW+hostnameW+2, flagsW),
+		Height: flagsH,
 		ZOrder: ZHeader + 1,
 		Label:  "Session Flags",
 		Help: &HelpContext{
@@ -785,11 +1090,6 @@ func (m *HeaderModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 			ItemText:   "Click or press Enter to open the flags dialog; right-click to toggle them here.",
 		},
 	})
-
-	centerX := centerX(m.width, centerW)
-
-	rightW := appW + tmplW
-	fitsLine1 := leftW+1 <= centerX && centerX+centerW+1+rightW <= m.width
 
 	appItemText := "Click or press Enter to check for and apply app updates."
 	if update.RestartPending {
@@ -810,32 +1110,18 @@ func (m *HeaderModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 		ItemText:   "Click or press Enter to check for and apply template updates.",
 	}
 
-	if fitsLine1 {
-		// Line 1: [Left] [Center] [App] [Tmpl]
-		appX := m.width - rightW
-		tmplX := m.width - tmplW
-		regions = append(regions, HitRegion{ID: IDAppVersion, X: offsetX + appX, Y: offsetY, Width: appW, Height: 1, ZOrder: ZHeader + 1, Label: "App Version", Help: appHelp})
-		regions = append(regions, HitRegion{ID: IDTmplVersion, X: offsetX + tmplX, Y: offsetY, Width: tmplW, Height: 1, ZOrder: ZHeader + 1, Label: "Template Version", Help: tmplHelp})
-	} else {
-		fitsStage1 := leftW+1 <= centerX && centerX+centerW+1+appW <= m.width
-
-		if fitsStage1 {
-			appX := m.width - appW
-			tmplX := m.width - tmplW
-			regions = append(regions, HitRegion{ID: IDAppVersion, X: offsetX + appX, Y: offsetY, Width: appW, Height: 1, ZOrder: ZHeader + 1, Label: "App Version", Help: appHelp})
-			regions = append(regions, HitRegion{ID: IDTmplVersion, X: offsetX + tmplX, Y: offsetY + 1, Width: tmplW, Height: 1, ZOrder: ZHeader + 1, Label: "Template Version", Help: tmplHelp})
-		} else if leftW+1 <= centerX {
-			appX := m.width - appW
-			tmplX := m.width - tmplW
-			regions = append(regions, HitRegion{ID: IDAppVersion, X: offsetX + appX, Y: offsetY + 1, Width: appW, Height: 1, ZOrder: ZHeader + 1, Label: "App Version", Help: appHelp})
-			regions = append(regions, HitRegion{ID: IDTmplVersion, X: offsetX + tmplX, Y: offsetY + 2, Width: tmplW, Height: 1, ZOrder: ZHeader + 1, Label: "Template Version", Help: tmplHelp})
-		} else {
-			appX := m.width - appW
-			tmplX := m.width - tmplW
-			regions = append(regions, HitRegion{ID: IDAppVersion, X: offsetX + appX, Y: offsetY + 2, Width: appW, Height: 1, ZOrder: ZHeader + 1, Label: "App Version", Help: appHelp})
-			regions = append(regions, HitRegion{ID: IDTmplVersion, X: offsetX + tmplX, Y: offsetY + 3, Width: tmplW, Height: 1, ZOrder: ZHeader + 1, Label: "Template Version", Help: tmplHelp})
-		}
+	// The versions, right-aligned: on the first line, else the template
+	// version under the app version, beside the hostname and the flags
+	// or, stacked, a line each.
+	appX, appY, tmplX, tmplY := m.width-appW-tmplW, 0, m.width-tmplW, 0
+	switch m.layout {
+	case headerWrapped, headerTitled:
+		appX, appY, tmplY = m.width-appW, leftY, leftY+1
+	case headerStacked:
+		appX, appY, tmplY = m.width-appW, 3, 4
 	}
+	regions = append(regions, HitRegion{ID: IDAppVersion, X: offsetX + appX, Y: offsetY + appY, Width: appW, Height: 1, ZOrder: ZHeader + 1, Label: "App Version", Help: appHelp})
+	regions = append(regions, HitRegion{ID: IDTmplVersion, X: offsetX + tmplX, Y: offsetY + tmplY, Width: tmplW, Height: 1, ZOrder: ZHeader + 1, Label: "Template Version", Help: tmplHelp})
 
 	// Items that spin, in their spinner or bracket columns, while what
 	// opened from them is up: a context menu, help, or the dialog an item
