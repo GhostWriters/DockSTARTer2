@@ -448,7 +448,7 @@ func (m *HeaderModel) dividerGap(n int) string {
 		strutil.Repeat(" ", n-settingsAreaWidth-1)
 }
 
-// renderLeft returns the left part with a space after the settings icon.
+// renderLeft returns the left part with a space in the divider's column.
 func (m HeaderModel) renderLeft() string {
 	return m.renderLeftWith(false)
 }
@@ -474,8 +474,10 @@ func (m HeaderModel) renderLeftWith(divider bool) string {
 		spinL, spinR = "{{[-]}}{{|TagBrackets|}}"+l+"{{[-]}}", "{{[-]}}{{|TagBrackets|}}"+r+"{{[-]}}"
 	}
 
-	// 1. Settings icon and the space or divider after it; a picture is drawn
-	// over its blank (see BackdropModel.HeaderIcon)
+	// 1. Settings icon and the divider, or a space in its column, then a
+	// space before the hostname, matching the one after the template
+	// version; a picture is drawn over the icon's blank (see
+	// BackdropModel.HeaderIcon)
 	isIconFocused := m.focus == HeaderFocusSettings
 	icon := settingsIconMarkup(styles.LineCharacters, isIconFocused)
 	if m.iconShown() {
@@ -496,9 +498,10 @@ func (m HeaderModel) renderLeftWith(divider bool) string {
 	if divider {
 		div, _ := SettingsDividerChars(styles.LineCharacters, m.focus != HeaderFocusNone)
 		iconPart = MaintainBackground(RenderThemeText(icon, styles.HeaderBG), styles.HeaderBG) +
-			StatusBarBorderStyle().Background(styles.HeaderBG.GetBackground()).Render(div)
+			StatusBarBorderStyle().Background(styles.HeaderBG.GetBackground()).Render(div) +
+			MaintainBackground(" ", styles.HeaderBG)
 	} else {
-		iconPart = MaintainBackground(RenderThemeText(icon+" ", styles.HeaderBG), styles.HeaderBG)
+		iconPart = MaintainBackground(RenderThemeText(icon+"  ", styles.HeaderBG), styles.HeaderBG)
 	}
 
 	// 2. Hostname, then the space before the flags
@@ -684,7 +687,7 @@ func (m *HeaderModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 	appW := WidthWithoutZones(appVer)
 	tmplW := WidthWithoutZones(tmplVer)
 
-	iconW := settingsAreaWidth + 1
+	iconW := settingsAreaWidth + 2 // the icon, the divider's column and a space
 	hostnameW := lipgloss.Width(m.hostname)
 	flagsW := leftW - iconW - hostnameW - 1
 	m.ViewString() // sets lowerBlank, for click areas over blank rows below

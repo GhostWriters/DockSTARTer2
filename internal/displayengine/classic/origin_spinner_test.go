@@ -91,7 +91,7 @@ func TestHeaderProcessingBrackets(t *testing.T) {
 	h.StartProcessing(HeaderFocusFlags)
 	h.BindProcessing()
 	plainAfter := []rune(ansi.Strip(h.renderLeft()))
-	host := settingsAreaWidth + 1 + len([]rune(h.hostname))
+	host := settingsAreaWidth + 2 + len([]rune(h.hostname))
 	if plainBefore[host] != ' ' || string(plainAfter[host]) != l || len(plainAfter) != len(plainBefore)+1 {
 		t.Errorf("flags %q -> %q; want the left spinner in the space after the hostname", string(plainBefore), string(plainAfter))
 	}
