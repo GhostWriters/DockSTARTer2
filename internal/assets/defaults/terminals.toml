@@ -18,11 +18,17 @@
 #                only; a da1-only terminal isn't sent XTGETTCAP).
 #   min_version  Optional. `color` applies only when the captured version is
 #                at least this, compared numerically per dot-separated part.
+#   kitty_placeholders
+#                Optional, default true. false for a terminal that answers the
+#                Kitty graphics query but can't place images by Unicode
+#                placeholders (U+10EEEE): it draws them at the cursor, so DS2
+#                shows no images there.
 
 [[terminal]]
 name  = "WezTerm"
 match = '^WezTerm (\d+)'
 color = "truecolor"
+kitty_placeholders = false
 
 [[terminal]]
 name  = "kitty"

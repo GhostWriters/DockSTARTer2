@@ -131,3 +131,29 @@ func TestCompareVersions(t *testing.T) {
 		}
 	}
 }
+
+// TestKittyPlaceholders checks kitty_placeholders = false reaches Info, and
+// an entry without it, or set true, counts as supporting placeholders.
+func TestKittyPlaceholders(t *testing.T) {
+	for reply, want := range map[string]bool{
+		"WezTerm 20240203-110809-5046fc22": true,
+		"kitty(0.35.2)":                    false,
+		"ghostty 1.1.3":                    false,
+	} {
+		if info, _ := Lookup(reply); info.NoKittyPlaceholders != want {
+			t.Errorf("Lookup(%q).NoKittyPlaceholders = %v; want %v", reply, info.NoKittyPlaceholders, want)
+		}
+	}
+	list, err := parse([]byte(`
+[[terminal]]
+name = "On"
+match = '^On'
+kitty_placeholders = true
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info, _ := lookup(list, "On 1"); info.NoKittyPlaceholders {
+		t.Error("kitty_placeholders = true: NoKittyPlaceholders set")
+	}
+}
