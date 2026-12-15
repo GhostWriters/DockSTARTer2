@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
+	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"DockSTARTer2/internal/console"
+	"DockSTARTer2/internal/paths"
 	"DockSTARTer2/internal/strutil"
 )
 
@@ -311,9 +313,17 @@ func TestHeaderStatusBarSize(t *testing.T) {
 // two, both sides wrapped, then the title over those two, then stacked,
 // never back: the title stays on the first row, the flags sit under the
 // hostname and the template version under the app version, with their
-// click areas over them.
+// click areas over them. With no templates, the template version is wider
+// than the narrowest bar, which cuts it off.
 func TestHeaderWrapsBothSides(t *testing.T) {
 	statusBarSize(t, StatusBarSmall)
+	prevDir := paths.TemplatesDirOverride
+	paths.TemplatesDirOverride = filepath.Join(t.TempDir(), "none")
+	paths.InvalidateTemplatesVersionCache()
+	t.Cleanup(func() {
+		paths.TemplatesDirOverride = prevDir
+		paths.InvalidateTemplatesVersionCache()
+	})
 	h := NewHeaderModel()
 	h.flags = []string{"DEBUG", "FORCE"}
 	stage, seen := 0, map[int]bool{}

@@ -1120,6 +1120,13 @@ func (m *HeaderModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 	case headerStacked:
 		appX, appY, tmplY = m.width-appW, 3, 4
 	}
+	// A version wider than the bar starts at its left edge, cut off at its right.
+	inBar := func(x, w int) (int, int) {
+		x = max(x, 0)
+		return x, max(min(w, m.width-x), 0)
+	}
+	appX, appW = inBar(appX, appW)
+	tmplX, tmplW = inBar(tmplX, tmplW)
 	regions = append(regions, HitRegion{ID: IDAppVersion, X: offsetX + appX, Y: offsetY + appY, Width: appW, Height: 1, ZOrder: ZHeader + 1, Label: "App Version", Help: appHelp})
 	regions = append(regions, HitRegion{ID: IDTmplVersion, X: offsetX + tmplX, Y: offsetY + tmplY, Width: tmplW, Height: 1, ZOrder: ZHeader + 1, Label: "Template Version", Help: tmplHelp})
 
