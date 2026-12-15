@@ -385,7 +385,8 @@ func TestContextMenuSubmenuBeside(t *testing.T) {
 }
 
 // TestContextMenuTitleWidth checks a title wider than the items sizes the box
-// to the title and its markers, with no spare columns, small or large.
+// to the title, its markers and the close icon, with no spare columns, small
+// or large.
 func TestContextMenuTitleWidth(t *testing.T) {
 	for _, large := range []bool{false, true} {
 		withStyles(t, func(s *Styles) { s.DrawBorders, s.LineCharacters, s.LargeTitleBars = true, true, large }, func() {
@@ -393,9 +394,11 @@ func TestContextMenuTitleWidth(t *testing.T) {
 				{Label: "DOCKER_VOLUME_CONFIG", IsHeader: true},
 				{Label: "Set"},
 			})
-			want := len("DOCKER_VOLUME_CONFIG") + largeTitleExtra
+			// "[×]" and the line or space after it; a large title has a
+			// space before it too.
+			want := len("DOCKER_VOLUME_CONFIG") + largeTitleExtra + 1 + 4
 			if !large {
-				want = len("DOCKER_VOLUME_CONFIG") + titleBorderExtra
+				want = len("DOCKER_VOLUME_CONFIG") + titleBorderExtra + 4
 			}
 			if got := m.menuW + ctxChromeW - 2; got != want {
 				t.Errorf("large %v: %d columns inside the borders; want %d", large, got, want)

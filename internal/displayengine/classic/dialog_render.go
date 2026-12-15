@@ -717,7 +717,20 @@ func renderBorderedBoxCtxImpl(rawTitle, content string, contentWidth int, target
 	} else {
 		result.WriteString(borderStyleLight.Render(border.TopLeft))
 		if GetPlainText(rawTitle) == "" {
-			result.WriteString(borderStyleLight.Render(strutil.Repeat(border.Top, actualWidth)))
+			// Untitled: any widgets sit at the right end, one line from the corner.
+			rightWidget := ""
+			if tbsState.Show {
+				rightWidget = BuildDialogTitleWidgets(tbsState.Focused, tbsState.ActiveWidget, tbsState.PressedWidget, tbsState.activeWidgets(), ctx)
+			}
+			if rightWidget == "" {
+				result.WriteString(borderStyleLight.Render(strutil.Repeat(border.Top, actualWidth)))
+			} else {
+				w := WidthWithoutZones(rightWidget)
+				actualWidth = max(actualWidth, w+2)
+				result.WriteString(borderStyleLight.Render(strutil.Repeat(border.Top, actualWidth-w-1)))
+				result.WriteString(rightWidget)
+				result.WriteString(borderStyleLight.Render(border.Top))
+			}
 		} else {
 			// Small titlebar: build small-style widgets from tbsState.
 			rightWidget := strings.Join(tbsState.RightSegments, borderStyleLight.Render(border.Top))

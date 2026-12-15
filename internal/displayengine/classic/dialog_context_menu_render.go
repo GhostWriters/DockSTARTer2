@@ -215,6 +215,7 @@ func (m *ContextMenuModel) ViewString() string {
 	// Only the innermost open menu takes the keys, so only it has a focused
 	// border and title markers; a menu with a submenu open is unfocused.
 	focused := m.subMenu == nil
+	tbs := TitleBarState{Show: true, Widgets: ctxMenuWidgets}
 	// A submenu's title is drawn as a submenu's, small, following the
 	// Submenu Title Align setting.
 	if m.isSub {
@@ -222,11 +223,11 @@ func (m *ContextMenuModel) ViewString() string {
 		if focused {
 			tag = "TitleSubMenuFocused"
 		}
-		return RenderBorderedBoxCtx(m.title, content, rowW, 0, focused, true, false, ctx.SubmenuTitleAlign, tag, ctx)
+		return RenderBorderedBoxCtx(m.title, content, rowW, 0, focused, true, false, m.titleAlign(), tag, ctx, tbs)
 	}
 	// The title is drawn as a dialog's, a large title bar with Large Title
 	// Bars on, always on the left.
-	return RenderBorderedBoxCtx(m.title, content, rowW, 0, focused, true, false, "left", "Title", ctx)
+	return RenderBorderedBoxCtx(m.title, content, rowW, 0, focused, true, false, m.titleAlign(), "Title", ctx, tbs)
 }
 
 // View implements tea.Model.
@@ -284,6 +285,11 @@ func (m *ContextMenuModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 		ZOrder: ZDialog + 5,
 		Label:  "Context Menu",
 	})
+	// The close icon, above the menu's rows but below any submenu's regions.
+	for _, r := range TitleBarHitRegionsFor("ctxmenu", m.menuX, m.menuY, totalW, m.largeTitle(), ctxMenuWidgets, 0) {
+		r.ZOrder = ZDialog + 11
+		regions = append(regions, r)
+	}
 
 	// Per-item rows (always present; submenu regions have higher Z and take priority over their area)
 	visible := m.visibleItems()

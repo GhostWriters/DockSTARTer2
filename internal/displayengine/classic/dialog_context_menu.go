@@ -27,6 +27,50 @@ const (
 	largeTitleExtra  = 2
 )
 
+// ctxMenuWidgets are every menu level's title widgets: a close icon that
+// does what Esc does there.
+var ctxMenuWidgets = []WidgetDef{{
+	ID:         IDTitleWidgetClose,
+	Label:      "Close",
+	HelpText:   "Close this menu.",
+	Glyph:      closeWidget,
+	GlyphAscii: closeWidgetAscii,
+	IconName:   "Exit",
+}}
+
+// ctxCloseHitID is the close icon's hit region ID.
+const ctxCloseHitID = "ctxmenu." + IDTitleWidgetClose
+
+// topRowW returns the width inside the borders the title row needs: the
+// title with its markers, if any, and the close icon, as the box renderer
+// lays them out.
+func (m *ContextMenuModel) topRowW() int {
+	ctx := GetActiveContext()
+	widgetW := lipgloss.Width(GetPlainText(BuildInactiveTitleWidgetsFor(ctxMenuWidgets, ctx)))
+	side := widgetW + 1 // the icon and the line or space after it
+	switch {
+	case m.title == "":
+		return side + 1
+	case m.largeTitle():
+		return lipgloss.Width(m.title) + largeTitleExtra + 1 + side
+	}
+	section := WidthOfTitleSegment(m.title, true, ctx)
+	if m.titleAlign() == "left" {
+		return section + side
+	}
+	// Centred: the room right of the title, half the spare, takes the icon.
+	return section + 2*side - 1
+}
+
+// titleAlign returns where the title sits: a submenu's follows the
+// Submenu Title Align setting; a menu's is on the left.
+func (m *ContextMenuModel) titleAlign() string {
+	if m.isSub {
+		return GetActiveContext().SubmenuTitleAlign
+	}
+	return "left"
+}
+
 // largeTitle reports whether the title takes a large title bar, as a dialog's
 // do with Large Title Bars on.
 func (m *ContextMenuModel) largeTitle() bool {
@@ -247,14 +291,7 @@ func (m *ContextMenuModel) recalculate() {
 			stackedW = max(stackedW, item.Indent+m.markW(item)+openW+subLabelIndent+subW)
 		}
 	}
-	if m.title != "" {
-		// Room for the title and its markers.
-		extra := titleBorderExtra
-		if m.largeTitle() {
-			extra = largeTitleExtra
-		}
-		labelW = max(labelW, lipgloss.Width(m.title)+extra-(ctxChromeW-2))
-	}
+	labelW = max(labelW, m.topRowW()-(ctxChromeW-2))
 	// Cap to screen
 	maxAllowedW := m.screenW - 4
 	if maxAllowedW < 12 {
