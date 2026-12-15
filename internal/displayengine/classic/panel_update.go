@@ -692,7 +692,12 @@ func (m PanelModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if msg.ID == IDConsoleInput && msg.Button == tea.MouseRight {
-			return m, ShowInputContextMenu(*m.Input, msg.X, msg.Y, m.width, m.totalHeight)
+			// Titled as the box is, not by its prompt.
+			var help *HelpContext
+			if msg.Hit != nil {
+				help = msg.Hit.Help
+			}
+			return m, ShowInputContextMenuWithTitle(*m.Input, "Command", help, msg.X, msg.Y, m.width, m.totalHeight)
 		}
 		if msg.ID == panelZoneID {
 			return m, func() tea.Msg { return TogglePanelMsg{} }

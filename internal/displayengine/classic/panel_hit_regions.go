@@ -119,6 +119,8 @@ func (m PanelModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 				ZOrder: ZPanel + 1,
 				Label:  "Console Input",
 				Help:   inputHelp,
+				// The input's own menu.
+				RightClick: true,
 			})
 			// INS/OVR hit region — the label and its tees in the box's bottom
 			// border, inside the panel's side.

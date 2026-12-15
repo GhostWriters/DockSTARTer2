@@ -147,6 +147,7 @@ func (m *TabbedVarsEditorModel) GetHitRegions(offsetX, offsetY int) []displayeng
 				PageTitle:  "Variables Editor",
 				PageText:   "Grouped environment variable editor. Right-click any row for specific options.",
 			},
+			RightClick: true, // the row's menu
 		})
 
 		// INS/OVR hit region — bottom-left of the inner editor box border.

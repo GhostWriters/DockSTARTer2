@@ -44,6 +44,11 @@ type HitRegion struct {
 	ZOrder int // Higher values are checked first (on top)
 	Label  string
 	Help   *HelpContext
+	// RightClick marks a region whose owner handles right-clicks itself (a
+	// row's or an input's own menu, a context menu's rows); a right-click
+	// anywhere else opens the global context menu and never reaches the
+	// region's owner.
+	RightClick bool
 }
 
 // HitRegionProvider is implemented by components that have clickable areas

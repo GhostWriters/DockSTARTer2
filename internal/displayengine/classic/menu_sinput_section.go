@@ -265,6 +265,8 @@ func newSinputSectionWithEcho(id, title, initialValue string, echoMode textinput
 			ZOrder: baseZ + 15,
 			Label:  title,
 			Help:   m.inputHelp,
+			// The input's own menu.
+			RightClick: true,
 		}}
 		// The controls end one column (the padding) before the right border.
 		x := offsetX + m.width - layout.SingleBorder() - 1 - controlsWidth
@@ -324,7 +326,7 @@ func newSinputSectionWithEcho(id, title, initialValue string, echoMode textinput
 				(*inpPtr).HandleClick(msg.X)
 				menu.InvalidateCache()
 			case tea.MouseRight:
-				return ShowInputContextMenuWithTitle(*inpPtr, title, msg.X, msg.Y, 9999, 9999), true
+				return ShowInputContextMenuWithTitle(*inpPtr, title, m.inputHelp, msg.X, msg.Y, 9999, 9999), true
 			}
 			return nil, true
 		case tea.MouseClickMsg:

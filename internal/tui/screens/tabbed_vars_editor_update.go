@@ -52,9 +52,6 @@ func (m *TabbedVarsEditorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if msg.ID == "tabbed_vars.tabscroll-left" || msg.ID == "tabbed_vars.tabscroll-right" {
-			if msg.Button == tea.MouseRight {
-				return m, nil
-			}
 			if msg.ID == "tabbed_vars.tabscroll-left" {
 				if m.tabScrollOffset > 0 {
 					m.tabScrollOffset--
@@ -66,11 +63,6 @@ func (m *TabbedVarsEditorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 		if strings.HasPrefix(msg.ID, "tabbed_vars.tab-") {
-			// On right-click, do nothing (allows through hit-testing to global context menu)
-			if msg.Button == tea.MouseRight {
-				return m, nil
-			}
-
 			// Left click (or other) switches tabs -- opening one first if
 			// it's currently closed (clicking a closed tab in the strip is
 			// how a mouse user brings it back into the tiled view; unlike
