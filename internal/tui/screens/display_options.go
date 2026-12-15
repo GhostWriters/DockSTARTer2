@@ -77,10 +77,9 @@ type DisplayOptionsScreen struct {
 	loadThemeDefaults bool
 
 	// themeChangedFields holds the config.Appearance struct field names whose
-	// value the most recent applyPreview call actually changed via the
-	// theme's own [defaults] table. Drives the transient "changed" marker
-	// (same glyph/tag as App Select's just-added/renamed marker) shown in
-	// front of the corresponding Options row until the next interaction.
+	// value the most recent applyPreview call set via the theme's own
+	// [defaults] table. Drives the transient theme-set markers shown around
+	// the corresponding Options row until the next interaction.
 	themeChangedFields map[string]bool
 
 	// connType is the session's own connection type; editType is the one
@@ -275,9 +274,10 @@ func (s *DisplayOptionsScreen) initMenus() {
 	s.themeMenu.SetVariableHeight(true)
 	s.themeMenu.SetIsDialog(false) // Part of a screen, not a modal
 	s.themeMenu.SetButtons([]displayengine.ButtonDef{})
-	s.themeMenu.SetMaximized(true) // Fill available width
-	s.themeMenu.SetShowLockGutter(false)
+	s.themeMenu.SetMaximized(true)      // Fill available width
+	s.themeMenu.SetShowLockGutter(true) // the invalid theme marker
 	s.themeMenu.SetNoLeftMargin(true)
+	s.markSavedTheme()
 
 	// Find, and Load Defaults: whether focusing a theme stages its
 	// suggested options.
@@ -510,7 +510,7 @@ func (s *DisplayOptionsScreen) initMenus() {
 		},
 		{
 			Tag:        "Refresh Rate",
-			Desc:       fmt.Sprintf("{{|OptionValue|}}%dms{{[-]}}", s.config.Appearance.Ptr(s.editType).RefreshRate),
+			Desc:       displayengine.InputValueMarkup(fmt.Sprintf("%dms", s.config.Appearance.Ptr(s.editType).RefreshRate)),
 			Help:       "Screen repaint interval in milliseconds (Space to change). Applies on restart.",
 			SpaceOnly:  true,
 			Action:     s.promptRefreshRate(),
@@ -518,7 +518,7 @@ func (s *DisplayOptionsScreen) initMenus() {
 		},
 		{
 			Tag:        "Spinner Speed",
-			Desc:       fmt.Sprintf("{{|OptionValue|}}%dms{{[-]}}", s.config.Appearance.Ptr(s.editType).SpinnerSpeed),
+			Desc:       displayengine.InputValueMarkup(fmt.Sprintf("%dms", s.config.Appearance.Ptr(s.editType).SpinnerSpeed)),
 			Help:       "Spinner frame speed in milliseconds (Space to change)",
 			SpaceOnly:  true,
 			Action:     s.promptSpinnerSpeed(),
@@ -534,8 +534,9 @@ func (s *DisplayOptionsScreen) initMenus() {
 	s.optionsMenu.SetIsDialog(false) // Part of a screen, not a modal
 	s.optionsMenu.SetButtons([]displayengine.ButtonDef{})
 	s.optionsMenu.SetFlowMode(true)
+	s.optionsMenu.SetChangeMarks(true)
 	s.optionsMenu.SetMaximized(true) // Fill available width
-	s.optionsMenu.SetShowLockGutter(true)
+	s.optionsMenu.SetShowLockGutter(false)
 
 	// 4. Outer "Appearance Settings" dialog (sections container + buttons)
 	outerMenu := displayengine.NewMenuModel("appearance_outer", "Appearance Settings", "", nil)
@@ -1886,6 +1887,7 @@ func (s *DisplayOptionsScreen) handleApply() tea.Cmd {
 		}
 		s.baseConfig = fresh
 		s.config = fresh
+		s.markSavedTheme()
 
 		var previewCmd tea.Cmd
 		if s.layoutRow != nil && previewChanged {
@@ -2007,6 +2009,20 @@ func savedIndex(values []string, saved string, fallback int) int {
 		}
 	}
 	return fallback
+}
+
+// markSavedTheme points the theme list's saved radio at the shown tab's
+// saved theme, or at none when the list doesn't show it.
+func (s *DisplayOptionsScreen) markSavedTheme() {
+	saved := s.baseConfig.Appearance.ForConnType(s.editType).Theme
+	idx := -1
+	for i, it := range s.themeMenu.GetItems() {
+		if !it.IsSeparator && itemConfigValue(it) == saved {
+			idx = i
+			break
+		}
+	}
+	s.themeMenu.SetSavedRadio(idx)
 }
 
 // themeListItems returns the theme list grouped by source (see

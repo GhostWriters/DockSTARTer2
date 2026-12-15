@@ -184,9 +184,16 @@ func (m *ContextMenuModel) ViewString() string {
 			lines = append(lines, MaintainBackground(row, bgStyle))
 		} else if focused {
 			// Only the label is highlighted, as only a menu's tag is; the
-			// brackets, when on, hug it on the dialog background.
+			// brackets, when on, hug it on the dialog background. A checkbox
+			// or radio row is bracketed whole: the opening bracket takes the
+			// column before its box, the closing one the label's close slot.
 			row := lead + keyed(label, keySelStyle, selectedStyle) + closeB + tail(itemSelStyle)
-			if ctx.MenuBrackets {
+			if ctx.MenuBrackets && item.marked() {
+				openB := RenderThemeText("{{[-]}}{{|TagBrackets|}}"+open+"{{[-]}}", bgStyle)
+				closeBr := RenderThemeText("{{[-]}}{{|TagBrackets|}}"+closeCh+"{{[-]}}", bgStyle)
+				before := bgStyle.Render(strutil.Repeat(" ", max(0, 1+item.Indent-lipgloss.Width(open)))) + openB
+				row = before + m.markCell(item, focused, bgStyle) + bgStyle.Render(openSlot) + keyed(label, keySelStyle, selectedStyle) + closeBr + tail(itemSelStyle)
+			} else if ctx.MenuBrackets {
 				openB := RenderThemeText("{{[-]}}{{|TagBrackets|}}"+open+"{{[-]}}", bgStyle)
 				closeBr := RenderThemeText("{{[-]}}{{|TagBrackets|}}"+closeCh+"{{[-]}}", bgStyle)
 				row = bgStyle.Render(" ") + indent + openB + keyed(label, keySelStyle, selectedStyle) + closeBr + tail(itemSelStyle)

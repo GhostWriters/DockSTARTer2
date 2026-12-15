@@ -1,10 +1,13 @@
 package tui
 
 import (
+	"context"
+
 	tea "charm.land/bubbletea/v2"
 
 	"DockSTARTer2/internal/displayengine"
 	"DockSTARTer2/internal/update"
+	"DockSTARTer2/internal/version"
 )
 
 // ShowWebDisplaySettingsMsg requests the web display settings dialog
@@ -39,23 +42,16 @@ func headerUpdate(h *displayengine.HeaderModel, msg tea.Msg) (tea.Model, tea.Cmd
 	switch msg := msg.(type) {
 	case displayengine.LayerHitMsg:
 		if msg.ID == displayengine.IDStatusBar {
-			// Clicking the status bar background → focus App version if nothing is focused.
+			// A click on the bar's empty space enters it as Tab does: the first stop.
 			if h.GetFocus() == displayengine.HeaderFocusNone {
-				h.SetFocus(displayengine.HeaderFocusFlags)
+				h.SetFocus(displayengine.FirstHeaderFocus())
 			}
 			return h, nil
 		}
 		if msg.Button == displayengine.HoverButton {
 			// Focus-only hit (e.g. click blocked by open dialog) — update focus without triggering action.
-			switch msg.ID {
-			case displayengine.IDAppVersion:
-				h.SetFocus(displayengine.HeaderFocusApp)
-			case displayengine.IDTmplVersion:
-				h.SetFocus(displayengine.HeaderFocusTmpl)
-			case displayengine.IDHeaderFlags:
-				h.SetFocus(displayengine.HeaderFocusFlags)
-			case displayengine.IDHeaderWebDisplay:
-				h.SetFocus(displayengine.HeaderFocusWebDisplay)
+			if f, ok := headerHitFocus[msg.ID]; ok {
+				h.SetFocus(f)
 			}
 			return h, nil
 		}
@@ -64,41 +60,13 @@ func headerUpdate(h *displayengine.HeaderModel, msg tea.Msg) (tea.Model, tea.Cmd
 
 	case displayengine.LayerWheelMsg:
 		if msg.ID == displayengine.IDStatusBar {
-			// Scroll wheel cycles left-to-right: hostname/WebDisplay (web only) -> Flags
-			// -> App version -> Tmpl version.
-			isWeb := h.ConnType == "web" && displayengine.WebDisplaySettingsEnabled
-			entry := displayengine.HeaderFocusFlags
-			if isWeb {
-				entry = displayengine.HeaderFocusWebDisplay
-			}
-			focus := h.GetFocus()
+			// The scroll wheel moves along the stops (see NextHeaderFocus).
 			switch msg.Button {
 			case tea.MouseWheelUp:
-				switch focus {
-				case displayengine.HeaderFocusNone:
-					focus = entry
-				case displayengine.HeaderFocusFlags:
-					if isWeb {
-						focus = displayengine.HeaderFocusWebDisplay
-					}
-				case displayengine.HeaderFocusApp:
-					focus = displayengine.HeaderFocusFlags
-				case displayengine.HeaderFocusTmpl:
-					focus = displayengine.HeaderFocusApp
-				}
+				h.SetFocus(displayengine.NextHeaderFocus(h.GetFocus(), -1))
 			case tea.MouseWheelDown:
-				switch focus {
-				case displayengine.HeaderFocusNone:
-					focus = entry
-				case displayengine.HeaderFocusWebDisplay:
-					focus = displayengine.HeaderFocusFlags
-				case displayengine.HeaderFocusFlags:
-					focus = displayengine.HeaderFocusApp
-				case displayengine.HeaderFocusApp:
-					focus = displayengine.HeaderFocusTmpl
-				}
+				h.SetFocus(displayengine.NextHeaderFocus(h.GetFocus(), 1))
 			}
-			h.SetFocus(focus)
 			return h, nil
 		}
 	}
@@ -110,53 +78,58 @@ func headerUpdate(h *displayengine.HeaderModel, msg tea.Msg) (tea.Model, tea.Cmd
 
 	// Middle-click (displayengine.ToggleFocusedMsg) activates the currently focused item.
 	if _, ok := msg.(displayengine.ToggleFocusedMsg); ok {
-		if h.GetFocus() != displayengine.HeaderFocusNone {
-			h.StartProcessing(h.GetFocus())
-		}
-		switch h.GetFocus() {
-		case displayengine.HeaderFocusFlags:
-			return h, func() tea.Msg { return ShowGlobalFlagsMsg{} }
-		case displayengine.HeaderFocusWebDisplay:
-			return h, func() tea.Msg { return ShowWebDisplaySettingsMsg{} }
-		case displayengine.HeaderFocusApp:
-			if update.RestartPending {
-				return h, func() tea.Msg { return ShowPendingRestartMsg{} }
-			}
-			return h, TriggerAppUpdate()
-		case displayengine.HeaderFocusTmpl:
-			return h, TriggerTemplateUpdate()
-		}
-		return h, nil
+		return h, headerActivate(h, h.GetFocus())
 	}
 
 	return h, nil
 }
 
-// headerHandleHit handles a hit result from the compositor
+// headerHitFocus is the focus stop of each status bar click area.
+var headerHitFocus = map[string]displayengine.HeaderFocus{
+	displayengine.IDHeaderSettings:   displayengine.HeaderFocusSettings,
+	displayengine.IDHeaderFlags:      displayengine.HeaderFocusFlags,
+	displayengine.IDHeaderTitle:      displayengine.HeaderFocusTitle,
+	displayengine.IDAppVersion:       displayengine.HeaderFocusApp,
+	displayengine.IDTmplVersion:      displayengine.HeaderFocusTmpl,
+	displayengine.IDHeaderWebDisplay: displayengine.HeaderFocusWebDisplay,
+}
+
+// headerHandleHit handles a hit result from the compositor: it focuses
+// the item clicked and activates it.
 func headerHandleHit(h *displayengine.HeaderModel, id string) (bool, tea.Cmd) {
-	switch id {
-	case displayengine.IDAppVersion, displayengine.IDTmplVersion, displayengine.IDHeaderFlags, displayengine.IDHeaderWebDisplay:
-		// It spins while the dialog it opens is up.
-		defer func() { h.StartProcessing(h.GetFocus()) }()
+	f, ok := headerHitFocus[id]
+	if !ok {
+		return false, nil
 	}
-	switch id {
-	case displayengine.IDAppVersion:
-		h.SetFocus(displayengine.HeaderFocusApp)
+	h.SetFocus(f)
+	return true, headerActivate(h, f)
+}
+
+// headerActivate runs a status bar item's action, as Enter, a click or a
+// middle-click does. An item opening a dialog spins while it is up.
+func headerActivate(h *displayengine.HeaderModel, f displayengine.HeaderFocus) tea.Cmd {
+	switch f {
+	case displayengine.HeaderFocusSettings:
+		// Options is a screen, not a dialog: the keys go to it.
+		h.SetFocus(displayengine.HeaderFocusNone)
+		return func() tea.Msg { return ShowOptionsMsg{} }
+	case displayengine.HeaderFocusTitle:
+		return OpenAppLink(context.Background(), displayengine.ProjectURL, version.ApplicationName+" Site")
+	case displayengine.HeaderFocusFlags:
+		h.StartProcessing(f)
+		return func() tea.Msg { return ShowGlobalFlagsMsg{} }
+	case displayengine.HeaderFocusWebDisplay:
+		h.StartProcessing(f)
+		return func() tea.Msg { return ShowWebDisplaySettingsMsg{} }
+	case displayengine.HeaderFocusApp:
+		h.StartProcessing(f)
 		if update.RestartPending {
-			return true, func() tea.Msg { return ShowPendingRestartMsg{} }
+			return func() tea.Msg { return ShowPendingRestartMsg{} }
 		}
-		return true, TriggerAppUpdate()
-	case displayengine.IDTmplVersion:
-		h.SetFocus(displayengine.HeaderFocusTmpl)
-		return true, TriggerTemplateUpdate()
-	case displayengine.IDHeaderFlags:
-		h.SetFocus(displayengine.HeaderFocusFlags)
-		return true, func() tea.Msg { return ShowGlobalFlagsMsg{} }
-	case displayengine.IDHeaderWebDisplay:
-		h.SetFocus(displayengine.HeaderFocusWebDisplay)
-		return true, func() tea.Msg { return ShowWebDisplaySettingsMsg{} }
-	case displayengine.IDHeaderSettings:
-		return true, func() tea.Msg { return ShowOptionsMsg{} }
+		return TriggerAppUpdate()
+	case displayengine.HeaderFocusTmpl:
+		h.StartProcessing(f)
+		return TriggerTemplateUpdate()
 	}
-	return false, nil
+	return nil
 }

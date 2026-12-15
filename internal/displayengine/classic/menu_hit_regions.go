@@ -265,7 +265,7 @@ func (m *MenuModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 				if ctx.LineCharacters {
 					glyph = radioOff + " "
 				}
-				cbWidth = lipgloss.Width(glyph)
+				cbWidth = lipgloss.Width(glyph) + boxSlotsWidth(ctx)
 			}
 			itemWidths[ni] = cbWidth + lipgloss.Width(GetPlainText(item.Tag))
 		}
@@ -370,7 +370,7 @@ func (m *MenuModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 				cbWidth = lipgloss.Width(glyph)
 			}
 
-			itemWidth := lockMarkerWidth + cbWidth + lipgloss.Width(GetPlainText(item.Tag))
+			itemWidth := lockMarkerWidth + m.flowMarkWidth() + cbWidth + lipgloss.Width(GetPlainText(item.Tag))
 			if !item.IsCheckbox && !item.IsRadioButton && item.Desc != "" {
 				itemWidth += 1 + lipgloss.Width(GetPlainText(item.Desc))
 			}
@@ -392,10 +392,12 @@ func (m *MenuModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 			}
 
 			flowRegions = append(flowRegions, flowRegion{line: flowLine, region: HitRegion{
-				ID:     GetMenuItemID(m.id, i),
-				X:      offsetX + lineContentX + itemX,
+				ID: GetMenuItemID(m.id, i),
+				// The gutter sits before the cell's opening bracket slot, so
+				// the cell's text starts past both.
+				X:      offsetX + lineContentX + itemX + lockMarkerWidth,
 				Y:      offsetY + listY,
-				Width:  itemWidth,
+				Width:  itemWidth - lockMarkerWidth,
 				Height: 1,
 				ZOrder: baseZ + 10,
 				Label:  GetPlainText(item.Tag),

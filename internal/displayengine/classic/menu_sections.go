@@ -1,6 +1,7 @@
 package classic
 
 import (
+	"strings"
 	"unicode"
 
 	"charm.land/bubbles/v2/key"
@@ -620,6 +621,9 @@ func (m *MenuModel) SectionNaturalWidth(maxWidth int) int {
 			}
 		}
 	}
+	if m.id != "app-select" && m.marksChanges() {
+		menuPrefixWidth++ // the leading changed marker's column
+	}
 	const minGap = 3
 	// Overhead subtracted between this section's assigned width and the
 	// actual text-formatting budget: viewSubMenu's own border (BorderWidth,
@@ -628,6 +632,18 @@ func (m *MenuModel) SectionNaturalWidth(maxWidth int) int {
 	const frameOverhead = 3
 	totalGutterWidth := m.StatusGutterWidth() + m.itemPaddingWidth
 	natural := maxTagLen + maxDescLen + minGap + frameOverhead + totalGutterWidth + menuPrefixWidth
+	// A dropdown value keeps a column after it for its close bracket, and in
+	// a marking list one for its trailing changed marker.
+	for _, it := range m.items {
+		if strings.HasPrefix(it.Desc, dropdownValuePrefix) {
+			_, closeCh := bracketGlyphs(GetActiveContext())
+			natural += lipgloss.Width(closeCh)
+			if m.id != "app-select" && m.marksChanges() {
+				natural++
+			}
+			break
+		}
+	}
 	if natural > maxWidth {
 		natural = maxWidth
 	}

@@ -10,11 +10,13 @@ import (
 	"DockSTARTer2/internal/theme"
 )
 
-// FlowItemSpacing is the gap between adjacent items on a flow-mode row.
+// FlowItemSpacing is the gap between adjacent items on a flow-mode row: the
+// left item's trailing changed marker and closing menu bracket, then the
+// right item's opening menu bracket.
 // Shared by renderFlowContent, GetFlowHeight, and HitRegions' flow-mode hit
 // testing -- all three must agree or wrapping/hit-boxes desync from the
 // actual render.
-const FlowItemSpacing = 2
+const FlowItemSpacing = 3
 
 // focusedOptionValue swaps a dropdown value's styles (see
 // DropdownValueMarkup) for their focused forms, for a focused row.
@@ -45,28 +47,53 @@ func (m *MenuModel) renderFlowContent(maxWidth int) string {
 	styles := GetStyles()
 	dialogBG := styles.Dialog.GetBackground()
 
+	// flowCell is an item drawn on a row, with what goes in the gap columns
+	// around it: its trailing mark (a changed marker, or the processing
+	// spinner; one column) and, while focused with Menu Brackets on, its
+	// menu brackets; each blank when not shown. Its lock gutter goes before
+	// the opening bracket.
+	type flowCell struct {
+		gutter, text, trail, open, closeCh string
+	}
 	var lines []string
-	var currentLine []string
-	var currentTrail []string
+	var currentLine []flowCell
 	currentLineWidth := 0
 	itemSpacing := FlowItemSpacing
 	neutral := lipgloss.NewStyle().Background(dialogBG)
+	blank := neutral.Render(" ")
+	// after returns what follows a cell's text, up to n columns: its
+	// trailing mark, then its closing bracket; without a mark the bracket
+	// hugs the text, except in a marking grid, which keeps the mark's column.
+	after := func(c flowCell, n int) string {
+		first, second := c.trail, c.closeCh
+		if c.trail == blank && !m.marksChanges() {
+			first, second = c.closeCh, c.trail
+		}
+		switch {
+		case n >= 2:
+			return first + second
+		case n == 1:
+			return first
+		}
+		return ""
+	}
 
-	// joinLine joins a row's items with the item gap; an item's trailing
-	// mark (a changed marker, or the processing spinner; one column) takes
-	// the gap's first space, or the row's spare width after its last item.
-	joinLine := func(items, trail []string, width int) string {
+	// joinLine joins a row's cells with the item gap: the trailing mark, the
+	// closing bracket, then the next cell's gutter and opening bracket, so
+	// focus never moves anything. The first cell's opening bracket takes the
+	// row's left margin; the last cell's trailing mark and closing bracket
+	// take the row's spare width and right margin.
+	joinLine := func(cells []flowCell, width int) string {
 		var b strings.Builder
-		for k, it := range items {
-			b.WriteString(it)
-			switch {
-			case k < len(items)-1 && trail[k] != "":
-				b.WriteString(trail[k] + neutral.Render(strutil.Repeat(" ", itemSpacing-1)))
-			case k < len(items)-1:
-				b.WriteString(strutil.Repeat(" ", itemSpacing))
-			case trail[k] != "" && width < maxWidth:
-				b.WriteString(trail[k])
+		b.WriteString(cells[0].gutter + cells[0].open)
+		for k, c := range cells {
+			b.WriteString(c.text)
+			if k < len(cells)-1 {
+				b.WriteString(after(c, 2) + neutral.Render(strutil.Repeat(" ", itemSpacing-3)) + cells[k+1].gutter + cells[k+1].open)
+				continue
 			}
+			// The last cell's: as much as fits in the spare width and margin.
+			b.WriteString(after(c, maxWidth-width+1))
 		}
 		return b.String()
 	}
@@ -104,22 +131,25 @@ func (m *MenuModel) renderFlowContent(maxWidth int) string {
 		if i == m.processingItemIdx {
 			spinL, spinR = m.titleSpinner.Indicators()
 		}
-		// lead is the mark in the space before the label or value.
+		hasValue := !item.IsCheckbox && !item.IsRadioButton && item.Desc != ""
+		// A focused cell's menu brackets go in the gap columns around it.
+		cellOpen, cellClose := boxBracketSlots(isSelected, ctx, neutralStyle)
+		// Only a marking grid shows changed markers (see SetChangeMarks).
+		changed := item.Changed && m.marksChanges()
+		// lead is the space before the label or value, the spinner's slot.
 		lead := func() string {
-			switch {
-			case spinL != "":
+			if spinL != "" {
 				return spinStyle.Render(spinL)
-			case item.Changed:
-				return RenderChangedMarker(ctx)
 			}
 			return neutralStyle.Render(" ")
 		}
-		trail := ""
-		switch {
-		case spinR != "":
+		markL, markR := blank, blank
+		if m.marksChanges() {
+			markL, markR = rowMarkers(item, changed, ctx, neutralStyle)
+		}
+		trail := markR
+		if spinR != "" {
 			trail = spinStyle.Render(spinR)
-		case item.Changed:
-			_, trail = RenderChangedMarkers(ctx)
 		}
 
 		// Checkbox/Radio visual
@@ -161,7 +191,7 @@ func (m *MenuModel) renderFlowContent(maxWidth int) string {
 					marker = lockedMarkerAscii
 				}
 				lockChar = RenderThemeText("{{|MarkerLocked|}}"+marker+"{{[-]}}", neutralStyle)
-			} else if item.IsNew {
+			} else if item.IsNew && !m.marksChanges() {
 				// Same transient "changed" indicator as App Select's
 				// just-added/renamed marker, reusing the same field and glyph.
 				arrow := subMenuCollapsed
@@ -180,11 +210,15 @@ func (m *MenuModel) renderFlowContent(maxWidth int) string {
 			itemGutter += neutralStyle.Render(strutil.Repeat(" ", m.activityGutterWidth))
 		}
 
-		itemContent := itemGutter + prefix + tagStr
+		leadMark := ""
+		if m.marksChanges() {
+			leadMark = markL
+		}
+		itemContent := leadMark + prefix + tagStr
 
 		// For non-checkbox/non-radio items (e.g. dropdowns), append the value inline.
 		// Neutral space (dialogBG) breaks the selection background color in the gap only.
-		if !item.IsCheckbox && !item.IsRadioButton && item.Desc != "" {
+		if hasValue {
 			// Neutral space breaks the tag background before the value color
 			// starts; the leading changed marker or spinner takes it.
 			space := lead()
@@ -199,17 +233,16 @@ func (m *MenuModel) renderFlowContent(maxWidth int) string {
 		// don't bleed into the itemSpacing gaps.
 		itemContent += semstyle.CodeReset
 
-		itemWidth := lipgloss.Width(GetPlainText(itemContent))
+		itemWidth := lipgloss.Width(GetPlainText(itemGutter + itemContent))
+		cell := flowCell{gutter: itemGutter, text: itemContent, trail: trail, open: cellOpen, closeCh: cellClose}
 
 		// Check if we need to wrap
 		if currentLineWidth > 0 && currentLineWidth+itemSpacing+itemWidth > maxWidth {
-			lines = append(lines, joinLine(currentLine, currentTrail, currentLineWidth))
-			currentLine = []string{itemContent}
-			currentTrail = []string{trail}
+			lines = append(lines, joinLine(currentLine, currentLineWidth))
+			currentLine = []flowCell{cell}
 			currentLineWidth = itemWidth
 		} else {
-			currentLine = append(currentLine, itemContent)
-			currentTrail = append(currentTrail, trail)
+			currentLine = append(currentLine, cell)
 			if currentLineWidth > 0 {
 				currentLineWidth += itemSpacing
 			}
@@ -219,7 +252,7 @@ func (m *MenuModel) renderFlowContent(maxWidth int) string {
 
 	// Add final line
 	if len(currentLine) > 0 {
-		lines = append(lines, joinLine(currentLine, currentTrail, currentLineWidth))
+		lines = append(lines, joinLine(currentLine, currentLineWidth))
 	}
 
 	// Clip to viewport when maxFlowRows is set -- same windowing helper
@@ -229,10 +262,11 @@ func (m *MenuModel) renderFlowContent(maxWidth int) string {
 	visible := lines[startRow:endRow]
 	scrolling := m.MaxFlowRows > 0 && rows > m.MaxFlowRows
 
-	// Apply 1-char side margins to match MenuItemDelegate.Render. maxWidth+2
-	// undoes renderFlow/viewSubMenu's own pre-subtraction (see this func's
-	// doc comment). The scrollbar goes on the border (see viewSubMenu).
-	lineStyle := lipgloss.NewStyle().Background(dialogBG).Padding(0, 1).Width(maxWidth + 2)
+	// 1-char side margins match MenuItemDelegate.Render; joinLine fills the
+	// left one. maxWidth+2 undoes renderFlow/viewSubMenu's own
+	// pre-subtraction (see this func's doc comment). The scrollbar goes on
+	// the border (see viewSubMenu).
+	lineStyle := lipgloss.NewStyle().Background(dialogBG).Width(maxWidth + 2)
 	for i, line := range visible {
 		visible[i] = lineStyle.Render(line)
 	}
@@ -241,6 +275,22 @@ func (m *MenuModel) renderFlowContent(maxWidth int) string {
 		m.Scroll.Info = ComputeScrollbarInfo(rows, endRow-startRow, startRow, endRow-startRow)
 	}
 	return lipgloss.JoinVertical(lipgloss.Left, visible...)
+}
+
+// boxSlotsWidth returns the width of the menu bracket columns either side
+// of a column grid item's checkbox or radio button.
+func boxSlotsWidth(ctx StyleContext) int {
+	open, closeCh := bracketGlyphs(ctx)
+	return lipgloss.Width(open) + lipgloss.Width(closeCh)
+}
+
+// flowMarkWidth returns the column a marking flow grid keeps before each
+// cell for its leading changed marker, or 0.
+func (m *MenuModel) flowMarkWidth() int {
+	if m.marksChanges() {
+		return 1
+	}
+	return 0
 }
 
 // columnModeVisibleRows returns the [startRow, endRow) window of column-mode
@@ -302,7 +352,7 @@ func (m *MenuModel) renderColumnContent(maxWidth, numCols int) string {
 			if ctx.LineCharacters {
 				glyph = radioOff + " "
 			}
-			cbWidth = lipgloss.Width(glyph)
+			cbWidth = lipgloss.Width(glyph) + boxSlotsWidth(ctx)
 		}
 		itemWidths[ni] = cbWidth + lipgloss.Width(GetPlainText(item.Tag))
 	}
@@ -362,7 +412,8 @@ func (m *MenuModel) renderColumnContent(maxWidth, numCols int) string {
 				// Flow/grid lists always keep their brackets, regardless of focus,
 				// but the color still follows real keyboard focus (isSelected).
 				content, bracket := checkboxStylePair(item.IsRadioButton, item.Checked, isSelected, isDisabled)
-				prefix = renderCheckbox(item.IsRadioButton, item.Checked, ctx.LineCharacters, true, "always", content, bracket) + neutralStyle.Render(" ")
+				open, closeCh := boxBracketSlots(isSelected, ctx, neutralStyle)
+				prefix = open + renderCheckbox(item.IsRadioButton, item.Checked, ctx.LineCharacters, true, "always", content, bracket) + closeCh + neutralStyle.Render(" ")
 			}
 
 			tag := item.Tag
@@ -467,7 +518,7 @@ func (m *MenuModel) GetFlowHeight(maxWidth int) int {
 			lockMarkerWidth = m.StatusGutterWidth()
 		}
 
-		itemWidth := lockMarkerWidth + cbWidth + lipgloss.Width(GetPlainText(item.Tag))
+		itemWidth := lockMarkerWidth + m.flowMarkWidth() + cbWidth + lipgloss.Width(GetPlainText(item.Tag))
 
 		// For non-checkbox/non-radio items, include the Desc width
 		// to match renderFlow which appends Desc inline
@@ -540,7 +591,7 @@ func (m *MenuModel) flowRowForCursor(maxWidth int) int {
 			lockMarkerWidth = m.StatusGutterWidth()
 		}
 
-		itemWidth := lockMarkerWidth + cbWidth + lipgloss.Width(GetPlainText(item.Tag))
+		itemWidth := lockMarkerWidth + m.flowMarkWidth() + cbWidth + lipgloss.Width(GetPlainText(item.Tag))
 		if !item.IsCheckbox && !item.IsRadioButton && item.Desc != "" {
 			itemWidth += 1 + lipgloss.Width(GetPlainText(item.Desc))
 		}

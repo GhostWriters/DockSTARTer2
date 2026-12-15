@@ -622,7 +622,7 @@ func (m *AppModel) handleMouseMsg(msg tea.MouseMsg) (tea.Model, tea.Cmd, bool) {
 			if m.dialog == nil && strings.HasPrefix(hitID, displayengine.LinkHitPrefix) {
 				if me, ok := msg.(tea.MouseClickMsg); ok && me.Button == tea.MouseLeft {
 					url := strings.TrimPrefix(hitID, displayengine.LinkHitPrefix)
-					return m, OpenAppLink(m.ctx, url), true
+					return m, OpenAppLink(m.ctx, url, "Docs Page"), true
 				}
 			}
 

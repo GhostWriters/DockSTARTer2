@@ -497,7 +497,7 @@ func (s *AppSelectionScreen) toggleItem(idx int) tea.Cmd {
 	col := s.menu.ActiveColumn()
 
 	if col == displayengine.ColName {
-		return tui.OpenAppLink(context.Background(), item.Metadata["docsURL"])
+		return tui.OpenAppLink(context.Background(), item.Metadata["docsURL"], "Docs Page")
 	}
 
 	if col == displayengine.ColExpand {
@@ -1210,7 +1210,7 @@ func (s *AppSelectionScreen) contextMenuHandler(idx int) []displayengine.Context
 		res = append(res, displayengine.ContextMenuItem{
 			Label:  "Open Docs Page",
 			Help:   "Open this app's documentation page.",
-			Action: tea.Sequence(closeMenu, tui.OpenAppLink(context.Background(), url)),
+			Action: tea.Sequence(closeMenu, tui.OpenAppLink(context.Background(), url, "Docs Page")),
 		}, displayengine.ContextMenuItem{
 			Label:  "Copy Link",
 			Help:   "Copy the documentation page's address to the clipboard.",

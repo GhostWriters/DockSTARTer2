@@ -124,7 +124,7 @@ func (s *ServerOptionsScreen) buildSettingsMenu() *displayengine.MenuModel {
 	items := []displayengine.MenuItem{
 		{
 			Tag:           "SSH Port",
-			Desc:          fmt.Sprintf("{{|OptionValue|}}%d{{[-]}}", s.config.Server.SSH.Port),
+			Desc:          s.portDesc(s.config.Server.SSH.Port),
 			Help:          "TCP port the SSH server listens on. Set to 0 to disable. (Space to change)",
 			SpaceOnly:     true,
 			Action:        s.promptSSHPort(),
@@ -132,7 +132,7 @@ func (s *ServerOptionsScreen) buildSettingsMenu() *displayengine.MenuModel {
 		},
 		{
 			Tag:           "Web Port",
-			Desc:          fmt.Sprintf("{{|OptionValue|}}%d{{[-]}}", s.config.Server.Web.Port),
+			Desc:          s.portDesc(s.config.Server.Web.Port),
 			Help:          "TCP port the web server listens on. Set to 0 to disable. (Space to change)",
 			SpaceOnly:     true,
 			Action:        s.promptWebPort(),
@@ -156,7 +156,7 @@ func (s *ServerOptionsScreen) buildSettingsMenu() *displayengine.MenuModel {
 		},
 		{
 			Tag:           "Authorized Keys File",
-			Desc:          console.Literal(s.truncatePath(s.config.Server.Auth.AuthKeysFile)),
+			Desc:          s.truncatePath(s.config.Server.Auth.AuthKeysFile),
 			Help:          "Path to authorized_keys file for public-key auth (Space to change)",
 			SpaceOnly:     true,
 			Action:        s.promptAuthKeysFile(),
@@ -165,6 +165,7 @@ func (s *ServerOptionsScreen) buildSettingsMenu() *displayengine.MenuModel {
 	}
 
 	menu := displayengine.NewMenuModel("server_settings", "Configuration", "", items)
+	menu.SetChangeMarks(true)
 	menu.SetTitleChanged(func() bool { return !s.unchanged() })
 	menu.SetConnType(s.connType)
 	menu.SetHelpItemPrefix("Setting")
@@ -270,8 +271,8 @@ func (s *ServerOptionsScreen) syncSettingsMenu() {
 	items := s.settingsMenu.GetItems()
 
 	// indices: 0=SSH port, 1=web port, 2=auth mode, 3=password, 4=authkeys file
-	items[0].Desc = fmt.Sprintf("{{|OptionValue|}}%d{{[-]}}", s.config.Server.SSH.Port)
-	items[1].Desc = fmt.Sprintf("{{|OptionValue|}}%d{{[-]}}", s.config.Server.Web.Port)
+	items[0].Desc = s.portDesc(s.config.Server.SSH.Port)
+	items[1].Desc = s.portDesc(s.config.Server.Web.Port)
 	items[2].Desc = s.dropdownDesc(s.authModeLabel())
 	items[3].Desc = s.passwordDesc()
 	items[4].Desc = s.truncatePath(s.config.Server.Auth.AuthKeysFile)
@@ -308,22 +309,28 @@ func (s *ServerOptionsScreen) dropdownDesc(val string) string {
 	return displayengine.DropdownValueMarkup(val)
 }
 
-func (s *ServerOptionsScreen) passwordDesc() string {
-	if s.config.Server.Auth.Password == "" {
-		return "{{|TitleError|}}(not set){{[-]}}"
-	}
-	return "{{|Yes|}}(set){{[-]}}"
+func (s *ServerOptionsScreen) portDesc(port int) string {
+	return displayengine.InputValueMarkup(fmt.Sprint(port))
 }
 
+func (s *ServerOptionsScreen) passwordDesc() string {
+	if s.config.Server.Auth.Password == "" {
+		return displayengine.InputValueMarkup("{{|TitleError|}}not set{{[-]}}")
+	}
+	return displayengine.InputValueMarkup("{{|Yes|}}set{{[-]}}")
+}
+
+// truncatePath returns the keys file row's value: the path's last 40
+// characters, as literal text.
 func (s *ServerOptionsScreen) truncatePath(p string) string {
 	if p == "" {
-		return "{{|TitleError|}}(not set){{[-]}}"
+		return displayengine.InputValueMarkup("{{|TitleError|}}not set{{[-]}}")
 	}
 	const maxLen = 40
 	if len(p) > maxLen {
-		return "…" + p[len(p)-maxLen+1:]
+		p = "…" + p[len(p)-maxLen+1:]
 	}
-	return p
+	return displayengine.InputValueMarkup(console.Literal(p))
 }
 
 // ── Prompt Actions ──────────────────────────────────────────────────────────

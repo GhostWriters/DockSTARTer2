@@ -106,6 +106,7 @@ func buildDefaultSection(isDefault bool) *displayengine.MenuModel {
 	}
 	m := displayengine.NewMenuModel("web_display_default", "", "", items)
 	m.SetSubMenuMode(true)
+	m.SetChangeMarks(true)
 	m.SetVariableHeight(false)
 	m.SetIsDialog(false)
 	m.SetButtons([]displayengine.ButtonDef{})

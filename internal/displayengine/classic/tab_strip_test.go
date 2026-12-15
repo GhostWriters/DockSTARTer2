@@ -53,19 +53,19 @@ func TestTabStripRenderMatchesLayout(t *testing.T) {
 	}
 }
 
-// TestTabStripChangedMarkerWidth checks that a changed tab is exactly two
-// marker characters wider, and an unchanged one reserves no space for it.
+// TestTabStripChangedMarkerWidth checks that every tab of a strip marking
+// changes keeps two marker columns, changed or not, so marking a tab moves
+// none; a strip that doesn't mark changes keeps none.
 func TestTabStripChangedMarkerWidth(t *testing.T) {
 	ctx := StyleContext{LineCharacters: true, DrawBorders: true}
 	plain := newTestStrip().Fit(200, ctx)
 	marked := newTestStrip(1).Fit(200, ctx)
 	for i := range plain.TabWidth {
-		want := plain.TabWidth[i]
-		if i == 1 {
-			want += 2
+		if marked.TabWidth[i] != plain.TabWidth[i]+2 {
+			t.Errorf("tab %d width = %d, want %d", i, marked.TabWidth[i], plain.TabWidth[i]+2)
 		}
-		if marked.TabWidth[i] != want {
-			t.Errorf("tab %d width = %d, want %d", i, marked.TabWidth[i], want)
+		if marked.TabX[i] != newTestStrip(3).Fit(200, ctx).TabX[i] {
+			t.Errorf("tab %d moved when another tab changed", i)
 		}
 	}
 }

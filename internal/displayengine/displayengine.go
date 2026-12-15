@@ -63,6 +63,8 @@ const (
 	HeaderFocusTmpl           = classic.HeaderFocusTmpl
 	HeaderFocusFlags          = classic.HeaderFocusFlags
 	HeaderFocusWebDisplay     = classic.HeaderFocusWebDisplay
+	HeaderFocusSettings       = classic.HeaderFocusSettings
+	HeaderFocusTitle          = classic.HeaderFocusTitle
 	WebDisplaySettingsEnabled = classic.WebDisplaySettingsEnabled
 	IDConsoleInput            = classic.IDConsoleInput
 	IDAppVersion              = classic.IDAppVersion
@@ -88,6 +90,7 @@ const (
 	IDHeaderFlags             = classic.IDHeaderFlags
 	IDHeaderWebDisplay        = classic.IDHeaderWebDisplay
 	IDHeaderSettings          = classic.IDHeaderSettings
+	IDHeaderTitle             = classic.IDHeaderTitle
 	LogoText                  = classic.LogoText
 	SettingsIconWidth         = classic.SettingsIconWidth
 	IDInsOvr                  = classic.IDInsOvr
@@ -266,6 +269,7 @@ var (
 	ButtonIDMatches                = classic.ButtonIDMatches
 	ButtonRowHeight                = classic.ButtonRowHeight
 	RenderCheckboxGlyph            = classic.RenderCheckboxGlyph
+	RenderBoxBrackets              = classic.RenderBoxBrackets
 	RenderSomeCheckedGlyph         = classic.RenderSomeCheckedGlyph
 	ResetIconFor                   = classic.ResetIconFor
 	ResetIconPressing              = classic.ResetIconPressing
@@ -326,6 +330,10 @@ var (
 	NewHeaderedList                = classic.NewHeaderedList
 	NewFooteredList                = classic.NewFooteredList
 	DropdownValueMarkup            = classic.DropdownValueMarkup
+	InputValueMarkup               = classic.InputValueMarkup
+	FirstHeaderFocus               = classic.FirstHeaderFocus
+	NextHeaderFocus                = classic.NextHeaderFocus
+	ProjectURL                     = classic.ProjectURL
 	ChangedIndicatorChars          = classic.ChangedIndicatorChars
 	InputFieldStyle                = classic.InputFieldStyle
 	InputTextStyles                = classic.InputTextStyles

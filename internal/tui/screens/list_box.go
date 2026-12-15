@@ -22,6 +22,10 @@ type TwoColumnRowOpts struct {
 	Lead string
 	// Disabled draws the label and value in their disabled styles.
 	Disabled bool
+	// Bracketed puts the menu brackets, when on, around the lead and label:
+	// the opening one in the last blank column before the lead, the closing
+	// one in the column after the label.
+	Bracketed bool
 }
 
 // listRowStyle returns a menu list's style for tag (e.g. "Tag", "TagKey",
@@ -66,7 +70,16 @@ func RenderTwoColumnRow(label, value string, focused bool, maxLabelW, maxItemW i
 	maxItemW = max(maxItemW-lipgloss.Width(opts.Lead), 0)
 	maxLabelW = min(maxLabelW, maxItemW)
 
-	cursorRendered := neutralStyle.Render("   ") + opts.Lead
+	open, closeCh := displayengine.RenderBoxBrackets(opts.Bracketed, neutralStyle)
+	cursorRendered := neutralStyle.Render(strutil.Repeat(" ", max(0, 3-lipgloss.Width(open)))) + open + opts.Lead
+	// closeAfter returns n blank columns after a label, the first holding
+	// the closing bracket.
+	closeAfter := func(n int) string {
+		if n < lipgloss.Width(closeCh) {
+			return neutralStyle.Render(strutil.Repeat(" ", n))
+		}
+		return closeCh + neutralStyle.Render(strutil.Repeat(" ", n-lipgloss.Width(closeCh)))
+	}
 
 	if value == "" {
 		// Label-only row (no value, e.g. the All row): use the full item
@@ -80,7 +93,7 @@ func RenderTwoColumnRow(label, value string, focused bool, maxLabelW, maxItemW i
 		if trailW < 0 {
 			trailW = 0
 		}
-		return cursorRendered + labelStr + neutralStyle.Render(strutil.Repeat(" ", trailW))
+		return cursorRendered + labelStr + closeAfter(trailW)
 	}
 
 	// Two-column row.
@@ -90,7 +103,7 @@ func RenderTwoColumnRow(label, value string, focused bool, maxLabelW, maxItemW i
 	labelW := lipgloss.Width(label)
 	labelStr := renderLabel(label)
 	pad := maxLabelW - labelW
-	paddingStr := neutralStyle.Render(strutil.Repeat(" ", pad+2)) // align + 2-space gap
+	paddingStr := closeAfter(pad + 2) // align + 2-space gap
 
 	valW := lipgloss.Width(value)
 	remaining := maxItemW - maxLabelW - 2

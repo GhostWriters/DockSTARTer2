@@ -218,6 +218,7 @@ const (
 	IDHeaderFlags      = "header_flags"
 	IDHeaderWebDisplay = "header_web_display"
 	IDHeaderSettings   = "header_settings"
+	IDHeaderTitle      = "header_title"
 	IDHelpline         = "helpline"
 
 	// INS/OVR mode toggle hit region ID

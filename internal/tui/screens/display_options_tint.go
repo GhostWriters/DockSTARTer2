@@ -377,6 +377,7 @@ func (s *DisplayOptionsScreen) buildTintMenus() {
 	list.SetMaximized(true)
 	list.SetShowLockGutter(false)
 	list.SetNoLeftMargin(true)
+	list.SetChangeMarks(true)
 	s.tintMenu = list
 	s.selectCheckedTint()
 

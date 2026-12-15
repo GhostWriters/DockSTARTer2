@@ -25,7 +25,26 @@ const (
 	HeaderFocusTmpl
 	HeaderFocusFlags
 	HeaderFocusWebDisplay
+	HeaderFocusSettings // the System Menu icon
+	HeaderFocusTitle    // the app title, a link to the project site
 )
+
+// headerFocusOrder is the status bar's focus stops, left to right.
+var headerFocusOrder = []HeaderFocus{HeaderFocusSettings, HeaderFocusFlags, HeaderFocusTitle, HeaderFocusApp, HeaderFocusTmpl}
+
+// FirstHeaderFocus is the stop focus lands on entering the status bar.
+func FirstHeaderFocus() HeaderFocus { return headerFocusOrder[0] }
+
+// NextHeaderFocus returns the stop after f (step 1) or before it (step -1),
+// staying put at either end; from no focus, the first stop.
+func NextHeaderFocus(f HeaderFocus, step int) HeaderFocus {
+	for i, o := range headerFocusOrder {
+		if o == f {
+			return headerFocusOrder[min(max(i+step, 0), len(headerFocusOrder)-1)]
+		}
+	}
+	return FirstHeaderFocus()
+}
 
 // WebDisplaySettingsEnabled gates the header's WebDisplay entry (hostname,
 // web sessions only) on top of the existing ConnType == "web" check. Off for
@@ -149,13 +168,11 @@ func (m *HeaderModel) AdvanceSpinner(now time.Time) bool {
 	return true
 }
 
-// brackets returns item's open and close brackets: open and closeCh, or
-// the spinner's frames while item's dialog is up (see spinning).
-func (m HeaderModel) brackets(item HeaderFocus, open, closeCh string) (string, string) {
-	if m.spinning(item) {
-		return console.TitleSpinnerFrames(m.spinnerFrame, GetStyles().LineCharacters)
-	}
-	return open, closeCh
+// spinnerSlots returns the status bar spinner's current frames for the
+// slots either side of an item: TagSpinner, from a reset.
+func (m HeaderModel) spinnerSlots() (left, right string) {
+	l, r := console.TitleSpinnerFrames(m.spinnerFrame, GetStyles().LineCharacters)
+	return "{{[-]}}{{|TagSpinner|}}" + l + "{{[-]}}", "{{[-]}}{{|TagSpinner|}}" + r + "{{[-]}}"
 }
 
 // NewHeaderModel creates a new header model with default values
@@ -266,11 +283,10 @@ func (m *HeaderModel) ViewString() string {
 	tmplW := WidthWithoutZones(tmplVer)
 
 	// Branding (center) ideal position
-	centerX := (m.width - centerW) / 2
-	if centerX < 0 {
-		centerX = 0
-	}
-	m.logo.x, m.logo.y = centerX, 0
+	centerX := centerX(m.width, centerW)
+	// The logo sits past the title's bracket column.
+	titleSlot := lipgloss.Width(bracketGlyphsOpen())
+	m.logo.x, m.logo.y = centerX+titleSlot, 0
 	m.dividerOn, m.lowerBlank = false, nil
 
 	// 1. Single Line Layout: [Left] [Center] [App] [Tmpl]
@@ -324,7 +340,7 @@ func (m *HeaderModel) ViewString() string {
 	}
 
 	// Fallback: Total Stacked Layout
-	m.logo.x, m.logo.y = 0, 1
+	m.logo.x, m.logo.y = titleSlot, 1
 	m.lowerBlank = []int{0, m.width - appW, m.width - tmplW}
 	line1 := left
 	if WidthWithoutZones(line1) < m.width {
@@ -343,6 +359,17 @@ func (m *HeaderModel) ViewString() string {
 		MaintainBackground(line4, styles.HeaderBG)
 }
 
+// centerX returns where the title, w wide, starts on a bar width wide.
+func centerX(width, w int) int {
+	return max((width-w)/2, 0)
+}
+
+// bracketGlyphsOpen returns the active opening menu bracket.
+func bracketGlyphsOpen() string {
+	l, _ := bracketGlyphs(GetActiveContext())
+	return l
+}
+
 // SettingsIconWidth is the settings icon's width in columns, as text or picture.
 const SettingsIconWidth = 3
 
@@ -353,11 +380,20 @@ const settingsAreaWidth = SettingsIconWidth + 2
 // SettingsIconText is the status bar's settings icon as theme-tagged text,
 // on the bar's colors so it matches the app title.
 func SettingsIconText(lineCharacters bool) string {
+	return settingsIconMarkup(lineCharacters, false)
+}
+
+// settingsIconMarkup is SettingsIconText, in its focused style if focused.
+func settingsIconMarkup(lineCharacters, focused bool) string {
 	glyph := settingsWidgetAscii
 	if lineCharacters {
 		glyph = settingsWidget
 	}
-	return "{{|StatusBar|}}{{|IconSettingsInactive|}}[" + glyph + "]{{[-]}}"
+	tag := "{{|IconSettingsInactive|}}"
+	if focused {
+		tag = "{{|IconSettingsFocused|}}"
+	}
+	return "{{|StatusBar|}}" + tag + "[" + glyph + "]{{[-]}}"
 }
 
 // SettingsDividerChars returns the divider after the settings icon and the
@@ -428,22 +464,31 @@ func (m HeaderModel) renderLeftWith(divider bool) string {
 
 	// The flags' spinner takes the spaces either side of them while their
 	// dialog is up: the one after the hostname, and the first of the gap
-	// after the flags, so nothing moves.
+	// after the flags, so nothing moves. With Menu Brackets on, the menu
+	// brackets (TagBrackets, from a reset) take them while the flags have focus.
 	spinL, spinR := " ", ""
 	if m.spinning(HeaderFocusFlags) {
-		l, r := console.TitleSpinnerFrames(m.spinnerFrame, styles.LineCharacters)
-		spinL, spinR = "{{|StatusFlagsBrackets|}}"+l+"{{[-]}}", "{{|StatusFlagsBrackets|}}"+r+"{{[-]}}"
+		spinL, spinR = m.spinnerSlots()
+	} else if ctx := GetActiveContext(); isFlagsFocused && ctx.MenuBrackets {
+		l, r := bracketGlyphs(ctx)
+		spinL, spinR = "{{[-]}}{{|TagBrackets|}}"+l+"{{[-]}}", "{{[-]}}{{|TagBrackets|}}"+r+"{{[-]}}"
 	}
 
 	// 1. Settings icon and the space or divider after it; a picture is drawn
 	// over its blank (see BackdropModel.HeaderIcon)
-	icon := SettingsIconText(styles.LineCharacters)
+	isIconFocused := m.focus == HeaderFocusSettings
+	icon := settingsIconMarkup(styles.LineCharacters, isIconFocused)
 	if m.iconShown() {
 		icon = strutil.Repeat(" ", SettingsIconWidth)
 	}
+	// A column either side holds its spinner while what it opened is up,
+	// else its menu brackets while it has focus.
 	if m.optionsOpen && console.SpinnerEnabled() {
-		l, r := console.TitleSpinnerFrames(m.spinnerFrame, styles.LineCharacters)
-		icon = "{{|StatusFlagsBrackets|}}" + l + "{{[-]}}" + icon + "{{|StatusFlagsBrackets|}}" + r + "{{[-]}}"
+		l, r := m.spinnerSlots()
+		icon = l + icon + r
+	} else if ctx := GetActiveContext(); isIconFocused && ctx.MenuBrackets {
+		l, r := bracketGlyphs(ctx)
+		icon = "{{[-]}}{{|TagBrackets|}}" + l + "{{[-]}}" + icon + "{{[-]}}{{|TagBrackets|}}" + r + "{{[-]}}"
 	} else {
 		icon = " " + icon + " "
 	}
@@ -510,11 +555,23 @@ func (m HeaderModel) renderCenter() string {
 	// The title is always a hyperlink to the project site, regardless of ConnType --
 	// unlike Web Display Settings (moved to the hostname), this has no DS2-internal
 	// action of its own to focus/highlight, so it's just styled+linked text.
-	centerText := "{{|StatusName::::" + projectURL + "|}}" + version.ApplicationName + "{{[-]}}"
+	style := "StatusName"
+	if m.focus == HeaderFocusTitle {
+		style = "StatusBarFocused"
+	}
+	centerText := "{{|" + style + "::::" + projectURL + "|}}" + version.ApplicationName + "{{[-]}}"
 	if m.logo.shown {
 		// The logo's transparent parts show the blank's background: the bar's, not the name's.
 		centerText = "{{|StatusBar::::" + projectURL + "|}}" + strutil.Repeat(" ", m.logo.cols) + "{{[-]}}"
 	}
+	// A column either side holds its menu brackets while it has focus.
+	ctx := GetActiveContext()
+	l, r := bracketGlyphs(ctx)
+	slotL, slotR := "{{[-]}}"+strutil.Repeat(" ", lipgloss.Width(l)), "{{[-]}}"+strutil.Repeat(" ", lipgloss.Width(r))
+	if m.focus == HeaderFocusTitle && ctx.MenuBrackets {
+		slotL, slotR = "{{[-]}}{{|TagBrackets|}}"+l+"{{[-]}}", "{{[-]}}{{|TagBrackets|}}"+r+"{{[-]}}"
+	}
+	centerText = slotL + centerText + slotR
 	return MaintainBackground(RenderThemeText(centerText, styles.HeaderBG), styles.HeaderBG)
 }
 
@@ -536,25 +593,41 @@ func (m HeaderModel) renderVersions() (appText, tmplText string) {
 		markerError = updateErrorAscii
 	}
 
-	// format: [StatusIcon] [Label]:[ [Version] ]
+	// format: [StatusIcon][Open][Label]:[ [Version] ][Close], with Open before
+	// StatusIcon when there is a marker
 	// isApplied — an update was applied externally and a restart is pending.
+	// Open and Close are plain columns outside the block holding its spinner
+	// while its dialog is up, else the menu brackets (TagBrackets, from a
+	// reset) while the block has focus and Menu Brackets is on.
+	ctx := GetActiveContext()
+	menuOpen, menuClose := bracketGlyphs(ctx)
 	renderVersionBlock := func(item HeaderFocus, ver, label string, isAvailable, isError, isApplied, isFocused, isFirst bool) string {
 		var text string
-		// The brackets are a spinner while this item's dialog is up.
-		openB, closeB := m.brackets(item, "[", "]")
+		openB, closeB := "[", "]"
+		outerOpen := "{{[-]}}" + strutil.Repeat(" ", lipgloss.Width(menuOpen))
+		outerClose := "{{[-]}}" + strutil.Repeat(" ", lipgloss.Width(menuClose))
+		if m.spinning(item) {
+			l, r := m.spinnerSlots()
+			outerOpen = l + strutil.Repeat(" ", lipgloss.Width(menuOpen)-1)
+			outerClose = r + strutil.Repeat(" ", lipgloss.Width(menuClose)-1)
+		} else if isFocused && ctx.MenuBrackets {
+			outerOpen = "{{[-]}}{{|TagBrackets|}}" + menuOpen + "{{[-]}}"
+			outerClose = "{{[-]}}{{|TagBrackets|}}" + menuClose + "{{[-]}}"
+		}
 
-		// 1. Status marker
+		// 1. The status marker and the bracket column: the bracket hugs the
+		// marker when there is one, else the label.
 		switch {
 		case isError:
-			text += "{{|StatusUpdateMarker|}}" + markerError + "{{[-]}}{{|StatusBar|}}"
+			text += outerOpen + "{{|StatusUpdateMarker|}}" + markerError + "{{[-]}}{{|StatusBar|}}"
 		case isApplied:
-			text += "{{|StatusUpdateMarker|}}" + markerApplied + "{{[-]}}{{|StatusBar|}}"
+			text += outerOpen + "{{|StatusUpdateMarker|}}" + markerApplied + "{{[-]}}{{|StatusBar|}}"
 		case isAvailable:
-			text += "{{|StatusUpdateMarker|}}" + markerAvailable + "{{[-]}}{{|StatusBar|}}"
+			text += outerOpen + "{{|StatusUpdateMarker|}}" + markerAvailable + "{{[-]}}{{|StatusBar|}}"
 		case isFirst:
-			text += " "
+			text += " " + outerOpen
 		default:
-			text += "{{|StatusVersionSpace|}} {{[-]}}{{|StatusBar|}}"
+			text += "{{|StatusVersionSpace|}} {{[-]}}{{|StatusBar|}}" + outerOpen
 		}
 
 		// 2. Label + open bracket
@@ -587,6 +660,7 @@ func (m HeaderModel) renderVersions() (appText, tmplText string) {
 		} else {
 			text += "{{|StatusVersionBrackets|}}" + closeB + "{{[-]}}{{|StatusBar|}}"
 		}
+		text += outerClose
 
 		return MaintainBackground(RenderThemeText(text, styles.HeaderBG), styles.HeaderBG)
 	}
@@ -628,7 +702,7 @@ func (m *HeaderModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 			PageTitle:  "Status",
 			PageText:   "Opens the Options menu from any screen.",
 			ItemTitle:  "System Menu",
-			ItemText:   "Click to open the Options menu; from a screen it opened, click to go back out. Right-click to go straight to one of its screens; items that can't be used right now are greyed out.",
+			ItemText:   "Click or press Enter to open the Options menu; from a screen it opened, click to go back out. Right-click to go straight to one of its screens; items that can't be used right now are greyed out.",
 		},
 	})
 
@@ -651,6 +725,27 @@ func (m *HeaderModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 		})
 	}
 
+	titleX, titleY := centerX(m.width, centerW), 0
+	if leftW+1 > titleX {
+		titleX, titleY = 0, 1 // the stacked layout
+	}
+	regions = append(regions, HitRegion{
+		ID:     IDHeaderTitle,
+		X:      offsetX + titleX,
+		Y:      offsetY + titleY,
+		Width:  centerW,
+		Height: 1,
+		ZOrder: ZHeader + 1,
+		Label:  version.ApplicationName,
+		Help: &HelpContext{
+			ScreenName: version.ApplicationName,
+			PageTitle:  "Status",
+			PageText:   "Links to the " + version.ApplicationName + " site.",
+			ItemTitle:  version.ApplicationName,
+			ItemText:   "Click or press Enter to open the " + version.ApplicationName + " site.",
+		},
+	})
+
 	regions = append(regions, HitRegion{
 		ID:     IDHeaderFlags,
 		X:      offsetX + iconW + hostnameW + 1,
@@ -668,10 +763,7 @@ func (m *HeaderModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 		},
 	})
 
-	centerX := (m.width - centerW) / 2
-	if centerX < 0 {
-		centerX = 0
-	}
+	centerX := centerX(m.width, centerW)
 
 	rightW := appW + tmplW
 	fitsLine1 := leftW+1 <= centerX && centerX+centerW+1+rightW <= m.width
