@@ -65,13 +65,11 @@ func (m *ContextMenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if msg.ID == "ctxmenu.bg" {
-			if m.subMenu != nil {
-				// Click on parent area while submenu open — close submenu only
-				m.subMenu = nil
-				return m, nil
-			}
-			// Click outside — close everything
-			return m, func() tea.Msg { return CloseDialogMsg{} }
+			// The box outside its items: a line, a header or the border.
+			// With a submenu open, a click here closes just the submenu;
+			// otherwise it does nothing.
+			m.subMenu = nil
+			return m, nil
 		}
 		// Per-item hit: "ctxmenu.item-N", or a split row's arrow:
 		// "ctxmenu.arrow-N". A left- or right-click selects the item, as

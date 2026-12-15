@@ -110,6 +110,31 @@ func TestContextMenuClickOutsideRestoresDialog(t *testing.T) {
 	}
 }
 
+// TestContextMenuClickOutsidePressesNothing checks a left-click outside a
+// context menu only closes it: the button under it isn't pressed.
+func TestContextMenuClickOutsidePressesNothing(t *testing.T) {
+	m, _ := iconModel(t)
+	pumpAll(t, m, ShowGlobalFlagsMsg{})
+	flags, ok := m.dialog.(*FlagsToggleDialog)
+	if !ok {
+		t.Fatalf("dialog %T; want the flags dialog", m.dialog)
+	}
+	cancel := region(t, m, "btn-cancel")
+	icon := region(t, m, displayengine.IDHeaderSettings)
+	click(t, m, icon.X, icon.Y, tea.MouseRight)
+	if _, ok := m.dialog.(*displayengine.ContextMenuModel); !ok {
+		t.Fatalf("dialog %T after right-clicking the icon; want the System Menu", m.dialog)
+	}
+	click(t, m, cancel.X+1, cancel.Y, tea.MouseLeft)
+	if m.dialog != flags {
+		t.Fatalf("dialog %T after clicking Cancel outside the menu; want the menu closed and the flags dialog still open", m.dialog)
+	}
+	click(t, m, cancel.X+1, cancel.Y, tea.MouseLeft)
+	if m.dialog != nil {
+		t.Errorf("dialog %T after clicking Cancel again; want it closed", m.dialog)
+	}
+}
+
 // TestFlagsFromIconSpinsIcon checks Flags picked from the icon's right-click
 // menu spins the icon while its dialog is open, not the status bar flags,
 // and Flags from the Options menu spins neither.
@@ -171,5 +196,22 @@ func TestIconUnderDialog(t *testing.T) {
 	m.dialog, m.dialogStack = box, nil
 	if !m.flagsLocked() {
 		t.Error("flags open over a task's prompt")
+	}
+}
+
+// TestHelpClickOutsideOnlyCloses checks a left- or right-click outside Help,
+// on the status bar's icon say, closes Help and opens nothing.
+func TestHelpClickOutsideOnlyCloses(t *testing.T) {
+	for _, button := range []tea.MouseButton{tea.MouseLeft, tea.MouseRight} {
+		m, _ := iconModel(t)
+		pumpAll(t, m, displayengine.TriggerHelpMsg{})
+		if _, ok := m.dialog.(*HelpDialogModel); !ok {
+			t.Fatalf("dialog %T; want Help", m.dialog)
+		}
+		icon := region(t, m, displayengine.IDHeaderSettings)
+		click(t, m, icon.X, icon.Y, button)
+		if m.dialog != nil {
+			t.Errorf("button %v: dialog %T after clicking the icon; want Help closed and nothing open", button, m.dialog)
+		}
 	}
 }
