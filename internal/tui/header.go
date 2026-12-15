@@ -86,12 +86,12 @@ func headerUpdate(h *displayengine.HeaderModel, msg tea.Msg) (tea.Model, tea.Cmd
 
 // headerHitFocus is the focus stop of each status bar click area.
 var headerHitFocus = map[string]displayengine.HeaderFocus{
-	displayengine.IDHeaderSettings:   displayengine.HeaderFocusSettings,
-	displayengine.IDHeaderFlags:      displayengine.HeaderFocusFlags,
-	displayengine.IDHeaderTitle:      displayengine.HeaderFocusTitle,
-	displayengine.IDAppVersion:       displayengine.HeaderFocusApp,
-	displayengine.IDTmplVersion:      displayengine.HeaderFocusTmpl,
-	displayengine.IDHeaderWebDisplay: displayengine.HeaderFocusWebDisplay,
+	displayengine.IDHeaderSettings: displayengine.HeaderFocusSettings,
+	displayengine.IDHeaderHostname: displayengine.HeaderFocusHostname,
+	displayengine.IDHeaderFlags:    displayengine.HeaderFocusFlags,
+	displayengine.IDHeaderTitle:    displayengine.HeaderFocusTitle,
+	displayengine.IDAppVersion:     displayengine.HeaderFocusApp,
+	displayengine.IDTmplVersion:    displayengine.HeaderFocusTmpl,
 }
 
 // headerHandleHit handles a hit result from the compositor: it focuses
@@ -118,9 +118,6 @@ func headerActivate(h *displayengine.HeaderModel, f displayengine.HeaderFocus) t
 	case displayengine.HeaderFocusFlags:
 		h.StartProcessing(f)
 		return func() tea.Msg { return ShowGlobalFlagsMsg{} }
-	case displayengine.HeaderFocusWebDisplay:
-		h.StartProcessing(f)
-		return func() tea.Msg { return ShowWebDisplaySettingsMsg{} }
 	case displayengine.HeaderFocusApp:
 		h.StartProcessing(f)
 		if update.RestartPending {
