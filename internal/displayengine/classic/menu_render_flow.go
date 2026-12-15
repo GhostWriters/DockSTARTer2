@@ -97,11 +97,6 @@ func (m *MenuModel) renderFlowContent(maxWidth int) string {
 		}
 		return b.String()
 	}
-	// The processing item's spinner takes its changed markers' slots (the
-	// space before its label or value, and the column after it), so it
-	// changes no widths; it shows while the dialog its action opened is up.
-	spinStyle := styles.TagSpinner.Background(dialogBG)
-
 	for i, item := range m.items {
 		if item.IsSeparator {
 			continue
@@ -127,30 +122,20 @@ func (m *MenuModel) renderFlowContent(maxWidth int) string {
 
 		neutralStyle := lipgloss.NewStyle().Background(dialogBG)
 
-		var spinL, spinR string
-		if i == m.processingItemIdx {
-			spinL, spinR = m.titleSpinner.Indicators()
-		}
 		hasValue := !item.IsCheckbox && !item.IsRadioButton && item.Desc != ""
-		// A focused cell's menu brackets go in the gap columns around it.
+		// A focused cell's menu brackets go in the gap columns around it, as
+		// does a spinning cell's spinner.
 		cellOpen, cellClose := boxBracketSlots(isSelected, ctx, neutralStyle)
+		if i == m.processingItemIdx {
+			cellOpen, cellClose = m.spinSlots(ctx, neutralStyle)
+		}
 		// Only a marking grid shows changed markers (see SetChangeMarks).
 		changed := item.Changed && m.marksChanges()
-		// lead is the space before the label or value, the spinner's slot.
-		lead := func() string {
-			if spinL != "" {
-				return spinStyle.Render(spinL)
-			}
-			return neutralStyle.Render(" ")
-		}
 		markL, markR := blank, blank
 		if m.marksChanges() {
 			markL, markR = rowMarkers(item, changed, ctx, neutralStyle)
 		}
 		trail := markR
-		if spinR != "" {
-			trail = spinStyle.Render(spinR)
-		}
 
 		// Checkbox/Radio visual
 		prefix := ""
@@ -158,7 +143,7 @@ func (m *MenuModel) renderFlowContent(maxWidth int) string {
 			// Flow/grid lists always keep their brackets, regardless of focus,
 			// but the color still follows real keyboard focus (isSelected).
 			content, bracket := checkboxStylePair(item.IsRadioButton, item.Checked, isSelected, isDisabled)
-			space := lead()
+			space := neutralStyle.Render(" ")
 			prefix = renderCheckbox(item.IsRadioButton, item.Checked, ctx.LineCharacters, true, "always", content, bracket) + space
 		}
 
@@ -220,8 +205,8 @@ func (m *MenuModel) renderFlowContent(maxWidth int) string {
 		// Neutral space (dialogBG) breaks the selection background color in the gap only.
 		if hasValue {
 			// Neutral space breaks the tag background before the value color
-			// starts; the leading changed marker or spinner takes it.
-			space := lead()
+			// starts.
+			space := neutralStyle.Render(" ")
 			if isSelected {
 				itemContent += space + RenderThemeText(focusedOptionValue.Replace(item.Desc), ctx.OptionValueFocused)
 			} else {
@@ -413,6 +398,9 @@ func (m *MenuModel) renderColumnContent(maxWidth, numCols int) string {
 				// but the color still follows real keyboard focus (isSelected).
 				content, bracket := checkboxStylePair(item.IsRadioButton, item.Checked, isSelected, isDisabled)
 				open, closeCh := boxBracketSlots(isSelected, ctx, neutralStyle)
+				if ii == m.processingItemIdx {
+					open, closeCh = m.spinSlots(ctx, neutralStyle)
+				}
 				prefix = open + renderCheckbox(item.IsRadioButton, item.Checked, ctx.LineCharacters, true, "always", content, bracket) + closeCh + neutralStyle.Render(" ")
 			}
 

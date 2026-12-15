@@ -342,6 +342,7 @@ var (
 	NewHeaderModel                 = classic.NewHeaderModel
 	LogoPicture                    = classic.LogoPicture
 	NewHelplineModel               = classic.NewHelplineModel
+	AdvanceContentSpinners         = classic.AdvanceContentSpinners
 	NewMenuModel                   = classic.NewMenuModel
 	NewNumberSinputSection         = classic.NewNumberSinputSection
 	NewPanelModel                  = classic.NewPanelModel

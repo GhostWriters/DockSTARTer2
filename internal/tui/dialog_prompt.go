@@ -291,3 +291,7 @@ func ShowPromptDialog(title, question string, sensitive bool, value console.Prom
 
 	return finalDialog.result, finalDialog.confirmed
 }
+
+// ClearProcessingState stops the spinner of the item a context menu or help
+// opened from, once they close.
+func (m *promptDialogModel) ClearProcessingState() { m.outer.ClearProcessingState() }

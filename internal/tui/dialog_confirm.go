@@ -167,3 +167,7 @@ func ShowConfirmDialog(title, question string, defaultYes bool) bool {
 
 	return finalDialog.result
 }
+
+// ClearProcessingState stops the spinner of the item a context menu or help
+// opened from, once they close.
+func (m *confirmDialogModel) ClearProcessingState() { m.outer.ClearProcessingState() }

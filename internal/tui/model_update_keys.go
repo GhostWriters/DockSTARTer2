@@ -99,14 +99,19 @@ func (m *AppModel) handleKeyMsg(msg tea.KeyMsg) (tea.Model, tea.Cmd, bool) {
 	// "always works" block that must defer to a focused text input instead
 	// of hijacking the keystroke. F1 has no such conflict and always opens
 	// help.
-	if msg.String() == "f1" {
-		return m, m.showHelpCmd(m.focusedPanelHelpContext(), false), true
-	}
-	if key.Matches(msg, displayengine.Keys.Help) && !m.isTextInputActive() {
-		return m, m.showHelpCmd(m.focusedPanelHelpContext(), false), true
+	if msg.String() == "f1" || key.Matches(msg, displayengine.Keys.Help) && !m.isTextInputActive() {
+		cmd := m.showHelpCmd(m.focusedPanelHelpContext(), false)
+		if cmd != nil {
+			m.spinFocused()
+		}
+		return m, cmd, true
 	}
 	if key.Matches(msg, displayengine.Keys.ContextMenu) {
-		return m, m.showContextMenuCmd(), true
+		cmd := m.showContextMenuCmd()
+		if cmd != nil {
+			m.spinFocused()
+		}
+		return m, cmd, true
 	}
 	if key.Matches(msg, displayengine.Keys.ForceQuit) {
 		if console.IsDaemon {
@@ -732,32 +737,32 @@ func (m *AppModel) showGlobalContextMenu(x, y int, hit *displayengine.HitRegion)
 	build := func() []displayengine.ContextMenuItem { return m.globalContextMenuItems(hit) }
 	menu := displayengine.NewContextMenuModel(x, y, m.width, m.height, build())
 	menu.SetBuilder(build)
-	m.markMenuOrigin(hit, menu)
+	m.spinOrigin(hit)
 	return func() tea.Msg { return displayengine.ShowDialogMsg{Dialog: menu} }
 }
 
-// menuOrigins are the status-bar items whose right-click menu makes them
-// spin, by hit region.
-var menuOrigins = map[string]displayengine.HeaderFocus{
-	displayengine.IDHeaderFlags:      displayengine.HeaderFocusFlags,
-	displayengine.IDAppVersion:       displayengine.HeaderFocusApp,
-	displayengine.IDTmplVersion:      displayengine.HeaderFocusTmpl,
-	displayengine.IDHeaderWebDisplay: displayengine.HeaderFocusWebDisplay,
+// spinOrigin makes the item of region hit, if it can spin, spin while the
+// context menu or help opened from it is up, as a menu bar's title stays
+// lit while its menu is open. Its owner stops it once they close.
+func (m *AppModel) spinOrigin(hit *displayengine.HitRegion) {
+	if hit == nil || hit.Spin == nil {
+		return
+	}
+	hit.Spin()
+	if m.backdrop != nil {
+		m.backdrop.InvalidateBackdropCache()
+	}
 }
 
-// markMenuOrigin makes the status-bar item hit, if any, spin while its
-// right-click menu is up, as a menu bar's title stays lit while its menu is
-// open. An item already spinning for a dialog keeps that.
-func (m *AppModel) markMenuOrigin(hit *displayengine.HitRegion, menu tea.Model) {
-	if hit == nil || m.backdrop == nil {
-		return
-	}
-	if hit.ID == displayengine.IDHeaderSettings {
-		m.iconMenu, m.iconMenuShown = menu, false
-		return
-	}
-	if item, ok := menuOrigins[hit.ID]; ok && !m.backdrop.Header.ProcessingBound() {
-		m.backdrop.Header.StartProcessing(item)
+// spinFocused spins the item holding the keyboard focus, as spinOrigin
+// does for a clicked one, for F1 and the context menu key: the topmost
+// region of the last frame marked Focused.
+func (m *AppModel) spinFocused() {
+	for i := len(m.hitRegions) - 1; i >= 0; i-- {
+		if r := m.hitRegions[i]; r.Focused && r.Spin != nil {
+			m.spinOrigin(&r)
+			return
+		}
 	}
 }
 
@@ -819,7 +824,7 @@ func (m *AppModel) globalContextMenuItems(hit *displayengine.HitRegion) []displa
 	// (clipItems nil for now as global clipboard actions like Paste need a target)
 	var hCtx *displayengine.HelpContext
 	if hit != nil {
-		hCtx = hit.Help
+		hCtx = hit.HelpFor()
 	}
 	return displayengine.AppendContextMenuTail(items, nil, hCtx)
 }

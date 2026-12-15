@@ -751,3 +751,10 @@ func (d *WebDisplayDialog) SetSize(width, height int) {
 	}
 	d.outer.SetSize(width, height)
 }
+
+// ClearProcessingState stops the spinner of the item a context menu or help
+// opened from, once they close.
+func (d *WebDisplayDialog) ClearProcessingState() { d.outer.ClearProcessingState() }
+
+// AdvanceSpinners advances the dialog's spinners. Called by the global tick.
+func (d *WebDisplayDialog) AdvanceSpinners(now time.Time) bool { return d.outer.AdvanceSpinners(now) }

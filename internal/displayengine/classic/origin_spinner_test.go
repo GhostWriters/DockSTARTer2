@@ -23,7 +23,7 @@ func spinnersOn(t *testing.T) {
 }
 
 // TestFlowProcessingSpinner checks a processing flow item shows the
-// spinner in its marker slots without changing any row's width.
+// spinner in its menu bracket slots without changing any row's width.
 func TestFlowProcessingSpinner(t *testing.T) {
 	spinnersOn(t)
 	m := NewMenuModel("opts", "", "", []MenuItem{
@@ -37,8 +37,8 @@ func TestFlowProcessingSpinner(t *testing.T) {
 	m.titleSpinner.Start()
 	after := ansi.Strip(m.renderFlowContent(60))
 	l, r := m.titleSpinner.Indicators()
-	if !strings.Contains(after, "Radio Brackets"+l+"(Always)"+r) {
-		t.Errorf("no spinner around the processing item's value:\n%s", after)
+	if !strings.Contains(after, l+"Radio Brackets (Always)"+r) {
+		t.Errorf("no spinner around the processing item:\n%s", after)
 	}
 	bl, al := strings.Split(before, "\n"), strings.Split(after, "\n")
 	if len(bl) != len(al) {

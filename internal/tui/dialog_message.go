@@ -141,3 +141,7 @@ func (m *messageDialogModel) HelpText() string {
 func (m *messageDialogModel) AdvanceSpinners(now time.Time) bool {
 	return m.outer.AdvanceSpinners(now)
 }
+
+// ClearProcessingState stops the spinner of the item a context menu or help
+// opened from, once they close.
+func (m *messageDialogModel) ClearProcessingState() { m.outer.ClearProcessingState() }

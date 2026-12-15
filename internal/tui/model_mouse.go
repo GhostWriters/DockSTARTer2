@@ -237,6 +237,8 @@ func (m *AppModel) handleMouseMsg(msg tea.MouseMsg) (tea.Model, tea.Cmd, bool) {
 				m.dialog = nil
 				if len(m.dialogStack) > 0 {
 					m.restoreParentDialog()
+				} else {
+					m.stopScreenSpinner()
 				}
 				m.updateComponentFocus()
 				if click.Button == tea.MouseLeft {
@@ -723,6 +725,11 @@ func (m *AppModel) handleMouseMsg(msg tea.MouseMsg) (tea.Model, tea.Cmd, bool) {
 			// A context menu's own rows handle theirs, opening a submenu with no command.
 			if semanticCmd == nil && backdropCmd == nil && !strings.HasPrefix(hitID, "ctxmenu.") {
 				return m, m.showGlobalContextMenu(click.X, click.Y, hit), true
+			}
+			// Its own menu: it spins while that is up. Not before it takes
+			// the click: a spinning menu ignores input.
+			if hit != nil && hit.RightClick {
+				m.spinOrigin(hit)
 			}
 		}
 

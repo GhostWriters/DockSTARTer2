@@ -1,6 +1,8 @@
 package screens
 
 import (
+	"time"
+
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -594,3 +596,15 @@ var _ displayengine.ComfortableMinHeight = (*appearanceLayoutRow)(nil)
 func (r *appearanceLayoutRow) SuppressRightMargin() bool { return r.showCollapsed }
 
 var _ displayengine.RightMarginSuppressor = (*appearanceLayoutRow)(nil)
+
+// ClearProcessingState stops both columns' spinners.
+func (r *appearanceLayoutRow) ClearProcessingState() {
+	r.settings.ClearProcessingState()
+	r.preview.ClearProcessingState()
+}
+
+// AdvanceSpinners advances both columns' spinners. Called by the global tick.
+func (r *appearanceLayoutRow) AdvanceSpinners(now time.Time) bool {
+	a := displayengine.AdvanceContentSpinners(r.settings, now)
+	return r.preview.AdvanceSpinners(now) || a
+}

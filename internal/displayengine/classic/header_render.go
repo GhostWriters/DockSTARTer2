@@ -143,6 +143,10 @@ func (m *HeaderModel) ProcessingPending() bool {
 // BindProcessing ties the processing item to the dialog being shown.
 func (m *HeaderModel) BindProcessing() { m.bound = true }
 
+// Spinning reports whether item is the processing item and what it opened
+// is up, whether or not spinners are drawn.
+func (m *HeaderModel) Spinning(item HeaderFocus) bool { return m.processing == item && m.bound }
+
 // ProcessingBound reports whether the processing item's dialog is up.
 func (m *HeaderModel) ProcessingBound() bool { return m.processing != HeaderFocusNone && m.bound }
 
@@ -485,7 +489,7 @@ func (m HeaderModel) renderLeftWith(divider bool) string {
 	}
 	// A column either side holds its spinner while what it opened is up,
 	// else its menu brackets while it has focus.
-	if m.optionsOpen && console.SpinnerEnabled() {
+	if m.optionsOpen && console.SpinnerEnabled() || m.spinning(HeaderFocusSettings) {
 		l, r := m.spinnerSlots()
 		icon = l + icon + r
 	} else if ctx := GetActiveContext(); isIconFocused && ctx.MenuBrackets {
@@ -567,11 +571,16 @@ func (m HeaderModel) renderCenter() string {
 		// The logo's transparent parts show the blank's background: the bar's, not the name's.
 		centerText = "{{|StatusBar::::" + projectURL + "|}}" + strutil.Repeat(" ", m.logo.cols) + "{{[-]}}"
 	}
-	// A column either side holds its menu brackets while it has focus.
+	// A column either side holds its spinner while what it opened is up,
+	// else its menu brackets while it has focus.
 	ctx := GetActiveContext()
 	l, r := bracketGlyphs(ctx)
 	slotL, slotR := "{{[-]}}"+strutil.Repeat(" ", lipgloss.Width(l)), "{{[-]}}"+strutil.Repeat(" ", lipgloss.Width(r))
-	if m.focus == HeaderFocusTitle && ctx.MenuBrackets {
+	if m.spinning(HeaderFocusTitle) {
+		sl, sr := m.spinnerSlots()
+		slotL = sl + strutil.Repeat(" ", lipgloss.Width(l)-1)
+		slotR = sr + strutil.Repeat(" ", lipgloss.Width(r)-1)
+	} else if m.focus == HeaderFocusTitle && ctx.MenuBrackets {
 		slotL, slotR = "{{[-]}}{{|TagBrackets|}}"+l+"{{[-]}}", "{{[-]}}{{|TagBrackets|}}"+r+"{{[-]}}"
 	}
 	centerText = slotL + centerText + slotR
@@ -672,6 +681,16 @@ func (m HeaderModel) renderVersions() (appText, tmplText string) {
 	tmplText = renderVersionBlock(HeaderFocusTmpl, tmplVer, "T", update.TmplUpdateAvailable, update.TmplUpdateCheckError, false, m.focus == HeaderFocusTmpl, false)
 
 	return appText, tmplText
+}
+
+// headerSpinItems are the status bar items that can spin, by hit region.
+var headerSpinItems = map[string]HeaderFocus{
+	IDHeaderSettings:   HeaderFocusSettings,
+	IDHeaderFlags:      HeaderFocusFlags,
+	IDHeaderTitle:      HeaderFocusTitle,
+	IDAppVersion:       HeaderFocusApp,
+	IDTmplVersion:      HeaderFocusTmpl,
+	IDHeaderWebDisplay: HeaderFocusWebDisplay,
 }
 
 // GetHitRegions returns clickable regions for the header version labels
@@ -817,6 +836,21 @@ func (m *HeaderModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 		}
 	}
 
+	// Items that spin, in their spinner or bracket columns, while what
+	// opened from them is up: a context menu, help, or the dialog an item
+	// opens.
+	for i := range regions {
+		item, ok := headerSpinItems[regions[i].ID]
+		if !ok {
+			continue
+		}
+		regions[i].Spin = func() {
+			if !m.ProcessingBound() {
+				m.StartProcessing(item)
+			}
+		}
+		regions[i].Focused = m.focus == item
+	}
 	return regions
 }
 

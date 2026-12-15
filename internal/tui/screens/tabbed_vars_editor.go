@@ -315,6 +315,11 @@ type TabbedVarsEditorModel struct {
 	loading      bool
 	titleSpinner displayengine.TitleSpinner
 
+	// lineSpinner spins line spinLine of tab spinTab, in its line number's
+	// bracket slots, while the context menu or help opened from it is up.
+	lineSpinner       displayengine.TitleSpinner
+	spinTab, spinLine int
+
 	btnRow *displayengine.ButtonRow
 }
 
@@ -342,6 +347,7 @@ func (m *TabbedVarsEditorModel) ClearProcessingState() {
 	if m.btnRow != nil {
 		m.btnRow.Clear()
 	}
+	m.lineSpinner.Stop()
 }
 
 // AdvanceSpinners advances the loading title spinner and the button-row
@@ -351,6 +357,9 @@ func (m *TabbedVarsEditorModel) ClearProcessingState() {
 func (m *TabbedVarsEditorModel) AdvanceSpinners(now time.Time) bool {
 	changed := m.btnRow != nil && m.btnRow.AdvanceSpinner(now)
 	if m.titleSpinner.AdvanceSpinner(now) {
+		changed = true
+	}
+	if m.lineSpinner.AdvanceSpinner(now) {
 		changed = true
 	}
 	if len(m.tabs) > 0 && m.activeTab < len(m.tabs) {

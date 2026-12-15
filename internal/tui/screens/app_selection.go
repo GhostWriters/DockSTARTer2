@@ -74,6 +74,15 @@ func getAppSelectionLegend() string {
 	return line2 + "\n" + line1
 }
 
+// columnHelp is the action and help of App Select's checkbox columns: the
+// title of a checkbox's menu and help, and the text above the app's own.
+var columnHelp = map[displayengine.CheckboxColumn]struct{ title, text string }{
+	displayengine.ColAdd: {"Add/Remove", "Ticked, the app is added: applying puts its variables in your .env files, " +
+		"enabled or not as its Enable box says. Unticking an added app removes it, and its variables, when you apply."},
+	displayengine.ColEnable: {"Enable/Disable", "Ticked, the app is enabled: compose runs its container. " +
+		"Unticked, it stays added with its settings kept, and compose leaves it out."},
+}
+
 // AppSelectionScreen wraps MenuModel to provide a custom Legend help panel.
 type AppSelectionScreen struct {
 	menu *displayengine.MenuModel
@@ -355,10 +364,20 @@ func NewAppSelectionScreen(conf config.AppConfig, isRoot bool, connType string) 
 		if appenv.IsAppDeprecated(ctx, item.BaseApp) {
 			parts = append(parts, "{{|TitleError|}}⚠ This app is deprecated.{{[-]}}")
 		}
+		if col, ok := columnHelp[s.menu.ActiveColumn()]; ok && item.IsCheckbox {
+			parts = append([]string{col.text}, parts...)
+		}
 		if len(parts) == 0 {
 			return "", ""
 		}
 		return displayengine.GetPlainText(item.Tag), strings.Join(parts, "\n\n")
+	})
+	// A checkbox's menu and help are about its action.
+	menu.SetItemLabelFunc(func(item displayengine.MenuItem) string {
+		if col, ok := columnHelp[s.menu.ActiveColumn()]; ok && item.IsCheckbox {
+			return col.title + " " + displayengine.GetPlainText(item.Tag)
+		}
+		return ""
 	})
 	menu.SetItemDocFunc(func(item displayengine.MenuItem) (docMarkdown, docAppName string) {
 		if item.BaseApp == "" || item.IsSeparator {

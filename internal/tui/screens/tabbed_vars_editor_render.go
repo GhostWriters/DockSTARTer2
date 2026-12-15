@@ -255,6 +255,9 @@ func (m *TabbedVarsEditorModel) renderPane(idx int, focused bool) string {
 	} else {
 		editor.Blur()
 	}
+	if l, r := m.lineSpinner.Indicators(); idx == m.spinTab && l != "" {
+		editor.SetLineSpinner(m.spinLine, l, r)
+	}
 	editorView := editor.View()
 	ctx := displayengine.GetActiveContext()
 	slot, _ := m.paneSlotFor(idx) // renderPane is only ever called with a rendered idx (active tab in Maximized, or one of openTabIndices() when tiled), so this always resolves when it matters below.

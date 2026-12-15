@@ -49,6 +49,26 @@ type HitRegion struct {
 	// anywhere else opens the global context menu and never reaches the
 	// region's owner.
 	RightClick bool
+	// Spin, when set, makes the region's item spin while the context menu
+	// or help opened from it is up; its owner stops it when they close.
+	Spin func()
+	// Focused marks the region of the item holding the keyboard focus, the
+	// one F1 or the context menu key opens help or a menu for.
+	Focused bool
+	// HelpFunc, when set, gives the help for what the region shows, as F1
+	// gives it with that focused, without moving the focus; it's called
+	// only when help is wanted. It wins over Help.
+	HelpFunc func() *HelpContext
+}
+
+// HelpFor returns r's help: HelpFunc's, else Help.
+func (r *HitRegion) HelpFor() *HelpContext {
+	if r.HelpFunc != nil {
+		if h := r.HelpFunc(); h != nil {
+			return h
+		}
+	}
+	return r.Help
 }
 
 // HitRegionProvider is implemented by components that have clickable areas
