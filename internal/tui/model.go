@@ -267,10 +267,15 @@ type AppModel struct {
 	graphicsSupported bool
 
 	// kittyImages reports whether this session's terminal answered the
-	// Init()-time Kitty graphics probe (graphics.KittyProbe), so it can show
-	// the help dialog's images as Kitty placeholders. "web" sessions skip the
+	// Init()-time Kitty graphics probe (graphics.KittyProbe) and can place
+	// images by Unicode placeholders (see noPlaceholders), so it can show the
+	// help dialog's images as Kitty placeholders. "web" sessions skip the
 	// probe and always count (sip's terminal draws them).
 	kittyImages bool
+	// noPlaceholders is set when the terminal's XTVERSION reply matches a
+	// terminals.toml entry with kitty_placeholders = false: it answers the
+	// probe but draws images at the cursor, so kittyImages stays off.
+	noPlaceholders bool
 
 	// keys follows which keys are down, when this session's terminal reports key
 	// event types (View asks for them), so held keys can be told from presses;
@@ -518,7 +523,7 @@ func (m *AppModel) Init() tea.Cmd {
 	if m.connType == "local" || m.connType == "ssh" {
 		// "web" is already trusted (see graphicsSupported's doc comment);
 		// querying it too would be harmless but pointless.
-		cmds = append(cmds, tea.Raw(ansi.RequestPrimaryDeviceAttributes), tea.Raw(graphics.KittyProbe))
+		cmds = append(cmds, tea.Raw(ansi.RequestPrimaryDeviceAttributes), tea.Raw(graphics.KittyProbe), tea.RequestTerminalVersion)
 	}
 	RegisterConnTypeTints(m.ctx, m.connType, m.config.Appearance.ForConnType(m.connType).AnsiColors)
 	RegisterConnTypeTheme(m.ctx, m.connType, m.config)
