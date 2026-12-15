@@ -49,6 +49,11 @@ func (m *ContextMenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			subMsg.ID = strings.TrimPrefix(msg.ID, "ctxmenu.sub.")
 			return m, m.routeToSub(subMsg)
 		}
+		if msg.ID == ctxCloseHitID {
+			// The close icon does what Esc does here.
+			m.isClosed = true
+			return m, func() tea.Msg { return CloseDialogMsg{} }
+		}
 		// Middle click selects the focused item (cursor), not the item under the mouse.
 		if msg.Button == tea.MouseMiddle {
 			if m.subMenu != nil {
