@@ -673,3 +673,7 @@ func (m *ProgramBoxModel) satisfySubDialogChan(result any) {
 		}
 	}
 }
+
+// ClearProcessingState stops the spinner of the item a context menu or help
+// opened from, once they close.
+func (m *ProgramBoxModel) ClearProcessingState() { m.outer.ClearProcessingState() }

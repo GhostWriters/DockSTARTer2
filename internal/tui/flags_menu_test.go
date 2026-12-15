@@ -4,7 +4,6 @@ import (
 	"context"
 	"strings"
 	"testing"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -160,16 +159,14 @@ func TestSystemMenuFlagsRightClick(t *testing.T) {
 func TestStatusBarMenusSpin(t *testing.T) {
 	m, _ := iconModel(t)
 	h := m.backdrop.Header
-	// One tick; it schedules the next itself, so its command isn't run.
-	tick := func() { m.Update(globalTickMsg{time: time.Now()}) }
 
 	icon := region(t, m, displayengine.IDHeaderSettings)
 	click(t, m, icon.X, icon.Y, tea.MouseRight)
-	if !h.OptionsOpen() {
+	if !h.Spinning(displayengine.HeaderFocusSettings) {
 		t.Error("the icon doesn't spin with the System Menu up")
 	}
 	pumpAll(t, m, displayengine.CloseDialogMsg{})
-	if h.OptionsOpen() || m.iconMenu != nil {
+	if h.Spinning(displayengine.HeaderFocusSettings) {
 		t.Error("the icon still spins after the System Menu closed")
 	}
 
@@ -179,7 +176,6 @@ func TestStatusBarMenusSpin(t *testing.T) {
 		t.Error("the flags don't spin with their menu up")
 	}
 	pumpAll(t, m, displayengine.CloseDialogMsg{})
-	tick()
 	if h.ProcessingBound() {
 		t.Error("the flags still spin after their menu closed")
 	}
@@ -187,7 +183,6 @@ func TestStatusBarMenusSpin(t *testing.T) {
 	click(t, m, flags.X, flags.Y, tea.MouseRight)
 	pumpAll(t, m, displayengine.CloseDialogMsg{})
 	pumpAll(t, m, flagsFromMenuMsg{})
-	tick()
 	if _, ok := m.dialog.(*FlagsToggleDialog); !ok || !h.ProcessingBound() {
 		t.Errorf("dialog %T, flags spinning %v; want the flags dialog, the flags spinning", m.dialog, h.ProcessingBound())
 	}

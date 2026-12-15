@@ -569,6 +569,10 @@ func (m *TabbedVarsEditorModel) showContextMenuForClick(x, y int) tea.Cmd {
 	// Final tail (Clipboard submenu + Help)
 	items = displayengine.AppendContextMenuTail(items, clipItems, capturedCtx)
 
+	// The line spins while its menu, or help from it, is up.
+	m.spinTab, m.spinLine = m.activeTab, clickedRow
+	m.lineSpinner.Start()
+
 	return func() tea.Msg {
 		return displayengine.ShowDialogMsg{Dialog: displayengine.NewContextMenuModel(x, y, m.width, m.height, items)}
 	}

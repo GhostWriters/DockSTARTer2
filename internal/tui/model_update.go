@@ -49,10 +49,10 @@ func (m *AppModel) pageName() string {
 
 // syncOptionsSpinner spins the status bar icon while the Options menu it
 // opened, or a screen reached from it, is showing, or the flags dialog it
-// opened, or its right-click menu, the System Menu, is open, and forgets
-// each once it has closed.
+// opened is open, and forgets each once it has closed. Its right-click
+// menu and help spin it as any item's do (spinOrigin).
 func (m *AppModel) syncOptionsSpinner() {
-	if m.iconOptions == nil && m.iconFlags == nil && m.iconMenu == nil || m.backdrop == nil || m.backdrop.Header == nil {
+	if m.iconOptions == nil && m.iconFlags == nil || m.backdrop == nil || m.backdrop.Header == nil {
 		return
 	}
 	open := false
@@ -70,15 +70,6 @@ func (m *AppModel) syncOptionsSpinner() {
 			m.iconFlagsShown = true
 		} else if m.iconFlagsShown {
 			m.iconFlags, m.iconFlagsShown = nil, false
-		}
-		open = open || up
-	}
-	if m.iconMenu != nil {
-		up := m.dialog == m.iconMenu
-		if up {
-			m.iconMenuShown = true
-		} else if m.iconMenuShown {
-			m.iconMenu, m.iconMenuShown = nil, false
 		}
 		open = open || up
 	}
@@ -274,15 +265,6 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// updated when Bubble Tea flushes the frame to the terminal.
 		advanced := m.panel.AdvanceSpinners(msg.time)
 		if sa, ok := m.dialog.(SpinnerAdvancer); ok && sa.AdvanceSpinners(msg.time) {
-			advanced = true
-		}
-		// A header item spins while the dialog it opened is up (see
-		// bindHeaderOrigin): stop once dialogs close back past it.
-		// The backdrop caches the header's drawing, so a change here
-		// invalidates it.
-		if m.backdrop.Header.ProcessingBound() && m.dialogDepth() <= m.headerOriginDepth {
-			m.backdrop.Header.StopProcessing()
-			m.backdrop.InvalidateBackdropCache()
 			advanced = true
 		}
 		if m.backdrop.Header.ExpirePending(msg.time) || m.backdrop.Header.AdvanceSpinner(msg.time) {
@@ -1325,6 +1307,7 @@ func (m *AppModel) restoreParentDialog() {
 			cp.ClearProcessingState()
 		}
 	}
+	m.stopClosedHeaderSpin()
 }
 
 // setPanelFocus updates panelFocused and tells the active screen to
@@ -1517,7 +1500,7 @@ func (m *AppModel) dialogDepth() int {
 // bindHeaderOrigin ties a header item that just started processing (a
 // click, Enter or middle-click on flags or a version) to the dialog about
 // to open, remembering the depth beneath it: it spins until dialogs close
-// back to that depth (see the global tick).
+// back to that depth (see stopClosedHeaderSpin).
 func (m *AppModel) bindHeaderOrigin() {
 	if m.backdrop != nil && m.backdrop.Header.ProcessingPending() {
 		m.backdrop.Header.BindProcessing()
@@ -1526,12 +1509,25 @@ func (m *AppModel) bindHeaderOrigin() {
 	}
 }
 
+// stopClosedHeaderSpin stops the header item spinning while the dialog it
+// opened is up (see bindHeaderOrigin) once dialogs close back past it, as
+// restoreParentDialog and stopScreenSpinner stop what they return to. The
+// backdrop caches the header's drawing, so a change invalidates it.
+func (m *AppModel) stopClosedHeaderSpin() {
+	if m.backdrop == nil || !m.backdrop.Header.ProcessingBound() || m.dialogDepth() > m.headerOriginDepth {
+		return
+	}
+	m.backdrop.Header.StopProcessing()
+	m.backdrop.InvalidateBackdropCache()
+}
+
 // stopScreenSpinner stops the active screen's button spinner, run when a
 // dialog it opened (directly or through others) closes back to it.
 func (m *AppModel) stopScreenSpinner() {
 	if cp, ok := m.activeScreen.(interface{ ClearProcessingState() }); ok {
 		cp.ClearProcessingState()
 	}
+	m.stopClosedHeaderSpin()
 }
 
 // exitOrWarn returns ConfirmExitAction normally, but blocks exit with a warning

@@ -74,10 +74,24 @@ func getAppSelectionLegend() string {
 	return line2 + "\n" + line1
 }
 
+// columnHelp is the action and help of App Select's checkbox columns: the
+// title of a checkbox's menu and help, and the text above the app's own.
+var columnHelp = map[displayengine.CheckboxColumn]struct{ title, text string }{
+	displayengine.ColAdd: {"Add/Remove", "Ticked, the app is added: applying puts its variables in your .env files, " +
+		"enabled or not as its Enable box says. Unticking an added app removes it, and its variables, when you apply."},
+	displayengine.ColEnable: {"Enable/Disable", "Ticked, the app is enabled: compose runs its container. " +
+		"Unticked, it stays added with its settings kept, and compose leaves it out."},
+}
+
 // AppSelectionScreen wraps MenuModel to provide a custom Legend help panel.
 type AppSelectionScreen struct {
 	menu *displayengine.MenuModel
 	conf config.AppConfig
+
+	// menuCol is the column a right-clicked row's menu is about, while
+	// menuColSet; else its menu and help are about the active column.
+	menuCol    displayengine.CheckboxColumn
+	menuColSet bool
 
 	// ready gates rendering — false until the 250ms reveal delay fires or load completes.
 	ready bool
@@ -355,11 +369,15 @@ func NewAppSelectionScreen(conf config.AppConfig, isRoot bool, connType string) 
 		if appenv.IsAppDeprecated(ctx, item.BaseApp) {
 			parts = append(parts, "{{|TitleError|}}⚠ This app is deprecated.{{[-]}}")
 		}
+		if col, ok := columnHelp[s.helpColumn()]; ok && item.IsCheckbox {
+			parts = append([]string{col.text}, parts...)
+		}
 		if len(parts) == 0 {
 			return "", ""
 		}
 		return displayengine.GetPlainText(item.Tag), strings.Join(parts, "\n\n")
 	})
+	menu.SetItemLabelFunc(s.menuLabel)
 	menu.SetItemDocFunc(func(item displayengine.MenuItem) (docMarkdown, docAppName string) {
 		if item.BaseApp == "" || item.IsSeparator {
 			return "", ""
@@ -477,7 +495,31 @@ func (s *AppSelectionScreen) hasChanges() bool {
 	return false
 }
 
+// menuLabel names what row item's menu and help are about: a checkbox's
+// action, or "" for the row itself.
+func (s *AppSelectionScreen) menuLabel(item displayengine.MenuItem) string {
+	if col, ok := columnHelp[s.helpColumn()]; ok && item.IsCheckbox {
+		return col.title + " " + displayengine.GetPlainText(item.Tag)
+	}
+	return ""
+}
+
+// helpColumn is the column a row's menu and help are about: the
+// right-clicked one while its menu is built, else the active one.
+func (s *AppSelectionScreen) helpColumn() displayengine.CheckboxColumn {
+	if s.menuColSet {
+		return s.menuCol
+	}
+	return s.menu.ActiveColumn()
+}
+
+// toggleItem toggles row idx in the active column.
 func (s *AppSelectionScreen) toggleItem(idx int) tea.Cmd {
+	return s.toggleItemIn(idx, s.menu.ActiveColumn())
+}
+
+// toggleItemIn toggles row idx in column col.
+func (s *AppSelectionScreen) toggleItemIn(idx int, col displayengine.CheckboxColumn) tea.Cmd {
 	items := s.menu.GetItems()
 	if idx < 0 || idx >= len(items) {
 		return nil
@@ -493,8 +535,6 @@ func (s *AppSelectionScreen) toggleItem(idx int) tea.Cmd {
 	if item.IsSeparator || item.IsEditing {
 		return nil
 	}
-
-	col := s.menu.ActiveColumn()
 
 	if col == displayengine.ColName {
 		return tui.OpenAppLink(context.Background(), item.Metadata["docsURL"], "Docs Page")
@@ -734,16 +774,19 @@ func (s *AppSelectionScreen) updateInterceptor(msg tea.Msg, m *displayengine.Men
 			}
 			item := items[idx]
 
-			// Case: Right click always focuses the item, column, and shows context menu
+			// A right-click opens the row's menu, about the clicked column,
+			// and leaves the focus where it is.
 			if hitMsg.Button == tea.MouseRight {
-				m.Select(idx)
+				s.menuCol, s.menuColSet = displayengine.ColName, true
 				switch suffix {
 				case "add":
-					m.SetActiveColumn(displayengine.ColAdd)
+					s.menuCol = displayengine.ColAdd
 				case "enable":
-					m.SetActiveColumn(displayengine.ColEnable)
+					s.menuCol = displayengine.ColEnable
 				}
-				return m.ShowContextMenu(idx, hitMsg.X, hitMsg.Y), true
+				cmd := m.ShowContextMenu(idx, hitMsg.X, hitMsg.Y)
+				s.menuColSet = false
+				return cmd, true
 			}
 
 			// Case: Left click moves selection and handles region focus
@@ -1180,8 +1223,7 @@ func (s *AppSelectionScreen) contextMenuHandler(idx int) []displayengine.Context
 			Label: label,
 			Help:  "Toggle selection state (Space).",
 			Action: func() tea.Msg {
-				s.menu.SetActiveColumn(displayengine.ColAdd)
-				s.toggleItem(idx)
+				s.toggleItemIn(idx, displayengine.ColAdd)
 				return displayengine.CloseDialogMsg{}
 			},
 		})
@@ -1197,8 +1239,7 @@ func (s *AppSelectionScreen) contextMenuHandler(idx int) []displayengine.Context
 			Label: label,
 			Help:  "Toggle enabled state (alt+→ on checkbox area).",
 			Action: func() tea.Msg {
-				s.menu.SetActiveColumn(displayengine.ColEnable)
-				s.toggleItem(idx)
+				s.toggleItemIn(idx, displayengine.ColEnable)
 				return displayengine.CloseDialogMsg{}
 			},
 		})

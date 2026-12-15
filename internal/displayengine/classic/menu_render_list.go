@@ -61,6 +61,21 @@ func boxBracketSlots(show bool, ctx StyleContext, style lipgloss.Style) (open, c
 	return RenderThemeText("{{[-]}}{{|TagBrackets|}}"+o+"{{[-]}}", style), RenderThemeText("{{[-]}}{{|TagBrackets|}}"+c+"{{[-]}}", style)
 }
 
+// spinSlots returns the spinner's frame for a pair of menu bracket slots,
+// each padded to its bracket's width; blanks with spinners off.
+func (m *MenuModel) spinSlots(ctx StyleContext, style lipgloss.Style) (open, closeCh string) {
+	o, c := bracketGlyphs(ctx)
+	l, r := m.titleSpinner.Indicators()
+	if l == "" {
+		return boxBracketSlots(false, ctx, style)
+	}
+	spin := GetStyles().TagSpinner
+	pad := func(s, glyph string) string {
+		return spin.Render(s) + style.Render(strutil.Repeat(" ", max(0, lipgloss.Width(glyph)-lipgloss.Width(s))))
+	}
+	return pad(l, o), pad(r, c)
+}
+
 // renderVariableHeightList renders items vertically with dynamic heights for word wrapping
 func (m *MenuModel) renderVariableHeightList() string {
 	ctx := GetActiveContext()
@@ -331,6 +346,12 @@ func (m *MenuModel) renderVariableHeightList() string {
 		if isAppSelect && (item.IsCheckbox || item.IsGroupHeader) {
 			addOpen, addClose = boxBracketSlots(isSelected && m.activeColumn == ColAdd, ctx, neutralStyle)
 			enableOpen, enableClose = boxBracketSlots(isSelected && m.activeColumn == ColEnable, ctx, neutralStyle)
+			// A spinning checkbox spins in its bracket slots.
+			if i == m.processingItemIdx && m.processingColumn == ColAdd {
+				addOpen, addClose = m.spinSlots(ctx, neutralStyle)
+			} else if i == m.processingItemIdx && m.processingColumn == ColEnable {
+				enableOpen, enableClose = m.spinSlots(ctx, neutralStyle)
+			}
 			cbXStyle := neutralStyle
 			if isSelected && m.activeColumn == ColExpand {
 				cbXStyle = checkboxStyleSel
@@ -474,9 +495,21 @@ func (m *MenuModel) renderVariableHeightList() string {
 		// dropdown value) for the trailing one; a focused row is bracketed
 		// whole, outside those columns.
 		marks := m.marksChanges() && !isAppSelect
-		rowBracketed := marks && ctx.MenuBrackets && isSelected && !isProcessingItem && !item.IsGroupHeader
-		menuBracketsShown := ctx.MenuBrackets && isSelected && !isProcessingItem && !isAppSelect && !marks &&
+		// A spinning row spins in its menu bracket slots; a group header,
+		// which has none, around its label.
+		spinRow := isProcessingItem && !isAppSelect && !item.IsGroupHeader
+		spinHeader := isProcessingItem && !isAppSelect && item.IsGroupHeader
+		bracketed := (ctx.MenuBrackets && isSelected && !isProcessingItem) || spinRow
+		rowBracketed := marks && bracketed && !item.IsGroupHeader
+		menuBracketsShown := bracketed && !isAppSelect && !marks &&
 			!item.IsCheckbox && !item.IsRadioButton && !item.IsGroupHeader
+		// slots returns the row's menu brackets, or the spinner in them.
+		slots := func(show bool) (string, string) {
+			if spinRow {
+				return m.spinSlots(ctx, neutralStyle)
+			}
+			return boxBracketSlots(show, ctx, neutralStyle)
+		}
 		// A row whose description is a dropdown value keeps a column after
 		// the value for its close bracket.
 		isDropdown := strings.HasPrefix(item.Desc, dropdownValuePrefix)
@@ -508,7 +541,7 @@ func (m *MenuModel) renderVariableHeightList() string {
 			} else {
 				tagStr = RenderThemeText(item.Tag, tStyle)
 			}
-			if isProcessingItem {
+			if spinHeader {
 				spinL, spinR := m.titleSpinner.Indicators()
 				if spinL != "" {
 					spinStyle := GetStyles().TagSpinner
@@ -526,9 +559,7 @@ func (m *MenuModel) renderVariableHeightList() string {
 				// fullwidth Unicode variant is 2 cells, see spinTagExtra
 				// below). Reset ({{[-]}}) before the tag so bold/dim from
 				// adjacent text doesn't leak through a raw Style.Render() call.
-				open, closeCh := bracketGlyphs(ctx)
-				openB := RenderThemeText("{{[-]}}{{|TagBrackets|}}"+open+"{{[-]}}", neutralStyle)
-				closeB := RenderThemeText("{{[-]}}{{|TagBrackets|}}"+closeCh+"{{[-]}}", neutralStyle)
+				openB, closeB := slots(true)
 				// A dropdown row is bracketed whole: its close bracket follows
 				// the value (see lines below).
 				tagStr = openB + tagStr
@@ -606,11 +637,11 @@ func (m *MenuModel) renderVariableHeightList() string {
 			lines[k] = strings.TrimRight(l, " ")
 		}
 		if dropdownRow {
-			_, closeCh := bracketGlyphs(ctx)
-			lines[len(lines)-1] += RenderThemeText("{{[-]}}{{|TagBrackets|}}"+closeCh+"{{[-]}}", neutralStyle)
+			_, closeB := slots(true)
+			lines[len(lines)-1] += closeB
 		}
 		// rowOpen and rowClose are a marking list's row brackets.
-		rowOpen, rowClose := boxBracketSlots(rowBracketed, ctx, neutralStyle)
+		rowOpen, rowClose := slots(rowBracketed)
 		markL, markR := rowMarkers(item, item.Changed, ctx, neutralStyle)
 		if marks && isDropdown {
 			lines[len(lines)-1] += markR + rowClose
@@ -633,10 +664,16 @@ func (m *MenuModel) renderVariableHeightList() string {
 		// appended right after it (accounted for via spinTagExtra-style gap
 		// shrink below, since it does add a character).
 		nameFocused := isAppSelect && isSelected && m.activeColumn == ColName
+		nameSpins := isAppSelect && isProcessingItem && m.processingColumn == ColName
 		nameSep := neutralStyle.Render(" ")
 		nameClose := ""
 		nameCloseWidth := 0
-		if nameFocused {
+		if nameSpins {
+			// The spinner takes the name's bracket slots.
+			nameSep, nameClose = m.spinSlots(ctx, neutralStyle)
+			open, closeCh := bracketGlyphs(ctx)
+			nameCloseWidth = (lipgloss.Width(open) - m.itemPaddingWidth) + lipgloss.Width(closeCh)
+		} else if nameFocused {
 			// Reset ({{[-]}}) before applying the tag -- a raw Style.Render()
 			// call doesn't emit a leading full reset, so bold/dim attributes
 			// from the adjacent tag text can otherwise leak through.
@@ -655,8 +692,8 @@ func (m *MenuModel) renderVariableHeightList() string {
 		// bracket takes the separator before its box (see sep below), the
 		// closing one the gap column after the label. App Select brackets the
 		// focused box alone (see addOpen).
-		boxShown := (item.IsCheckbox || item.IsRadioButton) && isSelected && !isProcessingItem && !marks && !isAppSelect
-		boxOpen, boxClose := boxBracketSlots(boxShown, ctx, neutralStyle)
+		boxShown := (item.IsCheckbox || item.IsRadioButton) && ((isSelected && !isProcessingItem) || spinRow) && !marks && !isAppSelect
+		boxOpen, boxClose := slots(boxShown)
 		// leadMark is a marking list's leading marker column.
 		leadMark := ""
 		if marks {
@@ -690,7 +727,7 @@ func (m *MenuModel) renderVariableHeightList() string {
 		// Padding spaces are AFTER the tag to reach the description column.
 		// Alignment column for descriptions: menuGutterWidth(2) + menuPrefixWidth + maxTagLen + minGap(3)
 		spinTagExtra := 0
-		if isProcessingItem {
+		if spinHeader {
 			// We replace the 1-char sep with spinL, and add spinR after the tag.
 			// Net extra chars = +2 spinners - 1 sep = +1; shrink gap by 1 to keep desc aligned.
 			spinTagExtra = 1
@@ -706,7 +743,7 @@ func (m *MenuModel) renderVariableHeightList() string {
 				spinTagExtra += lipgloss.Width(closeCh)
 			}
 		}
-		if nameFocused {
+		if nameFocused || nameSpins {
 			spinTagExtra += nameCloseWidth
 		}
 		gapWidth := (maxTagLen - lipgloss.Width(GetPlainText(item.Tag))) + (menuPrefixWidth - prefixWidth) + minGap - spinTagExtra
@@ -737,7 +774,7 @@ func (m *MenuModel) renderVariableHeightList() string {
 		gutterSpaces := neutralStyle.Render(strutil.Repeat(" ", m.StatusGutterWidth()))
 
 		sep := paddingStr
-		if isAppSelect || isProcessingItem || menuBracketsShown {
+		if isAppSelect || spinHeader || menuBracketsShown {
 			sep = ""
 		} else if boxShown && m.itemPaddingWidth > 0 {
 			sep = neutralStyle.Render(strutil.Repeat(" ", m.itemPaddingWidth-1)) + boxOpen

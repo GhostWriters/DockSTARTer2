@@ -1841,3 +1841,9 @@ func sameColor(a, b color.Color) bool {
 	br, bg, bb, ba := b.RGBA()
 	return ar == br && ag == bg && ab == bb && aa == ba
 }
+
+// SetLineSpinner shows the spinner frame left/right in line's bracket slots
+// in place of its brackets; "" for left shows none.
+func (m *Model) SetLineSpinner(line int, left, right string) {
+	m.spinLine, m.spinLeft, m.spinRight = line, left, right
+}

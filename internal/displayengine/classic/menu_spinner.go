@@ -9,7 +9,7 @@ import (
 // ClearProcessingState resets any in-flight spinner indicators.
 // Called when the menu is restored as the active screen after navigation.
 func (m *MenuModel) ClearProcessingState() {
-	m.processingItemIdx = -1
+	m.processingItemIdx, m.processingColumn = -1, ColName
 	if m.loadingText == "" {
 		m.titleSpinner.Stop()
 	}
@@ -83,7 +83,7 @@ func (m *MenuModel) AdvanceSpinners(now time.Time) bool {
 		changed = true
 	}
 	for _, sec := range m.contentSections {
-		if advanceContentSpinners(sec, now) {
+		if AdvanceContentSpinners(sec, now) {
 			changed = true
 		}
 	}
@@ -93,19 +93,19 @@ func (m *MenuModel) AdvanceSpinners(now time.Time) bool {
 	return changed
 }
 
-// advanceContentSpinners advances c's spinners, looking through wrappers
+// AdvanceContentSpinners advances c's spinners, looking through wrappers
 // and containers for the menus inside. A spinner advances at most once per
 // interval, so one reached twice in a tick still moves one frame.
-func advanceContentSpinners(c Content, now time.Time) bool {
+func AdvanceContentSpinners(c Content, now time.Time) bool {
 	switch v := c.(type) {
 	case interface{ AdvanceSpinners(time.Time) bool }:
 		return v.AdvanceSpinners(now)
 	case ContentWrapper:
-		return advanceContentSpinners(v.Unwrap(), now)
+		return AdvanceContentSpinners(v.Unwrap(), now)
 	case interface{ Items() []Content }:
 		changed := false
 		for _, item := range v.Items() {
-			if advanceContentSpinners(item, now) {
+			if AdvanceContentSpinners(item, now) {
 				changed = true
 			}
 		}

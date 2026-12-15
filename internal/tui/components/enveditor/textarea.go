@@ -337,6 +337,11 @@ type Model struct {
 	LineNumberBracketOpen  string
 	LineNumberBracketClose string
 
+	// spinLine is the line whose number spins, in its bracket slots, while
+	// what opened from it is up; spinLeft/spinRight are the frame to show.
+	spinLine            int
+	spinLeft, spinRight string
+
 	// EndOfBufferCharacter is displayed at the end of the input.
 	EndOfBufferCharacter rune
 
@@ -2239,7 +2244,11 @@ func (m Model) lineNumberView(n int, isCursorLine bool, dataLine int) (str strin
 	// otherwise bracket the blank slot on those rows too.
 	openChar := " "
 	closeChar := " "
-	if isCursorLine && m.LineNumberBrackets && n > 0 {
+	if n > 0 && dataLine == m.spinLine && m.spinLeft != "" {
+		bracketStyle := m.activeStyle().computedLineNumberBrackets()
+		openChar = bracketStyle.Render(m.spinLeft)
+		closeChar = bracketStyle.Render(m.spinRight)
+	} else if isCursorLine && m.LineNumberBrackets && n > 0 {
 		bracketStyle := m.activeStyle().computedLineNumberBrackets()
 		openChar = bracketStyle.Render(m.LineNumberBracketOpen)
 		closeChar = bracketStyle.Render(m.LineNumberBracketClose)

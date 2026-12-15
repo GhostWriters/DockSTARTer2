@@ -291,6 +291,13 @@ func (m *MenuModel) updateSections(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 		// list panel is "{sectionID}.list-panel" — all contain the section ID.
 		for i, sec := range m.contentSections {
 			if sec.MatchesID(msg.ID) {
+				// A right-click opens a menu and leaves the focus where it
+				// is, but on a text input, whose menu edits it.
+				if msg.Button == tea.MouseRight && !isTextInput(hitLeaf(sec, msg.ID)) {
+					cmd := m.updateSection(i, msg)
+					m.InvalidateCache()
+					return m, cmd, true
+				}
 				// For a ContentRow, resolve which child the click landed on
 				// (updating its internal sub-focus) before calling
 				// updateSectionFocus, so SetSubFocused propagates to the
@@ -916,6 +923,27 @@ func focusedLeaf(c Content) Content {
 			return c
 		}
 		c = items[i]
+	}
+}
+
+// hitLeaf returns the innermost content of c that id belongs to.
+func hitLeaf(c Content, id string) Content {
+	for {
+		sf, ok := c.(SubFocusable)
+		if !ok {
+			return c
+		}
+		next := c
+		for _, item := range sf.Items() {
+			if item != c && item.MatchesID(id) {
+				next = item
+				break
+			}
+		}
+		if next == c {
+			return c
+		}
+		c = next
 	}
 }
 

@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"time"
+
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -440,3 +442,6 @@ func (d *FlagsToggleDialog) IsDragging() bool {
 func (d *FlagsToggleDialog) HelpText() string {
 	return d.outer.HelpText()
 }
+
+// AdvanceSpinners advances the dialog's spinners. Called by the global tick.
+func (d *FlagsToggleDialog) AdvanceSpinners(now time.Time) bool { return d.outer.AdvanceSpinners(now) }

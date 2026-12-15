@@ -438,6 +438,11 @@ type MenuModel struct {
 	// Return ("", "") to keep the default item.Help text.
 	itemHelpFunc func(item MenuItem) (itemTitle, itemText string)
 
+	// itemLabelFunc, if set, names what a row's context menu and help are
+	// about as things stand, e.g. the focused checkbox's action; "" keeps
+	// the tag.
+	itemLabelFunc func(item MenuItem) string
+
 	// Scrollbar component
 	Scroll Scrollbar
 
@@ -466,6 +471,9 @@ type MenuModel struct {
 	// processingItemIdx is the index of the menu item currently being activated (-1 = none).
 	// Shows a spinner indicator while the triggered action is in flight.
 	processingItemIdx int
+	// processingColumn is the App Select column the processing item spins
+	// in: a checkbox's, or ColName for the name's.
+	processingColumn CheckboxColumn
 
 	// Slice-based button system. Replaces any legacy configuration.
 	// Use SetButtons() to set; focusedBtnIndex tracks which button in the slice is focused.
@@ -780,6 +788,7 @@ func NewMenuModel(id, title, subtitle string, items []MenuItem) *MenuModel {
 		activityGutterWidth: 0,
 		itemPaddingWidth:    1, // Default 1 char padding after marker gutter
 		processingItemIdx:   -1,
+		processingColumn:    ColName,
 		btnRow:              NewButtonRow(nil),
 	}
 }
@@ -873,6 +882,20 @@ func (m *MenuModel) SetHelpItemPrefix(prefix string) { m.helpItemPrefix = prefix
 // HelpContext. Return ("", "") to keep the default item.Help text.
 func (m *MenuModel) SetItemHelpFunc(f func(item MenuItem) (itemTitle, itemText string)) {
 	m.itemHelpFunc = f
+}
+
+// SetItemLabelFunc sets the hook naming what a row's context menu and help
+// are about as things stand, e.g. the focused checkbox's action, in place
+// of its tag and the help prefix. Return "" to keep them.
+func (m *MenuModel) SetItemLabelFunc(f func(item MenuItem) string) { m.itemLabelFunc = f }
+
+// itemLabel is what row idx's context menu and help are about: the label
+// hook's name for it, or "".
+func (m *MenuModel) itemLabel(idx int) string {
+	if m.itemLabelFunc == nil || idx < 0 || idx >= len(m.items) {
+		return ""
+	}
+	return m.itemLabelFunc(m.items[idx])
 }
 
 // SetItemDocFunc sets the hook for providing markdown documentation in the help dialog.
@@ -1176,7 +1199,7 @@ func (m *MenuModel) SetFocused(f bool) {
 	// the previous action resolved (a dialog over it closed, or Back returned
 	// to it). The focus, list and button halves both, stays as it was.
 	if f && wasUnfocused {
-		m.processingItemIdx = -1
+		m.processingItemIdx, m.processingColumn = -1, ColName
 		if m.loadingText == "" {
 			m.titleSpinner.Stop()
 		}
@@ -1928,7 +1951,9 @@ func (m *MenuModel) helpContextForIdx(idx int) HelpContext {
 			}
 		}
 	}
-	if m.helpItemPrefix != "" && itemTitle != "Help" {
+	if label := m.itemLabel(idx); label != "" {
+		itemTitle = label
+	} else if m.helpItemPrefix != "" && itemTitle != "Help" {
 		itemTitle = m.helpItemPrefix + ": " + itemTitle
 	}
 
@@ -2044,9 +2069,13 @@ func (m *MenuModel) ShowContextMenu(idx int, x, y int) tea.Cmd {
 		hCtx = &ctx
 	}
 
+	header := tag
+	if label := m.itemLabel(idx); label != "" {
+		header = label
+	}
 	var items []ContextMenuItem
 	if tag != "" {
-		items = append(items, ContextMenuItem{IsHeader: true, Label: tag})
+		items = append(items, ContextMenuItem{IsHeader: true, Label: header})
 		items = append(items, ContextMenuItem{IsSeparator: true})
 	}
 

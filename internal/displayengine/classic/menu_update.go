@@ -250,7 +250,14 @@ func (m *MenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 		if idx, ok := ParseMenuItemIndex(id, m.id); ok {
-			// Move selection and column focus for any click
+			// A right-click opens the row's menu and leaves the focus where
+			// it is: the row spins while it's up, and the menu's items act
+			// on the row by index.
+			if msg.Button == tea.MouseRight {
+				return m, m.ShowContextMenu(idx, msg.X, msg.Y)
+			}
+
+			// Move selection and column focus for any other click
 			m.list.Select(idx)
 			m.cursor = idx
 			m.focusedItem = FocusList
@@ -263,11 +270,6 @@ func (m *MenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.activeColumn = ColEnable
 			case "expand":
 				m.activeColumn = ColExpand
-			}
-
-			// Right click on a menu item triggers its context menu
-			if msg.Button == tea.MouseRight {
-				return m, m.ShowContextMenu(idx, msg.X, msg.Y)
 			}
 
 			if idx >= 0 && idx < len(m.items) {

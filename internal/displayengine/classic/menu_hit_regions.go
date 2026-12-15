@@ -8,6 +8,79 @@ import (
 
 // GetHitRegions implements HitRegionProvider for mouse hit testing
 func (m *MenuModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
+	return m.withHooks(m.hitRegions(offsetX, offsetY))
+}
+
+// withHooks gives the menu's own rows and buttons among regions their Spin,
+// so a context menu or help opened from either spins it (see
+// HitRegion.Spin), and marks the cursor row Focused: F1 and the context
+// menu key act on it, the buttons' focus aside. An App Select checkbox
+// spins in its own column, and is the one Focused while that column is
+// active. Rows get their help as F1 gives it, and any other region still
+// without help the menu's page help (see HitRegion.HelpFunc). Sections'
+// regions carry their own.
+func (m *MenuModel) withHooks(regions []HitRegion) []HitRegion {
+	buttons := map[string]int{}
+	for i, b := range m.buttons {
+		if b.ZoneID != "" {
+			buttons[m.id+"."+b.ZoneID] = i
+		}
+	}
+	pageHelp := func() *HelpContext {
+		h := m.helpContextForIdx(-1)
+		h.ItemTitle = ""
+		return &h
+	}
+	for i := range regions {
+		r := &regions[i]
+		if r.Help == nil && r.HelpFunc == nil {
+			r.HelpFunc = pageHelp
+		}
+		if bi, ok := buttons[r.ID]; ok {
+			zone := m.buttons[bi].ZoneID
+			r.Spin = func() {
+				m.btnRow.MarkProcessing(zone)
+				m.InvalidateCache()
+			}
+			continue
+		}
+		id, col := r.ID, ColName
+		for _, sfx := range []string{"-add", "-enable", "-expand", "-border", "-parent"} {
+			if base := strings.TrimSuffix(id, sfx); base != id {
+				id = base
+				switch sfx {
+				case "-add":
+					col = ColAdd
+				case "-enable":
+					col = ColEnable
+				}
+			}
+		}
+		idx, ok := ParseMenuItemIndex(id, m.id)
+		if !ok || idx < 0 || idx >= len(m.items) {
+			continue
+		}
+		r.Spin = func() {
+			m.processingItemIdx, m.processingColumn = idx, col
+			m.titleSpinner.Start()
+			m.InvalidateCache()
+		}
+		r.HelpFunc = func() *HelpContext {
+			h := m.helpContextForIdx(idx)
+			return &h
+		}
+		focusedCol := ColName
+		if m.id == "app-select" && (m.activeColumn == ColAdd || m.activeColumn == ColEnable) {
+			focusedCol = m.activeColumn
+		}
+		// The name is the row's own region, or in App Select its border's.
+		r.Focused = m.focused && idx == m.cursor && col == focusedCol && (col != ColName || r.ID == id || r.ID == id+"-border")
+	}
+	return regions
+}
+
+// hitRegions returns the menu's regions, before withHooks.
+func (m *MenuModel) hitRegions(offsetX, offsetY int) []HitRegion {
 	var regions []HitRegion
 
 	if m.width == 0 {
