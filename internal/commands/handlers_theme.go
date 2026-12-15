@@ -198,6 +198,15 @@ func parseLogo(ctx context.Context, arg string) (string, error) {
 	return "", fmt.Errorf("invalid logo mode")
 }
 
+func parseStatusBarSize(ctx context.Context, arg string) (string, error) {
+	switch strings.ToLower(arg) {
+	case "small", "medium", "large":
+		return strings.ToLower(arg), nil
+	}
+	logger.Error(ctx, "Invalid status bar size: %s (use small, medium, or large)", arg)
+	return "", fmt.Errorf("invalid status bar size")
+}
+
 func parseMarkdownHyperlinks(ctx context.Context, arg string) (string, error) {
 	switch strings.ToLower(arg) {
 	case "off", "inline", "auto":
@@ -376,6 +385,9 @@ var themeValueSettings = map[string]themeValueSetting{
 	"--theme-logo": stringSetting("logo mode",
 		func(a *config.Appearance) *string { return &a.Logo },
 		parseLogo),
+	"--theme-status-bar-size": stringSetting("status bar size",
+		func(a *config.Appearance) *string { return &a.StatusBarSize },
+		parseStatusBarSize),
 }
 
 // parseShadowLevel parses a --theme-shadow-level argument: 0-4, a level
@@ -598,7 +610,7 @@ func init() {
 		"--theme-spinner-speed", "--theme-refresh-rate", "--theme-border-color",
 		"--theme-dialog-title", "--theme-submenu-title", "--theme-panel-title",
 		"--theme-checkbox-brackets", "--theme-radio-brackets", "--theme-menu-brackets", "--theme-no-menu-brackets",
-		"--theme-tab-layout", "--theme-markdown-hyperlinks", "--theme-hyperlinks", "--theme-show-preview", "--theme-no-show-preview", "--theme-pane-layout", "--theme-logo")
+		"--theme-tab-layout", "--theme-markdown-hyperlinks", "--theme-hyperlinks", "--theme-show-preview", "--theme-no-show-preview", "--theme-pane-layout", "--theme-logo", "--theme-status-bar-size")
 	Handle(withCtx(HandleThemeTable), "--theme-table")
 	Handle(withGroup(HandleThemeExtract), "--theme-extract", "--theme-extract-all")
 }

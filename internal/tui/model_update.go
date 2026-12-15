@@ -543,6 +543,9 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.height = msg.Height
 		m.ready = true
 		invalidateShadowCache()
+		if m.backdrop != nil {
+			m.backdrop.SetTerminalHeight(m.height)
+		}
 
 		// If dialogs are hidden waiting for browser reflow, restore them now.
 		if m.hiddenDialog != nil || len(m.hiddenDialogStack) > 0 {

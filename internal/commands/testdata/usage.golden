@@ -303,6 +303,9 @@ CLI Commands:
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -1406,6 +1409,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -1485,6 +1491,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -1556,6 +1565,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -1627,6 +1639,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -1698,6 +1713,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -1769,6 +1787,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -1840,6 +1861,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -1911,6 +1935,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -1982,6 +2009,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -2053,6 +2083,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -2124,6 +2157,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -2195,6 +2231,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -2266,6 +2305,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -2337,6 +2379,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -2408,6 +2453,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -2479,6 +2527,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -2550,6 +2601,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -2629,6 +2683,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -2700,6 +2757,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -2771,6 +2831,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -2842,6 +2905,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -2913,6 +2979,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -2984,6 +3053,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -3055,6 +3127,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -3126,6 +3201,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -3197,6 +3275,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -3268,6 +3349,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -3339,6 +3423,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -3410,6 +3497,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -3481,6 +3571,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -3552,6 +3645,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -3631,6 +3727,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -3702,6 +3801,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -3773,6 +3875,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -3844,6 +3949,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -3915,6 +4023,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -3986,6 +4097,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -4057,6 +4171,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -4128,6 +4245,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -4199,6 +4319,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -4270,6 +4393,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -4341,6 +4467,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -4412,6 +4541,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -4483,6 +4615,83 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
+{{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
+{{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set DS2's own console/path hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
+{{|UsageCommand|}}--theme-show-preview{{[-]}} | {{|UsageCommand|}}--theme-no-show-preview{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Show or hide the Appearance Settings preview panel by default
+{{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
+	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
+	destdir for the user themes folder)
+{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
+	themes folder)
+=== -h --theme-status-bar-size
+{{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Apply a theme. No arg shows the current theme.
+	  {{|UsageTheme|}}<themename>{{[-]}}: embedded theme   {{|UsageTheme|}}user:<themename>{{[-]}}: user themes folder
+	  {{|UsageTheme|}}<path>.ds2theme{{[-]}} or {{|UsageTheme|}}file:<path>{{[-]}}: arbitrary file path
+	This and the commands below marked with a connection-type list set that
+	setting separately for {{|UsageOption|}}local{{[-]}}, {{|UsageOption|}}ssh{{[-]}}, and {{|UsageOption|}}web{{[-]}} sessions; omitting it targets
+	all three. A value-taking command given only a type list shows the
+	current value for those types.
+	  {{|UsageOption|}}local{{[-]}}: DS2 run in a terminal on this machine (including one reached
+	  through a normal SSH login)
+	  {{|UsageOption|}}ssh{{[-]}}: DS2's own SSH server   {{|UsageOption|}}web{{[-]}}: DS2's own web server
+{{|UsageCommand|}}--theme-list{{[-]}}
+	Lists the available themes
+{{|UsageCommand|}}--theme-table{{[-]}}
+	Lists the available themes in a table format
+{{|UsageCommand|}}--theme-lines{{[-]}} | {{|UsageCommand|}}--theme-no-lines{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn line drawing characters on or off in the GUI
+{{|UsageCommand|}}--theme-borders{{[-]}} | {{|UsageCommand|}}--theme-no-borders{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn borders on or off in the GUI
+{{|UsageCommand|}}--theme-large-buttons{{[-]}} | {{|UsageCommand|}}--theme-no-large-buttons{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) button style on or off in the GUI
+{{|UsageCommand|}}--theme-large-titlebars{{[-]}} | {{|UsageCommand|}}--theme-no-large-titlebars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn large (bordered) title bars on or off in the GUI
+{{|UsageCommand|}}--theme-shadows{{[-]}} | {{|UsageCommand|}}--theme-no-shadows{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn shadows on or off in the GUI
+{{|UsageCommand|}}--theme-shadow-level{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the shadow level (0-4 or off/light/medium/dark/solid)
+{{|UsageCommand|}}--theme-scrollbars{{[-]}} | {{|UsageCommand|}}--theme-no-scrollbars{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn the scrollbar on or off in the GUI
+{{|UsageCommand|}}--theme-spinners{{[-]}} | {{|UsageCommand|}}--theme-no-spinners{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn the CLI spinner on or off
+{{|UsageCommand|}}--theme-spinner-speed{{[-]}} {{|UsageOption|}}<ms>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set spinner frame speed in milliseconds (50-5000, default 120)
+{{|UsageCommand|}}--theme-refresh-rate{{[-]}} {{|UsageOption|}}<ms>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set screen repaint interval in milliseconds (16-1000, default 60)
+{{|UsageCommand|}}--theme-border-color{{[-]}} {{|UsageOption|}}<level>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the border color (1=Border, 2=Border2, 3=Both)
+{{|UsageCommand|}}--theme-dialog-title{{[-]}} {{|UsageOption|}}<align>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set dialog title alignment ({{|UsageOption|}}left{{[-]}} or {{|UsageOption|}}center{{[-]}})
+{{|UsageCommand|}}--theme-submenu-title{{[-]}} {{|UsageOption|}}<align>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set submenu title alignment ({{|UsageOption|}}left{{[-]}} or {{|UsageOption|}}center{{[-]}})
+{{|UsageCommand|}}--theme-panel-title{{[-]}} {{|UsageOption|}}<align>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set log panel title alignment ({{|UsageOption|}}left{{[-]}} or {{|UsageOption|}}center{{[-]}})
+{{|UsageCommand|}}--theme-checkbox-brackets{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set checkbox bracket visibility ({{|UsageOption|}}never{{[-]}}, {{|UsageOption|}}selected{{[-]}}, or {{|UsageOption|}}always{{[-]}})
+{{|UsageCommand|}}--theme-radio-brackets{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set radio button bracket visibility ({{|UsageOption|}}never{{[-]}}, {{|UsageOption|}}selected{{[-]}}, or {{|UsageOption|}}always{{[-]}})
+{{|UsageCommand|}}--theme-menu-brackets{{[-]}} | {{|UsageCommand|}}--theme-no-menu-brackets{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Turn brackets around the focused menu item's tag on or off
+{{|UsageCommand|}}--theme-tab-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the vars editor's tab layout when 2 tabs are open ({{|UsageOption|}}maximized{{[-]}},
+	{{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
+{{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
+	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -4554,6 +4763,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -4625,6 +4837,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -4696,6 +4911,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
@@ -5000,6 +5218,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-logo{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set how the status bar shows the application name ({{|UsageOption|}}text{{[-]}}, {{|UsageOption|}}original{{[-]}},
 	{{|UsageOption|}}autocolor{{[-]}}, or {{|UsageOption|}}theme{{[-]}}); the logo needs a terminal that shows images
+{{|UsageCommand|}}--theme-status-bar-size{{[-]}} {{|UsageOption|}}<size>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
+	Set the status bar's fewest rows ({{|UsageOption|}}small{{[-]}} 1, {{|UsageOption|}}medium{{[-]}} 2, or {{|UsageOption|}}large{{[-]}} 3); a
+	narrow terminal adds more
 {{|UsageCommand|}}--theme-markdown-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set markdown hyperlink rendering ({{|UsageOption|}}off{{[-]}}, {{|UsageOption|}}inline{{[-]}}, or {{|UsageOption|}}auto{{[-]}})
 {{|UsageCommand|}}--theme-hyperlinks{{[-]}} {{|UsageOption|}}<mode>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]

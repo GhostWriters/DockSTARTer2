@@ -2594,6 +2594,26 @@ error at 0, command "": Invalid option %o
 error at 0, command "": Invalid option %o
 === ["--theme-spinners" "service:a"]
 flags [] command "--theme-spinners" args ["service:a"]
+=== ["--theme-status-bar-size"]
+flags [] command "--theme-status-bar-size" args []
+=== ["--theme-status-bar-size" "a"]
+flags [] command "--theme-status-bar-size" args ["a"]
+=== ["--theme-status-bar-size" "a" "b"]
+flags [] command "--theme-status-bar-size" args ["a" "b"]
+=== ["--theme-status-bar-size" "a" "b" "c" "d"]
+error at 3, command "--theme-status-bar-size": invalid option 'c'
+=== ["--theme-status-bar-size" "a" "-l"]
+flags [] command "--theme-status-bar-size" args ["a"]
+flags [] command "-l" args []
+=== ["--theme-status-bar-size" "-l"]
+flags [] command "--theme-status-bar-size" args []
+flags [] command "-l" args []
+=== ["--theme-status-bar-size=x"]
+error at 0, command "": Invalid option %o
+=== ["--theme-status-bar-size=x,y" "b"]
+error at 0, command "": Invalid option %o
+=== ["--theme-status-bar-size" "service:a"]
+flags [] command "--theme-status-bar-size" args ["service:a"]
 === ["--theme-submenu-title"]
 flags [] command "--theme-submenu-title" args []
 === ["--theme-submenu-title" "a"]

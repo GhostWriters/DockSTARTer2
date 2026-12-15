@@ -54,6 +54,101 @@ func TitleSpinnerFrames(frame int, lineCharacters bool) (left, right string) {
 	return
 }
 
+// tallSpinnerGap is how many of the ring's dots the tall spinner leaves
+// unlit, as the title spinner does of its 6: one fewer while the head
+// waits at a corner for the tail.
+const tallSpinnerGap = 3
+
+// SpinnerFrameCycle is a multiple of every title spinner's frame count, for
+// a frame counter that wraps without jumping any of them.
+const SpinnerFrameCycle = 140
+
+// tallSpinners holds the tall spinner's frames by cell count.
+var tallSpinners sync.Map
+
+// TallSpinnerFrames returns the title spinner cells braille cells tall: a
+// trail going clockwise round the edge of the stacked cells, top cell first.
+// As in the title spinner, the head turns each corner a frame before the
+// tail follows.
+func TallSpinnerFrames(cells int) [][]string {
+	if f, ok := tallSpinners.Load(cells); ok {
+		return f.([][]string)
+	}
+	f, _ := tallSpinners.LoadOrStore(cells, tallSpinnerFrames(cells))
+	return f.([][]string)
+}
+
+func tallSpinnerFrames(cells int) [][]string {
+	// Braille dot bits by column and row within a cell.
+	bits := [2][4]rune{{0x01, 0x02, 0x04, 0x40}, {0x08, 0x10, 0x20, 0x80}}
+	type dot struct{ x, y int }
+	h := cells * 4
+	ring := []dot{{0, 0}, {1, 0}}
+	for y := 1; y < h; y++ {
+		ring = append(ring, dot{1, y})
+	}
+	ring = append(ring, dot{0, h - 1})
+	for y := h - 2; y > 0; y-- {
+		ring = append(ring, dot{0, y})
+	}
+	trail := len(ring) - tallSpinnerGap
+	frame := func(head, n int) []string {
+		lit := make([]rune, cells)
+		for i := range n {
+			d := ring[(head-i+len(ring))%len(ring)]
+			lit[d.y/4] |= bits[d.x][d.y%4]
+		}
+		f := make([]string, cells)
+		for c, l := range lit {
+			f[c] = string(0x2800 + l)
+		}
+		return f
+	}
+	var frames [][]string
+	for head, d := range ring {
+		// The top and bottom rows' dots are the corners: two dots wide.
+		if d.y == 0 || d.y == h-1 {
+			frames = append(frames, frame(head, trail+1))
+		}
+		frames = append(frames, frame(head, trail))
+	}
+	return frames
+}
+
+// TallTitleSpinnerFrames returns the cells-tall title spinner's left
+// (clockwise) and right columns, top cell first. The right is the left
+// mirrored, so the two trails move together.
+func TallTitleSpinnerFrames(frame, cells int) (left, right []string) {
+	frames := TallSpinnerFrames(cells)
+	left = frames[frame%len(frames)]
+	right = make([]string, len(left))
+	for i, c := range left {
+		right[i] = mirrorBraille(c)
+	}
+	return left, right
+}
+
+// mirrorBraille returns braille cell c flipped left to right.
+func mirrorBraille(c string) string {
+	r := []rune(c)
+	if len(r) != 1 || r[0] < 0x2800 || r[0] > 0x28FF {
+		return c
+	}
+	d := r[0] - 0x2800
+	// Each row's left dot bit and its right dot bit.
+	pairs := [4][2]rune{{0x01, 0x08}, {0x02, 0x10}, {0x04, 0x20}, {0x40, 0x80}}
+	var m rune
+	for _, p := range pairs {
+		if d&p[0] != 0 {
+			m |= p[1]
+		}
+		if d&p[1] != 0 {
+			m |= p[0]
+		}
+	}
+	return string(0x2800 + m)
+}
+
 // AdvanceTitleSpinnerFrame returns the next spinner frame index and whether
 // enough time has elapsed to advance, given the current frame, last-advance
 // timestamp, current time, and whether line-drawing characters are enabled.

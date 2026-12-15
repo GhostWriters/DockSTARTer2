@@ -76,6 +76,7 @@ type Appearance struct {
 	LineNumberBrackets bool   `toml:"line_number_brackets"` // wrap the focused line's number in [brackets] in the env editor
 	TabLayout          string `toml:"tab_layout"`           // "maximized", "sidebyside", or "stacked" -- default view when the tabbed vars editor has 2 tabs open
 	Logo               string `toml:"logo"`                 // "text", "original", "autocolor", or "theme" -- the application name in the status bar
+	StatusBarSize      string `toml:"status_bar_size"`      // "small", "medium", or "large" -- the status bar's fewest rows: 1, 2, or 3
 
 	AnsiColors AnsiColors `toml:"ansi_palette"`
 }

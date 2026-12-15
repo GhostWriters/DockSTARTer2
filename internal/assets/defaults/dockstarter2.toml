@@ -35,6 +35,7 @@ menu_brackets        = true        # wrap the focused menu item's tag in [bracke
 line_number_brackets = true        # wrap the focused line's number in [brackets] in the env editor
 tab_layout           = "sidebyside" # "maximized", "sidebyside", or "stacked" -- default view when the tabbed vars editor has 2 tabs open
 logo                 = "theme"     # "text", "original", "autocolor", or "theme" -- the application name in the status bar, when the terminal shows images
+status_bar_size      = "medium"    # "small", "medium", or "large" -- the status bar's fewest rows: 1, 2, or 3; a narrow terminal adds more
 
 # ansi_palette: optional overrides for the 16 standard ANSI colors (plus 8
 # base24 extras with no ANSI slot). Empty means no override -- colors render
@@ -164,6 +165,7 @@ menu_brackets        = true        # wrap the focused menu item's tag in [bracke
 line_number_brackets = true        # wrap the focused line's number in [brackets] in the env editor
 tab_layout           = "sidebyside" # "maximized", "sidebyside", or "stacked" -- default view when the tabbed vars editor has 2 tabs open
 logo                 = "theme"     # "text", "original", "autocolor", or "theme" -- the application name in the status bar, when the terminal shows images
+status_bar_size      = "medium"    # "small", "medium", or "large" -- the status bar's fewest rows: 1, 2, or 3; a narrow terminal adds more
 
 [appearance.ssh.ansi_palette.menu]
 tint_enabled = true
@@ -279,6 +281,7 @@ menu_brackets        = true        # wrap the focused menu item's tag in [bracke
 line_number_brackets = true        # wrap the focused line's number in [brackets] in the env editor
 tab_layout           = "sidebyside" # "maximized", "sidebyside", or "stacked" -- default view when the tabbed vars editor has 2 tabs open
 logo                 = "theme"     # "text", "original", "autocolor", or "theme" -- the application name in the status bar, when the terminal shows images
+status_bar_size      = "medium"    # "small", "medium", or "large" -- the status bar's fewest rows: 1, 2, or 3; a narrow terminal adds more
 
 [appearance.web.ansi_palette.menu]
 tint_enabled = true

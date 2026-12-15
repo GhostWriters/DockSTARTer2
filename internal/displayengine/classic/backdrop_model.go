@@ -117,6 +117,17 @@ func (m *BackdropModel) SetSize(width, height int) {
 	}
 }
 
+// SetTerminalHeight gives the status bar the terminal's whole height, which
+// caps its size. The backdrop's own height can stay the same while it
+// changes, when the log panel takes the difference.
+func (m *BackdropModel) SetTerminalHeight(h int) {
+	if m.Header == nil || m.Header.termH == h {
+		return
+	}
+	m.Header.SetTerminalHeight(h)
+	m.invalidateCache()
+}
+
 // ViewString returns the solid background box to fill the entire screen
 func (m *BackdropModel) ViewString() string {
 	if m.width == 0 || m.height == 0 {
