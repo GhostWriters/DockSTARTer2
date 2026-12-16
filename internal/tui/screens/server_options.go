@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -138,14 +139,12 @@ func (s *ServerOptionsScreen) buildSettingsMenu() *displayengine.MenuModel {
 			Action:        s.promptWebPort(),
 			IsDestructive: true,
 		},
-		{
+		tui.WithRadioPicker(displayengine.MenuItem{
 			Tag:           "Auth Mode",
 			Desc:          s.dropdownDesc(authModeDesc()),
 			Help:          "Authentication mode for incoming SSH connections (Space for list)",
-			SpaceOnly:     true,
-			Action:        s.showAuthModeDropdown(),
 			IsDestructive: true,
-		},
+		}, s.authModePicker()),
 		{
 			Tag:           "Password",
 			Desc:          s.passwordDesc(),
@@ -425,53 +424,36 @@ func (s *ServerOptionsScreen) promptAuthKeysFile() tea.Cmd {
 
 // ── Auth Mode Dropdown ───────────────────────────────────────────────────────
 
-func (s *ServerOptionsScreen) showAuthModeDropdown() tea.Cmd {
-	return func() tea.Msg {
-		modes := []struct {
-			value string
-			label string
-			help  string
-		}{
-			{"none", "None {{|TitleError|}}(insecure — anyone can connect){{[-]}}", "No authentication — all connections are accepted. Only use on a trusted network."},
-			{"password", "Password", "Authenticate with a plain password stored as a bcrypt hash in dockstarter2.toml."},
-			{"pubkey", "Public Key", "Authenticate using SSH public keys listed in an authorized_keys file."},
-		}
+// authModeChoice is one of the Auth Mode picker's choices.
+type authModeChoice struct{ value, label, help string }
 
-		current := authModeValue(s.config.Server.Auth.Mode)
-		saved := authModeValue(s.saved.Auth.Mode)
+// authModes are the Auth Mode picker's choices.
+var authModes = []authModeChoice{
+	{"none", "None {{|TitleError|}}(insecure — anyone can connect){{[-]}}", "No authentication — all connections are accepted. Only use on a trusted network."},
+	{"password", "Password", "Authenticate with a plain password stored as a bcrypt hash in dockstarter2.toml."},
+	{"pubkey", "Public Key", "Authenticate using SSH public keys listed in an authorized_keys file."},
+}
 
-		items := make([]displayengine.MenuItem, len(modes))
-		applyFuncs := make([]tea.Cmd, len(modes))
-		cursor, savedIdx := 0, -1
-		for i, m := range modes {
-			mode := m.value
-			items[i] = displayengine.MenuItem{Tag: m.label, Help: m.help, IsRadioButton: true, Selectable: true, Checked: mode == current}
-			if mode == current {
-				cursor = i
+// authModePicker is the Auth Mode row's picker. The saved mode is marked
+// while another is checked, as on the row.
+func (s *ServerOptionsScreen) authModePicker() tui.RadioPicker {
+	return tui.RadioPicker{ID: "auth_mode_dropdown", Title: "Auth Mode", Subtitle: "Select authentication mode",
+		Done: "Confirm the marked mode.", CancelHelp: "Close without applying.",
+		Saved: func() int {
+			saved := authModeValue(s.saved.Auth.Mode)
+			return slices.IndexFunc(authModes, func(m authModeChoice) bool { return m.value == saved })
+		},
+		Choices: func() tui.RadioChoices {
+			current := authModeValue(s.config.Server.Auth.Mode)
+			var c tui.RadioChoices
+			for _, m := range authModes {
+				mode := m.value
+				c.Add(displayengine.MenuItem{Tag: m.label, Help: m.help, Checked: mode == current}, func() tea.Msg {
+					return updateServerOptionMsg{func(cfg *config.AppConfig) { cfg.Server.Auth.Mode = mode }}
+				})
 			}
-			if mode == saved {
-				savedIdx = i
-			}
-			applyFuncs[i] = tui.CloseDialogThen(func() tea.Msg {
-				return updateServerOptionMsg{func(cfg *config.AppConfig) { cfg.Server.Auth.Mode = mode }}
-			})
-		}
-
-		menu := displayengine.NewMenuModel("auth_mode_dropdown", "Auth Mode", "Select authentication mode", items)
-		menu.SetUpdateInterceptor(tui.RadioGroupInterceptor("auth_mode_dropdown"))
-		// The saved mode is marked while another is checked, as on the Auth
-		// Mode row.
-		menu.SetSavedRadio(savedIdx)
-		menu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked mode."},
-			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Close without applying."},
-		})
-		menu.SetDisabledEnterFallback("btn-cancel")
-		menu.AddSavedReset()
-		menu.Select(cursor)
-
-		return displayengine.ShowDialogMsg{Dialog: menu}
-	}
+			return c
+		}}
 }
 
 // ── Disconnect Action ────────────────────────────────────────────────────────

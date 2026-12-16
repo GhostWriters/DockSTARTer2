@@ -214,6 +214,8 @@ type (
 	TogglePanelMsg             = classic.TogglePanelMsg
 	WidgetClearPressMsg        = classic.WidgetClearPressMsg
 	MenuDeferredActionMsg      = classic.MenuDeferredActionMsg
+	PickChoiceMsg              = classic.PickChoiceMsg
+	PickerChoices              = classic.PickerChoices
 	PanelLinesMsg              = classic.PanelLinesMsg
 	ConsoleOutputMsg           = classic.ConsoleOutputMsg
 	ConsoleDoneMsg             = classic.ConsoleDoneMsg

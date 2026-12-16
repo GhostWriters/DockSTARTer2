@@ -48,13 +48,17 @@ func (m *ContextMenuModel) topRowW() int {
 	ctx := GetActiveContext()
 	widgetW := lipgloss.Width(GetPlainText(BuildInactiveTitleWidgetsFor(ctxMenuWidgets, ctx)))
 	side := widgetW + 1 // the icon and the line or space after it
-	switch {
-	case m.title == "":
+	if m.title == "" {
 		return side + 1
-	case m.largeTitle():
-		return lipgloss.Width(m.title) + largeTitleExtra + 1 + side
 	}
-	section := WidthOfTitleSegment(m.title, true, ctx)
+	markW := 0
+	if m.titleMarks {
+		markW = 2 // the changed markers
+	}
+	if m.largeTitle() {
+		return lipgloss.Width(m.title) + largeTitleExtra + markW + 1 + side
+	}
+	section := WidthOfTitleSegment(m.title, true, ctx) + markW
 	if m.titleAlign() == "left" {
 		return section + side
 	}
@@ -91,12 +95,8 @@ func (m *ContextMenuModel) topRows() int {
 const ctxMarkW = 3 + 1
 
 // subLabelIndent is how far a description sits in from its label when
-// descriptions go underneath; descGap separates the label text from the
-// description column when they share a line, as in menus.
-const (
-	subLabelIndent = 2
-	descGap        = 3
-)
+// descriptions go underneath.
+const subLabelIndent = 2
 
 // contextBracketSlots returns the glyphs a focused row's label is bracketed
 // with when Menu Brackets is on, and the columns each takes. Every row keeps
@@ -127,8 +127,9 @@ type ContextMenuModel struct {
 	menuW int    // inner content width (without border)
 	title string // shown in the top border
 	isSub bool   // a submenu: its title stays small, as a dialog submenu's does
-	// inline puts every description on its label's line, descGap after the
-	// widest label's text (labelColW), when the whole menu fits that way.
+	// inline puts every description on its label's line, a space after the
+	// furthest end of a described row's label, marker, close bracket or
+	// expand glyph (labelColW), when the whole menu fits that way.
 	inline    bool
 	labelColW int
 	// markIndents are the indents with a checkbox or radio button row; every
@@ -136,6 +137,9 @@ type ContextMenuModel struct {
 	// line up.
 	markIndents map[int]bool
 	menuH       int // inner content height (without border)
+	// marks gives every row the changed markers' columns (see
+	// ContextMenuItem.Changed); titleChanged and titleMarks mark the title.
+	marks, titleChanged, titleMarks bool
 
 	offset     int // scroll offset for long menus
 	maxVisible int // max items to show at once (default 12)
@@ -150,20 +154,31 @@ type ContextMenuModel struct {
 // NewContextMenuModel creates a context menu positioned near (clickX, clickY).
 // screenW and screenH are the full terminal dimensions.
 func NewContextMenuModel(clickX, clickY, screenW, screenH int, items []ContextMenuItem) *ContextMenuModel {
-	title, items := splitTitle(items)
+	head, items := splitTitle(items)
 	m := &ContextMenuModel{
-		title:      title,
-		items:      items,
-		cursor:     0,
-		clickX:     clickX,
-		clickY:     clickY,
-		screenW:    screenW,
-		screenH:    screenH,
-		maxVisible: 12,
+		title:        head.Label,
+		titleChanged: head.Changed,
+		titleMarks:   head.MarksChanges || head.Changed,
+		items:        items,
+		cursor:       0,
+		clickX:       clickX,
+		clickY:       clickY,
+		screenW:      screenW,
+		screenH:      screenH,
+		maxVisible:   12,
 	}
 	m.cursor = m.firstSelectable()
 	m.recalculate()
 	return m
+}
+
+// changeMarkW returns the columns each side of a label keeps for its changed
+// marker: one when the menu marks changes, else none.
+func (m *ContextMenuModel) changeMarkW() int {
+	if m.marks {
+		return 1
+	}
+	return 0
 }
 
 // markW returns the columns item keeps before its label for a checkbox or
@@ -175,13 +190,13 @@ func (m *ContextMenuModel) markW(item ContextMenuItem) int {
 	return 0
 }
 
-// splitTitle returns a leading header's label, the border's title, and the
-// items after it and the line under it.
-func splitTitle(items []ContextMenuItem) (string, []ContextMenuItem) {
+// splitTitle returns a leading header, the border's title, and the items
+// after it and the line under it.
+func splitTitle(items []ContextMenuItem) (ContextMenuItem, []ContextMenuItem) {
 	if len(items) == 0 || !items[0].IsHeader {
-		return "", items
+		return ContextMenuItem{}, items
 	}
-	title, items := items[0].Label, items[1:]
+	title, items := items[0], items[1:]
 	if len(items) > 0 && items[0].IsSeparator && items[0].Label == "" {
 		items = items[1:]
 	}
@@ -198,7 +213,8 @@ func (m *ContextMenuModel) Rebuild() {
 	if m.build == nil {
 		return
 	}
-	_, items := splitTitle(m.build())
+	head, items := splitTitle(m.build())
+	m.titleChanged, m.titleMarks = head.Changed, head.MarksChanges || head.Changed
 	m.setItems(items)
 }
 
@@ -252,11 +268,14 @@ func (m *ContextMenuModel) recalculate() {
 	// disabled items', which are left off.
 	_, _, openW, closeW := contextBracketSlots()
 	m.markIndents = map[int]bool{}
+	m.marks = false
 	for _, item := range m.items {
 		if item.marked() {
 			m.markIndents[item.Indent] = true
 		}
+		m.marks = m.marks || item.Changed || item.MarksChanges
 	}
+	changeW := m.changeMarkW()
 	labelW, colW, stackedW, descW := 0, 0, 0, 0
 	for _, item := range m.items {
 		if item.IsSeparator {
@@ -271,24 +290,23 @@ func (m *ContextMenuModel) recalculate() {
 			labelW = max(labelW, lipgloss.Width(item.Label)-1)
 			continue
 		}
-		// The description column counts from the label's text, the close
-		// slot inside the gap, as a menu's close bracket sits in its gap.
-		col := item.Indent + m.markW(item) + openW + lipgloss.Width(item.Label)
-		w := col + closeW
+		// The row ends after its label, changed marker, close slot and any
+		// expand glyph; a description follows the furthest end a space on.
+		w := item.Indent + m.markW(item) + openW + 2*changeW + lipgloss.Width(item.Label) + closeW
 		if len(item.SubItems) > 0 {
 			w += 2 // space and expand glyph
-			col = w
 		}
 		labelW = max(labelW, w)
-		colW = max(colW, col)
+		// Only labels with a description place the description column.
 		if item.SubLabel == "" {
 			continue
 		}
+		colW = max(colW, w)
 		// A description showing a radio list's pick has room for any pick.
 		subW := max(lipgloss.Width(item.SubLabel), item.choiceW())
 		descW = max(descW, subW)
 		if !item.Disabled {
-			stackedW = max(stackedW, item.Indent+m.markW(item)+openW+subLabelIndent+subW)
+			stackedW = max(stackedW, item.Indent+m.markW(item)+openW+changeW+subLabelIndent+subW)
 		}
 	}
 	labelW = max(labelW, m.topRowW()-(ctxChromeW-2))
@@ -297,7 +315,7 @@ func (m *ContextMenuModel) recalculate() {
 	if maxAllowedW < 12 {
 		maxAllowedW = 12
 	}
-	inlineW := max(labelW, colW+descGap+descW)
+	inlineW := max(labelW, colW+1+descW)
 	m.inline = descW > 0 && inlineW+ctxChromeW <= maxAllowedW
 	m.labelColW = colW
 	maxW := max(labelW, stackedW)

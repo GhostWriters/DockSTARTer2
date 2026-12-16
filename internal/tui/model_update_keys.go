@@ -11,6 +11,7 @@ import (
 	"DockSTARTer2/internal/displayengine"
 	"DockSTARTer2/internal/logger"
 	"DockSTARTer2/internal/update"
+	"DockSTARTer2/internal/version"
 )
 
 func (m *AppModel) handleKeyMsg(msg tea.KeyMsg) (tea.Model, tea.Cmd, bool) {
@@ -752,9 +753,11 @@ func (m *AppModel) showGlobalContextMenu(x, y int, hit *displayengine.HitRegion)
 // context menu or help opened from it is up, as a menu bar's title stays
 // lit while its menu is open. Its owner stops it once they close.
 func (m *AppModel) spinOrigin(hit *displayengine.HitRegion) {
+	m.originSpin = nil
 	if hit == nil || hit.Spin == nil {
 		return
 	}
+	m.originSpin = hit.Spin
 	hit.Spin()
 	if m.backdrop != nil {
 		m.backdrop.InvalidateBackdropCache()
@@ -771,6 +774,56 @@ func (m *AppModel) spinFocused() {
 			return
 		}
 	}
+}
+
+// regionActivateMsg activates the status bar item or panel toggle of region
+// ID, as a click on it does.
+type regionActivateMsg struct{ ID string }
+
+// regionOpensNoDialog reports whether the status bar item of region ID acts
+// without opening a dialog, so it acts while a prompt waits for its answer.
+func regionOpensNoDialog(id string) bool { return id == displayengine.IDHeaderTitle }
+
+// regionActivateItem returns the item doing what a click on hit does, for the
+// status bar's title and versions and the log panel's toggle. The icon and
+// the flags lay out their own.
+func (m *AppModel) regionActivateItem(hit *displayengine.HitRegion) (displayengine.ContextMenuItem, bool) {
+	if hit == nil {
+		return displayengine.ContextMenuItem{}, false
+	}
+	act := displayengine.ContextMenuItem{
+		Action: CloseDialogThen(func() tea.Msg { return regionActivateMsg{ID: hit.ID} }),
+	}
+	switch hit.ID {
+	case displayengine.IDHeaderTitle:
+		act.Label = "Open " + version.ApplicationName + " Site"
+		act.Help = "Open the project's website, as clicking the title does."
+	case displayengine.IDAppVersion:
+		act.Label = "Update " + version.ApplicationName
+		act.Help = "Check for and apply an update, as clicking the version does."
+		if update.RestartPending {
+			act.Label = "Restart " + version.ApplicationName
+			act.Help = "Restart to finish the update, as clicking the version does."
+		}
+	case displayengine.IDTmplVersion:
+		act.Label = "Update Templates"
+		act.Help = "Check for and apply a template update, as clicking the version does."
+	case displayengine.IDPanelToggle:
+		act.Label = "Expand Log Panel"
+		if m.panel.Expanded {
+			act.Label = "Collapse Log Panel"
+		}
+		act.Help = "Show or hide the log, as clicking the panel's toggle does."
+		act.Action = CloseDialogThen(func() tea.Msg { return displayengine.TogglePanelMsg{} })
+		return act, true
+	default:
+		return displayengine.ContextMenuItem{}, false
+	}
+	// A dialog the status bar opens would be taken as a waiting prompt's
+	// answer, as a click would (see the status bar hits in model_mouse.go).
+	// The site opens no dialog.
+	act.Disabled = m.awaitingAnswer() && !regionOpensNoDialog(hit.ID)
+	return act, true
 }
 
 // globalContextMenuItems returns the global context menu's items for a
@@ -825,7 +878,9 @@ func (m *AppModel) globalContextMenuItems(hit *displayengine.HitRegion) []displa
 		}, displayengine.ContextMenuItem{IsSeparator: true})
 		items = append(items, m.flagsMenuItems(2)...)
 	}
-	// You could add "Refresh" or "App Version" here if they are useful as menu items.
+	if act, ok := m.regionActivateItem(hit); ok {
+		items = append(items, act, displayengine.ContextMenuItem{IsSeparator: true})
+	}
 
 	// Use the tail helper to add Clipboard and Help
 	// (clipItems nil for now as global clipboard actions like Paste need a target)

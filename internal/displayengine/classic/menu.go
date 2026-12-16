@@ -25,6 +25,12 @@ type MenuItem struct {
 	Shortcut    rune    // Keyboard shortcut (usually first letter of Tag)
 	Action      tea.Cmd // Command to execute when selected (Enter)
 	SpaceAction tea.Cmd // Command to execute when Space is pressed
+	// Choices, on a row opening a picker, gives the picker's choices, shown
+	// in the row's context menu too.
+	Choices func() *PickerChoices
+	// ActivateLabel, when set, names the row's activate item in its context
+	// menu in place of the generated wording.
+	ActivateLabel string
 
 	// Checklist support
 	Selectable    bool // Whether this item can be toggled
@@ -108,9 +114,12 @@ type MenuModel struct {
 	helpLegend     string // Optional legend shown in help dialog with title "Legend" (overrides helpPageText)
 	helpItemPrefix string // Optional prefix for item titles in help dialog, e.g. "App", "Option", "Theme"
 	items          []MenuItem
-	cursor         int // Current selection
-	width          int
-	height         int
+	// ownActivateItem: the context menu function supplies the row's
+	// activate item (SetOwnActivateItem).
+	ownActivateItem bool
+	cursor          int // Current selection
+	width           int
+	height          int
 
 	// Focus state
 	focused      bool
@@ -1723,6 +1732,13 @@ func (m *MenuModel) SetSavedRadio(index int) {
 
 // savedRadioTag returns the saved radio row's tag when another row is
 // checked, else "".
+// rowChanged reports whether item shows a changed marker: in a marking list
+// (see SetChangeMarks), a changed row or the saved radio row while another is
+// checked. savedTag is savedRadioTag's result.
+func (m *MenuModel) rowChanged(item MenuItem, savedTag string) bool {
+	return m.marksChanges() && (item.Changed || (savedTag != "" && item.IsRadioButton && item.Tag == savedTag))
+}
+
 func (m *MenuModel) savedRadioTag() string {
 	saved := m.savedRadio - 1
 	if saved < 0 || saved >= len(m.items) || m.items[saved].Checked {
@@ -2056,8 +2072,135 @@ func (m *MenuModel) HandleContextMenuKey() (tea.Model, tea.Cmd, bool) {
 	return m, cmd, true
 }
 
+// activateMenuItem returns the context menu item doing what a click on row
+// idx does, named name: Select for a radio button, Turn On/Off for a
+// checkbox, Change… for a row opening a picker or prompt, and the row's own
+// tag for one running an action, or ActivateLabel when set. A row a click
+// does nothing on has none.
+func (m *MenuModel) activateMenuItem(idx int, name string) (ContextMenuItem, bool) {
+	if idx < 0 || idx >= len(m.items) {
+		return ContextMenuItem{}, false
+	}
+	it := m.items[idx]
+	if it.IsSeparator || it.IsEditing {
+		return ContextMenuItem{}, false
+	}
+	act := ContextMenuItem{Disabled: it.Locked, Action: tea.Sequence(
+		func() tea.Msg { return CloseDialogMsg{} },
+		m.activateRowCmd(idx),
+	)}
+	switch {
+	case it.IsRadioButton:
+		act.Label = "Select " + name
+		act.Help = "Choose this option, as clicking it or pressing Space does."
+		act.Disabled = act.Disabled || it.Checked
+	case it.IsCheckbox:
+		act.Label = "Turn On " + name
+		if it.Checked {
+			act.Label = "Turn Off " + name
+		}
+		act.Help = "Switch this setting, as clicking it or pressing Space does."
+	case it.SpaceOnly:
+		act.Label = "Change " + name + "…"
+		act.Help = "Change this setting, as clicking it or pressing Space does."
+	case it.Action != nil || it.SpaceAction != nil || it.Selectable:
+		act.Label = name
+		act.Help = it.Help
+		if act.Help == "" {
+			act.Help = "Do what clicking this item or pressing Enter does."
+		}
+	default:
+		return ContextMenuItem{}, false
+	}
+	if it.ActivateLabel != "" {
+		act.Label = it.ActivateLabel
+	}
+	return act, true
+}
+
+// PickerChoices is the choices of a row's picker: its radio buttons or
+// checkboxes, the current ones Checked, and Pick, applying choice i or
+// toggling it without closing anything. Saved, when set, returns the saved
+// radio choice, which carries the changed marker while another is checked,
+// as in the picker's dialog (see SetSavedRadio).
+type PickerChoices struct {
+	Items []MenuItem
+	Pick  func(i int) tea.Msg
+	Saved func() int
+}
+
+// PickChoiceMsg carries a pick made in a context menu to what is under the
+// menu, which stays open and redraws, as the flags' menu does.
+type PickChoiceMsg struct{ Msg tea.Msg }
+
+// MaxInlineChoices is the most choices a context menu lists; a longer
+// picker is only opened.
+const MaxInlineChoices = 12
+
+// choiceMenuItems returns row idx's picker choices as context menu items
+// under its activate item, or none when it has no short list of them.
+func (m *MenuModel) choiceMenuItems(idx int) []ContextMenuItem {
+	if idx < 0 || idx >= len(m.items) || m.items[idx].Choices == nil || m.items[idx].Locked {
+		return nil
+	}
+	pc := m.items[idx].Choices()
+	if pc == nil || len(pc.Items) == 0 || len(pc.Items) > MaxInlineChoices {
+		return nil
+	}
+	out := make([]ContextMenuItem, 0, len(pc.Items))
+	saved := -1
+	if pc.Saved != nil {
+		saved = pc.Saved()
+	}
+	marks := m.marksChanges() || pc.Saved != nil
+	for i, c := range pc.Items {
+		if !c.IsRadioButton && !c.IsCheckbox {
+			return nil
+		}
+		pick := pc.Pick
+		changed := c.Changed || (c.IsRadioButton && !c.Checked && pc.Saved != nil && i == saved)
+		out = append(out, ContextMenuItem{
+			Changed:       changed,
+			MarksChanges:  marks,
+			Label:         GetPlainText(c.Tag),
+			SubLabel:      GetPlainText(c.Desc),
+			Help:          c.Help,
+			IsRadioButton: c.IsRadioButton,
+			IsCheckbox:    c.IsCheckbox,
+			Checked:       c.Checked,
+			Indent:        2,
+			Action:        func() tea.Msg { return PickChoiceMsg{Msg: pick(i)} },
+		})
+	}
+	return out
+}
+
+// SetOwnActivateItem marks a menu whose context menu function supplies the
+// item doing what a click on the row does, in place of activateMenuItem's.
+func (m *MenuModel) SetOwnActivateItem(own bool) { m.ownActivateItem = own }
+
 // ShowContextMenu returns a command to show the context menu for the item at the given index.
 func (m *MenuModel) ShowContextMenu(idx int, x, y int) tea.Cmd {
+	build := func() []ContextMenuItem { return m.contextMenuItems(idx) }
+	items := build()
+
+	// m.width/m.height are section-local when m is a content section nested
+	// inside an outer sectioned container (e.g. Config Menu's item list) --
+	// use the real terminal size instead so the popup clamps/positions
+	// correctly regardless of which MenuModel actually owns the item.
+	screenW, screenH := GetActiveScreenSize()
+
+	return func() tea.Msg {
+		menu := NewContextMenuModel(x, y, screenW, screenH, items)
+		// A pick from the row's choices redraws it (PickChoiceMsg).
+		menu.SetBuilder(build)
+		return ShowDialogMsg{Dialog: menu}
+	}
+}
+
+// contextMenuItems returns the context menu's items for row idx: its header,
+// its activate item and choices, the screen's own items, then the tail.
+func (m *MenuModel) contextMenuItems(idx int) []ContextMenuItem {
 	var tag, desc string
 	var hCtx *HelpContext
 
@@ -2075,11 +2218,17 @@ func (m *MenuModel) ShowContextMenu(idx int, x, y int) tea.Cmd {
 	}
 	var items []ContextMenuItem
 	if tag != "" {
-		items = append(items, ContextMenuItem{IsHeader: true, Label: header})
+		items = append(items, ContextMenuItem{IsHeader: true, Label: header, Changed: m.rowChanged(m.items[idx], m.savedRadioTag()), MarksChanges: m.marksChanges()})
 		items = append(items, ContextMenuItem{IsSeparator: true})
 	}
+	if act, ok := m.activateMenuItem(idx, header); ok && !m.ownActivateItem {
+		items = append(items, act, ContextMenuItem{IsSeparator: true})
+		if choices := m.choiceMenuItems(idx); len(choices) > 0 {
+			items = append(append(items, choices...), ContextMenuItem{IsSeparator: true})
+		}
+	}
 
-	// NEW: Inject custom operational items from the screen provider
+	// Inject custom operational items from the screen provider
 	if m.contextMenuFunc != nil {
 		customItems := m.contextMenuFunc(idx)
 		if len(customItems) > 0 {
@@ -2113,17 +2262,7 @@ func (m *MenuModel) ShowContextMenu(idx int, x, y int) tea.Cmd {
 		})
 	}
 
-	items = AppendContextMenuTail(items, clipItems, hCtx)
-
-	// m.width/m.height are section-local when m is a content section nested
-	// inside an outer sectioned container (e.g. Config Menu's item list) --
-	// use the real terminal size instead so the popup clamps/positions
-	// correctly regardless of which MenuModel actually owns the item.
-	screenW, screenH := GetActiveScreenSize()
-
-	return func() tea.Msg {
-		return ShowDialogMsg{Dialog: NewContextMenuModel(x, y, screenW, screenH, items)}
-	}
+	return AppendContextMenuTail(items, clipItems, hCtx)
 }
 
 // Init implements tea.Model

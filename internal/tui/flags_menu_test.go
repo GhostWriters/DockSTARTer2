@@ -10,6 +10,7 @@ import (
 
 	"DockSTARTer2/internal/config"
 	"DockSTARTer2/internal/displayengine"
+	"DockSTARTer2/internal/version"
 )
 
 // flagsMenuItem returns the flags menu's row labelled label.
@@ -185,5 +186,56 @@ func TestStatusBarMenusSpin(t *testing.T) {
 	pumpAll(t, m, flagsFromMenuMsg{})
 	if _, ok := m.dialog.(*FlagsToggleDialog); !ok || !h.ProcessingBound() {
 		t.Errorf("dialog %T, flags spinning %v; want the flags dialog, the flags spinning", m.dialog, h.ProcessingBound())
+	}
+}
+
+// TestStatusBarActivateItems checks a status-bar item's right-click menu
+// starts with what a click on it does, and that running it does the click.
+func TestStatusBarActivateItems(t *testing.T) {
+	m, _ := iconModel(t)
+	for _, tt := range []struct{ id, label string }{
+		{displayengine.IDHeaderTitle, "Open " + version.ApplicationName + " Site"},
+		{displayengine.IDAppVersion, "Update " + version.ApplicationName},
+		{displayengine.IDTmplVersion, "Update Templates"},
+		{displayengine.IDPanelToggle, "Expand Log Panel"},
+	} {
+		items := m.globalContextMenuItems(&displayengine.HitRegion{ID: tt.id})
+		if got := items[2].Label; got != tt.label {
+			t.Errorf("%s: first item %q; want %q", tt.id, got, tt.label)
+		}
+	}
+	if items := m.globalContextMenuItems(&displayengine.HitRegion{ID: displayengine.IDHeaderHostname}); len(items) > 2 && !items[2].IsSeparator && items[2].Label != "Help" {
+		t.Errorf("hostname: first item %q; want none, a click does nothing", items[2].Label)
+	}
+	m.panel.Expanded = true
+	if got := m.globalContextMenuItems(&displayengine.HitRegion{ID: displayengine.IDPanelToggle})[2].Label; got != "Collapse Log Panel" {
+		t.Errorf("expanded panel: first item %q; want Collapse Log Panel", got)
+	}
+	m.panel.Expanded = false
+
+	displayengine.SetHeaderUpdateHook(headerUpdate)
+	pumpAll(t, m, regionActivateMsg{ID: displayengine.IDHeaderFlags})
+	if _, ok := m.dialog.(*FlagsToggleDialog); !ok {
+		t.Errorf("activating the flags opened %T; want the flags dialog, as a click does", m.dialog)
+	}
+}
+
+// TestStatusBarItemsWhileAwaiting checks that while a confirm waits for its
+// answer, the site item stays on, as clicking the title does, and the
+// version items, whose dialogs would answer it, are off.
+func TestStatusBarItemsWhileAwaiting(t *testing.T) {
+	m, _ := iconModel(t)
+	m.pendingConfirm = make(chan bool)
+	for _, tt := range []struct {
+		id  string
+		off bool
+	}{
+		{displayengine.IDHeaderTitle, false},
+		{displayengine.IDAppVersion, true},
+		{displayengine.IDTmplVersion, true},
+	} {
+		if got := m.globalContextMenuItems(&displayengine.HitRegion{ID: tt.id})[2].Disabled; got != tt.off {
+			t.Errorf("%s: disabled %v; want %v", tt.id, got, tt.off)
+		}
 	}
 }

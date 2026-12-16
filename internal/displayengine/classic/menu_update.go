@@ -31,9 +31,35 @@ var ConfirmExitFallback func() tea.Cmd = func() tea.Cmd {
 
 // MenuDeferredActionMsg carries an action to execute after one render cycle,
 // allowing the spinner to appear before any synchronous work in the action blocks.
+// With activate set it instead activates row idx, as a click does: a
+// context menu's first item, acting on its menu's row.
 type MenuDeferredActionMsg struct {
-	id     string
-	action tea.Cmd
+	id       string
+	action   tea.Cmd
+	activate bool
+	idx      int
+	row      string // the activated row's hit ID
+}
+
+// takeDeferred runs a deferred message for this menu, reporting whether it
+// was one.
+func (m *MenuModel) takeDeferred(msg tea.Msg) (tea.Cmd, bool) {
+	deferred, ok := msg.(MenuDeferredActionMsg)
+	if !ok || deferred.id != m.instanceID {
+		return nil, false
+	}
+	if !deferred.activate {
+		return deferred.action, true
+	}
+	_, cmd := m.activateRow(deferred.idx)
+	return cmd, true
+}
+
+// activateRowCmd returns a command activating row idx of this menu, as a
+// click does, wherever the menu sits.
+func (m *MenuModel) activateRowCmd(idx int) tea.Cmd {
+	iid, row := m.instanceID, GetMenuItemID(m.id, idx)
+	return func() tea.Msg { return MenuDeferredActionMsg{id: iid, activate: true, idx: idx, row: row} }
 }
 
 // deferAction returns a cmd that waits a short fixed delay before delivering
@@ -49,12 +75,13 @@ func (m *MenuModel) deferAction(action tea.Cmd) tea.Cmd {
 func (m *MenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.settleButtonFocus()
 	// Spinner tick: advance frame and schedule next tick while loading.
-	if deferred, ok := msg.(MenuDeferredActionMsg); ok && deferred.id == m.instanceID {
+	if cmd, ok := m.takeDeferred(msg); ok {
 		// Keep processingItemIdx set so the spinner keeps ticking while the
 		// action runs (actions like NavigateMsg can be slow to build the
 		// new screen). ClearProcessingState() is called when the screen is popped
 		// back from the stack, or explicitly by the action if it doesn't navigate.
-		return m, deferred.action
+		m.InvalidateCache()
+		return m, cmd
 	}
 	// Button deferred-action messages are scoped to btnRow's own instanceID,
 	// separate from MenuDeferredActionMsg above (list-item actions).
@@ -272,27 +299,11 @@ func (m *MenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.activeColumn = ColExpand
 			}
 
-			if idx >= 0 && idx < len(m.items) {
-				item := m.items[idx]
-				if suffix == "expand" && item.IsGroupHeader {
-					// Expand/Collapse only
-					return m, item.Action
-				}
-
-				// For checkboxes, radio buttons, or selectable items, we trigger a toggle.
-				// We MUST check the interceptor first to ensure custom screen logic (like AppSelect) is honored.
-				if item.IsCheckbox || item.IsRadioButton || item.Selectable || item.SpaceOnly {
-					if m.Interceptor != nil {
-						// We pass a ToggleFocusedMsg to the interceptor to represent a programmatic/mouse-driven toggle
-						if cmd, handled := m.Interceptor(ToggleFocusedMsg{}, m); handled {
-							return m, cmd
-						}
-					}
-					return m.handleSpace()
-				}
+			if idx >= 0 && idx < len(m.items) && suffix == "expand" && m.items[idx].IsGroupHeader {
+				// Expand/Collapse only
+				return m, m.items[idx].Action
 			}
-			m.focusedItem = FocusList
-			return m.handleEnter()
+			return m.activateRow(idx)
 		}
 
 		// Handle clicks/hovers on the menu's list background
@@ -705,6 +716,29 @@ func (m *MenuModel) handleEnter() (tea.Model, tea.Cmd) {
 
 	return m, nil
 }
+
+// activateRow does what a left-click on row idx does: it selects and focuses
+// the row, then toggles it if it's a checkbox, radio button or picker row
+// (the interceptor first, for screens like App Select), else runs it as
+// Enter does.
+func (m *MenuModel) activateRow(idx int) (tea.Model, tea.Cmd) {
+	m.list.Select(idx)
+	m.cursor = idx
+	m.focusedItem = FocusList
+	if idx >= 0 && idx < len(m.items) {
+		item := m.items[idx]
+		if item.IsCheckbox || item.IsRadioButton || item.Selectable || item.SpaceOnly {
+			if m.Interceptor != nil {
+				if cmd, handled := m.Interceptor(ToggleFocusedMsg{}, m); handled {
+					return m, cmd
+				}
+			}
+			return m.handleSpace()
+		}
+	}
+	return m.handleEnter()
+}
+
 func (m *MenuModel) handleSpace() (tea.Model, tea.Cmd) {
 	if m.checkboxMode {
 		m.ToggleSelectedItem()

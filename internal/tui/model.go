@@ -404,6 +404,10 @@ type AppModel struct {
 	// header item opened (see bindHeaderOrigin).
 	headerOriginDepth int
 
+	// originSpin spins the item the open context menu or help came from
+	// (see spinOrigin), until a dialog closes.
+	originSpin func()
+
 	// Ready flag (set after first WindowSizeMsg)
 	ready bool
 
