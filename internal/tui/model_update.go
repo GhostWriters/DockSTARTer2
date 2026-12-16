@@ -222,6 +222,24 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, logger.BatchRecoverTUI(m.ctx, cmds...)
 
+	case displayengine.PickChoiceMsg:
+		// A choice picked in a context menu: it goes to what the menu is
+		// over, the dialog under it or the screen, and the menu redraws.
+		var cmd tea.Cmd
+		if n := len(m.dialogStack); n > 0 {
+			m.dialogStack[n-1], cmd = m.dialogStack[n-1].Update(msg.Msg)
+		} else if m.activeScreen != nil {
+			updated, sCmd := m.activeScreen.Update(msg.Msg)
+			if sm, ok := updated.(ScreenModel); ok {
+				m.activeScreen = sm
+			}
+			cmd = sCmd
+		}
+		if menu, ok := m.dialog.(*displayengine.ContextMenuModel); ok {
+			menu.Rebuild()
+		}
+		return m, logger.BatchRecoverTUI(m.ctx, cmd)
+
 	case regionActivateMsg:
 		// A status bar item's activate item: what a click on it does.
 		if m.backdrop == nil || m.awaitingAnswer() {

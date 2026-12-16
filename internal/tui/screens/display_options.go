@@ -339,20 +339,18 @@ func (s *DisplayOptionsScreen) initMenus() {
 			Selectable:  true,
 			SpaceAction: s.toggleLineChars(),
 		},
-		{
+		tui.WithRadioPicker(displayengine.MenuItem{
 			Tag:       "Logo",
 			Desc:      s.dropdownDesc(logoDesc(s.config.Appearance.Ptr(s.editType).Logo)),
 			Help:      "How the status bar shows the application name; the logo needs a terminal that shows images (Space for list)",
 			SpaceOnly: true,
-			Action:    s.showLogoDropdown(),
-		},
-		{
+		}, s.logoPicker()),
+		tui.WithRadioPicker(displayengine.MenuItem{
 			Tag:       "Status Bar Size",
 			Desc:      s.dropdownDesc(statusBarSizeDesc(s.config.Appearance.Ptr(s.editType).StatusBarSize)),
 			Help:      "The status bar's fewest rows; a narrow terminal adds more (Space for list)",
 			SpaceOnly: true,
-			Action:    s.showStatusBarSizeDropdown(),
-		},
+		}, s.statusBarSizePicker()),
 		{
 			Tag:         "Shadows",
 			Desc:        "Enable drop shadows",
@@ -362,20 +360,18 @@ func (s *DisplayOptionsScreen) initMenus() {
 			Selectable:  true,
 			SpaceAction: s.toggleShadow(),
 		},
-		{
+		tui.WithRadioPicker(displayengine.MenuItem{
 			Tag:       "Shadow Level",
 			Desc:      s.dropdownDesc(s.shadowLevelToDesc(s.config.Appearance.Ptr(s.editType).ShadowLevel)),
 			Help:      "Adjust the density of the shadow (Space for list)",
 			SpaceOnly: true,
-			Action:    s.showShadowDropdown(),
-		},
-		{
+		}, s.shadowPicker()),
+		tui.WithRadioPicker(displayengine.MenuItem{
 			Tag:       "Border Color",
 			Desc:      s.dropdownDesc(s.borderColorToDesc(s.config.Appearance.Ptr(s.editType).BorderColor)),
 			Help:      "Choose theme colors for borders (Space for list)",
 			SpaceOnly: true,
-			Action:    s.showBorderColorDropdown(),
-		},
+		}, s.borderColorPicker()),
 		{
 			Tag:         "Scrollbars",
 			Desc:        "Show scrollbar in lists",
@@ -403,15 +399,13 @@ func (s *DisplayOptionsScreen) initMenus() {
 			Selectable:  true,
 			SpaceAction: s.toggleShowPreview(),
 		},
-		{
-			Tag:       "Theme/Tint Layout",
-			Desc:      s.dropdownDesc(tabLayoutDesc(s.config.Appearance.Ptr(s.editType).PaneLayout)),
-			Help:      "Default layout of the Theme and Tint panes; alt+w switches it while here (Space for list)",
-			SpaceOnly: true,
-			Action: s.showTabLayoutDropdown("pane_layout", "Theme/Tint Layout",
-				func() string { return s.config.Appearance.Ptr(s.editType).PaneLayout },
-				func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).PaneLayout = v }),
-		},
+		tui.WithRadioPicker(displayengine.MenuItem{
+			Tag:  "Theme/Tint Layout",
+			Desc: s.dropdownDesc(tabLayoutDesc(s.config.Appearance.Ptr(s.editType).PaneLayout)),
+			Help: "Default layout of the Theme and Tint panes; alt+w switches it while here (Space for list)",
+		}, s.tabLayoutPicker("pane_layout", "Theme/Tint Layout",
+			func() string { return s.config.Appearance.Ptr(s.editType).PaneLayout },
+			func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).PaneLayout = v })),
 		{
 			Tag:         "Menu Brackets",
 			Desc:        "Wrap the focused menu item in [brackets]",
@@ -430,64 +424,52 @@ func (s *DisplayOptionsScreen) initMenus() {
 			Selectable:  true,
 			SpaceAction: s.toggleLineNumberBrackets(),
 		},
-		{
-			Tag:       "Tab Layout",
-			Desc:      s.dropdownDesc(tabLayoutDesc(s.config.Appearance.Ptr(s.editType).TabLayout)),
-			Help:      "Default view when the vars editor has 2 tabs open (Space for list)",
-			SpaceOnly: true,
-			Action: s.showTabLayoutDropdown("tab_layout", "Tab Layout",
-				func() string { return s.config.Appearance.Ptr(s.editType).TabLayout },
-				func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).TabLayout = v }),
-		},
+		tui.WithRadioPicker(displayengine.MenuItem{
+			Tag:  "Tab Layout",
+			Desc: s.dropdownDesc(tabLayoutDesc(s.config.Appearance.Ptr(s.editType).TabLayout)),
+			Help: "Default view when the vars editor has 2 tabs open (Space for list)",
+		}, s.tabLayoutPicker("tab_layout", "Tab Layout",
+			func() string { return s.config.Appearance.Ptr(s.editType).TabLayout },
+			func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).TabLayout = v })),
 
 		// -- Brackets --
-		{
-			Tag:       "Checkbox Brackets",
-			Desc:      s.dropdownDesc(bracketModeDesc(s.config.Appearance.Ptr(s.editType).CheckboxBrackets)),
-			Help:      "When checkbox brackets are shown in lists (Space for list)",
-			SpaceOnly: true,
-			Action: s.showBracketModeDropdown("checkbox_brackets", "Checkbox Brackets",
-				func() string { return s.config.Appearance.Ptr(s.editType).CheckboxBrackets },
-				func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).CheckboxBrackets = v }),
-		},
-		{
-			Tag:       "Radio Brackets",
-			Desc:      s.dropdownDesc(bracketModeDesc(s.config.Appearance.Ptr(s.editType).RadioBrackets)),
-			Help:      "When radio button brackets are shown in lists (Space for list)",
-			SpaceOnly: true,
-			Action: s.showBracketModeDropdown("radio_brackets", "Radio Brackets",
-				func() string { return s.config.Appearance.Ptr(s.editType).RadioBrackets },
-				func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).RadioBrackets = v }),
-		},
+		tui.WithRadioPicker(displayengine.MenuItem{
+			Tag:  "Checkbox Brackets",
+			Desc: s.dropdownDesc(bracketModeDesc(s.config.Appearance.Ptr(s.editType).CheckboxBrackets)),
+			Help: "When checkbox brackets are shown in lists (Space for list)",
+		}, s.bracketModePicker("checkbox_brackets", "Checkbox Brackets",
+			func() string { return s.config.Appearance.Ptr(s.editType).CheckboxBrackets },
+			func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).CheckboxBrackets = v })),
+		tui.WithRadioPicker(displayengine.MenuItem{
+			Tag:  "Radio Brackets",
+			Desc: s.dropdownDesc(bracketModeDesc(s.config.Appearance.Ptr(s.editType).RadioBrackets)),
+			Help: "When radio button brackets are shown in lists (Space for list)",
+		}, s.bracketModePicker("radio_brackets", "Radio Brackets",
+			func() string { return s.config.Appearance.Ptr(s.editType).RadioBrackets },
+			func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).RadioBrackets = v })),
 
 		// -- Title alignment --
-		{
-			Tag:       "Dialog Title",
-			Desc:      s.dropdownDesc(titleAlignDesc(s.config.Appearance.Ptr(s.editType).DialogTitleAlign)),
-			Help:      "Alignment of titles in dialog borders (Space for list)",
-			SpaceOnly: true,
-			Action: s.showTitleAlignDropdown("dialog_title_align", "Dialog Title Align",
-				func() string { return s.config.Appearance.Ptr(s.editType).DialogTitleAlign },
-				func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).DialogTitleAlign = v }),
-		},
-		{
-			Tag:       "Submenu Title",
-			Desc:      s.dropdownDesc(titleAlignDesc(s.config.Appearance.Ptr(s.editType).SubmenuTitleAlign)),
-			Help:      "Alignment of subtitle rows inside menus (Space for list)",
-			SpaceOnly: true,
-			Action: s.showTitleAlignDropdown("submenu_title_align", "Submenu Title Align",
-				func() string { return s.config.Appearance.Ptr(s.editType).SubmenuTitleAlign },
-				func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).SubmenuTitleAlign = v }),
-		},
-		{
-			Tag:       "Panel Title",
-			Desc:      s.dropdownDesc(titleAlignDesc(s.config.Appearance.Ptr(s.editType).PanelTitleAlign)),
-			Help:      "Alignment of the panel strip label (Space for list)",
-			SpaceOnly: true,
-			Action: s.showTitleAlignDropdown("panel_title_align", "Panel Title Align",
-				func() string { return s.config.Appearance.Ptr(s.editType).PanelTitleAlign },
-				func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).PanelTitleAlign = v }),
-		},
+		tui.WithRadioPicker(displayengine.MenuItem{
+			Tag:  "Dialog Title",
+			Desc: s.dropdownDesc(titleAlignDesc(s.config.Appearance.Ptr(s.editType).DialogTitleAlign)),
+			Help: "Alignment of titles in dialog borders (Space for list)",
+		}, s.titleAlignPicker("dialog_title_align", "Dialog Title Align",
+			func() string { return s.config.Appearance.Ptr(s.editType).DialogTitleAlign },
+			func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).DialogTitleAlign = v })),
+		tui.WithRadioPicker(displayengine.MenuItem{
+			Tag:  "Submenu Title",
+			Desc: s.dropdownDesc(titleAlignDesc(s.config.Appearance.Ptr(s.editType).SubmenuTitleAlign)),
+			Help: "Alignment of subtitle rows inside menus (Space for list)",
+		}, s.titleAlignPicker("submenu_title_align", "Submenu Title Align",
+			func() string { return s.config.Appearance.Ptr(s.editType).SubmenuTitleAlign },
+			func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).SubmenuTitleAlign = v })),
+		tui.WithRadioPicker(displayengine.MenuItem{
+			Tag:  "Panel Title",
+			Desc: s.dropdownDesc(titleAlignDesc(s.config.Appearance.Ptr(s.editType).PanelTitleAlign)),
+			Help: "Alignment of the panel strip label (Space for list)",
+		}, s.titleAlignPicker("panel_title_align", "Panel Title Align",
+			func() string { return s.config.Appearance.Ptr(s.editType).PanelTitleAlign },
+			func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).PanelTitleAlign = v })),
 
 		// -- Panel, links, and timing --
 		{
@@ -497,24 +479,20 @@ func (s *DisplayOptionsScreen) initMenus() {
 			SpaceOnly: true,
 			Action:    s.showPanelDropdown(),
 		},
-		{
-			Tag:       "Hyperlinks",
-			Desc:      s.dropdownDesc(hyperlinksDesc(s.config.Appearance.Ptr(s.editType).Hyperlinks)),
-			Help:      "OSC8 hyperlink rendering for DS2's own console/path/link tags (Space for list)",
-			SpaceOnly: true,
-			Action: s.showMarkdownHyperlinksDropdown("hyperlinks", "Hyperlinks",
-				func() string { return s.config.Appearance.Ptr(s.editType).Hyperlinks },
-				func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).Hyperlinks = v }),
-		},
-		{
-			Tag:       "Markdown Hyperlinks",
-			Desc:      s.dropdownDesc(markdownHyperlinksDesc(s.config.Appearance.Ptr(s.editType).MarkdownHyperlinks)),
-			Help:      "OSC8 hyperlink rendering for markdown, e.g. the help dialog doc page and --man (Space for list)",
-			SpaceOnly: true,
-			Action: s.showMarkdownHyperlinksDropdown("markdown_hyperlinks", "Markdown Hyperlinks",
-				func() string { return s.config.Appearance.Ptr(s.editType).MarkdownHyperlinks },
-				func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).MarkdownHyperlinks = v }),
-		},
+		tui.WithRadioPicker(displayengine.MenuItem{
+			Tag:  "Hyperlinks",
+			Desc: s.dropdownDesc(hyperlinksDesc(s.config.Appearance.Ptr(s.editType).Hyperlinks)),
+			Help: "OSC8 hyperlink rendering for DS2's own console/path/link tags (Space for list)",
+		}, s.hyperlinksPicker("hyperlinks", "Hyperlinks",
+			func() string { return s.config.Appearance.Ptr(s.editType).Hyperlinks },
+			func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).Hyperlinks = v })),
+		tui.WithRadioPicker(displayengine.MenuItem{
+			Tag:  "Markdown Hyperlinks",
+			Desc: s.dropdownDesc(markdownHyperlinksDesc(s.config.Appearance.Ptr(s.editType).MarkdownHyperlinks)),
+			Help: "OSC8 hyperlink rendering for markdown, e.g. the help dialog doc page and --man (Space for list)",
+		}, s.hyperlinksPicker("markdown_hyperlinks", "Markdown Hyperlinks",
+			func() string { return s.config.Appearance.Ptr(s.editType).MarkdownHyperlinks },
+			func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).MarkdownHyperlinks = v })),
 		{
 			Tag:        "Refresh Rate",
 			Desc:       displayengine.InputValueMarkup(fmt.Sprintf("%dms", s.config.Appearance.Ptr(s.editType).RefreshRate)),
@@ -1235,45 +1213,32 @@ func logoDesc(v string) string {
 	}
 }
 
-// showLogoDropdown shows the picker for the logo setting.
-func (s *DisplayOptionsScreen) showLogoDropdown() tea.Cmd {
-	return func() tea.Msg {
-		current := strings.ToLower(s.config.Appearance.Ptr(s.editType).Logo)
-		if !slices.Contains(logoModes, current) {
-			current = "original"
-		}
-		descs := map[string]string{
-			"text":      "The application name as text",
-			"original":  "The logo's own colors, outlined when the bar clashes",
-			"autocolor": "The logo's colors, made lighter or darker to stand out",
-			"theme":     "The theme's logo colors",
-		}
-		helps := map[string]string{
-			"theme": "The theme's logo colors, or autocolor when the theme has none",
-		}
-		apply := func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).Logo = v }
-		var items []displayengine.MenuItem
-		var applyFuncs []tea.Cmd
-		for _, mode := range logoModes {
-			help := descs[mode]
-			if h, ok := helps[mode]; ok {
-				help = h
-			}
-			items = append(items, displayengine.MenuItem{Tag: logoDesc(mode), Desc: descs[mode], Help: help, IsRadioButton: true, Selectable: true, Checked: current == mode})
-			applyFuncs = append(applyFuncs, s.titleAlignAction(apply, mode))
-		}
-		menu := displayengine.NewMenuModel("logo", "Logo", "Select mode", items)
-		menu.SetSavedRadio(savedIndex(logoModes, s.savedSetting("logo"), 1))
-		menu.SetUpdateInterceptor(tui.RadioGroupInterceptor("logo"))
-		menu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked mode."},
-			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
-		})
-		menu.SetDisabledEnterFallback("btn-cancel")
-		menu.AddSavedReset()
-		menu.Select(slices.Index(logoModes, current))
-		return displayengine.ShowDialogMsg{Dialog: menu}
+// logoChoices returns the logo setting's choices.
+func (s *DisplayOptionsScreen) logoChoices() tui.RadioChoices {
+	current := strings.ToLower(s.config.Appearance.Ptr(s.editType).Logo)
+	if !slices.Contains(logoModes, current) {
+		current = "original"
 	}
+	descs := map[string]string{
+		"text":      "The application name as text",
+		"original":  "The logo's own colors, outlined when the bar clashes",
+		"autocolor": "The logo's colors, made lighter or darker to stand out",
+		"theme":     "The theme's logo colors",
+	}
+	helps := map[string]string{
+		"theme": "The theme's logo colors, or autocolor when the theme has none",
+	}
+	editType := s.editType
+	apply := func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(editType).Logo = v }
+	var c tui.RadioChoices
+	for _, mode := range logoModes {
+		help := descs[mode]
+		if h, ok := helps[mode]; ok {
+			help = h
+		}
+		c.Add(displayengine.MenuItem{Tag: logoDesc(mode), Desc: descs[mode], Help: help, Checked: current == mode}, optionSet(apply, mode))
+	}
+	return c
 }
 
 // statusBarSizes lists the status bar size setting's values, in picker order.
@@ -1290,37 +1255,24 @@ func statusBarSizeDesc(v string) string {
 	}
 }
 
-// showStatusBarSizeDropdown shows the picker for the status bar size setting.
-func (s *DisplayOptionsScreen) showStatusBarSizeDropdown() tea.Cmd {
-	return func() tea.Msg {
-		current := strings.ToLower(s.config.Appearance.Ptr(s.editType).StatusBarSize)
-		if !slices.Contains(statusBarSizes, current) {
-			current = "medium"
-		}
-		descs := map[string]string{
-			"small":  "One row when it fits",
-			"medium": "Two rows: the flags and the template version on the second",
-			"large":  "Three rows: the title on a row of its own",
-		}
-		apply := func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(s.editType).StatusBarSize = v }
-		var items []displayengine.MenuItem
-		var applyFuncs []tea.Cmd
-		for _, size := range statusBarSizes {
-			items = append(items, displayengine.MenuItem{Tag: statusBarSizeDesc(size), Desc: descs[size], Help: descs[size], IsRadioButton: true, Selectable: true, Checked: current == size})
-			applyFuncs = append(applyFuncs, s.titleAlignAction(apply, size))
-		}
-		menu := displayengine.NewMenuModel("status_bar_size", "Status Bar Size", "Select size", items)
-		menu.SetSavedRadio(savedIndex(statusBarSizes, s.savedSetting("status_bar_size"), 1))
-		menu.SetUpdateInterceptor(tui.RadioGroupInterceptor("status_bar_size"))
-		menu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked size."},
-			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
-		})
-		menu.SetDisabledEnterFallback("btn-cancel")
-		menu.AddSavedReset()
-		menu.Select(slices.Index(statusBarSizes, current))
-		return displayengine.ShowDialogMsg{Dialog: menu}
+// statusBarSizeChoices returns the status bar size setting's choices.
+func (s *DisplayOptionsScreen) statusBarSizeChoices() tui.RadioChoices {
+	current := strings.ToLower(s.config.Appearance.Ptr(s.editType).StatusBarSize)
+	if !slices.Contains(statusBarSizes, current) {
+		current = "medium"
 	}
+	descs := map[string]string{
+		"small":  "One row when it fits",
+		"medium": "Two rows: the flags and the template version on the second",
+		"large":  "Three rows: the title on a row of its own",
+	}
+	editType := s.editType
+	apply := func(cfg *config.AppConfig, v string) { cfg.Appearance.Ptr(editType).StatusBarSize = v }
+	var c tui.RadioChoices
+	for _, size := range statusBarSizes {
+		c.Add(displayengine.MenuItem{Tag: statusBarSizeDesc(size), Desc: descs[size], Help: descs[size], Checked: current == size}, optionSet(apply, size))
+	}
+	return c
 }
 
 func markdownHyperlinksDesc(v string) string {
@@ -1356,6 +1308,65 @@ func (s *DisplayOptionsScreen) panelModeToDesc(v string) string {
 	}
 }
 
+// logoPicker is the logo setting's picker.
+func (s *DisplayOptionsScreen) logoPicker() tui.RadioPicker {
+	return tui.RadioPicker{ID: "logo", Title: "Logo", Subtitle: "Select mode", Done: "Confirm the marked mode.",
+		Saved:   func() int { return savedIndex(logoModes, s.savedSetting("logo"), 1) },
+		Choices: s.logoChoices}
+}
+
+// statusBarSizePicker is the status bar size setting's picker.
+func (s *DisplayOptionsScreen) statusBarSizePicker() tui.RadioPicker {
+	return tui.RadioPicker{ID: "status_bar_size", Title: "Status Bar Size", Subtitle: "Select size", Done: "Confirm the marked size.",
+		Saved:   func() int { return savedIndex(statusBarSizes, s.savedSetting("status_bar_size"), 1) },
+		Choices: s.statusBarSizeChoices}
+}
+
+// shadowPicker is the shadow level's picker.
+func (s *DisplayOptionsScreen) shadowPicker() tui.RadioPicker {
+	return tui.RadioPicker{ID: "shadow_dropdown", Title: "Shadow Level", Subtitle: "Select shadow fill pattern", Done: "Confirm the marked shadow level.",
+		Saved:   func() int { return s.baseConfig.Appearance.ForConnType(s.editType).ShadowLevel },
+		Choices: s.shadowChoices}
+}
+
+// borderColorPicker is the border coloring's picker.
+func (s *DisplayOptionsScreen) borderColorPicker() tui.RadioPicker {
+	return tui.RadioPicker{ID: "border_dropdown", Title: "Border Coloring", Subtitle: "Select which theme colors highlight borders", Done: "Confirm the marked border coloring.",
+		Saved:   func() int { return s.baseConfig.Appearance.ForConnType(s.editType).BorderColor - 1 },
+		Choices: s.borderColorChoices}
+}
+
+// titleAlignPicker is the Left/Center picker of a title alignment.
+func (s *DisplayOptionsScreen) titleAlignPicker(id, title string, getter func() string, apply func(*config.AppConfig, string)) tui.RadioPicker {
+	return tui.RadioPicker{ID: id, Title: title, Subtitle: "Select alignment", Done: "Confirm the marked alignment.",
+		Saved:   func() int { return savedIndex([]string{"left"}, s.savedSetting(id), 1) },
+		Choices: func() tui.RadioChoices { return titleAlignChoices(getter, apply) }}
+}
+
+// bracketModePicker is the Never/Selected/Always picker for
+// ui.checkbox_brackets/ui.radio_brackets.
+func (s *DisplayOptionsScreen) bracketModePicker(id, title string, getter func() string, apply func(*config.AppConfig, string)) tui.RadioPicker {
+	return tui.RadioPicker{ID: id, Title: title, Subtitle: "Select mode", Done: "Confirm the marked mode.",
+		Saved:   func() int { return savedIndex([]string{"never", "selected", "always"}, s.savedSetting(id), 1) },
+		Choices: func() tui.RadioChoices { return bracketModeChoices(getter, apply) }}
+}
+
+// hyperlinksPicker is the Off/Inline/Auto picker for ui.hyperlinks and
+// ui.markdown_hyperlinks.
+func (s *DisplayOptionsScreen) hyperlinksPicker(id, title string, getter func() string, apply func(*config.AppConfig, string)) tui.RadioPicker {
+	return tui.RadioPicker{ID: id, Title: title, Subtitle: "Select mode", Done: "Confirm the marked mode.",
+		Saved:   func() int { return savedIndex([]string{"off", "inline", "auto"}, s.savedSetting(id), 1) },
+		Choices: func() tui.RadioChoices { return hyperlinksChoices(getter, apply) }}
+}
+
+// tabLayoutPicker is the Maximized/Side by side/Stacked picker for
+// ui.tab_layout and ui.pane_layout.
+func (s *DisplayOptionsScreen) tabLayoutPicker(id, title string, getter func() string, apply func(*config.AppConfig, string)) tui.RadioPicker {
+	return tui.RadioPicker{ID: id, Title: title, Subtitle: "Select layout", Done: "Confirm the marked layout.",
+		Saved:   func() int { return savedIndex([]string{"maximized", "sidebyside", "stacked"}, s.savedSetting(id), 0) },
+		Choices: func() tui.RadioChoices { return tabLayoutChoices(getter, apply) }}
+}
+
 // radioMenuSelectAction runs the applyFuncs entry for whichever item is
 // marked Checked, not the cursor-focused item.
 func radioMenuSelectAction(menu *displayengine.MenuModel, applyFuncs []tea.Cmd) tea.Cmd {
@@ -1369,134 +1380,61 @@ func radioMenuSelectAction(menu *displayengine.MenuModel, applyFuncs []tea.Cmd) 
 	}
 }
 
-func (s *DisplayOptionsScreen) titleAlignAction(apply func(*config.AppConfig, string), val string) func() tea.Msg {
-	return tui.CloseDialogThen(func() tea.Msg {
+// optionSet returns the message setting a picker's option to val.
+func optionSet(apply func(*config.AppConfig, string), val string) func() tea.Msg {
+	return func() tea.Msg {
 		return updateDisplayOptionMsg{func(cfg *config.AppConfig) { apply(cfg, val) }}
-	})
-}
-
-func (s *DisplayOptionsScreen) showTitleAlignDropdown(menuName, label string, getter func() string, apply func(*config.AppConfig, string)) tea.Cmd {
-	return func() tea.Msg {
-		current := getter()
-		items := []displayengine.MenuItem{
-			{Tag: "Left", Help: "Align title to the left", IsRadioButton: true, Selectable: true, Checked: current == "left"},
-			{Tag: "Center", Help: "Center the title", IsRadioButton: true, Selectable: true, Checked: current != "left"},
-		}
-		applyFuncs := []tea.Cmd{s.titleAlignAction(apply, "left"), s.titleAlignAction(apply, "center")}
-		menu := displayengine.NewMenuModel(menuName, label, "Select alignment", items)
-		menu.SetSavedRadio(savedIndex([]string{"left"}, s.savedSetting(menuName), 1))
-		menu.SetUpdateInterceptor(tui.RadioGroupInterceptor(menuName))
-		menu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked alignment."},
-			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
-		})
-		menu.SetDisabledEnterFallback("btn-cancel")
-		menu.AddSavedReset()
-		if current == "left" {
-			menu.Select(0)
-		} else {
-			menu.Select(1)
-		}
-		return displayengine.ShowDialogMsg{Dialog: menu}
 	}
 }
 
-// showBracketModeDropdown shows the Never/Selected/Always picker for
-// ui.checkbox_brackets/ui.radio_brackets. Reuses titleAlignAction, which is
-// generic (apply a value, close the dialog) despite its title-align-specific
-// name.
-func (s *DisplayOptionsScreen) showBracketModeDropdown(menuName, label string, getter func() string, apply func(*config.AppConfig, string)) tea.Cmd {
-	return func() tea.Msg {
-		current := strings.ToLower(getter())
-		items := []displayengine.MenuItem{
-			{Tag: "Never", Desc: "Only the focused row is bracketed", Help: "Only the focused row is bracketed", IsRadioButton: true, Selectable: true, Checked: current == "never"},
-			{Tag: "Selected", Desc: "Bracketed when focused or checked", Help: "Bracketed when focused or checked", IsRadioButton: true, Selectable: true, Checked: current != "never" && current != "always"},
-			{Tag: "Always", Desc: "Every row is bracketed", Help: "Every row is bracketed", IsRadioButton: true, Selectable: true, Checked: current == "always"},
-		}
-		applyFuncs := []tea.Cmd{s.titleAlignAction(apply, "never"), s.titleAlignAction(apply, "selected"), s.titleAlignAction(apply, "always")}
-		menu := displayengine.NewMenuModel(menuName, label, "Select mode", items)
-		menu.SetSavedRadio(savedIndex([]string{"never", "selected", "always"}, s.savedSetting(menuName), 1))
-		menu.SetUpdateInterceptor(tui.RadioGroupInterceptor(menuName))
-		menu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked mode."},
-			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
-		})
-		menu.SetDisabledEnterFallback("btn-cancel")
-		menu.AddSavedReset()
-		switch current {
-		case "never":
-			menu.Select(0)
-		case "always":
-			menu.Select(2)
-		default:
-			menu.Select(1)
-		}
-		return displayengine.ShowDialogMsg{Dialog: menu}
-	}
+// titleAlignChoices returns the Left/Center choices of a title alignment.
+func titleAlignChoices(getter func() string, apply func(*config.AppConfig, string)) tui.RadioChoices {
+	current := getter()
+	var c tui.RadioChoices
+	c.Add(displayengine.MenuItem{Tag: "Left", Help: "Align title to the left", Checked: current == "left"}, optionSet(apply, "left"))
+	c.Add(displayengine.MenuItem{Tag: "Center", Help: "Center the title", Checked: current != "left"}, optionSet(apply, "center"))
+	return c
 }
 
-// showMarkdownHyperlinksDropdown mirrors showBracketModeDropdown's shape for
-// ui.markdown_hyperlinks's 3 fixed options.
-func (s *DisplayOptionsScreen) showMarkdownHyperlinksDropdown(menuName, label string, getter func() string, apply func(*config.AppConfig, string)) tea.Cmd {
-	return func() tea.Msg {
-		current := strings.ToLower(getter())
-		items := []displayengine.MenuItem{
-			{Tag: "Off", Desc: "Plain text, no hyperlinks", Help: "Plain text, no hyperlinks", IsRadioButton: true, Selectable: true, Checked: current == "off"},
-			{Tag: "Inline", Desc: "Underlined clickable text, URL hidden", Help: "Underlined clickable text, URL hidden", IsRadioButton: true, Selectable: true, Checked: current != "off" && current != "auto"},
-			{Tag: "Auto", Desc: "Clickable text plus visible URL", Help: "Clickable text plus visible URL", IsRadioButton: true, Selectable: true, Checked: current == "auto"},
-		}
-		applyFuncs := []tea.Cmd{s.titleAlignAction(apply, "off"), s.titleAlignAction(apply, "inline"), s.titleAlignAction(apply, "auto")}
-		menu := displayengine.NewMenuModel(menuName, label, "Select mode", items)
-		menu.SetSavedRadio(savedIndex([]string{"off", "inline", "auto"}, s.savedSetting(menuName), 1))
-		menu.SetUpdateInterceptor(tui.RadioGroupInterceptor(menuName))
-		menu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked mode."},
-			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
-		})
-		menu.SetDisabledEnterFallback("btn-cancel")
-		menu.AddSavedReset()
-		switch current {
-		case "off":
-			menu.Select(0)
-		case "auto":
-			menu.Select(2)
-		default:
-			menu.Select(1)
-		}
-		return displayengine.ShowDialogMsg{Dialog: menu}
+// threeChoices returns opts' choices, each {value, tag, desc}, current's
+// checked, or opts[fallback] when current is none of them.
+func threeChoices(current string, apply func(*config.AppConfig, string), opts [3][3]string, fallback int) tui.RadioChoices {
+	checked := slices.IndexFunc(opts[:], func(o [3]string) bool { return o[0] == current })
+	if checked < 0 {
+		checked = fallback
 	}
+	var c tui.RadioChoices
+	for i, o := range opts {
+		c.Add(displayengine.MenuItem{Tag: o[1], Desc: o[2], Help: o[2], Checked: i == checked}, optionSet(apply, o[0]))
+	}
+	return c
 }
 
-// showTabLayoutDropdown mirrors showBracketModeDropdown's shape for
-// ui.tab_layout's 3 fixed options.
-func (s *DisplayOptionsScreen) showTabLayoutDropdown(menuName, label string, getter func() string, apply func(*config.AppConfig, string)) tea.Cmd {
-	return func() tea.Msg {
-		current := strings.ToLower(getter())
-		items := []displayengine.MenuItem{
-			{Tag: "Maximized", Desc: "Show one tab at a time", Help: "Show one tab at a time", IsRadioButton: true, Selectable: true, Checked: current != "sidebyside" && current != "stacked"},
-			{Tag: "Side by side", Desc: "Show tabs side by side", Help: "Show tabs side by side", IsRadioButton: true, Selectable: true, Checked: current == "sidebyside"},
-			{Tag: "Stacked", Desc: "Show tabs stacked vertically", Help: "Show tabs stacked vertically", IsRadioButton: true, Selectable: true, Checked: current == "stacked"},
-		}
-		applyFuncs := []tea.Cmd{s.titleAlignAction(apply, "maximized"), s.titleAlignAction(apply, "sidebyside"), s.titleAlignAction(apply, "stacked")}
-		menu := displayengine.NewMenuModel(menuName, label, "Select layout", items)
-		menu.SetSavedRadio(savedIndex([]string{"maximized", "sidebyside", "stacked"}, s.savedSetting(menuName), 0))
-		menu.SetUpdateInterceptor(tui.RadioGroupInterceptor(menuName))
-		menu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked layout."},
-			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
-		})
-		menu.SetDisabledEnterFallback("btn-cancel")
-		menu.AddSavedReset()
-		switch current {
-		case "sidebyside":
-			menu.Select(1)
-		case "stacked":
-			menu.Select(2)
-		default:
-			menu.Select(0)
-		}
-		return displayengine.ShowDialogMsg{Dialog: menu}
-	}
+// bracketModeChoices returns the Never/Selected/Always choices.
+func bracketModeChoices(getter func() string, apply func(*config.AppConfig, string)) tui.RadioChoices {
+	return threeChoices(strings.ToLower(getter()), apply, [3][3]string{
+		{"never", "Never", "Only the focused row is bracketed"},
+		{"selected", "Selected", "Bracketed when focused or checked"},
+		{"always", "Always", "Every row is bracketed"},
+	}, 1)
+}
+
+// hyperlinksChoices returns the Off/Inline/Auto choices.
+func hyperlinksChoices(getter func() string, apply func(*config.AppConfig, string)) tui.RadioChoices {
+	return threeChoices(strings.ToLower(getter()), apply, [3][3]string{
+		{"off", "Off", "Plain text, no hyperlinks"},
+		{"inline", "Inline", "Underlined clickable text, URL hidden"},
+		{"auto", "Auto", "Clickable text plus visible URL"},
+	}, 1)
+}
+
+// tabLayoutChoices returns the Maximized/Side by side/Stacked choices.
+func tabLayoutChoices(getter func() string, apply func(*config.AppConfig, string)) tui.RadioChoices {
+	return threeChoices(strings.ToLower(getter()), apply, [3][3]string{
+		{"maximized", "Maximized", "Show one tab at a time"},
+		{"sidebyside", "Side by side", "Show tabs side by side"},
+		{"stacked", "Stacked", "Show tabs stacked vertically"},
+	}, 0)
 }
 
 func (s *DisplayOptionsScreen) showPanelDropdown() tea.Cmd {
@@ -1623,110 +1561,69 @@ func (s *DisplayOptionsScreen) showPanelDropdown() tea.Cmd {
 	}
 }
 
-func (s *DisplayOptionsScreen) showShadowDropdown() tea.Cmd {
-	return func() tea.Msg {
-		type shadowEntry struct{ label, value string }
-		var entries []shadowEntry
-		if s.config.Appearance.Ptr(s.editType).LineCharacters {
-			entries = []shadowEntry{
-				{"Off", ""},
-				{"Light", "{{|OptionValue|}}(░){{[-]}}"},
-				{"Medium", "{{|OptionValue|}}(▒){{[-]}}"},
-				{"Dark", "{{|OptionValue|}}(▓){{[-]}}"},
-				{"Solid", "{{|OptionValue|}}(█){{[-]}}"},
-			}
-		} else {
-			entries = []shadowEntry{
-				{"Off", ""},
-				{"Light", "{{|OptionValue|}}({{|Shadow|}}.{{|OptionValue|}}){{[-]}}"},
-				{"Medium", "{{|OptionValue|}}({{|Shadow|}}:{{|OptionValue|}}){{[-]}}"},
-				{"Dark", "{{|OptionValue|}}({{|Shadow|}}#{{|OptionValue|}}){{[-]}}"},
-				{"Solid", "{{|OptionValue|}}({{|Shadow|}}█{{|OptionValue|}}){{[-]}}"},
-			}
+// shadowChoices returns the shadow level's choices, their samples drawn
+// with the line characters setting.
+func (s *DisplayOptionsScreen) shadowChoices() tui.RadioChoices {
+	type shadowEntry struct{ label, value string }
+	var entries []shadowEntry
+	if s.config.Appearance.Ptr(s.editType).LineCharacters {
+		entries = []shadowEntry{
+			{"Off", ""},
+			{"Light", "{{|OptionValue|}}(░){{[-]}}"},
+			{"Medium", "{{|OptionValue|}}(▒){{[-]}}"},
+			{"Dark", "{{|OptionValue|}}(▓){{[-]}}"},
+			{"Solid", "{{|OptionValue|}}(█){{[-]}}"},
 		}
-		var items []displayengine.MenuItem
-		var applyFuncs []tea.Cmd
-		for i, e := range entries {
-			level := i
-			items = append(items, displayengine.MenuItem{
-				Tag:           e.label,
-				Desc:          e.value,
-				Help:          fmt.Sprintf("Set shadow to %s", e.label),
-				IsRadioButton: true,
-				Selectable:    true,
-				Checked:       level == s.config.Appearance.Ptr(s.editType).ShadowLevel,
-			})
-			applyFuncs = append(applyFuncs, func() tea.Msg {
-				return tea.Batch(
-					func() tea.Msg {
-						return updateDisplayOptionMsg{func(cfg *config.AppConfig) {
-							cfg.Appearance.Ptr(s.editType).ShadowLevel = level
-						}}
-					},
-					tui.CloseDialog(),
-				)()
-			})
+	} else {
+		entries = []shadowEntry{
+			{"Off", ""},
+			{"Light", "{{|OptionValue|}}({{|Shadow|}}.{{|OptionValue|}}){{[-]}}"},
+			{"Medium", "{{|OptionValue|}}({{|Shadow|}}:{{|OptionValue|}}){{[-]}}"},
+			{"Dark", "{{|OptionValue|}}({{|Shadow|}}#{{|OptionValue|}}){{[-]}}"},
+			{"Solid", "{{|OptionValue|}}({{|Shadow|}}█{{|OptionValue|}}){{[-]}}"},
 		}
-		menu := displayengine.NewMenuModel("shadow_dropdown", "Shadow Level", "Select shadow fill pattern", items)
-		menu.SetSavedRadio(s.baseConfig.Appearance.ForConnType(s.editType).ShadowLevel)
-		menu.SetUpdateInterceptor(tui.RadioGroupInterceptor("shadow_dropdown"))
-		menu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked shadow level."},
-			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
-		})
-		menu.SetDisabledEnterFallback("btn-cancel")
-		menu.AddSavedReset()
-		menu.Select(s.config.Appearance.Ptr(s.editType).ShadowLevel)
-		return displayengine.ShowDialogMsg{Dialog: menu}
 	}
+	editType := s.editType
+	var c tui.RadioChoices
+	for i, e := range entries {
+		level := i
+		c.Add(displayengine.MenuItem{
+			Tag:     e.label,
+			Desc:    e.value,
+			Help:    fmt.Sprintf("Set shadow to %s", e.label),
+			Checked: level == s.config.Appearance.Ptr(editType).ShadowLevel,
+		}, func() tea.Msg {
+			return updateDisplayOptionMsg{func(cfg *config.AppConfig) { cfg.Appearance.Ptr(editType).ShadowLevel = level }}
+		})
+	}
+	return c
 }
 
-func (s *DisplayOptionsScreen) showBorderColorDropdown() tea.Cmd {
-	return func() tea.Msg {
-		type borderEntry struct {
-			mode         int
-			label, value string
-		}
-		entries := []borderEntry{
-			{1, "Border 1 (Theme Focus)", "{{|OptionValue|}}(1){{[-]}}"},
-			{2, "Border 2 (Theme Accent)", "{{|OptionValue|}}(2){{[-]}}"},
-			{3, "Both (3D Effect)", "{{|OptionValue|}}(3D){{[-]}}"},
-		}
-		var items []displayengine.MenuItem
-		var applyFuncs []tea.Cmd
-		for _, e := range entries {
-			mode := e.mode
-			items = append(items, displayengine.MenuItem{
-				Tag:           e.label,
-				Desc:          e.value,
-				Help:          fmt.Sprintf("Set border coloring to %s", e.label),
-				IsRadioButton: true,
-				Selectable:    true,
-				Checked:       mode == s.config.Appearance.Ptr(s.editType).BorderColor,
-			})
-			applyFuncs = append(applyFuncs, func() tea.Msg {
-				return tea.Batch(
-					func() tea.Msg {
-						return updateDisplayOptionMsg{func(cfg *config.AppConfig) {
-							cfg.Appearance.Ptr(s.editType).BorderColor = mode
-						}}
-					},
-					tui.CloseDialog(),
-				)()
-			})
-		}
-		menu := displayengine.NewMenuModel("border_dropdown", "Border Coloring", "Select which theme colors highlight borders", items)
-		menu.SetSavedRadio(s.baseConfig.Appearance.ForConnType(s.editType).BorderColor - 1)
-		menu.SetUpdateInterceptor(tui.RadioGroupInterceptor("border_dropdown"))
-		menu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Done", ZoneID: "btn-select", Action: radioMenuSelectAction(menu, applyFuncs), Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked border coloring."},
-			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
-		})
-		menu.SetDisabledEnterFallback("btn-cancel")
-		menu.AddSavedReset()
-		menu.Select(s.config.Appearance.Ptr(s.editType).BorderColor - 1)
-		return displayengine.ShowDialogMsg{Dialog: menu}
+// borderColorChoices returns the border coloring's choices.
+func (s *DisplayOptionsScreen) borderColorChoices() tui.RadioChoices {
+	type borderEntry struct {
+		mode         int
+		label, value string
 	}
+	entries := []borderEntry{
+		{1, "Border 1 (Theme Focus)", "{{|OptionValue|}}(1){{[-]}}"},
+		{2, "Border 2 (Theme Accent)", "{{|OptionValue|}}(2){{[-]}}"},
+		{3, "Both (3D Effect)", "{{|OptionValue|}}(3D){{[-]}}"},
+	}
+	editType := s.editType
+	var c tui.RadioChoices
+	for _, e := range entries {
+		mode := e.mode
+		c.Add(displayengine.MenuItem{
+			Tag:     e.label,
+			Desc:    e.value,
+			Help:    fmt.Sprintf("Set border coloring to %s", e.label),
+			Checked: mode == s.config.Appearance.Ptr(editType).BorderColor,
+		}, func() tea.Msg {
+			return updateDisplayOptionMsg{func(cfg *config.AppConfig) { cfg.Appearance.Ptr(editType).BorderColor = mode }}
+		})
+	}
+	return c
 }
 
 func (s *DisplayOptionsScreen) toggleBorders() tea.Cmd {

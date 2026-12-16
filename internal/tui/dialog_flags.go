@@ -269,51 +269,28 @@ func (d *FlagsToggleDialog) markChanged() {
 func (d *FlagsToggleDialog) reset() tea.Msg { return resetFlagsMsg{} }
 
 // verbosityItem returns the VERBOSE row: the level picked as a dropdown value, opening
-// the level list when selected.
+// the levels' picker, which its context menu lists too.
 func (d *FlagsToggleDialog) verbosityItem() displayengine.MenuItem {
-	return displayengine.MenuItem{
+	return WithRadioPicker(displayengine.MenuItem{
 		Tag:        "VERBOSE",
 		Desc:       displayengine.DropdownValueMarkup(verbosityName(d.verbosity)),
 		Help:       "Shows more detailed output (Space for list)",
-		SpaceOnly:  true,
 		Selectable: true,
 		Changed:    d.verbosity != d.flags.VerboseLevel(),
-		Action:     d.showVerbosityDropdown(),
-	}
+	}, RadioPicker{ID: "verbosity_dropdown", Title: "Verbose", Subtitle: "Select the verbosity level", Done: "Confirm the marked level.",
+		Saved:   func() int { return min(d.flags.VerboseLevel(), len(verbosityLevels)-1) },
+		Choices: d.verbosityChoices})
 }
 
-// showVerbosityDropdown opens the list of verbosity levels over the dialog.
-func (d *FlagsToggleDialog) showVerbosityDropdown() tea.Cmd {
-	return func() tea.Msg {
-		items := make([]displayengine.MenuItem, len(verbosityLevels))
-		for i, l := range verbosityLevels {
-			items[i] = displayengine.MenuItem{
-				Tag:           l.name,
-				Help:          l.help,
-				IsRadioButton: true,
-				Selectable:    true,
-				Checked:       i == min(d.verbosity, len(verbosityLevels)-1),
-			}
-		}
-		menu := displayengine.NewMenuModel("verbosity_dropdown", "Verbose", "Select the verbosity level", items)
-		menu.SetUpdateInterceptor(RadioGroupInterceptor("verbosity_dropdown"))
-		menu.SetSavedRadio(min(d.flags.VerboseLevel(), len(verbosityLevels)-1))
-		menu.SetButtons([]displayengine.ButtonDef{
-			{Label: "Done", ZoneID: "btn-select", Help: "Confirm the marked level.", Disabled: menu.ChecksUnchanged(), Action: func() tea.Msg {
-				for i, it := range menu.GetItems() {
-					if it.Checked {
-						return CloseDialogThen(func() tea.Msg { return setVerbosityMsg{i} })()
-					}
-				}
-				return displayengine.CloseDialogMsg{}
-			}},
-			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
-		})
-		menu.SetDisabledEnterFallback("btn-cancel")
-		menu.AddSavedReset()
-		menu.Select(min(d.verbosity, len(verbosityLevels)-1))
-		return displayengine.ShowDialogMsg{Dialog: menu}
+// verbosityChoices returns the verbosity levels, the dialog's staged one
+// checked.
+func (d *FlagsToggleDialog) verbosityChoices() RadioChoices {
+	var c RadioChoices
+	for i, l := range verbosityLevels {
+		c.Add(displayengine.MenuItem{Tag: l.name, Help: l.help, Checked: i == min(d.verbosity, len(verbosityLevels)-1)},
+			func() tea.Msg { return setVerbosityMsg{i} })
 	}
+	return c
 }
 
 // Init implements tea.Model

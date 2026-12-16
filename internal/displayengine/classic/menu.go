@@ -25,6 +25,9 @@ type MenuItem struct {
 	Shortcut    rune    // Keyboard shortcut (usually first letter of Tag)
 	Action      tea.Cmd // Command to execute when selected (Enter)
 	SpaceAction tea.Cmd // Command to execute when Space is pressed
+	// Choices, on a row opening a picker, gives the picker's choices, shown
+	// in the row's context menu too.
+	Choices func() *PickerChoices
 	// ActivateLabel, when set, names the row's activate item in its context
 	// menu in place of the generated wording.
 	ActivateLabel string
@@ -2108,6 +2111,52 @@ func (m *MenuModel) activateMenuItem(idx int, name string) (ContextMenuItem, boo
 	return act, true
 }
 
+// PickerChoices is the choices of a row's picker: its radio buttons or
+// checkboxes, the current ones Checked, and Pick, applying choice i or
+// toggling it without closing anything.
+type PickerChoices struct {
+	Items []MenuItem
+	Pick  func(i int) tea.Msg
+}
+
+// PickChoiceMsg carries a pick made in a context menu to what is under the
+// menu, which stays open and redraws, as the flags' menu does.
+type PickChoiceMsg struct{ Msg tea.Msg }
+
+// MaxInlineChoices is the most choices a context menu lists; a longer
+// picker is only opened.
+const MaxInlineChoices = 12
+
+// choiceMenuItems returns row idx's picker choices as context menu items
+// under its activate item, or none when it has no short list of them.
+func (m *MenuModel) choiceMenuItems(idx int) []ContextMenuItem {
+	if idx < 0 || idx >= len(m.items) || m.items[idx].Choices == nil || m.items[idx].Locked {
+		return nil
+	}
+	pc := m.items[idx].Choices()
+	if pc == nil || len(pc.Items) == 0 || len(pc.Items) > MaxInlineChoices {
+		return nil
+	}
+	out := make([]ContextMenuItem, 0, len(pc.Items))
+	for i, c := range pc.Items {
+		if !c.IsRadioButton && !c.IsCheckbox {
+			return nil
+		}
+		pick := pc.Pick
+		out = append(out, ContextMenuItem{
+			Label:         GetPlainText(c.Tag),
+			SubLabel:      GetPlainText(c.Desc),
+			Help:          c.Help,
+			IsRadioButton: c.IsRadioButton,
+			IsCheckbox:    c.IsCheckbox,
+			Checked:       c.Checked,
+			Indent:        2,
+			Action:        func() tea.Msg { return PickChoiceMsg{Msg: pick(i)} },
+		})
+	}
+	return out
+}
+
 // SetOwnActivateItem marks a menu whose context menu function supplies the
 // item doing what a click on the row does, in place of activateMenuItem's.
 func (m *MenuModel) SetOwnActivateItem(own bool) { m.ownActivateItem = own }
@@ -2125,13 +2174,14 @@ func (m *MenuModel) ShowContextMenu(idx int, x, y int) tea.Cmd {
 
 	return func() tea.Msg {
 		menu := NewContextMenuModel(x, y, screenW, screenH, items)
+		// A pick from the row's choices redraws it (PickChoiceMsg).
 		menu.SetBuilder(build)
 		return ShowDialogMsg{Dialog: menu}
 	}
 }
 
 // contextMenuItems returns the context menu's items for row idx: its header,
-// its activate item, the screen's own items, then the tail.
+// its activate item and choices, the screen's own items, then the tail.
 func (m *MenuModel) contextMenuItems(idx int) []ContextMenuItem {
 	var tag, desc string
 	var hCtx *HelpContext
@@ -2155,6 +2205,9 @@ func (m *MenuModel) contextMenuItems(idx int) []ContextMenuItem {
 	}
 	if act, ok := m.activateMenuItem(idx, header); ok && !m.ownActivateItem {
 		items = append(items, act, ContextMenuItem{IsSeparator: true})
+		if choices := m.choiceMenuItems(idx); len(choices) > 0 {
+			items = append(append(items, choices...), ContextMenuItem{IsSeparator: true})
+		}
 	}
 
 	// Inject custom operational items from the screen provider
