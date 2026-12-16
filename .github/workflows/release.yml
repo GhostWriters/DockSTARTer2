@@ -14,6 +14,11 @@ name: Release
         type: boolean
         required: false
         default: false
+      retest_failed:
+        description: 'Re-run tests and lint that failed on this code, instead of stopping'
+        type: boolean
+        required: false
+        default: false
 
 jobs:
   check:
@@ -98,13 +103,15 @@ jobs:
       # Test and Lint record each result under the tested code's tree (see
       # test.yml), on a pull request or a push. When both passed on this
       # commit's code, they aren't run again; a recorded failure, with no
-      # pass, fails this job. A run on this commit still going is waited for.
+      # pass, fails this job unless retest_failed runs them again. A run on
+      # this commit still going is waited for.
       - name: Check for Test and Lint results on this code
         id: tested
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
+          RETEST: ${{ inputs.retest_failed }}
         run: |
           tree=$(gh api "repos/${REPO}/git/commits/${SHA}" --jq .tree.sha)
           echo "Code: tree ${tree} of ${SHA}"
@@ -123,7 +130,12 @@ jobs:
             run=$(recorded failed "${workflow}")
             if [[ -n ${run} ]]; then
               echo "${workflow}: failed on this code in https://github.com/${REPO}/actions/runs/${run}"
-              failed=true
+              if [[ ${RETEST} == true ]]; then
+                echo "${workflow}: re-running here, as 'retest_failed' is set."
+                tested=false
+              else
+                failed=true
+              fi
               continue
             fi
             run=$(gh api "repos/${REPO}/actions/workflows/${workflow}.yml/runs?head_sha=${SHA}&event=push&per_page=1" \
