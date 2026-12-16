@@ -22,7 +22,7 @@ func columnOf(t *testing.T, view, text string) (col, row int) {
 
 // TestContextMenuIndent checks an indented item's label starts Indent
 // columns in, and with room each description shares its label's line in one
-// column, descGap after the widest label, as in menus.
+// column, tagDescGap(GetActiveContext(), false) after the widest label, as in menus.
 func TestContextMenuIndent(t *testing.T) {
 	m := NewContextMenuModel(0, 0, 80, 24, []ContextMenuItem{
 		{Label: "Options", SubLabel: "Customize"},
@@ -40,8 +40,8 @@ func TestContextMenuIndent(t *testing.T) {
 		t.Errorf("descriptions at %d:%d and %d:%d; want on their labels' rows (%d, %d) in one column",
 			r1, c1, r2, c2, optRow, appRow)
 	}
-	if gap := c2 - appCol - len("Appearance"); gap != descGap {
-		t.Errorf("description %d columns after the widest label; want %d", gap, descGap)
+	if gap := c2 - appCol - len("Appearance"); gap != tagDescGap(GetActiveContext(), false) {
+		t.Errorf("description %d columns after the widest label; want %d", gap, tagDescGap(GetActiveContext(), false))
 	}
 }
 
@@ -53,8 +53,22 @@ func TestContextMenuHeaderOutOfColumns(t *testing.T) {
 		{Label: "Options", SubLabel: "Customize"},
 	}).ViewString())
 	optCol, _ := columnOf(t, view, "Options")
-	if c, _ := columnOf(t, view, "Customize"); c-optCol-len("Options") != descGap {
-		t.Errorf("description %d columns after Options; want %d", c-optCol-len("Options"), descGap)
+	if c, _ := columnOf(t, view, "Customize"); c-optCol-len("Options") != tagDescGap(GetActiveContext(), false) {
+		t.Errorf("description %d columns after Options; want %d", c-optCol-len("Options"), tagDescGap(GetActiveContext(), false))
+	}
+}
+
+// TestContextMenuUndescribedOutOfColumns checks a label wider than every
+// described one, with no description itself, doesn't push the description
+// column out.
+func TestContextMenuUndescribedOutOfColumns(t *testing.T) {
+	view := ansi.Strip(NewContextMenuModel(0, 0, 80, 24, []ContextMenuItem{
+		{Label: "Change Status Bar Size…"},
+		{Label: "Small", SubLabel: "One row", Indent: 2},
+	}).ViewString())
+	col, _ := columnOf(t, view, "Small")
+	if c, _ := columnOf(t, view, "One row"); c-col-len("Small") != tagDescGap(GetActiveContext(), false) {
+		t.Errorf("description %d columns after Small; want %d", c-col-len("Small"), tagDescGap(GetActiveContext(), false))
 	}
 }
 

@@ -23,6 +23,44 @@ func bracketGlyphs(ctx StyleContext) (open, closeCh string) {
 	return tagBracketOpenAscii, tagBracketCloseAscii
 }
 
+// tagDescGap returns the columns between a label's text and its
+// description: the close bracket's, then a space, and in a list or menu
+// marking changes the trailing changed marker's before them.
+func tagDescGap(ctx StyleContext, marks bool) int {
+	_, closeCh := bracketGlyphs(ctx)
+	gap := lipgloss.Width(closeCh) + 1
+	if marks {
+		gap++
+	}
+	return gap
+}
+
+// descGap returns the columns between a tag and its description: one space
+// when every description is a value, whose close bracket and changed marker
+// follow it instead, else tagDescGap's.
+func (m *MenuModel) descGap(ctx StyleContext, marks bool) int {
+	if m.allValueDescs() {
+		return 1
+	}
+	return tagDescGap(ctx, marks)
+}
+
+// allValueDescs reports whether the list has descriptions and every one is
+// a value (see dropdownValuePrefix).
+func (m *MenuModel) allValueDescs() bool {
+	found := false
+	for _, it := range m.items {
+		if it.Desc == "" {
+			continue
+		}
+		if !strings.HasPrefix(it.Desc, dropdownValuePrefix) {
+			return false
+		}
+		found = true
+	}
+	return found
+}
+
 // buttonBracketGlyphs returns the open/close glyphs for small/flat button
 // brackets, following the same ui.line_characters toggle as bracketGlyphs
 // but with its own (visually distinct) glyph pair.
@@ -191,10 +229,11 @@ func (m *MenuModel) renderVariableHeightList() string {
 			break
 		}
 	}
+	allValues := m.allValueDescs()
 	cacheRows := !m.rowCacheOff && m.processingItemIdx < 0
 	if stamp := fmt.Sprint(m.width, m.variableHeight, StyleGeneration(), StylesScopeKey(), ActiveAppearance(), ctx.LineCharacters,
 		m.activeColumn, m.itemPaddingWidth, m.showLockGutter, m.activityGutterWidth, m.disabled, filter, maxTagLen,
-		m.IsListActive(), savedTag, hasAnyCheckboxes, m.marksChanges()); stamp != m.rowCacheStamp || m.rowCache == nil || len(m.rowCache) > rowCacheLimit {
+		m.IsListActive(), savedTag, hasAnyCheckboxes, m.marksChanges(), allValues); stamp != m.rowCacheStamp || m.rowCache == nil || len(m.rowCache) > rowCacheLimit {
 		m.rowCache = map[string]cachedRow{}
 		m.rowCacheStamp = stamp
 	}
@@ -554,7 +593,7 @@ func (m *MenuModel) renderVariableHeightList() string {
 			if menuBracketsShown {
 				// Same reserved slots the spinner uses above: the leading
 				// "sep" character becomes the open bracket, and the close
-				// bracket eats into the already-reserved minGap the same way
+				// bracket takes the reserved minGap's first column the same way
 				// spinR does (ASCII glyphs are 1 cell, a no-op shift; the
 				// fullwidth Unicode variant is 2 cells, see spinTagExtra
 				// below). Reset ({{[-]}}) before the tag so bold/dim from
@@ -581,7 +620,10 @@ func (m *MenuModel) renderVariableHeightList() string {
 		if marks {
 			menuPrefixWidth++ // the leading changed marker's column
 		}
-		minGap := 3
+		minGap := tagDescGap(ctx, marks)
+		if allValues {
+			minGap = 1 // see descGap
+		}
 
 		// Gutter width is already lock + activity.
 		// We use StatusGutterWidth() as the definitive source.
@@ -725,7 +767,7 @@ func (m *MenuModel) renderVariableHeightList() string {
 		prefixWidth = lipgloss.Width(GetPlainText(prefixPadding))
 
 		// Padding spaces are AFTER the tag to reach the description column.
-		// Alignment column for descriptions: menuGutterWidth(2) + menuPrefixWidth + maxTagLen + minGap(3)
+		// Alignment column for descriptions: menuGutterWidth(2) + menuPrefixWidth + maxTagLen + minGap
 		spinTagExtra := 0
 		if spinHeader {
 			// We replace the 1-char sep with spinL, and add spinR after the tag.
@@ -748,9 +790,9 @@ func (m *MenuModel) renderVariableHeightList() string {
 		}
 		gapWidth := (maxTagLen - lipgloss.Width(GetPlainText(item.Tag))) + (menuPrefixWidth - prefixWidth) + minGap - spinTagExtra
 		padding := neutralStyle.Render(strutil.Repeat(" ", max(0, gapWidth)))
-		if marks && !isDropdown && gapWidth > 1 {
+		if marks && !isDropdown && (gapWidth > 1 || allValues) {
 			// The trailing marker's column, then the close bracket's.
-			padding = markR + rowClose + neutralStyle.Render(strutil.Repeat(" ", gapWidth-2))
+			padding = markR + rowClose + neutralStyle.Render(strutil.Repeat(" ", max(0, gapWidth-1-lipgloss.Width(GetPlainText(rowClose)))))
 		} else if boxShown && gapWidth > 0 {
 			// The close bracket hugs the label.
 			padding = boxClose + neutralStyle.Render(strutil.Repeat(" ", gapWidth-1))

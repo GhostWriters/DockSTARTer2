@@ -628,10 +628,11 @@ func (m *MenuModel) SectionNaturalWidth(maxWidth int) int {
 			}
 		}
 	}
-	if m.id != "app-select" && m.marksChanges() {
+	marks := m.id != "app-select" && m.marksChanges()
+	if marks {
 		menuPrefixWidth++ // the leading changed marker's column
 	}
-	const minGap = 3
+	minGap := m.descGap(GetActiveContext(), marks)
 	// Overhead subtracted between this section's assigned width and the
 	// actual text-formatting budget: viewSubMenu's own border (BorderWidth,
 	// 2) + listContentWidth's own -1 (menu_render_list.go). The scrollbar

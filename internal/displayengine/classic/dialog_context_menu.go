@@ -91,12 +91,8 @@ func (m *ContextMenuModel) topRows() int {
 const ctxMarkW = 3 + 1
 
 // subLabelIndent is how far a description sits in from its label when
-// descriptions go underneath; descGap separates the label text from the
-// description column when they share a line, as in menus.
-const (
-	subLabelIndent = 2
-	descGap        = 3
-)
+// descriptions go underneath.
+const subLabelIndent = 2
 
 // contextBracketSlots returns the glyphs a focused row's label is bracketed
 // with when Menu Brackets is on, and the columns each takes. Every row keeps
@@ -127,8 +123,9 @@ type ContextMenuModel struct {
 	menuW int    // inner content width (without border)
 	title string // shown in the top border
 	isSub bool   // a submenu: its title stays small, as a dialog submenu's does
-	// inline puts every description on its label's line, descGap after the
-	// widest label's text (labelColW), when the whole menu fits that way.
+	// inline puts every description on its label's line, a space after the
+	// furthest end of a described row's label, marker, close bracket or
+	// expand glyph (labelColW), when the whole menu fits that way.
 	inline    bool
 	labelColW int
 	// markIndents are the indents with a checkbox or radio button row; every
@@ -271,19 +268,18 @@ func (m *ContextMenuModel) recalculate() {
 			labelW = max(labelW, lipgloss.Width(item.Label)-1)
 			continue
 		}
-		// The description column counts from the label's text, the close
-		// slot inside the gap, as a menu's close bracket sits in its gap.
-		col := item.Indent + m.markW(item) + openW + lipgloss.Width(item.Label)
-		w := col + closeW
+		// The row ends after its label, close slot and any expand glyph; a
+		// description follows the furthest end a space on.
+		w := item.Indent + m.markW(item) + openW + lipgloss.Width(item.Label) + closeW
 		if len(item.SubItems) > 0 {
 			w += 2 // space and expand glyph
-			col = w
 		}
 		labelW = max(labelW, w)
-		colW = max(colW, col)
+		// Only labels with a description place the description column.
 		if item.SubLabel == "" {
 			continue
 		}
+		colW = max(colW, w)
 		// A description showing a radio list's pick has room for any pick.
 		subW := max(lipgloss.Width(item.SubLabel), item.choiceW())
 		descW = max(descW, subW)
@@ -297,7 +293,7 @@ func (m *ContextMenuModel) recalculate() {
 	if maxAllowedW < 12 {
 		maxAllowedW = 12
 	}
-	inlineW := max(labelW, colW+descGap+descW)
+	inlineW := max(labelW, colW+1+descW)
 	m.inline = descW > 0 && inlineW+ctxChromeW <= maxAllowedW
 	m.labelColW = colW
 	maxW := max(labelW, stackedW)

@@ -150,11 +150,11 @@ func (m *ContextMenuModel) ViewString() string {
 				return bgStyle.Render(arrow + strutil.Repeat(" ", max(0, m.menuW-used)) + " ")
 			}
 			desc := item.SubLabel
-			if room := m.menuW - m.labelColW - descGap; lipgloss.Width(desc) > room {
+			if room := m.menuW - m.labelColW - 1; lipgloss.Width(desc) > room {
 				desc = TruncateRight(desc, max(0, room))
 			}
-			fill := max(0, m.menuW-m.labelColW-descGap-lipgloss.Width(desc))
-			return bgStyle.Render(arrow+strutil.Repeat(" ", max(0, m.labelColW+descGap-used))) +
+			fill := max(0, m.menuW-m.labelColW-1-lipgloss.Width(desc))
+			return bgStyle.Render(arrow+strutil.Repeat(" ", max(0, m.labelColW+1-used))) +
 				style.Render(desc) + bgStyle.Render(strutil.Repeat(" ", fill)+" ")
 		}
 		lead := bgStyle.Render(" ") + indent + bgStyle.Render(openSlot)
