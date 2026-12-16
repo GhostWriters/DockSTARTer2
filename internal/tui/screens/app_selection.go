@@ -420,6 +420,7 @@ func NewAppSelectionScreen(conf config.AppConfig, isRoot bool, connType string) 
 
 	menu.SetHelpLegend(getAppSelectionLegend())
 	menu.SetContextMenuFunc(s.contextMenuHandler)
+	menu.SetOwnActivateItem(true)
 
 	return s
 }
@@ -1170,8 +1171,53 @@ func (s *AppSelectionScreen) contextMenuHandler(idx int) []displayengine.Context
 	}
 
 	var res []displayengine.ContextMenuItem
+	name := displayengine.GetPlainText(item.Tag)
 
-	// --- 1. Rename Action ---
+	// Add/Remove and Enable/Disable toggle the row's two columns.
+	var addItem, enableItem *displayengine.ContextMenuItem
+	if item.IsCheckbox || item.IsAddInstance {
+		label := "Add Instance"
+		if !item.IsAddInstance {
+			label = "Add " + name
+			if item.Checked {
+				label = "Remove " + name
+			}
+		}
+		addItem = &displayengine.ContextMenuItem{
+			Label: label,
+			Help:  "Toggle selection state (Space).",
+			Action: func() tea.Msg {
+				s.toggleItemIn(idx, displayengine.ColAdd)
+				return displayengine.CloseDialogMsg{}
+			},
+		}
+	}
+	if item.IsCheckbox || item.IsGroupHeader {
+		label := "Enable " + name
+		if item.Enabled {
+			label = "Disable " + name
+		}
+		enableItem = &displayengine.ContextMenuItem{
+			Label: label,
+			Help:  "Toggle enabled state (alt+→ on checkbox area).",
+			Action: func() tea.Msg {
+				s.toggleItemIn(idx, displayengine.ColEnable)
+				return displayengine.CloseDialogMsg{}
+			},
+		}
+	}
+
+	// --- 1. The row's activate item: the toggle of the column clicked, as
+	// a click there does; Add/Remove from the name. ---
+	first, other := addItem, enableItem
+	if s.helpColumn() == displayengine.ColEnable && enableItem != nil || addItem == nil {
+		first, other = enableItem, addItem
+	}
+	if first != nil {
+		res = append(res, *first, displayengine.ContextMenuItem{IsSeparator: true})
+	}
+
+	// --- 2. Rename Action ---
 	canRename := false
 	renameHelp := "Customize this instance name (F2)."
 	if item.IsSubItem && !item.IsReferenced && !item.WasAdded {
@@ -1213,36 +1259,9 @@ func (s *AppSelectionScreen) contextMenuHandler(idx int) []displayengine.Context
 		},
 	})
 
-	// --- 2. Add/Remove Action ---
-	if item.IsCheckbox || item.IsAddInstance {
-		label := "Add to List"
-		if item.Checked {
-			label = "Remove from List"
-		}
-		res = append(res, displayengine.ContextMenuItem{
-			Label: label,
-			Help:  "Toggle selection state (Space).",
-			Action: func() tea.Msg {
-				s.toggleItemIn(idx, displayengine.ColAdd)
-				return displayengine.CloseDialogMsg{}
-			},
-		})
-	}
-
-	// --- 3. Enable/Disable Action ---
-	if item.IsCheckbox || item.IsGroupHeader {
-		label := "Enable Instance"
-		if item.Enabled {
-			label = "Disable Instance"
-		}
-		res = append(res, displayengine.ContextMenuItem{
-			Label: label,
-			Help:  "Toggle enabled state (alt+→ on checkbox area).",
-			Action: func() tea.Msg {
-				s.toggleItemIn(idx, displayengine.ColEnable)
-				return displayengine.CloseDialogMsg{}
-			},
-		})
+	// --- 3. The other column's toggle ---
+	if other != nil {
+		res = append(res, *other)
 	}
 
 	// --- 4. Docs Link Actions (the name links to the docs page) ---

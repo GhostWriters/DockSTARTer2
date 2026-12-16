@@ -29,17 +29,19 @@ func NewOptionsMenuFromIcon(connType string) tui.ScreenModel {
 func optionsMenuItems(connType string, noExit bool) []displayengine.MenuItem {
 	return append([]displayengine.MenuItem{
 		{
-			Tag:  "Appearance",
-			Desc: "Themes and Display Options",
-			Help: "Configure color scheme, borders, and effects",
+			Tag:           "Appearance",
+			ActivateLabel: "Enter Appearance Menu",
+			Desc:          "Themes and Display Options",
+			Help:          "Configure color scheme, borders, and effects",
 			Action: func() tea.Msg {
 				return tui.NavigateMsg{Screen: newDisplayOptionsScreen(false, connType, noExit)}
 			},
 		},
 		{
-			Tag:  "Server",
-			Desc: "SSH and Web Server Settings",
-			Help: "Configure remote access to the DS2 TUI via SSH or browser",
+			Tag:           "Server",
+			ActivateLabel: "Enter Server Menu",
+			Desc:          "SSH and Web Server Settings",
+			Help:          "Configure remote access to the DS2 TUI via SSH or browser",
 			Action: func() tea.Msg {
 				return tui.NavigateMsg{Screen: newServerOptionsScreen(false, connType, noExit)}
 			},

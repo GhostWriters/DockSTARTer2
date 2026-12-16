@@ -16,10 +16,11 @@ import (
 func NewMainMenuScreen(connType string) tui.ScreenModel {
 	items := []displayengine.MenuItem{
 		{
-			Tag:    "Configuration",
-			Desc:   "Setup and start applications",
-			Help:   "Configure applications and services",
-			Action: navigateToConfigMenu(connType),
+			Tag:           "Configuration",
+			ActivateLabel: "Enter Configuration Menu",
+			Desc:          "Setup and start applications",
+			Help:          "Configure applications and services",
+			Action:        navigateToConfigMenu(connType),
 		},
 		{
 			Tag:           "Update",
@@ -29,10 +30,11 @@ func NewMainMenuScreen(connType string) tui.ScreenModel {
 			IsDestructive: true,
 		},
 		{
-			Tag:    "Options",
-			Desc:   tui.OptionsMenuDesc,
-			Help:   "Theme, display options, and more",
-			Action: navigateToOptionsMenu(connType),
+			Tag:           "Options",
+			ActivateLabel: "Enter Options Menu",
+			Desc:          tui.OptionsMenuDesc,
+			Help:          "Theme, display options, and more",
+			Action:        navigateToOptionsMenu(connType),
 		},
 	}
 

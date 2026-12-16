@@ -81,6 +81,7 @@ func buildConfigAppItems(ctx context.Context, apps []string, envFile string, con
 
 		items = append(items, displayengine.MenuItem{
 			Tag:           niceName,
+			ActivateLabel: "Configure " + niceName,
 			Desc:          descText,
 			Help:          "Configure environment variables for " + niceName,
 			Action:        navigateToAppConfigEditorWithRefresh(appName, connType),

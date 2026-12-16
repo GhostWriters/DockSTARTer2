@@ -25,6 +25,9 @@ type MenuItem struct {
 	Shortcut    rune    // Keyboard shortcut (usually first letter of Tag)
 	Action      tea.Cmd // Command to execute when selected (Enter)
 	SpaceAction tea.Cmd // Command to execute when Space is pressed
+	// ActivateLabel, when set, names the row's activate item in its context
+	// menu in place of the generated wording.
+	ActivateLabel string
 
 	// Checklist support
 	Selectable    bool // Whether this item can be toggled
@@ -108,9 +111,12 @@ type MenuModel struct {
 	helpLegend     string // Optional legend shown in help dialog with title "Legend" (overrides helpPageText)
 	helpItemPrefix string // Optional prefix for item titles in help dialog, e.g. "App", "Option", "Theme"
 	items          []MenuItem
-	cursor         int // Current selection
-	width          int
-	height         int
+	// ownActivateItem: the context menu function supplies the row's
+	// activate item (SetOwnActivateItem).
+	ownActivateItem bool
+	cursor          int // Current selection
+	width           int
+	height          int
 
 	// Focus state
 	focused      bool
@@ -2056,8 +2062,77 @@ func (m *MenuModel) HandleContextMenuKey() (tea.Model, tea.Cmd, bool) {
 	return m, cmd, true
 }
 
+// activateMenuItem returns the context menu item doing what a click on row
+// idx does, named name: Select for a radio button, Turn On/Off for a
+// checkbox, Change… for a row opening a picker or prompt, and the row's own
+// tag for one running an action, or ActivateLabel when set. A row a click
+// does nothing on has none.
+func (m *MenuModel) activateMenuItem(idx int, name string) (ContextMenuItem, bool) {
+	if idx < 0 || idx >= len(m.items) {
+		return ContextMenuItem{}, false
+	}
+	it := m.items[idx]
+	if it.IsSeparator || it.IsEditing {
+		return ContextMenuItem{}, false
+	}
+	act := ContextMenuItem{Disabled: it.Locked, Action: tea.Sequence(
+		func() tea.Msg { return CloseDialogMsg{} },
+		m.activateRowCmd(idx),
+	)}
+	switch {
+	case it.IsRadioButton:
+		act.Label = "Select " + name
+		act.Help = "Choose this option, as clicking it or pressing Space does."
+		act.Disabled = act.Disabled || it.Checked
+	case it.IsCheckbox:
+		act.Label = "Turn On " + name
+		if it.Checked {
+			act.Label = "Turn Off " + name
+		}
+		act.Help = "Switch this setting, as clicking it or pressing Space does."
+	case it.SpaceOnly:
+		act.Label = "Change " + name + "…"
+		act.Help = "Change this setting, as clicking it or pressing Space does."
+	case it.Action != nil || it.SpaceAction != nil || it.Selectable:
+		act.Label = name
+		act.Help = it.Help
+		if act.Help == "" {
+			act.Help = "Do what clicking this item or pressing Enter does."
+		}
+	default:
+		return ContextMenuItem{}, false
+	}
+	if it.ActivateLabel != "" {
+		act.Label = it.ActivateLabel
+	}
+	return act, true
+}
+
+// SetOwnActivateItem marks a menu whose context menu function supplies the
+// item doing what a click on the row does, in place of activateMenuItem's.
+func (m *MenuModel) SetOwnActivateItem(own bool) { m.ownActivateItem = own }
+
 // ShowContextMenu returns a command to show the context menu for the item at the given index.
 func (m *MenuModel) ShowContextMenu(idx int, x, y int) tea.Cmd {
+	build := func() []ContextMenuItem { return m.contextMenuItems(idx) }
+	items := build()
+
+	// m.width/m.height are section-local when m is a content section nested
+	// inside an outer sectioned container (e.g. Config Menu's item list) --
+	// use the real terminal size instead so the popup clamps/positions
+	// correctly regardless of which MenuModel actually owns the item.
+	screenW, screenH := GetActiveScreenSize()
+
+	return func() tea.Msg {
+		menu := NewContextMenuModel(x, y, screenW, screenH, items)
+		menu.SetBuilder(build)
+		return ShowDialogMsg{Dialog: menu}
+	}
+}
+
+// contextMenuItems returns the context menu's items for row idx: its header,
+// its activate item, the screen's own items, then the tail.
+func (m *MenuModel) contextMenuItems(idx int) []ContextMenuItem {
 	var tag, desc string
 	var hCtx *HelpContext
 
@@ -2078,8 +2153,11 @@ func (m *MenuModel) ShowContextMenu(idx int, x, y int) tea.Cmd {
 		items = append(items, ContextMenuItem{IsHeader: true, Label: header})
 		items = append(items, ContextMenuItem{IsSeparator: true})
 	}
+	if act, ok := m.activateMenuItem(idx, header); ok && !m.ownActivateItem {
+		items = append(items, act, ContextMenuItem{IsSeparator: true})
+	}
 
-	// NEW: Inject custom operational items from the screen provider
+	// Inject custom operational items from the screen provider
 	if m.contextMenuFunc != nil {
 		customItems := m.contextMenuFunc(idx)
 		if len(customItems) > 0 {
@@ -2113,17 +2191,7 @@ func (m *MenuModel) ShowContextMenu(idx int, x, y int) tea.Cmd {
 		})
 	}
 
-	items = AppendContextMenuTail(items, clipItems, hCtx)
-
-	// m.width/m.height are section-local when m is a content section nested
-	// inside an outer sectioned container (e.g. Config Menu's item list) --
-	// use the real terminal size instead so the popup clamps/positions
-	// correctly regardless of which MenuModel actually owns the item.
-	screenW, screenH := GetActiveScreenSize()
-
-	return func() tea.Msg {
-		return ShowDialogMsg{Dialog: NewContextMenuModel(x, y, screenW, screenH, items)}
-	}
+	return AppendContextMenuTail(items, clipItems, hCtx)
 }
 
 // Init implements tea.Model

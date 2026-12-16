@@ -54,8 +54,14 @@ func (m *MenuModel) AbsorbMessage(msg tea.Msg) tea.Cmd {
 	if cmd, ok := m.btnRow.Update(msg); ok {
 		return cmd
 	}
-	if deferred, ok := msg.(MenuDeferredActionMsg); ok && deferred.id == m.instanceID {
-		return deferred.action
+	if cmd, ok := m.takeDeferred(msg); ok {
+		m.InvalidateCache()
+		if cmd == nil {
+			// Still taken: a row toggled without a command must not reach
+			// another menu as an ordinary message.
+			return func() tea.Msg { return nil }
+		}
+		return cmd
 	}
 	return nil
 }

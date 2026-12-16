@@ -149,10 +149,11 @@ func SessionFlagsItems() []displayengine.MenuItem {
 // flagsRow returns the Flags row, which opens the flags dialog.
 func flagsRow() displayengine.MenuItem {
 	return displayengine.MenuItem{
-		Tag:    FlagsItemTag,
-		Desc:   "Toggle this session's flags",
-		Help:   "Toggle this session's flags, as clicking them in the status bar does. Other sessions keep their own, and they reset when this session ends.",
-		Action: func() tea.Msg { return ShowGlobalFlagsMsg{} },
+		Tag:           FlagsItemTag,
+		ActivateLabel: "Enter " + FlagsItemTag + " Menu",
+		Desc:          "Toggle this session's flags",
+		Help:          "Toggle this session's flags, as clicking them in the status bar does. Other sessions keep their own, and they reset when this session ends.",
+		Action:        func() tea.Msg { return ShowGlobalFlagsMsg{} },
 	}
 }
 

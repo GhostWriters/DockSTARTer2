@@ -222,6 +222,17 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, logger.BatchRecoverTUI(m.ctx, cmds...)
 
+	case regionActivateMsg:
+		// A status bar item's activate item: what a click on it does.
+		if m.backdrop == nil || m.awaitingAnswer() {
+			return m, nil
+		}
+		updated, cmd := m.backdrop.Update(displayengine.LayerHitMsg{ID: msg.ID, Button: tea.MouseLeft})
+		if backdrop, ok := updated.(*displayengine.BackdropModel); ok {
+			m.backdrop = backdrop
+		}
+		return m, cmd
+
 	case displayengine.TogglePanelMsg:
 		updated, cmd := m.panel.Update(msg)
 		m.panel = updated.(displayengine.PanelModel)

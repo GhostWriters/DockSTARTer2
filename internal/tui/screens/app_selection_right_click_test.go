@@ -11,8 +11,9 @@ import (
 )
 
 // TestAppSelectRightClickKeepsFocus checks right-clicking another row's
-// checkbox opens a menu about that checkbox's action, and that the menu and
-// its toggle leave the selection and the active column where they were.
+// checkbox opens a menu about that checkbox's action, with that toggle first,
+// and that the menu and its toggle leave the selection and the active column
+// where they were.
 func TestAppSelectRightClickKeepsFocus(t *testing.T) {
 	row := func(app string) displayengine.MenuItem {
 		return displayengine.MenuItem{Tag: app, IsCheckbox: true, Checked: true, Selectable: true, BaseApp: strings.ToLower(app),
@@ -25,7 +26,10 @@ func TestAppSelectRightClickKeepsFocus(t *testing.T) {
 	s.menu.SetItemLabelFunc(s.menuLabel)
 	s.menu.SetActiveColumn(displayengine.ColAdd)
 
-	for _, tt := range []struct{ sfx, title string }{{"-enable", "Enable/Disable Sonarr"}, {"-add", "Add/Remove Sonarr"}} {
+	for _, tt := range []struct{ sfx, title, first string }{
+		{"-enable", "Enable/Disable Sonarr", "Enable Sonarr"},
+		{"-add", "Add/Remove Sonarr", "Remove Sonarr"},
+	} {
 		cmd, handled := s.updateInterceptor(displayengine.LayerHitMsg{ID: "item-app-select-1" + tt.sfx, Button: tea.MouseRight}, s.menu)
 		if !handled || cmd == nil {
 			t.Fatalf("%s: right-click not handled", tt.sfx)
@@ -35,8 +39,12 @@ func TestAppSelectRightClickKeepsFocus(t *testing.T) {
 			t.Fatalf("%s: no menu", tt.sfx)
 		}
 		cm := show.Dialog.(*displayengine.ContextMenuModel)
-		if view := ansi.Strip(cm.ViewString()); !strings.Contains(view, tt.title) {
+		view := ansi.Strip(cm.ViewString())
+		if !strings.Contains(view, tt.title) {
 			t.Errorf("%s: menu not titled %q:\n%s", tt.sfx, tt.title, view)
+		}
+		if at, rename := strings.Index(view, tt.first), strings.Index(view, "Rename Instance"); at < 0 || at > rename {
+			t.Errorf("%s: %q not first, before Rename Instance:\n%s", tt.sfx, tt.first, view)
 		}
 		if s.menu.Index() != 0 || s.menu.ActiveColumn() != displayengine.ColAdd {
 			t.Errorf("%s: on row %d, column %v; want row 0, column Add, as before", tt.sfx, s.menu.Index(), s.menu.ActiveColumn())
@@ -48,13 +56,13 @@ func TestAppSelectRightClickKeepsFocus(t *testing.T) {
 
 	ran := false
 	for _, it := range s.contextMenuHandler(1) {
-		if it.Label == "Enable Instance" {
+		if it.Label == "Enable Sonarr" {
 			it.Action()
 			ran = true
 		}
 	}
 	if got := s.menu.GetItems()[1]; !ran || !got.Enabled || !got.Checked {
-		t.Errorf("Enable Instance (ran %v): enabled %v, added %v; want both", ran, got.Enabled, got.Checked)
+		t.Errorf("Enable Sonarr (ran %v): enabled %v, added %v; want both", ran, got.Enabled, got.Checked)
 	}
 	if s.menu.Index() != 0 || s.menu.ActiveColumn() != displayengine.ColAdd {
 		t.Errorf("after Enable/Disable, on row %d, column %v; want row 0, column Add", s.menu.Index(), s.menu.ActiveColumn())
