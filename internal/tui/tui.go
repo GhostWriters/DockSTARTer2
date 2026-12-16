@@ -987,13 +987,7 @@ func newVarValueScreen(ctx context.Context, appName, varName, file string, done 
 		}
 	}
 
-	opts := appenv.GetVarOptions(varName, strings.ToUpper(metaAppName), origVal, meta)
-	// Prepend "Original Value" so the user can revert easily
-	opts = append([]appenv.VarOption{{
-		Display: "Original Value",
-		Value:   origVal,
-		Help:    "Restore the value that was set before editing.",
-	}}, opts...)
+	opts := varValueOptions(ctx, appName, metaAppName, varName, origVal, meta)
 
 	helpText := ""
 	if desc := appenv.GetVarHelpText(varName); desc != "" {
@@ -1027,6 +1021,24 @@ func newVarValueScreen(ctx context.Context, appName, varName, file string, done 
 	}
 
 	return varEditorFactory(varName, displayAppName, appDesc, file, origVal, opts, helpText, docMarkdown, docAppName, onSave, done)
+}
+
+// varValueOptions returns Set Value's presets: the original value, then the
+// variable's default (or system-detected value) and its curated choices.
+// appName is the app of an APP:VAR name, whose default comes from the app's
+// template.
+func varValueOptions(ctx context.Context, appName, metaAppName, varName, origVal string, meta *appenv.AppMeta) []appenv.VarOption {
+	key := varName
+	if appName != "" {
+		key = appName + ":" + varName
+	}
+	def := appenv.VarDefaultValue(ctx, key, config.LoadAppConfig())
+	opts := appenv.GetVarOptions(varName, strings.ToUpper(metaAppName), def, meta)
+	return append([]appenv.VarOption{{
+		Display: "Original Value",
+		Value:   origVal,
+		Help:    "Restore the value that was set before editing.",
+	}}, opts...)
 }
 
 // registerSession records a newly started program as active and returns the
