@@ -2113,10 +2113,13 @@ func (m *MenuModel) activateMenuItem(idx int, name string) (ContextMenuItem, boo
 
 // PickerChoices is the choices of a row's picker: its radio buttons or
 // checkboxes, the current ones Checked, and Pick, applying choice i or
-// toggling it without closing anything.
+// toggling it without closing anything. Saved, when set, returns the saved
+// radio choice, which carries the changed marker while another is checked,
+// as in the picker's dialog (see SetSavedRadio).
 type PickerChoices struct {
 	Items []MenuItem
 	Pick  func(i int) tea.Msg
+	Saved func() int
 }
 
 // PickChoiceMsg carries a pick made in a context menu to what is under the
@@ -2138,12 +2141,20 @@ func (m *MenuModel) choiceMenuItems(idx int) []ContextMenuItem {
 		return nil
 	}
 	out := make([]ContextMenuItem, 0, len(pc.Items))
+	saved := -1
+	if pc.Saved != nil {
+		saved = pc.Saved()
+	}
+	marks := m.marksChanges() || pc.Saved != nil
 	for i, c := range pc.Items {
 		if !c.IsRadioButton && !c.IsCheckbox {
 			return nil
 		}
 		pick := pc.Pick
+		changed := c.Changed || (c.IsRadioButton && !c.Checked && pc.Saved != nil && i == saved)
 		out = append(out, ContextMenuItem{
+			Changed:       changed,
+			MarksChanges:  marks,
 			Label:         GetPlainText(c.Tag),
 			SubLabel:      GetPlainText(c.Desc),
 			Help:          c.Help,
@@ -2200,7 +2211,7 @@ func (m *MenuModel) contextMenuItems(idx int) []ContextMenuItem {
 	}
 	var items []ContextMenuItem
 	if tag != "" {
-		items = append(items, ContextMenuItem{IsHeader: true, Label: header})
+		items = append(items, ContextMenuItem{IsHeader: true, Label: header, Changed: m.items[idx].Changed, MarksChanges: m.marksChanges()})
 		items = append(items, ContextMenuItem{IsSeparator: true})
 	}
 	if act, ok := m.activateMenuItem(idx, header); ok && !m.ownActivateItem {

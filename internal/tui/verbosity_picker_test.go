@@ -7,7 +7,7 @@ import (
 )
 
 // TestVerbosityPickerChoices checks the VERBOSE row offers its levels in its
-// context menu, the staged one checked, and a pick
+// context menu, the staged one checked and the live one saved, and a pick
 // stages that level in the dialog.
 func TestVerbosityPickerChoices(t *testing.T) {
 	d := NewFlagsToggleDialog(console.NewSessionFlags())
@@ -16,9 +16,9 @@ func TestVerbosityPickerChoices(t *testing.T) {
 		t.Fatalf("VERBOSE row: SpaceOnly %v, Action set %v, Choices set %v; want all", row.SpaceOnly, row.Action != nil, row.Choices != nil)
 	}
 	pc := row.Choices()
-	if len(pc.Items) != len(verbosityLevels) || !pc.Items[d.verbosity].Checked {
-		t.Fatalf("choices %d, level %d checked %v; want %d levels, the staged one checked",
-			len(pc.Items), d.verbosity, pc.Items[d.verbosity].Checked, len(verbosityLevels))
+	if len(pc.Items) != len(verbosityLevels) || !pc.Items[d.verbosity].Checked || pc.Saved() != d.flags.VerboseLevel() {
+		t.Fatalf("choices %d, level %d checked %v, saved %d; want %d levels, the staged one checked, the live one saved",
+			len(pc.Items), d.verbosity, pc.Items[d.verbosity].Checked, pc.Saved(), len(verbosityLevels))
 	}
 	last := len(verbosityLevels) - 1
 	d.Update(pc.Pick(last))

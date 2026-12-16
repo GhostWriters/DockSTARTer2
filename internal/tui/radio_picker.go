@@ -89,5 +89,5 @@ func checkedPick(items []displayengine.MenuItem, picks []func() tea.Msg) func() 
 // pickerChoices is p's row's Choices hook.
 func (p RadioPicker) pickerChoices() *displayengine.PickerChoices {
 	c := p.Choices()
-	return &displayengine.PickerChoices{Items: c.Items, Pick: func(i int) tea.Msg { return c.Picks[i]() }}
+	return &displayengine.PickerChoices{Items: c.Items, Pick: func(i int) tea.Msg { return c.Picks[i]() }, Saved: p.Saved}
 }

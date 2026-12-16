@@ -250,6 +250,16 @@ func buildLargeTitleParts(rawTitle string, focused bool, showIndicators bool, ti
 		indWidth = 1
 	}
 	titleSectionWidth := indWidth + titleWidth + indWidth
+	// The changed markers, or blanks keeping their columns, go outside the
+	// indicators, as on a small title.
+	if tbs.Changed || tbs.MarksChanges {
+		markL, markR := " ", " "
+		if tbs.Changed {
+			markL, markR = RenderChangedMarkers(titleCtx)
+		}
+		indL, indR = markL+indL, indR+markR
+		titleSectionWidth += lipgloss.Width(markL) + lipgloss.Width(markR)
+	}
 
 	// Right widget — built from TitleBarState so large styles are always used in this path.
 	renderedWidget := strings.Join(tbs.RightSegments, "")

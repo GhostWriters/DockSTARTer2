@@ -7,7 +7,7 @@ import (
 )
 
 // TestAuthModePickerChoices checks the Auth Mode row offers its modes in its
-// context menu, the staged one checked, and a pick
+// context menu, the staged one checked and the saved one saved, and a pick
 // stages that mode.
 func TestAuthModePickerChoices(t *testing.T) {
 	s := newServerOptionsScreen(false, "local", false)
@@ -27,6 +27,10 @@ func TestAuthModePickerChoices(t *testing.T) {
 	pc := r.Choices()
 	if len(pc.Items) != len(authModes) {
 		t.Fatalf("%d choices; want %d", len(pc.Items), len(authModes))
+	}
+	saved := pc.Saved()
+	if saved < 0 || authModes[saved].value != authModeValue(s.saved.Auth.Mode) {
+		t.Errorf("saved choice %d; want the saved mode %q", saved, authModeValue(s.saved.Auth.Mode))
 	}
 	pick := -1
 	for i, it := range pc.Items {

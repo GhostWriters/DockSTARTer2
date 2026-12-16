@@ -27,6 +27,12 @@ type ContextMenuItem struct {
 	IsCheckbox    bool
 	IsRadioButton bool
 	Checked       bool
+	// Changed draws the changed markers around the label, and MarksChanges
+	// keeps their columns, blank while unchanged, as a list marking changes
+	// does; any row doing either gives every row the columns. On a leading
+	// header they mark the title.
+	Changed      bool
+	MarksChanges bool
 }
 
 // split reports whether the row runs an action from its label and opens its

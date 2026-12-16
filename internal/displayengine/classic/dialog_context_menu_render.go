@@ -140,7 +140,19 @@ func (m *ContextMenuModel) ViewString() string {
 			arrow = " " + glyph
 		}
 		label := m.rowLabel(item)
-		used := item.Indent + m.markW(item) + openW + lipgloss.Width(label) + closeW + lipgloss.Width(arrow)
+		changeW := m.changeMarkW()
+		used := item.Indent + m.markW(item) + openW + 2*changeW + lipgloss.Width(label) + closeW + lipgloss.Width(arrow)
+		// marked puts the label between its changed markers' columns.
+		marked := func(s string) string {
+			if !m.marks {
+				return s
+			}
+			if item.Changed {
+				l, r := RenderChangedMarkers(ctx)
+				return l + s + r
+			}
+			return bgStyle.Render(" ") + s + bgStyle.Render(" ")
+		}
 		// tail renders the row after the close slot: the description in
 		// style when it shares the line, then the fill. Only the label and
 		// description take their own styles; the rest is the dialog's, as in
@@ -164,7 +176,7 @@ func (m *ContextMenuModel) ViewString() string {
 		// text in style.
 		sub := func(style lipgloss.Style) string {
 			sl := item.SubLabel
-			lead := item.Indent + m.markW(item) + openW + subLabelIndent
+			lead := item.Indent + m.markW(item) + openW + changeW + subLabelIndent
 			if room := m.menuW - lead; lipgloss.Width(sl) > room {
 				sl = TruncateRight(sl, max(0, room))
 			}
@@ -180,30 +192,30 @@ func (m *ContextMenuModel) ViewString() string {
 				marker = lockedMarkerAscii
 			}
 			mark := RenderThemeText("{{|MarkerLocked|}}"+marker+"{{[-]}}", bgStyle)
-			row := mark + indent + bgStyle.Render(openSlot) + keyed(label, keyDisabledStyle, disabledStyle) + closeB + tail(itemDisabledStyle)
+			row := mark + indent + bgStyle.Render(openSlot) + marked(keyed(label, keyDisabledStyle, disabledStyle)) + closeB + tail(itemDisabledStyle)
 			lines = append(lines, MaintainBackground(row, bgStyle))
 		} else if focused {
 			// Only the label is highlighted, as only a menu's tag is; the
 			// brackets, when on, hug it on the dialog background. A checkbox
 			// or radio row is bracketed whole: the opening bracket takes the
 			// column before its box, the closing one the label's close slot.
-			row := lead + keyed(label, keySelStyle, selectedStyle) + closeB + tail(itemSelStyle)
+			row := lead + marked(keyed(label, keySelStyle, selectedStyle)) + closeB + tail(itemSelStyle)
 			if ctx.MenuBrackets && item.marked() {
 				openB := RenderThemeText("{{[-]}}{{|TagBrackets|}}"+open+"{{[-]}}", bgStyle)
 				closeBr := RenderThemeText("{{[-]}}{{|TagBrackets|}}"+closeCh+"{{[-]}}", bgStyle)
 				before := bgStyle.Render(strutil.Repeat(" ", max(0, 1+item.Indent-lipgloss.Width(open)))) + openB
-				row = before + m.markCell(item, focused, bgStyle) + bgStyle.Render(openSlot) + keyed(label, keySelStyle, selectedStyle) + closeBr + tail(itemSelStyle)
+				row = before + m.markCell(item, focused, bgStyle) + bgStyle.Render(openSlot) + marked(keyed(label, keySelStyle, selectedStyle)) + closeBr + tail(itemSelStyle)
 			} else if ctx.MenuBrackets {
 				openB := RenderThemeText("{{[-]}}{{|TagBrackets|}}"+open+"{{[-]}}", bgStyle)
 				closeBr := RenderThemeText("{{[-]}}{{|TagBrackets|}}"+closeCh+"{{[-]}}", bgStyle)
-				row = bgStyle.Render(" ") + indent + openB + keyed(label, keySelStyle, selectedStyle) + closeBr + tail(itemSelStyle)
+				row = bgStyle.Render(" ") + indent + openB + marked(keyed(label, keySelStyle, selectedStyle)) + closeBr + tail(itemSelStyle)
 			}
 			lines = append(lines, MaintainBackground(row, bgStyle))
 			if !m.inline && item.SubLabel != "" {
 				lines = append(lines, MaintainBackground(sub(itemSelStyle), bgStyle))
 			}
 		} else {
-			lines = append(lines, MaintainBackground(lead+keyed(label, keyStyle, normalStyle)+closeB+tail(itemStyle), bgStyle))
+			lines = append(lines, MaintainBackground(lead+marked(keyed(label, keyStyle, normalStyle))+closeB+tail(itemStyle), bgStyle))
 			if !m.inline && item.SubLabel != "" {
 				lines = append(lines, MaintainBackground(sub(itemStyle), bgStyle))
 			}
@@ -215,7 +227,7 @@ func (m *ContextMenuModel) ViewString() string {
 	// Only the innermost open menu takes the keys, so only it has a focused
 	// border and title markers; a menu with a submenu open is unfocused.
 	focused := m.subMenu == nil
-	tbs := TitleBarState{Show: true, Widgets: ctxMenuWidgets}
+	tbs := TitleBarState{Show: true, Widgets: ctxMenuWidgets, Changed: m.titleChanged, MarksChanges: m.titleMarks}
 	// A submenu's title is drawn as a submenu's, small, following the
 	// Submenu Title Align setting.
 	if m.isSub {
