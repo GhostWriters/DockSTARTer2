@@ -22,8 +22,8 @@ github.com/AdaLogics/go-fuzz-headers v0.0.0-20240806141605-e8a1dd7889d6 h1:He8af
 github.com/AdaLogics/go-fuzz-headers v0.0.0-20240806141605-e8a1dd7889d6/go.mod h1:8o94RPi1/7XTJvwPpRSzSUedZrtlirdB3r9Z20bi2f8=
 github.com/Azure/go-ansiterm v0.0.0-20261006220739-8c912ac31dd4 h1:m2xcjRABtG288vnlV3U/PKh/HnPURxZp50RKNUwBxM8=
 github.com/Azure/go-ansiterm v0.0.0-20261006220739-8c912ac31dd4/go.mod h1:MTUE7ZuZO89FAtAwozGg6AWD83pcdefnEq5gF82MB8s=
-github.com/CLHatch/bubbletea/v2 v2.3.1-links.1 h1:TY+Ofb6/rSpye+eETY2Lt841Wlkv4UcLGZRjSA6w6/w=
-github.com/CLHatch/bubbletea/v2 v2.3.1-links.1/go.mod h1:GJzNiZR8969YDfjt6ZXUEgtQqyT1OSzNhazhTvPUPhA=
+github.com/CLHatch/bubbletea/v2 v2.4.1-links.1 h1:70I4nuXXRTUS1MfkNdvRTHUP9A78Jtk0kUrgaS0BtDA=
+github.com/CLHatch/bubbletea/v2 v2.4.1-links.1/go.mod h1:GJzNiZR8969YDfjt6ZXUEgtQqyT1OSzNhazhTvPUPhA=
 github.com/CLHatch/ultraviolet v0.0.0-20261215103012-b10507f940e0 h1:YTlMb/5U47n7r5EKIlrwmiiH4ohIpUIwWqeSXHt44DE=
 github.com/CLHatch/ultraviolet v0.0.0-20261215103012-b10507f940e0/go.mod h1:aJDVk+WOVM1K04rdc/71PMPoUGfjxjhvXfP3Pjz1Zio=
 github.com/DefangLabs/secret-detector v1.1.0 h1:uLwHshx7w7p8u7FMaeZdIqfohfVT/9YU2KX/Y8fyBpA=

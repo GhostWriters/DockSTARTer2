@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	charm.land/bubbles/v2 v2.2.2
-	charm.land/bubbletea/v2 v2.3.0
+	charm.land/bubbletea/v2 v2.4.1
 	charm.land/glamour/v2 v2.1.0
 	charm.land/lipgloss/v2 v2.1.1
 	charm.land/log/v2 v2.0.1
@@ -216,8 +216,8 @@ require (
 	tags.cncf.io/container-device-interface v1.1.2 // indirect
 )
 
-// bubbletea v2.3.0 with hyperlinks kept under images, so the status-bar logo links in the terminal.
+// bubbletea v2.4.1 with hyperlinks kept under images, so the status-bar logo links in the terminal.
 // Remove once upstream has the fix: drop this line and bump charm.land/bubbletea/v2.
-replace charm.land/bubbletea/v2 => github.com/CLHatch/bubbletea/v2 v2.3.1-links.1
+replace charm.land/bubbletea/v2 => github.com/CLHatch/bubbletea/v2 v2.4.1-links.1
 
 replace github.com/charmbracelet/ultraviolet => github.com/CLHatch/ultraviolet v0.0.0-20261215103012-b10507f940e0
