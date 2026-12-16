@@ -95,22 +95,41 @@ jobs:
       actions: read
       contents: read
     steps:
-      # The Test and Lint workflows run on each commit pushed to main. When
-      # both passed on this one, they aren't run again; a run still going is
-      # waited for.
-      - name: Check for Test and Lint runs on this commit
+      # Test and Lint record each result under the tested code's tree (see
+      # test.yml), on a pull request or a push. When both passed on this
+      # commit's code, they aren't run again; a recorded failure, with no
+      # pass, fails this job. A run on this commit still going is waited for.
+      - name: Check for Test and Lint results on this code
         id: tested
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         run: |
+          tree=$(gh api "repos/${REPO}/git/commits/${SHA}" --jq .tree.sha)
+          echo "Code: tree ${tree} of ${SHA}"
+          recorded() {
+            gh api "repos/${REPO}/actions/artifacts?name=${1}-${2}-${tree}" \
+              --jq '[.artifacts[] | select(.expired | not) | .workflow_run.id] | first // empty'
+          }
           tested=true
-          for workflow in test.yml lint.yml; do
-            run=$(gh api "repos/${REPO}/actions/workflows/${workflow}/runs?head_sha=${SHA}&event=push&per_page=1" \
+          failed=false
+          for workflow in test lint; do
+            run=$(recorded passed "${workflow}")
+            if [[ -n ${run} ]]; then
+              echo "${workflow}: passed on this code in https://github.com/${REPO}/actions/runs/${run}"
+              continue
+            fi
+            run=$(recorded failed "${workflow}")
+            if [[ -n ${run} ]]; then
+              echo "${workflow}: failed on this code in https://github.com/${REPO}/actions/runs/${run}"
+              failed=true
+              continue
+            fi
+            run=$(gh api "repos/${REPO}/actions/workflows/${workflow}.yml/runs?head_sha=${SHA}&event=push&per_page=1" \
               --jq '.workflow_runs[0] // empty | "\(.id) \(.status)"')
             if [[ -z ${run} ]]; then
-              echo "${workflow}: no run"
+              echo "${workflow}: no pass or run for this code"
               tested=false
               continue
             fi
@@ -123,8 +142,12 @@ jobs:
             echo "${workflow}: ${result}"
             [[ ${result} == "completed success "* ]] || tested=false
           done
+          if [[ ${failed} == true ]]; then
+            echo "Tests failed on this code."
+            exit 1
+          fi
           if [[ ${tested} == true ]]; then
-            echo "Both passed on ${SHA}; skipping the lint and tests."
+            echo "Both passed on this code; skipping the lint and tests."
           fi
           echo "tested=${tested}" >> "$GITHUB_OUTPUT"
 
