@@ -78,17 +78,35 @@ jobs:
             exit 0
           fi
 
+          # Shows why nothing was released on the run's summary page.
+          no_release() {
+            echo "::notice title=No release::No release: $1 since $LAST_TAG."
+            {
+              echo "### No release: $1 since \`$LAST_TAG\`."
+              if [[ -n "$CHANGED" ]]; then
+                echo
+                echo "Changed files:"
+                echo
+                echo "$CHANGED" | sed 's/.*/- `&`/'
+              fi
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "should_run=false" >> $GITHUB_OUTPUT
+          }
+
           # Get changed files since last channel tag
           CHANGED=$(git diff --name-only "$LAST_TAG" HEAD)
           echo "Changed files:"
           echo "$CHANGED"
 
-          if echo "$CHANGED" | grep -Eqv '^(docs/|\.github/|\.gitignore|\.editorconfig|README\.md|LICENSE)'; then
+          if [[ -z "$CHANGED" ]]; then
+            echo "No file changes found."
+            no_release "no changes"
+          elif echo "$CHANGED" | grep -Eqv '^(docs/|\.github/|\.gitignore|\.editorconfig|README\.md|LICENSE)'; then
             echo "Meaningful changes detected."
             echo "should_run=true" >> $GITHUB_OUTPUT
           else
             echo "No meaningful changes detected for this channel."
-            echo "should_run=false" >> $GITHUB_OUTPUT
+            no_release "only docs or workflow files changed"
           fi
 
   test:
