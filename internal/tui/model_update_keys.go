@@ -753,9 +753,11 @@ func (m *AppModel) showGlobalContextMenu(x, y int, hit *displayengine.HitRegion)
 // context menu or help opened from it is up, as a menu bar's title stays
 // lit while its menu is open. Its owner stops it once they close.
 func (m *AppModel) spinOrigin(hit *displayengine.HitRegion) {
+	m.originSpin = nil
 	if hit == nil || hit.Spin == nil {
 		return
 	}
+	m.originSpin = hit.Spin
 	hit.Spin()
 	if m.backdrop != nil {
 		m.backdrop.InvalidateBackdropCache()
@@ -777,6 +779,10 @@ func (m *AppModel) spinFocused() {
 // regionActivateMsg activates the status bar item or panel toggle of region
 // ID, as a click on it does.
 type regionActivateMsg struct{ ID string }
+
+// regionOpensNoDialog reports whether the status bar item of region ID acts
+// without opening a dialog, so it acts while a prompt waits for its answer.
+func regionOpensNoDialog(id string) bool { return id == displayengine.IDHeaderTitle }
 
 // regionActivateItem returns the item doing what a click on hit does, for the
 // status bar's title and versions and the log panel's toggle. The icon and
@@ -815,7 +821,8 @@ func (m *AppModel) regionActivateItem(hit *displayengine.HitRegion) (displayengi
 	}
 	// A dialog the status bar opens would be taken as a waiting prompt's
 	// answer, as a click would (see the status bar hits in model_mouse.go).
-	act.Disabled = m.awaitingAnswer()
+	// The site opens no dialog.
+	act.Disabled = m.awaitingAnswer() && !regionOpensNoDialog(hit.ID)
 	return act, true
 }
 

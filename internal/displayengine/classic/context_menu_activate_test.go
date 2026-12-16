@@ -114,3 +114,21 @@ func TestActivateRowActsAsClick(t *testing.T) {
 		t.Errorf("action row: cursor %d; want 5", m.cursor)
 	}
 }
+
+// TestActivateRowFocusesSection checks a row activated from its context menu
+// in a section that doesn't hold the focus takes it, as a click does.
+func TestActivateRowFocusesSection(t *testing.T) {
+	first := NewMenuModel("first", "", "", []MenuItem{{Tag: "A", IsCheckbox: true, Selectable: true}})
+	second := NewMenuModel("second", "", "", []MenuItem{{Tag: "B", IsCheckbox: true, Selectable: true}})
+	outer := NewMenuModel("outer", "", "", nil)
+	outer.AddContentSection(first)
+	outer.AddContentSection(second)
+	outer.focusedSection, outer.focusedItem = 0, FocusSelectBtn
+	outer.Update(second.activateRowCmd(0)())
+	if !second.items[0].Checked {
+		t.Fatal("row not activated")
+	}
+	if outer.focusedSection != 1 || outer.focusedItem != FocusList {
+		t.Errorf("focus on section %d, item %v; want section 1, the list", outer.focusedSection, outer.focusedItem)
+	}
+}

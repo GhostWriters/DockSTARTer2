@@ -67,3 +67,37 @@ func TestPickChoiceGoesToDialog(t *testing.T) {
 		t.Errorf("%d rebuilds; want 1", builds)
 	}
 }
+
+// TestPickChoiceAfterMenuClosed checks a pick arriving after its menu has
+// closed goes to the dialog now on top, not the one under it.
+func TestPickChoiceAfterMenuClosed(t *testing.T) {
+	m, _ := iconModel(t)
+	under, top := &fakeScreen{id: "under"}, &fakeScreen{id: "top"}
+	pumpAll(t, m, displayengine.ShowDialogMsg{Dialog: tea.Model(under)})
+	pumpAll(t, m, displayengine.ShowDialogMsg{Dialog: tea.Model(top)})
+	pumpAll(t, m, displayengine.PickChoiceMsg{Msg: choiceMsg{}})
+	if !received(top) || received(under) {
+		t.Errorf("top got it %v, under got it %v; want the top dialog only", received(top), received(under))
+	}
+}
+
+// TestPickChoiceKeepsOriginSpinning checks a pick spins the row the menu
+// came from again, as the pick's handler may stop it, and that once a
+// dialog closes a later pick doesn't.
+func TestPickChoiceKeepsOriginSpinning(t *testing.T) {
+	m, _ := iconModel(t)
+	spins := 0
+	m.spinOrigin(&displayengine.HitRegion{ID: "row", Spin: func() { spins++ }})
+	builds := 0
+	openChoiceMenu(t, m, &builds)
+	pumpAll(t, m, displayengine.PickChoiceMsg{Msg: choiceMsg{}})
+	if spins != 2 {
+		t.Errorf("%d spins; want 2, the open and the pick", spins)
+	}
+	pumpAll(t, m, displayengine.CloseDialogMsg{})
+	openChoiceMenu(t, m, &builds)
+	pumpAll(t, m, displayengine.PickChoiceMsg{Msg: choiceMsg{}})
+	if spins != 2 {
+		t.Errorf("%d spins after the menu closed; want still 2", spins)
+	}
+}

@@ -107,8 +107,13 @@ func (m *MenuModel) updateSections(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 	// point normal message routing may no longer reach it (e.g. it's not
 	// the focused section). A plain *MenuModel container has no custom
 	// Update() to wire this manually, so updateSections does it here.
-	for _, sec := range m.contentSections {
+	for i, sec := range m.contentSections {
 		if cmd := sec.AbsorbMessage(msg); cmd != nil {
+			// A row activated from its context menu takes the focus, as a
+			// click on it does.
+			if d, ok := msg.(MenuDeferredActionMsg); ok && d.activate {
+				cmd = tea.Batch(m.focusSectionAt(i, d.row), cmd)
+			}
 			m.InvalidateCache()
 			return m, cmd, true
 		}
@@ -298,24 +303,7 @@ func (m *MenuModel) updateSections(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 					m.InvalidateCache()
 					return m, cmd, true
 				}
-				// For a ContentRow, resolve which child the click landed on
-				// (updating its internal sub-focus) before calling
-				// updateSectionFocus, so SetSubFocused propagates to the
-				// correct child rather than whatever child previously had
-				// sub-focus.
-				if row, ok := sec.(SubFocusable); ok {
-					for ci, item := range row.Items() {
-						if item.MatchesID(msg.ID) {
-							row.SetSubFocusIndex(ci)
-							break
-						}
-					}
-				}
-				// A click in a section takes focus from the buttons, even when
-				// the section is already the current one (dual focus).
-				m.focusedSection = i
-				m.focusedItem = FocusList
-				focusCmd := m.updateSectionFocus()
+				focusCmd := m.focusSectionAt(i, msg.ID)
 				cmd := m.updateSection(i, msg)
 				m.InvalidateCache()
 				return m, tea.Batch(focusCmd, cmd), true
@@ -433,6 +421,23 @@ func (m *MenuModel) updateSections(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 		return m, cmd, true
 	}
 	return m, nil, false
+}
+
+// focusSectionAt moves the focus to section i, from the buttons too (dual
+// focus), and in a ContentRow to its child that hit ID id belongs to, before
+// updateSectionFocus, so SetSubFocused reaches that child.
+func (m *MenuModel) focusSectionAt(i int, id string) tea.Cmd {
+	if row, ok := m.contentSections[i].(SubFocusable); ok {
+		for ci, item := range row.Items() {
+			if item.MatchesID(id) {
+				row.SetSubFocusIndex(ci)
+				break
+			}
+		}
+	}
+	m.focusedSection = i
+	m.focusedItem = FocusList
+	return m.updateSectionFocus()
 }
 
 // updateSectionFocus propagates SetSubFocused to all sections based on focusedSection.

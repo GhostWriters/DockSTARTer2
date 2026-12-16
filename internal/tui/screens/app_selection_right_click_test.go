@@ -68,3 +68,46 @@ func TestAppSelectRightClickKeepsFocus(t *testing.T) {
 		t.Errorf("after Enable/Disable, on row %d, column %v; want row 0, column Add", s.menu.Index(), s.menu.ActiveColumn())
 	}
 }
+
+// TestAppSelectHeaderMenuEnters checks a group header's menu starts with
+// entering its instance list, which moves to the first instance, and offers
+// no Enable/Disable, which a header can't do.
+func TestAppSelectHeaderMenuEnters(t *testing.T) {
+	s := &AppSelectionScreen{}
+	s.menu = displayengine.NewMenuModel("app-select", "", "", []displayengine.MenuItem{
+		{Tag: "Radarr", IsGroupHeader: true, Selectable: true, Enabled: true, BaseApp: "radarr"},
+		{Tag: "Radarr", IsCheckbox: true, IsSubItem: true, Checked: true, Selectable: true, BaseApp: "radarr",
+			Metadata: map[string]string{"appName": "RADARR"}},
+	})
+	s.menu.SetCheckboxMode(true)
+	items := s.contextMenuHandler(0)
+	if len(items) == 0 || items[0].Label != "Enter Instance List" {
+		t.Fatalf("first item %+v; want Enter Instance List", items)
+	}
+	for _, it := range items {
+		if strings.HasPrefix(it.Label, "Enable ") || strings.HasPrefix(it.Label, "Disable ") {
+			t.Errorf("header menu offers %q", it.Label)
+		}
+	}
+	if _, ok := items[0].Action().(displayengine.CloseDialogMsg); !ok {
+		t.Errorf("Enter Instance List doesn't close the menu")
+	}
+	if s.menu.Index() != 1 {
+		t.Errorf("after Enter Instance List, on row %d; want 1, the first instance", s.menu.Index())
+	}
+}
+
+// TestAppSelectToggleAndCloseKeepsCmd checks a menu toggle runs the command
+// its toggle returns after closing the menu, not only the close.
+func TestAppSelectToggleAndCloseKeepsCmd(t *testing.T) {
+	s := &AppSelectionScreen{}
+	s.menu = displayengine.NewMenuModel("app-select", "", "", []displayengine.MenuItem{
+		{Tag: "Plex", IsCheckbox: true, Selectable: true, BaseApp: "plex",
+			Metadata: map[string]string{"appName": "PLEX", "docsURL": "https://example.com/plex"}},
+	})
+	if msg := s.toggleAndClose(0, displayengine.ColName)(); msg == nil {
+		t.Fatal("no message")
+	} else if _, closeOnly := msg.(displayengine.CloseDialogMsg); closeOnly {
+		t.Errorf("toggle's command dropped; got only %T", msg)
+	}
+}

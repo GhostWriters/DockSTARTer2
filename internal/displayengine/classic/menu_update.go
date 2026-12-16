@@ -38,6 +38,7 @@ type MenuDeferredActionMsg struct {
 	action   tea.Cmd
 	activate bool
 	idx      int
+	row      string // the activated row's hit ID
 }
 
 // takeDeferred runs a deferred message for this menu, reporting whether it
@@ -57,8 +58,8 @@ func (m *MenuModel) takeDeferred(msg tea.Msg) (tea.Cmd, bool) {
 // activateRowCmd returns a command activating row idx of this menu, as a
 // click does, wherever the menu sits.
 func (m *MenuModel) activateRowCmd(idx int) tea.Cmd {
-	iid := m.instanceID
-	return func() tea.Msg { return MenuDeferredActionMsg{id: iid, activate: true, idx: idx} }
+	iid, row := m.instanceID, GetMenuItemID(m.id, idx)
+	return func() tea.Msg { return MenuDeferredActionMsg{id: iid, activate: true, idx: idx, row: row} }
 }
 
 // deferAction returns a cmd that waits a short fixed delay before delivering

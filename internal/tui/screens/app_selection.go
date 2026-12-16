@@ -1159,6 +1159,15 @@ func (s *AppSelectionScreen) updateInterceptor(msg tea.Msg, m *displayengine.Men
 	return nil, false
 }
 
+// toggleAndClose returns a context menu action that closes the menu and
+// toggles row idx in column col, then runs what the toggle returns.
+func (s *AppSelectionScreen) toggleAndClose(idx int, col displayengine.CheckboxColumn) tea.Cmd {
+	return func() tea.Msg {
+		closeMenu := func() tea.Msg { return displayengine.CloseDialogMsg{} }
+		return tea.Sequence(closeMenu, s.toggleItemIn(idx, col))()
+	}
+}
+
 func (s *AppSelectionScreen) contextMenuHandler(idx int) []displayengine.ContextMenuItem {
 	items := s.menu.GetItems()
 	if idx < 0 || idx >= len(items) {
@@ -1184,26 +1193,28 @@ func (s *AppSelectionScreen) contextMenuHandler(idx int) []displayengine.Context
 			}
 		}
 		addItem = &displayengine.ContextMenuItem{
-			Label: label,
-			Help:  "Toggle selection state (Space).",
-			Action: func() tea.Msg {
-				s.toggleItemIn(idx, displayengine.ColAdd)
-				return displayengine.CloseDialogMsg{}
-			},
+			Label:  label,
+			Help:   "Toggle selection state (Space).",
+			Action: s.toggleAndClose(idx, displayengine.ColAdd),
 		}
 	}
-	if item.IsCheckbox || item.IsGroupHeader {
+	if item.IsCheckbox {
 		label := "Enable " + name
 		if item.Enabled {
 			label = "Disable " + name
 		}
 		enableItem = &displayengine.ContextMenuItem{
-			Label: label,
-			Help:  "Toggle enabled state (alt+→ on checkbox area).",
-			Action: func() tea.Msg {
-				s.toggleItemIn(idx, displayengine.ColEnable)
-				return displayengine.CloseDialogMsg{}
-			},
+			Label:  label,
+			Help:   "Toggle enabled state (alt+→ on checkbox area).",
+			Action: s.toggleAndClose(idx, displayengine.ColEnable),
+		}
+	}
+	// A group header has no toggles; it enters its instance list.
+	if item.IsGroupHeader {
+		addItem = &displayengine.ContextMenuItem{
+			Label:  "Enter Instance List",
+			Help:   "Move to the first instance, as clicking the expand arrow does.",
+			Action: s.toggleAndClose(idx, displayengine.ColExpand),
 		}
 	}
 

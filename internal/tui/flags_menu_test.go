@@ -219,3 +219,23 @@ func TestStatusBarActivateItems(t *testing.T) {
 		t.Errorf("activating the flags opened %T; want the flags dialog, as a click does", m.dialog)
 	}
 }
+
+// TestStatusBarItemsWhileAwaiting checks that while a confirm waits for its
+// answer, the site item stays on, as clicking the title does, and the
+// version items, whose dialogs would answer it, are off.
+func TestStatusBarItemsWhileAwaiting(t *testing.T) {
+	m, _ := iconModel(t)
+	m.pendingConfirm = make(chan bool)
+	for _, tt := range []struct {
+		id  string
+		off bool
+	}{
+		{displayengine.IDHeaderTitle, false},
+		{displayengine.IDAppVersion, true},
+		{displayengine.IDTmplVersion, true},
+	} {
+		if got := m.globalContextMenuItems(&displayengine.HitRegion{ID: tt.id})[2].Disabled; got != tt.off {
+			t.Errorf("%s: disabled %v; want %v", tt.id, got, tt.off)
+		}
+	}
+}

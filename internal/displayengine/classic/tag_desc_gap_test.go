@@ -269,3 +269,19 @@ func TestChoiceChangeMarks(t *testing.T) {
 		t.Errorf("header %+v; want it marked changed", head)
 	}
 }
+
+// TestContextMenuSavedRadioTitleMark checks the menu of a radio list's saved
+// row, while another row is checked, marks its title as the row is marked.
+func TestContextMenuSavedRadioTitleMark(t *testing.T) {
+	m := NewMenuModel("radios", "", "", []MenuItem{
+		{Tag: "Left", IsRadioButton: true, Selectable: true},
+		{Tag: "Right", IsRadioButton: true, Checked: true, Selectable: true},
+	})
+	m.SetSavedRadio(0)
+	if h := m.contextMenuItems(0)[0]; !h.IsHeader || !h.Changed {
+		t.Errorf("saved row's title %+v; want a marked header", h)
+	}
+	if h := m.contextMenuItems(1)[0]; h.Changed {
+		t.Errorf("checked row's title marked: %+v", h)
+	}
+}

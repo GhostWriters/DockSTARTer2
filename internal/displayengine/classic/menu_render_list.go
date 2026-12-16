@@ -241,7 +241,7 @@ func (m *MenuModel) renderVariableHeightList() string {
 	for i := 0; i < len(visibleItems); i++ {
 		item := visibleItems[i]
 		// Only a marking list shows changed markers (see SetChangeMarks).
-		item.Changed = m.marksChanges() && (item.Changed || (savedTag != "" && item.IsRadioButton && item.Tag == savedTag))
+		item.Changed = m.rowChanged(item, savedTag)
 		isAppSelect := m.id == "app-select"
 		isSelected := i == selectedVisibleIndex && m.IsListActive()
 

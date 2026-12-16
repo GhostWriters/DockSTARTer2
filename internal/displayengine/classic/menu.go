@@ -1732,6 +1732,13 @@ func (m *MenuModel) SetSavedRadio(index int) {
 
 // savedRadioTag returns the saved radio row's tag when another row is
 // checked, else "".
+// rowChanged reports whether item shows a changed marker: in a marking list
+// (see SetChangeMarks), a changed row or the saved radio row while another is
+// checked. savedTag is savedRadioTag's result.
+func (m *MenuModel) rowChanged(item MenuItem, savedTag string) bool {
+	return m.marksChanges() && (item.Changed || (savedTag != "" && item.IsRadioButton && item.Tag == savedTag))
+}
+
 func (m *MenuModel) savedRadioTag() string {
 	saved := m.savedRadio - 1
 	if saved < 0 || saved >= len(m.items) || m.items[saved].Checked {
@@ -2211,7 +2218,7 @@ func (m *MenuModel) contextMenuItems(idx int) []ContextMenuItem {
 	}
 	var items []ContextMenuItem
 	if tag != "" {
-		items = append(items, ContextMenuItem{IsHeader: true, Label: header, Changed: m.items[idx].Changed, MarksChanges: m.marksChanges()})
+		items = append(items, ContextMenuItem{IsHeader: true, Label: header, Changed: m.rowChanged(m.items[idx], m.savedRadioTag()), MarksChanges: m.marksChanges()})
 		items = append(items, ContextMenuItem{IsSeparator: true})
 	}
 	if act, ok := m.activateMenuItem(idx, header); ok && !m.ownActivateItem {

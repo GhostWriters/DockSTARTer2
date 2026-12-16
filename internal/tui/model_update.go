@@ -224,10 +224,14 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case displayengine.PickChoiceMsg:
 		// A choice picked in a context menu: it goes to what the menu is
-		// over, the dialog under it or the screen, and the menu redraws.
+		// over, the dialog under it or the screen, and the menu redraws. A
+		// menu closed before the pick arrives leaves the top dialog its owner.
 		var cmd tea.Cmd
-		if n := len(m.dialogStack); n > 0 {
+		menu, menuUp := m.dialog.(*displayengine.ContextMenuModel)
+		if n := len(m.dialogStack); menuUp && n > 0 {
 			m.dialogStack[n-1], cmd = m.dialogStack[n-1].Update(msg.Msg)
+		} else if !menuUp && m.dialog != nil {
+			m.dialog, cmd = m.dialog.Update(msg.Msg)
 		} else if m.activeScreen != nil {
 			updated, sCmd := m.activeScreen.Update(msg.Msg)
 			if sm, ok := updated.(ScreenModel); ok {
@@ -235,14 +239,22 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			cmd = sCmd
 		}
-		if menu, ok := m.dialog.(*displayengine.ContextMenuModel); ok {
+		if menuUp {
 			menu.Rebuild()
+			// A pick's handler may stop the spin of the row the menu is
+			// still open on.
+			if m.originSpin != nil {
+				m.originSpin()
+				if m.backdrop != nil {
+					m.backdrop.InvalidateBackdropCache()
+				}
+			}
 		}
 		return m, logger.BatchRecoverTUI(m.ctx, cmd)
 
 	case regionActivateMsg:
 		// A status bar item's activate item: what a click on it does.
-		if m.backdrop == nil || m.awaitingAnswer() {
+		if m.backdrop == nil || m.awaitingAnswer() && !regionOpensNoDialog(msg.ID) {
 			return m, nil
 		}
 		updated, cmd := m.backdrop.Update(displayengine.LayerHitMsg{ID: msg.ID, Button: tea.MouseLeft})
@@ -1062,6 +1074,7 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, logger.BatchRecoverTUI(m.ctx, cmds...)
 
 	case displayengine.CloseDialogMsg:
+		m.originSpin = nil
 		onResult := m.pendingConfirmOnResult
 		m.pendingConfirmOnResult = nil
 		var confirmed bool
