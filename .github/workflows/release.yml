@@ -91,21 +91,61 @@ jobs:
     needs: [check]
     if: needs.check.outputs.should_run == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
     steps:
+      # The Test and Lint workflows run on each commit pushed to main. When
+      # both passed on this one, they aren't run again; a run still going is
+      # waited for.
+      - name: Check for Test and Lint runs on this commit
+        id: tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          tested=true
+          for workflow in test.yml lint.yml; do
+            run=$(gh api "repos/${REPO}/actions/workflows/${workflow}/runs?head_sha=${SHA}&event=push&per_page=1" \
+              --jq '.workflow_runs[0] // empty | "\(.id) \(.status)"')
+            if [[ -z ${run} ]]; then
+              echo "${workflow}: no run"
+              tested=false
+              continue
+            fi
+            read -r id status <<< "${run}"
+            if [[ ${status} != completed ]]; then
+              echo "${workflow}: waiting for run ${id} (${status})"
+              timeout 20m gh run watch "${id}" --repo "${REPO}" --interval 15 > /dev/null || true
+            fi
+            result=$(gh api "repos/${REPO}/actions/runs/${id}" --jq '"\(.status) \(.conclusion) \(.html_url)"')
+            echo "${workflow}: ${result}"
+            [[ ${result} == "completed success "* ]] || tested=false
+          done
+          if [[ ${tested} == true ]]; then
+            echo "Both passed on ${SHA}; skipping the lint and tests."
+          fi
+          echo "tested=${tested}" >> "$GITHUB_OUTPUT"
+
       - name: Checkout
+        if: steps.tested.outputs.tested != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Go
+        if: steps.tested.outputs.tested != 'true'
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: 'go.mod'
           cache: true
 
       - name: Install dependencies
+        if: steps.tested.outputs.tested != 'true'
         run: go mod download
 
       - name: Run Linter
         id: lint
+        if: steps.tested.outputs.tested != 'true'
         # Continue on error if user requested it, but we still mark it as failed for the release job's logic
         continue-on-error: true
         run: |
@@ -118,6 +158,7 @@ jobs:
 
       - name: Run Tests
         id: unit_tests
+        if: steps.tested.outputs.tested != 'true'
         continue-on-error: true
         run: go test ./...
 
