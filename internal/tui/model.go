@@ -448,6 +448,9 @@ func NewAppModel(ctx context.Context, cfg config.AppConfig, clientIP, connType, 
 		panel:        displayengine.NewPanelModel(displayengine.EffectivePanelMode(cfg, connType), connType, clientIP, sessionKey),
 	}
 	m.useSessionFlags()
+	// Focus the start screen as NavigateMsg does an opened one, so keys work
+	// before any mouse event.
+	m.updateComponentFocus()
 	return m
 }
 
