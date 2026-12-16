@@ -17,7 +17,7 @@ require (
 	github.com/atotto/clipboard v0.1.4
 	github.com/buger/goterm v1.0.4
 	github.com/charmbracelet/colorprofile v0.4.3
-	github.com/charmbracelet/ultraviolet v0.0.0-20261204153200-39a299002c94
+	github.com/charmbracelet/ultraviolet v0.0.0-20261216112014-4a8c41abade1
 	github.com/charmbracelet/x/ansi v0.12.1
 	github.com/charmbracelet/x/input v0.3.7
 	github.com/compose-spec/compose-go/v2 v2.18.0
@@ -28,7 +28,7 @@ require (
 	github.com/docker/compose/v5 v5.8.1
 	github.com/docker/go-units v0.5.0
 	github.com/fsnotify/fsnotify v1.10.1
-	github.com/go-git/go-git/v5 v5.19.4
+	github.com/go-git/go-git/v5 v5.19.5
 	github.com/go-viper/mapstructure/v2 v2.5.0
 	github.com/gofrs/flock v0.13.2
 	github.com/google/uuid v1.6.0
@@ -220,4 +220,4 @@ require (
 // Remove once upstream has the fix: drop this line and bump charm.land/bubbletea/v2.
 replace charm.land/bubbletea/v2 => github.com/CLHatch/bubbletea/v2 v2.4.1-links.1
 
-replace github.com/charmbracelet/ultraviolet => github.com/CLHatch/ultraviolet v0.0.0-20261215103012-b10507f940e0
+replace github.com/charmbracelet/ultraviolet => github.com/CLHatch/ultraviolet v0.0.0-20261216231627-5ab39be90cab
