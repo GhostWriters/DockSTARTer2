@@ -220,4 +220,4 @@ require (
 // Remove once upstream has the fix: drop this line and bump charm.land/bubbletea/v2.
 replace charm.land/bubbletea/v2 => github.com/CLHatch/bubbletea/v2 v2.4.1-links.1
 
-replace github.com/charmbracelet/ultraviolet => github.com/CLHatch/ultraviolet v0.0.0-20261216231627-5ab39be90cab
+replace github.com/charmbracelet/ultraviolet => github.com/CLHatch/ultraviolet v0.0.0-20261204153200-39a299002c94
