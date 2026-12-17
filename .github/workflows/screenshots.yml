@@ -1,8 +1,8 @@
 ---
 # Takes DockSTARTer2's screenshots for a release with DockSTARTer-Docs'
 # screenshot workflow, then opens pull requests with the changed ones here and
-# in DockSTARTer-Docs, and merges both. release.yml calls it after a release
-# from main.
+# in DockSTARTer-Docs, and merges both. release.yml calls it with a release's
+# build before tagging, so the tag holds them.
 name: Screenshots
 
 "on":
@@ -18,6 +18,10 @@ name: Screenshots
       tag:
         type: string
         required: true
+      binary:
+        description: An artifact of this run holding the ds2 binary to use instead of the release's
+        type: string
+        default: ''
     secrets:
       SCREENSHOTS_PAT:
         required: true
@@ -32,6 +36,7 @@ jobs:
     with:
       set: ds2
       tag: ${{ inputs.tag }}
+      ds2_artifact: ${{ inputs.binary }}
 
   pull-request:
     name: Open Pull Request
