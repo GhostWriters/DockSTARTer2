@@ -222,8 +222,8 @@ jobs:
             exit 1
           fi
 
-  release:
-    name: Execute Release
+  prepare:
+    name: Prepare Release
     needs: [check, test]
     # Always run if check passed, so we can decide based on force flags if test failed
     if: always() && needs.check.result == 'success' && needs.check.outputs.should_run == 'true'
@@ -250,6 +250,7 @@ jobs:
           fi
 
       - name: Set up Go
+        if: needs.check.outputs.suffix == ''
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: 'go.mod'
@@ -278,8 +279,94 @@ jobs:
           echo "New tag: $NEW_TAG"
           echo "tag=$NEW_TAG" >> $GITHUB_OUTPUT
 
-          git tag "$NEW_TAG"
-          git push origin "$NEW_TAG"
+      # Built as GoReleaser builds the release, so the screenshots show its
+      # version before the tag exists.
+      - name: Build for the screenshots
+        if: needs.check.outputs.suffix == ''
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          pkg=DockSTARTer2/internal/version
+          CGO_ENABLED=0 go build -o "${RUNNER_TEMP}/ds2/ds2" -ldflags "-s -w \
+            -X ${pkg}.Version=${TAG} \
+            -X ${pkg}.Commit=$(git rev-parse HEAD) \
+            -X ${pkg}.BuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ) \
+            -X ${pkg}.SourceRepo=${GITHUB_REPOSITORY}" .
+
+      - name: Upload the build
+        if: needs.check.outputs.suffix == ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ds2-screenshots
+          path: ${{ runner.temp }}/ds2/ds2
+          retention-days: 1
+
+  screenshots:
+    name: Screenshots
+    needs: [check, prepare]
+    # Releases from main only: the docs show those. always() so a release
+    # forced past failed tests still gets them.
+    if: always() && needs.prepare.result == 'success' && needs.check.outputs.suffix == ''
+    uses: ./.github/workflows/screenshots.yml
+    with:
+      tag: ${{ needs.prepare.outputs.tag }}
+      binary: ds2-screenshots
+    secrets:
+      SCREENSHOTS_PAT: ${{ secrets.SCREENSHOTS_PAT }}
+
+  release:
+    name: Execute Release
+    needs: [check, prepare, screenshots]
+    # Also when the screenshots fail or are skipped: they never hold up a release.
+    if: always() && needs.prepare.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      # The screenshots' merge into main, when it added only them to the
+      # tested commit; otherwise the tested commit itself.
+      - name: Choose the commit to tag
+        env:
+          SUFFIX: ${{ needs.check.outputs.suffix }}
+          SCREENSHOTS: ${{ needs.screenshots.result }}
+        run: |
+          set -euo pipefail
+          tested=$(git rev-parse HEAD)
+          target="$tested"
+          if [[ -z "$SUFFIX" ]]; then
+            if [[ "$SCREENSHOTS" != "success" ]]; then
+              echo "::warning title=Screenshots::The screenshots ${SCREENSHOTS}; the tag may not hold this release's."
+            fi
+            git fetch -q origin main
+            main=$(git rev-parse origin/main)
+            if [[ "$main" != "$tested" ]]; then
+              others=$(git diff --name-only "$tested" "$main" | grep -v '^docs/assets/' || true)
+              if git merge-base --is-ancestor "$tested" "$main" && [[ -z "$others" ]]; then
+                target="$main"
+              else
+                echo "::notice title=Screenshots::main has other changes since the tested commit; tagging the tested commit, without this release's screenshots."
+              fi
+            fi
+          fi
+          echo "Tagging ${target}"
+          git checkout -q "$target"
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: 'go.mod'
+          cache: true
+
+      - name: Push the tag
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          git tag "$TAG"
+          git push origin "$TAG"
 
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7
@@ -289,16 +376,4 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GORELEASER_CURRENT_TAG: ${{ steps.tag.outputs.tag }}
-
-  screenshots:
-    name: Screenshots
-    needs: [check, release]
-    # Releases from main only: the docs show those. always() so a release
-    # forced past failed tests still gets them.
-    if: always() && needs.release.result == 'success' && needs.check.outputs.suffix == ''
-    uses: ./.github/workflows/screenshots.yml
-    with:
-      tag: ${{ needs.release.outputs.tag }}
-    secrets:
-      SCREENSHOTS_PAT: ${{ secrets.SCREENSHOTS_PAT }}
+          GORELEASER_CURRENT_TAG: ${{ needs.prepare.outputs.tag }}
