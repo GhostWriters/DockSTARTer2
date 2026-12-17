@@ -10,7 +10,7 @@ require (
 	charm.land/log/v2 v2.0.1
 	charm.land/ssh v0.4.3
 	charm.land/wish/v2 v2.0.6
-	github.com/Gaurav-Gosain/sip v0.10.1-0.20261125150211-569e05a3ad31
+	github.com/Gaurav-Gosain/sip v0.10.1
 	github.com/GhostWriters/semstyle v0.4.1
 	github.com/Masterminds/semver/v3 v3.5.0
 	github.com/adrg/xdg v0.5.3
@@ -22,7 +22,7 @@ require (
 	github.com/charmbracelet/x/input v0.3.7
 	github.com/compose-spec/compose-go/v2 v2.18.0
 	github.com/containerd/errdefs v1.0.0
-	github.com/creativeprojects/go-selfupdate v1.7.1
+	github.com/creativeprojects/go-selfupdate v1.7.2
 	github.com/distribution/reference v0.6.0
 	github.com/docker/cli v29.10.2+incompatible
 	github.com/docker/compose/v5 v5.8.1

@@ -28,8 +28,8 @@ github.com/CLHatch/ultraviolet v0.0.0-20261216231627-5ab39be90cab h1:M1RI8n8/xgp
 github.com/CLHatch/ultraviolet v0.0.0-20261216231627-5ab39be90cab/go.mod h1:aJDVk+WOVM1K04rdc/71PMPoUGfjxjhvXfP3Pjz1Zio=
 github.com/DefangLabs/secret-detector v1.1.0 h1:uLwHshx7w7p8u7FMaeZdIqfohfVT/9YU2KX/Y8fyBpA=
 github.com/DefangLabs/secret-detector v1.1.0/go.mod h1:AKE3ccusL69/Lku0WQkDmIaNDqMyOt6YqRQwmZ0bvsI=
-github.com/Gaurav-Gosain/sip v0.10.1-0.20261125150211-569e05a3ad31 h1:aWOoOrlJhDMxgcJdmKqhTur2Naz4TS7KrGqumyEaT8g=
-github.com/Gaurav-Gosain/sip v0.10.1-0.20261125150211-569e05a3ad31/go.mod h1:BCi2XYCVFybEeSXPgSFmyPy+sO4xaPg47k+XCREyPDk=
+github.com/Gaurav-Gosain/sip v0.10.1 h1:YL6POy6uz56HgN8Alf9zIaQE9inyCCBo2GCmmIHMqpg=
+github.com/Gaurav-Gosain/sip v0.10.1/go.mod h1:BCi2XYCVFybEeSXPgSFmyPy+sO4xaPg47k+XCREyPDk=
 github.com/GhostWriters/semstyle v0.4.1 h1:kyXWlMABXdJzUsLTZhiL/wTrgrh9Lw1S6EoEBQV1q6E=
 github.com/GhostWriters/semstyle v0.4.1/go.mod h1:PuoGlb821OkCHJw0VIbOP0GtOmJD+BSqvVe3yPtRiVE=
 github.com/Masterminds/semver/v3 v3.5.0 h1:kQceYJfbupGfZOKZQg0kou0DgAKhzDg2NZPAwZ/2OOE=
@@ -155,8 +155,8 @@ github.com/containerd/typeurl/v2 v2.3.0/go.mod h1:Qk+PAdUYArVj41TnGi6rJ+48RF0Pkc
 github.com/cpuguy83/go-md2man/v2 v2.0.6/go.mod h1:oOW0eioCTA6cOiMLiUPZOpcVxMig6NIQQ7OS05n1F4g=
 github.com/creack/pty v1.1.24 h1:bJrF4RRfyJnbTJqzRLHzcGaZK1NeM5kTC9jGgovnR1s=
 github.com/creack/pty v1.1.24/go.mod h1:08sCNb52WyoAwi2QDyzUCTgcvVFhUzewun7wtTfvcwE=
-github.com/creativeprojects/go-selfupdate v1.7.1 h1:VSXRAlZR+qQ21+aRySqcqkzuepmwMWA8JLipoEbeQ2g=
-github.com/creativeprojects/go-selfupdate v1.7.1/go.mod h1:VYpbS44bfTFjDHYPKo1Avo3oCFb6OdqpGsSa5vc+2tc=
+github.com/creativeprojects/go-selfupdate v1.7.2 h1:KXxEIp2DIiR3tp4Ebg6vZ0860dGolt3ElX5vjz8ypdk=
+github.com/creativeprojects/go-selfupdate v1.7.2/go.mod h1:VYpbS44bfTFjDHYPKo1Avo3oCFb6OdqpGsSa5vc+2tc=
 github.com/cyphar/filepath-securejoin v0.7.0 h1:s0Y3ITPy6sQn5xt54DuYvTF8hu134ooYLUb58DX/HjE=
 github.com/cyphar/filepath-securejoin v0.7.0/go.mod h1:ymLGms/u3BYaviIiuKFnUx8EkQEZeK6cInNoAPJA3o4=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
