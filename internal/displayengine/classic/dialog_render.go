@@ -118,16 +118,23 @@ type largeTitleParts struct {
 	sectionW, widgetW int
 }
 
+// largeTitleLeftPad is the column before a left-aligned large title, as
+// the widgets keep one after them, so a focus marker never meets the border.
+const largeTitleLeftPad = 1
+
 // minWidth returns the inner width the row needs: the title with its
-// markers, a gap, then the widgets and a space. A centred title keeps room
-// on its left to match.
+// markers, a gap, then the widgets and a space. A left-aligned title keeps
+// a column before it; a centred one keeps room on its left to match.
 func (p largeTitleParts) minWidth(titleAlign string) int {
 	if p.widget == "" {
+		if titleAlign == "left" {
+			return largeTitleLeftPad + p.sectionW
+		}
 		return p.sectionW
 	}
 	side := 1 + p.widgetW + 1
 	if titleAlign == "left" {
-		return p.sectionW + side
+		return largeTitleLeftPad + p.sectionW + side
 	}
 	return p.sectionW + 2*side
 }
@@ -146,7 +153,7 @@ func renderLargeTitleRow(rawTitle string, actualWidth int, focused bool, showInd
 	innerWidth := actualWidth
 	var leftPad, rightPadMid, rightPadEnd int
 	if titleAlign == "left" {
-		leftPad = 0
+		leftPad = largeTitleLeftPad
 	} else {
 		leftPad = (innerWidth - titleSectionWidth) / 2
 		if leftPad < 0 {
