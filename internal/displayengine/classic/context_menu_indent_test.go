@@ -409,8 +409,8 @@ func TestContextMenuTitleWidth(t *testing.T) {
 				{Label: "Set"},
 			})
 			// "[×]" and the line or space after it; a large title has a
-			// space before it too.
-			want := len("DOCKER_VOLUME_CONFIG") + largeTitleExtra + 1 + 4
+			// space before it too, and its left-aligned pad.
+			want := largeTitleLeftPad + len("DOCKER_VOLUME_CONFIG") + largeTitleExtra + 1 + 4
 			if !large {
 				want = len("DOCKER_VOLUME_CONFIG") + titleBorderExtra + 4
 			}

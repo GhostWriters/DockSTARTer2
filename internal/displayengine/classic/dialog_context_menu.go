@@ -56,7 +56,11 @@ func (m *ContextMenuModel) topRowW() int {
 		markW = 2 // the changed markers
 	}
 	if m.largeTitle() {
-		return lipgloss.Width(m.title) + largeTitleExtra + markW + 1 + side
+		w := lipgloss.Width(m.title) + largeTitleExtra + markW + 1 + side
+		if m.titleAlign() == "left" {
+			w += largeTitleLeftPad
+		}
+		return w
 	}
 	section := WidthOfTitleSegment(m.title, true, ctx) + markW
 	if m.titleAlign() == "left" {
