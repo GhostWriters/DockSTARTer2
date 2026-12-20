@@ -18,6 +18,13 @@
   ],
   "packageRules": [
     {
+      "description": "The forks in go.mod replaces are pinned to a branch on purpose; Renovate would move them to the fork's default branch, which lacks our fixes",
+      "matchPackageNames": [
+        "github.com/CLHatch/**"
+      ],
+      "enabled": false
+    },
+    {
       "description": "DS2's compose display depends on the SDK's event details, so compose updates need a review and a test run",
       "matchPackageNames": [
         "github.com/docker/compose/v5",

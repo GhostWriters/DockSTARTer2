@@ -24,14 +24,12 @@ github.com/Azure/go-ansiterm v0.0.0-20261006220739-8c912ac31dd4 h1:m2xcjRABtG288
 github.com/Azure/go-ansiterm v0.0.0-20261006220739-8c912ac31dd4/go.mod h1:MTUE7ZuZO89FAtAwozGg6AWD83pcdefnEq5gF82MB8s=
 github.com/CLHatch/bubbletea/v2 v2.4.1-links.1 h1:70I4nuXXRTUS1MfkNdvRTHUP9A78Jtk0kUrgaS0BtDA=
 github.com/CLHatch/bubbletea/v2 v2.4.1-links.1/go.mod h1:GJzNiZR8969YDfjt6ZXUEgtQqyT1OSzNhazhTvPUPhA=
-github.com/CLHatch/ultraviolet v0.0.0-20261204153200-39a299002c94 h1:YEvIO15qnxdmSc9OfHHgUM1YlGrU04ZbsxisBs1zgvI=
-github.com/CLHatch/ultraviolet v0.0.0-20261204153200-39a299002c94/go.mod h1:aJDVk+WOVM1K04rdc/71PMPoUGfjxjhvXfP3Pjz1Zio=
+github.com/CLHatch/sip v0.10.2-0.20261220195808-604717ec30e7 h1:rg8r+21hi5E/Kw9jH1v4TGgm+sh3YELHQ2YcHd/9pO0=
+github.com/CLHatch/sip v0.10.2-0.20261220195808-604717ec30e7/go.mod h1:BCi2XYCVFybEeSXPgSFmyPy+sO4xaPg47k+XCREyPDk=
 github.com/CLHatch/ultraviolet v0.0.0-20261216231627-5ab39be90cab h1:M1RI8n8/xgphxU9/PgvmSCOsHWTQ3JCih+5Q6Ogvba8=
 github.com/CLHatch/ultraviolet v0.0.0-20261216231627-5ab39be90cab/go.mod h1:aJDVk+WOVM1K04rdc/71PMPoUGfjxjhvXfP3Pjz1Zio=
 github.com/DefangLabs/secret-detector v1.1.0 h1:uLwHshx7w7p8u7FMaeZdIqfohfVT/9YU2KX/Y8fyBpA=
 github.com/DefangLabs/secret-detector v1.1.0/go.mod h1:AKE3ccusL69/Lku0WQkDmIaNDqMyOt6YqRQwmZ0bvsI=
-github.com/Gaurav-Gosain/sip v0.10.1 h1:YL6POy6uz56HgN8Alf9zIaQE9inyCCBo2GCmmIHMqpg=
-github.com/Gaurav-Gosain/sip v0.10.1/go.mod h1:BCi2XYCVFybEeSXPgSFmyPy+sO4xaPg47k+XCREyPDk=
 github.com/GhostWriters/semstyle v0.4.1 h1:kyXWlMABXdJzUsLTZhiL/wTrgrh9Lw1S6EoEBQV1q6E=
 github.com/GhostWriters/semstyle v0.4.1/go.mod h1:PuoGlb821OkCHJw0VIbOP0GtOmJD+BSqvVe3yPtRiVE=
 github.com/Masterminds/semver/v3 v3.5.0 h1:kQceYJfbupGfZOKZQg0kou0DgAKhzDg2NZPAwZ/2OOE=
