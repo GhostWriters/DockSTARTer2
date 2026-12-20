@@ -220,4 +220,10 @@ require (
 // Remove once upstream has the fix: drop this line and bump charm.land/bubbletea/v2.
 replace charm.land/bubbletea/v2 => github.com/CLHatch/bubbletea/v2 v2.4.1-links.1
 
-replace github.com/charmbracelet/ultraviolet => github.com/CLHatch/ultraviolet v0.0.0-20261204153200-39a299002c94
+// Branch ds2 of the fork: upstream's wide-cell fix plus the icon-redraw fix (ultraviolet #250).
+// Remove once #250 is released upstream: drop this line and bump github.com/charmbracelet/ultraviolet.
+replace github.com/charmbracelet/ultraviolet => github.com/CLHatch/ultraviolet v0.0.0-20261216231627-5ab39be90cab
+
+// sip v0.10.1 plus the first-tap keyboard fixes that are on sip's main but not in a tag (sip #22).
+// Remove once a sip release has both: drop this line and bump github.com/Gaurav-Gosain/sip.
+replace github.com/Gaurav-Gosain/sip => github.com/CLHatch/sip v0.10.2-0.20261220195808-604717ec30e7
