@@ -343,8 +343,8 @@ func (m *HeaderModel) ViewString() string {
 	// either side of the title.
 	rightW := appW + tmplW
 	if least <= headerOneLine && leftW+1 <= centerX && centerX+centerW+1+rightW <= m.width {
-		m.dividerOn = true
-		left = m.renderLeftWith(true)
+		m.dividerOn = SettingsDividerShown
+		left = m.renderLeftWith(m.dividerOn)
 		fullLine := left + strutil.Repeat(" ", centerX-leftW) + center + strutil.Repeat(" ", m.width-(centerX+centerW)-rightW) + appVer + tmplVer
 		return MaintainBackground(fullLine, styles.HeaderBG)
 	}
@@ -358,8 +358,8 @@ func (m *HeaderModel) ViewString() string {
 	hostPartW, flagsPartW := WidthWithoutZones(hostPart), WidthWithoutZones(flagsPart)
 	if least <= headerWrapped && hostPartW+1 <= centerX && centerX+centerW+1+appW <= m.width && flagsX+flagsPartW+1+tmplW <= m.width {
 		m.lowerBlank = []int{flagsX}
-		m.dividerOn = true
-		host, flags := m.renderLeftParts(true)
+		m.dividerOn = SettingsDividerShown
+		host, flags := m.renderLeftParts(m.dividerOn)
 		center, centerX, centerW = m.growTitle(centerW, [][2]int{{hostPartW, m.width - appW}, {flagsX + flagsPartW, m.width - tmplW}})
 		line1 := host + strutil.Repeat(" ", centerX-hostPartW) + center + strutil.Repeat(" ", m.width-(centerX+centerW)-appW) + appVer
 		line2 := m.iconLower(true) + flags + m.titleGap(flagsX+flagsPartW, m.width-flagsX-flagsPartW-tmplW, 1) + tmplVer
@@ -377,9 +377,9 @@ func (m *HeaderModel) ViewString() string {
 	hostPartW, flagsPartW = WidthWithoutZones(hostPart), WidthWithoutZones(flagsPart)
 	if hostPartW+1+appW <= m.width && flagsX+flagsPartW+1+tmplW <= m.width {
 		m.lowerBlank = []int{flagsX}
-		m.dividerOn = true
-		host, flags := m.renderLeftParts(true)
-		center, centerX, centerW = m.growTitle(centerW, [][2]int{{m.iconAreaW() + 1, m.width}, {hostPartW, m.width - appW}, {flagsX + flagsPartW, m.width - tmplW}})
+		m.dividerOn = SettingsDividerShown
+		host, flags := m.renderLeftParts(m.dividerOn)
+		center, centerX, centerW = m.growTitle(centerW, [][2]int{{m.iconAreaW() + dividerColW(), m.width}, {hostPartW, m.width - appW}, {flagsX + flagsPartW, m.width - tmplW}})
 		line1 := m.dividerGap(centerX) + center + strutil.Repeat(" ", max(m.width-centerX-centerW, 0))
 		line2 := host + m.titleGap(hostPartW, m.width-hostPartW-appW, 1) + appVer
 		line3 := m.iconLower(true) + flags + m.titleGap(flagsX+flagsPartW, m.width-flagsX-flagsPartW-tmplW, 2) + tmplVer
@@ -646,8 +646,8 @@ func (m HeaderModel) iconAreaW() int {
 }
 
 // hostnameX is the hostname's column: past the icon area, the divider's
-// column and the hostname's open column.
-func (m HeaderModel) hostnameX() int { return m.iconAreaW() + 2 }
+// column when shown and the hostname's open column.
+func (m HeaderModel) hostnameX() int { return m.iconAreaW() + dividerColW() + 1 }
 
 // flagsUnderX is the flags' open column under the hostname's.
 func (m HeaderModel) flagsUnderX() int { return m.hostnameX() - 1 }
@@ -679,6 +679,19 @@ func settingsIconMarkup(lineCharacters, focused bool) string {
 		tag = "{{|IconSettingsFocused|}}"
 	}
 	return "{{|StatusBar|}}" + tag + "[" + glyph + "]{{[-]}}"
+}
+
+// SettingsDividerShown is whether a line divides the settings icon from the
+// hostname and flags, down to the bar's bottom border. Without it the
+// hostname and flags follow the icon's marker column.
+const SettingsDividerShown = false
+
+// dividerColW is the divider's column, 1 when it is shown, else 0.
+func dividerColW() int {
+	if SettingsDividerShown {
+		return 1
+	}
+	return 0
 }
 
 // SettingsDividerChars returns the divider after the settings icon and the
@@ -720,23 +733,26 @@ func (m *HeaderModel) rowsFree(x, w int) int {
 	return rows
 }
 
-// dividerGap returns n blank columns of a lower header row, with the divider
-// in its column when it is drawn.
+// dividerGap returns n columns of the row over the hostname's: the icon's
+// top row where it takes that row too, then the divider in its column when
+// it is drawn, then blanks.
 func (m *HeaderModel) dividerGap(n int) string {
 	area := m.iconAreaW()
-	if !m.dividerOn || n <= area {
+	if n <= area {
 		return strutil.Repeat(" ", n)
 	}
 	styles := GetStyles()
-	div, _ := SettingsDividerChars(styles.LineCharacters, m.focus != HeaderFocusNone)
 	icon := strutil.Repeat(" ", area)
 	if m.iconTop() == 0 && m.leftRow() > 0 {
 		l, r := m.iconMarkers(0)
 		icon = MaintainBackground(RenderThemeText(l+m.iconBody(0)+r, styles.HeaderBG), styles.HeaderBG)
 	}
-	return icon +
-		StatusBarBorderStyle().Background(styles.HeaderBG.GetBackground()).Render(div) +
-		strutil.Repeat(" ", n-area-1)
+	div := strutil.Repeat(" ", dividerColW())
+	if m.dividerOn {
+		div, _ = SettingsDividerChars(styles.LineCharacters, m.focus != HeaderFocusNone)
+		div = StatusBarBorderStyle().Background(styles.HeaderBG.GetBackground()).Render(div)
+	}
+	return icon + div + strutil.Repeat(" ", n-area-dividerColW())
 }
 
 // iconMarkers returns the icon's marker columns on its row'th row: its
@@ -759,7 +775,8 @@ func (m HeaderModel) iconMarkers(row int) (l, r string) {
 
 // iconLower returns the start of the row under the hostname's, up to the
 // flags' open column: a tall picture's next row with its markers, else
-// blanks, then the divider when divider and it's drawn, else a blank.
+// blanks, then the divider when divider and it's drawn, else a blank in its
+// column when it has one.
 func (m HeaderModel) iconLower(divider bool) string {
 	styles := GetStyles()
 	area := strutil.Repeat(" ", m.iconAreaW())
@@ -772,7 +789,7 @@ func (m HeaderModel) iconLower(divider bool) string {
 		div, _ := SettingsDividerChars(styles.LineCharacters, m.focus != HeaderFocusNone)
 		return out + StatusBarBorderStyle().Background(styles.HeaderBG.GetBackground()).Render(div)
 	}
-	return out + MaintainBackground(" ", styles.HeaderBG)
+	return out + MaintainBackground(strutil.Repeat(" ", dividerColW()), styles.HeaderBG)
 }
 
 // renderLeft returns the left part with a space in the divider's column.
@@ -817,9 +834,9 @@ func (m HeaderModel) renderLeftParts(divider bool) (host, flags string) {
 		spinL, spinR = "{{[-]}}{{|TagBrackets|}}"+l+"{{[-]}}", "{{[-]}}{{|TagBrackets|}}"+r+"{{[-]}}"
 	}
 
-	// 1. Settings icon and the divider, or a space in its column, then a
-	// space before the hostname, matching the one after the template
-	// version; a picture is drawn over the icon's blank (see
+	// 1. Settings icon, then the divider or a space in its column when it
+	// has one, then a space before the hostname, matching the one after the
+	// template version; a picture is drawn over the icon's blank (see
 	// BackdropModel.HeaderIcon)
 	icon := m.iconBody(m.leftRow() - m.iconTop())
 	iconL, iconR := m.iconMarkers(m.leftRow() - m.iconTop())
@@ -831,7 +848,7 @@ func (m HeaderModel) renderLeftParts(divider bool) (host, flags string) {
 			StatusBarBorderStyle().Background(styles.HeaderBG.GetBackground()).Render(div) +
 			MaintainBackground(RenderThemeText(hostL, styles.HeaderBG), styles.HeaderBG)
 	} else {
-		iconPart = MaintainBackground(RenderThemeText(icon+" "+hostL, styles.HeaderBG), styles.HeaderBG)
+		iconPart = MaintainBackground(RenderThemeText(icon+strutil.Repeat(" ", dividerColW())+hostL, styles.HeaderBG), styles.HeaderBG)
 	}
 
 	// 2. Hostname and the column after it

@@ -294,7 +294,8 @@ func (s *DisplayOptionsScreen) buildPreviewContent() previewContent {
 	// Pictures, when the terminal draws them, go over blanks (see HeaderPictures).
 	iconPicture, logoPicture := s.headerPics.shown(s.config.Appearance.Ptr(s.editType).Logo)
 
-	// Left: settings icon and host, with a divider between them on a one-row bar
+	// Left: settings icon and host, with a divider between them on a one-row
+	// bar when the status bar draws one
 	lineChars := s.config.Appearance.Ptr(s.editType).LineCharacters
 	divider, tee := displayengine.SettingsDividerChars(lineChars, false)
 	icon := displayengine.SettingsIconText(lineChars)
@@ -303,7 +304,10 @@ func (s *DisplayOptionsScreen) buildPreviewContent() previewContent {
 	}
 	iconText := displayengine.RenderThemeTextCtx(" "+icon+" ", headerCtx)
 	hostText := displayengine.RenderThemeTextCtx("{{|StatusHostname|}}HOST{{[-]}}", headerCtx)
-	leftRendered := iconText + hStyle.Render(" ") + hostText
+	leftRendered := iconText + hostText
+	if displayengine.SettingsDividerShown {
+		leftRendered = iconText + hStyle.Render(" ") + hostText
+	}
 	leftW := lipgloss.Width(displayengine.GetPlainText(leftRendered))
 	iconW := lipgloss.Width(displayengine.GetPlainText(iconText))
 
@@ -332,7 +336,9 @@ func (s *DisplayOptionsScreen) buildPreviewContent() previewContent {
 	logoX, logoY := 1+centerX, 0
 	var headerContent string
 	if fitsLine1 {
-		leftRendered = iconText + bStyle.Render(divider) + hostText
+		if displayengine.SettingsDividerShown {
+			leftRendered = iconText + bStyle.Render(divider) + hostText
+		}
 		space1 := centerX - leftW
 		space2 := innerWidth - (centerX + centerW) - rightW
 		fullLine := leftRendered + strutil.Repeat(" ", space1) + centerRendered + strutil.Repeat(" ", space2) + rightRendered
@@ -356,7 +362,7 @@ func (s *DisplayOptionsScreen) buildPreviewContent() previewContent {
 
 	// Bottom border between header and content
 	bottom := strutil.Repeat(bottomChar, width-2)
-	if fitsLine1 && iconW < width-2 {
+	if fitsLine1 && displayengine.SettingsDividerShown && iconW < width-2 {
 		bottom = strutil.Repeat(bottomChar, iconW) + tee + strutil.Repeat(bottomChar, width-3-iconW)
 	}
 	bottomBorderRow := bStyle.Render(bottomLeftChar + bottom + bottomRightChar)
