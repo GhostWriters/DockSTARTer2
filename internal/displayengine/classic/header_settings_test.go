@@ -123,11 +123,11 @@ func TestHeaderSettingsHitRegions(t *testing.T) {
 		if n := h.iconRows(); n > 1 {
 			// As text, a taller icon is brackets with bars between.
 			top := h.iconTop()
-			if icon.X != 1 || icon.Y != top || icon.Width != TextIconWidth+2 || icon.Height != n {
-				t.Errorf("width %d: icon region x %d y %d w %d h %d, want 1, %d, %d, %d", width, icon.X, icon.Y, icon.Width, icon.Height, top, TextIconWidth+2, n)
+			if icon.X != 1 || icon.Y != top || icon.Width != textIconWidth(n)+2 || icon.Height != n {
+				t.Errorf("width %d: icon region x %d y %d w %d h %d, want 1, %d, %d, %d", width, icon.X, icon.Y, icon.Width, icon.Height, top, textIconWidth(n)+2, n)
 			}
 			for r := range n {
-				if got, want := string(rows[top+r][1:1+TextIconWidth]), textIconWant(n, r); got != want {
+				if got, want := string(rows[top+r][1:1+textIconWidth(n)]), textIconWant(n, r); got != want {
 					t.Errorf("width %d row %d: icon %q, want %q", width, r, got, want)
 				}
 			}
@@ -654,11 +654,12 @@ func setTestLogo(b *BackdropModel) {
 }
 
 // textIconWant returns row r of the text icon n rows tall: brackets with
-// one bar in the middle, on the rows' join two rows tall, the whole middle
-// row three rows tall.
+// one bar in the middle, on the rows' join against the brackets two rows
+// tall, the whole middle row three rows tall.
 func textIconWant(n, r int) string {
+	w := textIconWidth(n)
 	if !GetStyles().LineCharacters {
-		return "[" + strutil.Repeat("=", TextIconWidth-2) + "]"
+		return "[" + strutil.Repeat("=", w-2) + "]"
 	}
 	l, bar, rt := "┃", "█", "┃"
 	switch r {
@@ -668,9 +669,9 @@ func textIconWant(n, r int) string {
 		l, bar, rt = "┗", " ", "┛"
 	}
 	if n == 2 {
-		bar = [2]string{"▁", "▔"}[r]
+		return l + strutil.Repeat([2]string{"▁", "▔"}[r], w-2) + rt
 	}
-	return l + " " + strutil.Repeat(bar, TextIconWidth-4) + " " + rt
+	return l + " " + strutil.Repeat(bar, w-4) + " " + rt
 }
 
 // TestHeaderLargeTextIcon checks Medium and Large draw the icon as text two
@@ -709,11 +710,11 @@ func testLargeTextIcon(t *testing.T, lines bool, size string) {
 		return
 	}
 	for r := range n {
-		if got, want := string(rows[h.iconTop()+r][1:1+TextIconWidth]), textIconWant(n, r); got != want {
+		if got, want := string(rows[h.iconTop()+r][1:1+textIconWidth(n)]), textIconWant(n, r); got != want {
 			t.Errorf("%s, line characters %v, row %d: icon %q; want %q", size, lines, r, got, want)
 		}
 	}
-	if h.hostnameX() != TextIconWidth+4 || !strings.HasPrefix(string(rows[h.leftRow()][h.hostnameX():]), h.hostname) {
+	if h.hostnameX() != textIconWidth(n)+4 || !strings.HasPrefix(string(rows[h.leftRow()][h.hostnameX():]), h.hostname) {
 		t.Errorf("%s: hostname at %d:\n%s", size, h.hostnameX(), strings.Join(rowStrings(rows), "\n"))
 	}
 }

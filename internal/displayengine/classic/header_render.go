@@ -564,22 +564,34 @@ func (m HeaderModel) iconRows() int {
 	return 1
 }
 
-// TextIconWidth is the icon's width as text two or three rows tall.
-const TextIconWidth = 6
+// TextIconWidth is the icon's width as text three rows tall, and
+// TallTextIconWidth two rows tall, its bar against the brackets.
+const (
+	TextIconWidth     = 6
+	TallTextIconWidth = 4
+)
+
+// textIconWidth returns the icon's width as text rows tall.
+func textIconWidth(rows int) int {
+	if rows == TallIconRows {
+		return TallTextIconWidth
+	}
+	return TextIconWidth
+}
 
 // textIconRow returns row of the icon as text rows tall, without and with
 // line characters: a bracket, a bar's ends and middle, a bracket. With line
 // characters one bar sits in the middle, inside the brackets' hooks: two
-// rows tall, on the rows' join, half on each row; three rows tall, the
-// whole middle row, thicker to match the bigger icon.
+// rows tall, on the rows' join, half on each row, against the brackets;
+// three rows tall, the whole middle row, thicker to match the bigger icon.
 func textIconRow(lines bool, rows, row int) [5]string {
 	switch {
 	case !lines:
 		return [5]string{"[", "=", "=", "=", "]"}
 	case rows == 2 && row == 0:
-		return [5]string{"┏", " ", "▁", " ", "┓"}
+		return [5]string{"┏", "▁", "▁", "▁", "┓"}
 	case rows == 2:
-		return [5]string{"┗", " ", "▔", " ", "┛"}
+		return [5]string{"┗", "▔", "▔", "▔", "┛"}
 	case row == 0:
 		return [5]string{"┏", " ", " ", " ", "┓"}
 	case row == rows-1:
@@ -608,7 +620,7 @@ func (m HeaderModel) iconBody(row int) string {
 // iconCols returns the icon's width in columns at its rows.
 func (m HeaderModel) iconCols() int {
 	if !m.iconShown() && m.iconRows() > 1 {
-		return TextIconWidth
+		return textIconWidth(m.iconRows())
 	}
 	switch m.iconRows() {
 	case LargeIconRows:
