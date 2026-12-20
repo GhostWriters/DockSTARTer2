@@ -22,8 +22,8 @@ github.com/AdaLogics/go-fuzz-headers v0.0.0-20240806141605-e8a1dd7889d6 h1:He8af
 github.com/AdaLogics/go-fuzz-headers v0.0.0-20240806141605-e8a1dd7889d6/go.mod h1:8o94RPi1/7XTJvwPpRSzSUedZrtlirdB3r9Z20bi2f8=
 github.com/Azure/go-ansiterm v0.0.0-20261006220739-8c912ac31dd4 h1:m2xcjRABtG288vnlV3U/PKh/HnPURxZp50RKNUwBxM8=
 github.com/Azure/go-ansiterm v0.0.0-20261006220739-8c912ac31dd4/go.mod h1:MTUE7ZuZO89FAtAwozGg6AWD83pcdefnEq5gF82MB8s=
-github.com/CLHatch/bubbletea/v2 v2.4.1-links.1 h1:70I4nuXXRTUS1MfkNdvRTHUP9A78Jtk0kUrgaS0BtDA=
-github.com/CLHatch/bubbletea/v2 v2.4.1-links.1/go.mod h1:GJzNiZR8969YDfjt6ZXUEgtQqyT1OSzNhazhTvPUPhA=
+github.com/CLHatch/bubbletea/v2 v2.4.1-links.1.0.20261220204102-98cb74a1860a h1:VkDfEkbPoOJm9xpWLa3PNvh72hv6d1m1uTJ5f5Y7pik=
+github.com/CLHatch/bubbletea/v2 v2.4.1-links.1.0.20261220204102-98cb74a1860a/go.mod h1:GJzNiZR8969YDfjt6ZXUEgtQqyT1OSzNhazhTvPUPhA=
 github.com/CLHatch/sip v0.10.2-0.20261220195808-604717ec30e7 h1:rg8r+21hi5E/Kw9jH1v4TGgm+sh3YELHQ2YcHd/9pO0=
 github.com/CLHatch/sip v0.10.2-0.20261220195808-604717ec30e7/go.mod h1:BCi2XYCVFybEeSXPgSFmyPy+sO4xaPg47k+XCREyPDk=
 github.com/CLHatch/ultraviolet v0.0.0-20261216231627-5ab39be90cab h1:M1RI8n8/xgphxU9/PgvmSCOsHWTQ3JCih+5Q6Ogvba8=

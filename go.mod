@@ -216,9 +216,10 @@ require (
 	tags.cncf.io/container-device-interface v1.1.2 // indirect
 )
 
-// bubbletea v2.4.1 with hyperlinks kept under images, so the status-bar logo links in the terminal.
-// Remove once upstream has the fix: drop this line and bump charm.land/bubbletea/v2.
-replace charm.land/bubbletea/v2 => github.com/CLHatch/bubbletea/v2 v2.4.1-links.1
+// bubbletea v2.4.1 with hyperlinks kept under images, so the status-bar logo links in the terminal,
+// and Sixel pictures kept whole when the cell height isn't a multiple of 6 (bubbletea #1952).
+// Remove once upstream has both fixes: drop this line and bump charm.land/bubbletea/v2.
+replace charm.land/bubbletea/v2 => github.com/CLHatch/bubbletea/v2 v2.4.1-links.1.0.20261220204102-98cb74a1860a
 
 // Branch ds2 of the fork: upstream's wide-cell fix plus the icon-redraw fix (ultraviolet #250).
 // Remove once #250 is released upstream: drop this line and bump github.com/charmbracelet/ultraviolet.
