@@ -456,7 +456,7 @@ func (m *HeaderModel) growTitle(w int, rows [][2]int) (center string, x, width i
 
 // titleGap returns n blank columns of row, a row of the title below its
 // first, from column from: with the title's marker columns where a taller
-// title reaches down beside them.
+// title reaches down beside them, and the logo's link between them.
 func (m HeaderModel) titleGap(from, n, row int) string {
 	slot := lipgloss.Width(bracketGlyphsOpen())
 	lx, rx := m.titleX, m.titleX+m.titleW-slot
@@ -467,7 +467,7 @@ func (m HeaderModel) titleGap(from, n, row int) string {
 	styles := GetStyles()
 	return strutil.Repeat(" ", lx-from) +
 		MaintainBackground(RenderThemeText(l, styles.HeaderBG), styles.HeaderBG) +
-		strutil.Repeat(" ", rx-lx-slot) +
+		MaintainBackground(RenderThemeText(logoLinkBlank(rx-lx-slot), styles.HeaderBG), styles.HeaderBG) +
 		MaintainBackground(RenderThemeText(r, styles.HeaderBG), styles.HeaderBG) +
 		strutil.Repeat(" ", from+n-rx-slot)
 }
@@ -882,6 +882,12 @@ func (m HeaderModel) renderLeftParts(divider bool) (host, flags string) {
 		MaintainBackground(RenderThemeText(flagsText, styles.HeaderBG), styles.HeaderBG)
 }
 
+// logoLinkBlank is n columns of a row of the logo's blank, linking to the
+// project site, on the bar's background: the logo's transparent parts show it.
+func logoLinkBlank(n int) string {
+	return "{{|StatusBar::::" + projectURL + "|}}" + strutil.Repeat(" ", n) + "{{[-]}}"
+}
+
 func (m HeaderModel) renderCenter() string {
 	styles := GetStyles()
 	// The title is always a hyperlink to the project site, regardless of ConnType --
@@ -894,7 +900,7 @@ func (m HeaderModel) renderCenter() string {
 	centerText := "{{|" + style + "::::" + projectURL + "|}}" + version.ApplicationName + "{{[-]}}"
 	if m.logo.shown {
 		// The logo's transparent parts show the blank's background: the bar's, not the name's.
-		centerText = "{{|StatusBar::::" + projectURL + "|}}" + strutil.Repeat(" ", m.logo.shownCols()) + "{{[-]}}"
+		centerText = logoLinkBlank(m.logo.shownCols())
 	}
 	// A column either side holds its spinner while what it opened is up,
 	// else its menu brackets while it has focus.
