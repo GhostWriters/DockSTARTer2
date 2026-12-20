@@ -34,7 +34,7 @@ accent    = "$highlight"
 
 ## Header bar
   StatusFields          = "{{[$secondary:$primary:-]}}"    # = "{{[-]}}"
-  StatusName            = "{{|StatusBar:::-B|}}"           # = "{{|StatusFields|}}"
+  StatusName            = "{{[$accent:$secondary:-B]}}"    # = "{{|StatusFields|}}"
   StatusLogo            = "{{[$accent]}}"                  # = "{{[-]}}"
   StatusLogoFill        = "{{[$secondary]}}"               # = "{{[-]}}"
 # StatusVersion         = "{{|StatusFields|}}"
