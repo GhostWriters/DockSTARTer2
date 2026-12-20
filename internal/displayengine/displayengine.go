@@ -384,6 +384,7 @@ var (
 	RenderTitleSegmentCtx          = classic.RenderTitleSegmentCtx
 	RenderTopBorderBoxCtx          = classic.RenderTopBorderBoxCtx
 	SettingsDividerChars           = classic.SettingsDividerChars
+	SettingsDividerShown           = classic.SettingsDividerShown
 	SettingsIconText               = classic.SettingsIconText
 	RenderUniformBlockDialog       = classic.RenderUniformBlockDialog
 	RenderUniformBlockDialogCtx    = classic.RenderUniformBlockDialogCtx

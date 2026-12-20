@@ -43,10 +43,20 @@ func blankRows(rows [][]rune, x, w int) int {
 
 // TestHeaderSettingsDivider checks, at every width, that the divider after
 // the settings icon runs down every row to the bottom border whenever it is
-// drawn, and is left off the stacked layout.
+// drawn, and is left off the stacked layout; with SettingsDividerShown off,
+// that it is never drawn.
 func TestHeaderSettingsDivider(t *testing.T) {
 	statusBarSize(t, StatusBarSmall)
 	h := NewHeaderModel()
+	if !SettingsDividerShown {
+		for width := 140; width >= 20; width-- {
+			h.SetWidth(width)
+			if x := h.SettingsDividerX(); x != -1 {
+				t.Errorf("width %d: divider at %d; want none", width, x)
+			}
+		}
+		return
+	}
 	lineChars := GetStyles().LineCharacters
 	div, _ := SettingsDividerChars(lineChars, false)
 	layouts := map[int]bool{}
@@ -199,17 +209,21 @@ func TestBackdropSettingsBox(t *testing.T) {
 		headerH := b.Header.Height()
 		y := b.Header.leftRow()
 		area := b.Header.iconAreaW()
-		for _, x := range []int{0, 1 + area} {
+		for _, x := range []int{0, area + dividerColW()} {
 			if hit := regions.FindHit(x, y); hit == nil || hit.ID != IDHeaderSettings {
 				t.Errorf("width %d: border column %d hit %v, want the icon", width, x, hit)
 			}
 		}
-		if hit := regions.FindHit(2+area, y); hit != nil && hit.ID == IDHeaderSettings {
+		if hit := regions.FindHit(1+area+dividerColW(), y); hit != nil && hit.ID == IDHeaderSettings {
 			t.Errorf("width %d: the icon's area runs past its divider", width)
 		}
+		// The icon's area takes in the bottom border when it reaches the
+		// bar's last row.
 		want := IDStatusBar
-		if b.Header.SettingsDividerX() >= 0 {
-			want = IDHeaderSettings
+		for _, r := range b.Header.GetHitRegions(1, 0) {
+			if r.ID == IDHeaderSettings && r.Y+r.Height == headerH {
+				want = IDHeaderSettings
+			}
 		}
 		seen[want] = true
 		if hit := regions.FindHit(2, headerH); hit == nil || hit.ID != want {
@@ -419,7 +433,7 @@ func TestHeaderIconPicture(t *testing.T) {
 				t.Errorf("width %d (%v) row %d: %q; want brackets around the picture's blank", width, h.layout, r, got)
 			}
 		}
-		if !strings.HasPrefix(string(rows[y][h.hostnameX():]), h.hostname) || h.hostnameX() != w+4 {
+		if !strings.HasPrefix(string(rows[y][h.hostnameX():]), h.hostname) || h.hostnameX() != w+3+dividerColW() {
 			t.Errorf("width %d (%v): hostname at %d:\n%s", width, h.layout, h.hostnameX(), strings.Join(rowStrings(rows), "\n"))
 		}
 		if h.layout != headerOneLine && !strings.HasPrefix(string(rows[y+1][h.hostnameX():]), "||") {
@@ -714,7 +728,7 @@ func testLargeTextIcon(t *testing.T, lines bool, size string) {
 			t.Errorf("%s, line characters %v, row %d: icon %q; want %q", size, lines, r, got, want)
 		}
 	}
-	if h.hostnameX() != textIconWidth(n)+4 || !strings.HasPrefix(string(rows[h.leftRow()][h.hostnameX():]), h.hostname) {
+	if h.hostnameX() != textIconWidth(n)+3+dividerColW() || !strings.HasPrefix(string(rows[h.leftRow()][h.hostnameX():]), h.hostname) {
 		t.Errorf("%s: hostname at %d:\n%s", size, h.hostnameX(), strings.Join(rowStrings(rows), "\n"))
 	}
 }
