@@ -250,7 +250,6 @@ jobs:
           fi
 
       - name: Set up Go
-        if: needs.check.outputs.suffix == ''
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: 'go.mod'
@@ -282,7 +281,6 @@ jobs:
       # Built as GoReleaser builds the release, so the screenshots show its
       # version before the tag exists.
       - name: Build for the screenshots
-        if: needs.check.outputs.suffix == ''
         env:
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
@@ -295,7 +293,6 @@ jobs:
             -X ${pkg}.SourceRepo=${GITHUB_REPOSITORY}" .
 
       - name: Upload the build
-        if: needs.check.outputs.suffix == ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ds2-screenshots
@@ -305,14 +302,15 @@ jobs:
   screenshots:
     name: Screenshots
     needs: [check, prepare]
-    # Releases from main only: the docs show those. always() so a release
-    # forced past failed tests still gets them.
-    if: always() && needs.prepare.result == 'success' && needs.check.outputs.suffix == ''
+    # Into the release's branch. always() so a release forced past failed
+    # tests still gets them.
+    if: always() && needs.prepare.result == 'success'
     uses: ./.github/workflows/screenshots.yml
     with:
       tag: ${{ needs.prepare.outputs.tag }}
       binary: ds2-screenshots
       repos: '["GhostWriters/DockSTARTer2"]'
+      base: ${{ github.ref_name }}
     secrets:
       SCREENSHOTS_PAT: ${{ secrets.SCREENSHOTS_PAT }}
 
@@ -328,29 +326,27 @@ jobs:
         with:
           fetch-depth: 0
 
-      # The screenshots' merge into main, when it added only them to the
-      # tested commit; otherwise the tested commit itself.
+      # The screenshots' merge into the release's branch, when it added only
+      # them to the tested commit; otherwise the tested commit itself.
       - name: Choose the commit to tag
         env:
-          SUFFIX: ${{ needs.check.outputs.suffix }}
+          BRANCH: ${{ github.ref_name }}
           SCREENSHOTS: ${{ needs.screenshots.result }}
         run: |
           set -euo pipefail
           tested=$(git rev-parse HEAD)
           target="$tested"
-          if [[ -z "$SUFFIX" ]]; then
-            if [[ "$SCREENSHOTS" != "success" ]]; then
-              echo "::warning title=Screenshots::The screenshots ${SCREENSHOTS}; the tag may not hold this release's."
-            fi
-            git fetch -q origin main
-            main=$(git rev-parse origin/main)
-            if [[ "$main" != "$tested" ]]; then
-              others=$(git diff --name-only "$tested" "$main" | grep -v '^docs/assets/' || true)
-              if git merge-base --is-ancestor "$tested" "$main" && [[ -z "$others" ]]; then
-                target="$main"
-              else
-                echo "::notice title=Screenshots::main has other changes since the tested commit; tagging the tested commit, without this release's screenshots."
-              fi
+          if [[ "$SCREENSHOTS" != "success" ]]; then
+            echo "::warning title=Screenshots::The screenshots ${SCREENSHOTS}; the tag may not hold this release's."
+          fi
+          git fetch -q origin "$BRANCH"
+          head=$(git rev-parse FETCH_HEAD)
+          if [[ "$head" != "$tested" ]]; then
+            others=$(git diff --name-only "$tested" "$head" | grep -v '^docs/assets/' || true)
+            if git merge-base --is-ancestor "$tested" "$head" && [[ -z "$others" ]]; then
+              target="$head"
+            else
+              echo "::notice title=Screenshots::${BRANCH} has other changes since the tested commit; tagging the tested commit, without this release's screenshots."
             fi
           fi
           echo "Tagging ${target}"
@@ -381,9 +377,10 @@ jobs:
 
   docs-screenshots:
     name: Docs Screenshots
-    needs: [prepare, screenshots, release]
-    # Only once the release is out, so the site never shows one that failed.
-    if: always() && needs.release.result == 'success' && needs.screenshots.result == 'success'
+    needs: [check, prepare, screenshots, release]
+    # Releases from main only, once out, so the site never shows one that
+    # failed.
+    if: always() && needs.check.outputs.suffix == '' && needs.release.result == 'success' && needs.screenshots.result == 'success'
     uses: ./.github/workflows/screenshots.yml
     with:
       tag: ${{ needs.prepare.outputs.tag }}
