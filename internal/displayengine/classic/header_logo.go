@@ -112,13 +112,13 @@ func newLogoArt(img image.Image, cellW, cellH, fixedCols, rows int) *LogoArt {
 
 // logoCell returns the cell size, cellW×cellH pixels or 10×20 when unknown,
 // and the margins a picture keeps beside and above and below it in its
-// cells: room for its outline, and to keep it inside its rows.
+// cells: room for its outline.
 func logoCell(cellW, cellH int) (w, h, pad, vpad int) {
 	if cellW < 2 || cellH < 6 {
 		cellW, cellH = 10, 20
 	}
 	pad = max(1, cellH/40)
-	return cellW, cellH, pad, max(pad, cellH/8)
+	return cellW, cellH, pad, pad
 }
 
 // drawLogoArt prepares img drawn w×h pixels, centred across a picture
