@@ -312,6 +312,7 @@ jobs:
     with:
       tag: ${{ needs.prepare.outputs.tag }}
       binary: ds2-screenshots
+      repos: '["GhostWriters/DockSTARTer2"]'
     secrets:
       SCREENSHOTS_PAT: ${{ secrets.SCREENSHOTS_PAT }}
 
@@ -377,3 +378,16 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GORELEASER_CURRENT_TAG: ${{ needs.prepare.outputs.tag }}
+
+  docs-screenshots:
+    name: Docs Screenshots
+    needs: [prepare, screenshots, release]
+    # Only once the release is out, so the site never shows one that failed.
+    if: always() && needs.release.result == 'success' && needs.screenshots.result == 'success'
+    uses: ./.github/workflows/screenshots.yml
+    with:
+      tag: ${{ needs.prepare.outputs.tag }}
+      repos: '["GhostWriters/DockSTARTer-Docs"]'
+      taken: true
+    secrets:
+      SCREENSHOTS_PAT: ${{ secrets.SCREENSHOTS_PAT }}
