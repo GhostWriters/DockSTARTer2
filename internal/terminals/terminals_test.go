@@ -1,9 +1,14 @@
 package terminals
 
 import (
+	"io"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/colorprofile"
+
+	"DockSTARTer2/internal/basicterm"
 )
 
 func TestEmbeddedTableParses(t *testing.T) {
@@ -155,5 +160,29 @@ kitty_placeholders = true
 	}
 	if info, _ := lookup(list, "On 1"); info.NoKittyPlaceholders {
 		t.Error("kitty_placeholders = true: NoKittyPlaceholders set")
+	}
+}
+
+func TestAskBasic(t *testing.T) {
+	tests := []struct {
+		name, term, reply string
+		want              basicterm.Kind
+	}{
+		{"vncterm", "xterm", "\x1b[?1;2c", basicterm.Vncterm},
+		{"vncterm in a container", "linux", "\x1b[?1;2c", basicterm.Vncterm},
+		{"Linux console", "linux", "\x1b[0n\x1b[?6c", basicterm.LinuxConsole},
+		{"VT102 with another TERM", "xterm", "\x1b[0n\x1b[?6c", basicterm.None},
+		{"xterm.js", "linux", "\x1b[0n\x1b[>0;276;0c\x1b[?1;2c", basicterm.None},
+		{"xterm", "xterm", "\x1b[0n\x1b[>41;390;0c\x1b[?64;1;2;6;9;15;16;17;18;21;22;28c", basicterm.None},
+		{"no status answer, other attributes", "xterm", "\x1b[?62;22c", basicterm.None},
+		{"no answer", "linux", "", basicterm.None},
+	}
+	for _, tt := range tests {
+		if got := askBasic(tt.term, strings.NewReader(tt.reply), io.Discard, time.Second); got != tt.want {
+			t.Errorf("%s: got %v; want %v", tt.name, got, tt.want)
+		}
+	}
+	if got := DetectBasic("xterm-256color", 0, strings.NewReader("\x1b[?1;2c"), io.Discard, time.Second); got != basicterm.None {
+		t.Errorf("asked with another TERM: %v", got)
 	}
 }

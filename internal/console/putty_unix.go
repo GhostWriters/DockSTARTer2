@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"golang.org/x/term"
+
+	"DockSTARTer2/internal/basicterm"
 )
 
 // queryENQ sends ENQ (Ctrl+E / \005) and reads the terminal's answerback string.
@@ -76,6 +78,9 @@ func IsPuTTY() bool {
 	}
 	if os.Getenv("PUTTY_VERSION") != "" {
 		return true
+	}
+	if basicterm.Active() {
+		return false
 	}
 	// ENQ answerback — works through SSH when env vars are not forwarded
 	if enq := queryENQ(); strings.Contains(strings.ToLower(enq), "putty") {

@@ -11,6 +11,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/input"
 	"golang.org/x/term"
+
+	"DockSTARTer2/internal/basicterm"
 )
 
 // Debugf, when set, receives a line per query and per event read.
@@ -98,6 +100,45 @@ func DetectProfile(base colorprofile.Profile, inFd int, in io.Reader, out io.Wri
 		return Upgrade(p, colorprofile.TrueColor), info
 	}
 	return p, info
+}
+
+// DetectBasic asks a real, local terminal whether it's one of basicterm's. One
+// whose TERM isn't what those are found with isn't asked.
+//
+// Not safe while a Bubble Tea Program owns in/out.
+func DetectBasic(termEnv string, inFd int, in io.Reader, out io.Writer, timeout time.Duration) basicterm.Kind {
+	// "xterm" is vncterm's own, "linux" a console's, a container's included.
+	if termEnv != "xterm" && termEnv != "linux" || !term.IsTerminal(inFd) {
+		return basicterm.None
+	}
+	state, err := term.MakeRaw(inFd)
+	if err != nil {
+		return basicterm.None
+	}
+	defer func() { _ = term.Restore(inFd, state) }()
+	return askBasic(termEnv, in, out, timeout)
+}
+
+const (
+	requestStatus = "\x1b[5n"
+	statusOK      = "\x1b[0n"
+)
+
+// askBasic tells the terminals by their answers. Of a status request and one
+// for secondary device attributes, vncterm only answers the latter, and with
+// primary attributes, which end the wait at once. A Linux console is a VT102.
+func askBasic(termEnv string, in io.Reader, out io.Writer, timeout time.Duration) basicterm.Kind {
+	status, da1 := queryUntilDA1(in, out, requestStatus+ansi.RequestSecondaryDeviceAttributes, timeout, func(e input.Event) (string, bool) {
+		u, ok := e.(input.UnknownEvent)
+		return string(u), ok && string(u) == statusOK
+	})
+	switch {
+	case status == "" && da1 == "1;2":
+		return basicterm.Vncterm
+	case status == statusOK && da1 == "6" && termEnv == "linux":
+		return basicterm.LinuxConsole
+	}
+	return basicterm.None
 }
 
 // queryUntilDA1 writes req followed by a DA1 request and returns the first

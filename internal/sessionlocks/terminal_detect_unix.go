@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"golang.org/x/term"
+
+	"DockSTARTer2/internal/basicterm"
 )
 
 // queryXTVersion sends the XTVERSION escape sequence and reads the response.
@@ -96,6 +98,9 @@ func parseXTVersion(response string) string {
 // "TerminalName/TERM" using XTVERSION query, TERM_PROGRAM, and TERM env vars.
 func DetectTerminal() string {
 	term := os.Getenv("TERM")
+	if basicterm.Active() {
+		return basicterm.Own().String() + "/" + term
+	}
 
 	// Try XTVERSION first for precise terminal name.
 	if xtv := queryXTVersion(); xtv != "" {
