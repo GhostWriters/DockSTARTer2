@@ -19,6 +19,7 @@ import (
 	"golang.org/x/term"
 
 	"DockSTARTer2/internal/appenv"
+	"DockSTARTer2/internal/basicterm"
 	"DockSTARTer2/internal/compose"
 	"DockSTARTer2/internal/config"
 	"DockSTARTer2/internal/console"
@@ -338,6 +339,12 @@ func NewProgram(model tea.Model, opts ProgramOptions) *tea.Program {
 		teaOpts = append(teaOpts,
 			tea.WithEnvironment(opts.Environ),
 			tea.WithColorProfile(colorprofile.TrueColor),
+		)
+	} else if f, ok := out.(*os.File); ok && basicterm.Active() {
+		teaOpts = append(teaOpts,
+			tea.WithOutput(basicterm.NewFile(f)),
+			tea.WithEnvironment(basicterm.Environ(os.Environ())),
+			tea.WithColorProfile(semstyle.GetPreferredProfile()),
 		)
 	} else if p := semstyle.GetPreferredProfile(); p == colorprofile.TrueColor {
 		// Bubble Tea's own detection only sees TERM/COLORTERM/terminfo, not
@@ -1159,7 +1166,8 @@ func EmergencyShutdown() {
 	// \x1b[?1049l   - Exit Alternate Screen
 	// \x1b[?25h      - Show Cursor
 	// \r\n          - Carriage Return and Newline
-	os.Stdout.WriteString("\x1b[!p\x1b[2J\x1b[H\x1b[0m\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1049l\x1b[?25h\r\n")
+	const reset = "\x1b[!p\x1b[2J\x1b[H\x1b[0m\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1049l\x1b[?25h\r\n"
+	_, _ = basicterm.Lines{To: os.Stdout}.Write([]byte(reset))
 	os.Stdout.Sync()
 
 	// Ensure TUI flag and mode are off so we print directly to terminal

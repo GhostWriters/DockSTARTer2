@@ -7,6 +7,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 
+	"DockSTARTer2/internal/basicterm"
 	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/displayengine"
 	"DockSTARTer2/internal/logger"
@@ -389,9 +390,12 @@ var keyAliases = map[string]tea.KeyPressMsg{
 // keyAlias returns msg as the shortcut it stands in for (see keyAliases),
 // unless a text field has focus, where it types. Where the focused dialog
 // or screen has only one tier of tabs (it doesn't report HasInnerTabs), <
-// and > move along it like , and .
+// and > move along it like , and . On vncterm, Backspace arrives as ctrl+h.
 func (m *AppModel) keyAlias(msg tea.Msg) tea.Msg {
 	kp, ok := msg.(tea.KeyPressMsg)
+	if ok && kp.Code == 'h' && kp.Mod == tea.ModCtrl && m.connType == "local" && basicterm.Own() == basicterm.Vncterm {
+		return tea.KeyPressMsg{Code: tea.KeyBackspace}
+	}
 	if !ok || kp.Mod&^tea.ModShift != 0 {
 		return msg
 	}

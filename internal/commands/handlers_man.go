@@ -16,6 +16,7 @@ import (
 	"golang.org/x/term"
 
 	"DockSTARTer2/internal/appenv"
+	"DockSTARTer2/internal/basicterm"
 	"DockSTARTer2/internal/config"
 	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/graphics"
@@ -77,7 +78,7 @@ func HandleMan(ctx context.Context, group *CommandGroup, protocol graphics.Proto
 		if w, _, err := term.GetSize(int(os.Stdout.Fd())); err == nil {
 			width = w
 		}
-		if !lipgloss.HasDarkBackground(os.Stdin, os.Stdout) {
+		if !basicterm.Active() && !lipgloss.HasDarkBackground(os.Stdin, os.Stdout) {
 			styleName = glamourstyles.LightStyle
 		}
 	}

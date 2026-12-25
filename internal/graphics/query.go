@@ -10,6 +10,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/input"
 	"golang.org/x/term"
+
+	"DockSTARTer2/internal/basicterm"
 )
 
 // sixelDA1Param is the Primary Device Attributes parameter DEC terminals use
@@ -94,9 +96,10 @@ func IsKittyProbeReply(id int, payload []byte) bool {
 // already-resolved capability (see PanelModel.GraphicsSupported), which comes
 // from the DA1 query run once via tea.Raw from AppModel.Init().
 func QueryProtocol(inFd int, in io.Reader, out io.Writer, timeout time.Duration) Protocol {
-	if !term.IsTerminal(inFd) {
+	if !term.IsTerminal(inFd) || basicterm.Active() {
 		// Not a real terminal (piped output, redirected input, etc) --
 		// nothing to query, and raw mode wouldn't make sense here anyway.
+		// Or one that has no graphics and doesn't answer.
 		return ProtocolNone
 	}
 	state, err := term.MakeRaw(inFd)

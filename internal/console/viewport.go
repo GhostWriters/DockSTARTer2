@@ -7,6 +7,8 @@ import (
 	"sync"
 
 	tea "charm.land/bubbletea/v2"
+
+	"DockSTARTer2/internal/basicterm"
 )
 
 const historyMax = 10000 // lines kept for dump to main screen on exit
@@ -72,7 +74,7 @@ func (viewportWriter) Write(p []byte) (int, error) {
 			// fall through to os.Stdout write below
 		}
 	}
-	return os.Stdout.Write(p)
+	return basicterm.Lines{To: os.Stdout}.Write(p)
 }
 
 // ViewportWriter returns the io.Writer that routes into the active viewport.
@@ -126,11 +128,15 @@ func (vp *Viewport) Activate() {
 	model := newCLIViewportModel(snap)
 	// The profile DS2 detected, not Bubble Tea's own guess from TERM/COLORTERM,
 	// so the live view's colors match the direct output's (see ToProfile).
-	prog := tea.NewProgram(model,
+	opts := []tea.ProgramOption{
 		tea.WithOutput(os.Stderr),
 		tea.WithoutCatchPanics(),
 		tea.WithColorProfile(GetPreferredProfile()),
-	)
+	}
+	if basicterm.Active() {
+		opts = append(opts, tea.WithOutput(basicterm.NewFile(os.Stderr)), tea.WithEnvironment(basicterm.Environ(os.Environ())))
+	}
+	prog := tea.NewProgram(model, opts...)
 
 	vp.mu.Lock()
 	vp.teaProg = prog

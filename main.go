@@ -16,10 +16,12 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/adrg/xdg"
+	"github.com/charmbracelet/colorprofile"
 
 	"DockSTARTer2/cmd"
 	"DockSTARTer2/internal/appenv"
 	"DockSTARTer2/internal/assets"
+	"DockSTARTer2/internal/basicterm"
 	"DockSTARTer2/internal/boot"
 	"DockSTARTer2/internal/config"
 	"DockSTARTer2/internal/console"
@@ -151,7 +153,15 @@ func run() (exitCode int) {
 		}
 		base := console.GetPreferredProfile()
 		logger.Debug(context.Background(), "Color profile from environment: %s", base)
-		p, info := terminals.DetectProfile(base, int(os.Stdin.Fd()), os.Stdin, os.Stdout, terminals.DefaultQueryTimeout)
+		var p colorprofile.Profile
+		var info terminals.Info
+		if kind := terminals.DetectBasic(os.Getenv("TERM"), int(os.Stdin.Fd()), os.Stdin, os.Stdout, terminals.DefaultQueryTimeout); kind != basicterm.None {
+			// Whatever COLORTERM says.
+			basicterm.SetOwn(kind, os.Stdin.Fd())
+			p, info = min(base, colorprofile.ANSI), terminals.Info{Name: kind.String()}
+		} else {
+			p, info = terminals.DetectProfile(base, int(os.Stdin.Fd()), os.Stdin, os.Stdout, terminals.DefaultQueryTimeout)
+		}
 		if p != base {
 			console.SetPreferredProfile(p)
 			logger.SetColorProfile(p)

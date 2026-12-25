@@ -16,6 +16,7 @@ import (
 	semstyle "github.com/GhostWriters/semstyle/lg"
 	"github.com/charmbracelet/colorprofile"
 
+	"DockSTARTer2/internal/basicterm"
 	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/paths"
 	"DockSTARTer2/internal/version"
@@ -344,7 +345,7 @@ func SetConsoleOutput(w io.Writer) func() {
 	return func() {
 		currentConsoleWriter = os.Stderr
 		// Restore to default stderr
-		consoleLogger.SetOutput(os.Stderr)
+		consoleLogger.SetOutput(basicterm.Lines{To: os.Stderr})
 	}
 }
 
@@ -413,6 +414,7 @@ func NewLogger() *slog.Logger {
 		TimeFormat:      "2006-01-02 15:04:05",
 		ReportTimestamp: true,
 	})
+	consoleLogger.SetOutput(basicterm.Lines{To: wStderr})
 	consoleLogger.SetStyles(buildConsoleStyles())
 	consoleHandler := &TagProcessorHandler{base: consoleLogger, mode: "ansi", consoleWriter: wStderr}
 
