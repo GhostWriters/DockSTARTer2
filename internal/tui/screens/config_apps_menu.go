@@ -17,8 +17,9 @@ import (
 // it's shown, and again when they may have changed.
 type configAppsMenuModel struct {
 	*displayengine.MenuModel
-	list     *displayengine.MenuModel
-	connType string
+	list          *displayengine.MenuModel
+	connType      string
+	width, height int // the room for the page, which takes what its list needs
 }
 
 // NewConfigAppsMenuScreen creates the "Configure Applications" menu.
@@ -48,6 +49,11 @@ func (m *configAppsMenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
+func (m *configAppsMenuModel) SetSize(width, height int) {
+	m.width, m.height = width, height
+	m.MenuModel.SetSize(width, height)
+}
+
 // refresh lists the apps as they are in the files now, with the same one selected.
 func (m *configAppsMenuModel) refresh() tea.Cmd {
 	items, err := configAppItems(context.Background(), m.connType)
@@ -56,7 +62,7 @@ func (m *configAppsMenuModel) refresh() tea.Cmd {
 	if !m.list.SelectTag(selected) {
 		m.list.Select(min(m.list.Index(), len(items)-1))
 	}
-	m.SetSize(m.Width(), m.Height()) // the page is as high as its list needs
+	m.SetSize(m.width, m.height) // the list needs another size now
 	return notListed(err)
 }
 
