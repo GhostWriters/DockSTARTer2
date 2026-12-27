@@ -11,7 +11,7 @@ require (
 	charm.land/ssh v0.4.3
 	charm.land/wish/v2 v2.0.6
 	github.com/Gaurav-Gosain/sip v0.10.1
-	github.com/GhostWriters/semstyle v0.4.1
+	github.com/GhostWriters/semstyle v0.5.0
 	github.com/adrg/xdg v0.5.3
 	github.com/atotto/clipboard v0.1.4
 	github.com/buger/goterm v1.0.4

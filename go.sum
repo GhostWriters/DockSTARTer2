@@ -26,8 +26,8 @@ github.com/CLHatch/ultraviolet v0.0.0-20261216231627-5ab39be90cab h1:M1RI8n8/xgp
 github.com/CLHatch/ultraviolet v0.0.0-20261216231627-5ab39be90cab/go.mod h1:aJDVk+WOVM1K04rdc/71PMPoUGfjxjhvXfP3Pjz1Zio=
 github.com/DefangLabs/secret-detector v1.1.0 h1:uLwHshx7w7p8u7FMaeZdIqfohfVT/9YU2KX/Y8fyBpA=
 github.com/DefangLabs/secret-detector v1.1.0/go.mod h1:AKE3ccusL69/Lku0WQkDmIaNDqMyOt6YqRQwmZ0bvsI=
-github.com/GhostWriters/semstyle v0.4.1 h1:kyXWlMABXdJzUsLTZhiL/wTrgrh9Lw1S6EoEBQV1q6E=
-github.com/GhostWriters/semstyle v0.4.1/go.mod h1:PuoGlb821OkCHJw0VIbOP0GtOmJD+BSqvVe3yPtRiVE=
+github.com/GhostWriters/semstyle v0.5.0 h1:bOv/mpkhN5r+CRuZImZZH4dZ6bnpWZAexXh4I5rFYHM=
+github.com/GhostWriters/semstyle v0.5.0/go.mod h1:Z4xmKH1mbVfTFfjmmNWfeHYAe4vXggrwh1H0qC06Ipc=
 github.com/Microsoft/go-winio v0.5.2/go.mod h1:WpS1mjBmmwHBEWmogvA2mj8546UReBk4v8QkMxJ6pZY=
 github.com/Microsoft/go-winio v0.6.4 h1:kJF2pamtYCWXf0xAT8sAkwKC0pMl2HYBrRPHAqyUc+g=
 github.com/Microsoft/go-winio v0.6.4/go.mod h1:1xl5JXG4ze/m74GH6Dc4Mwxfc3VL5siRVQjIAlHH07U=
