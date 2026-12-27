@@ -12,7 +12,6 @@ import (
 
 	"DockSTARTer2/internal/appenv"
 	"DockSTARTer2/internal/displayengine"
-	"DockSTARTer2/internal/theme"
 	"DockSTARTer2/internal/tui"
 	"DockSTARTer2/internal/tui/components/sinput"
 )
@@ -989,10 +988,7 @@ func (m *addVarDialogModel) layout() addVarLayout {
 	ctx := displayengine.GetActiveContext()
 	contentW := m.innerWidth()
 	sInnerW := contentW - 2
-	heading := strings.TrimRight(ctx.Dialog.Padding(1, 2).Width(contentW).Render(theme.ToANSI(FormatMenuHeading(MenuHeadingParams{
-		AppName:        m.appName,
-		AppDescription: m.appDesc,
-	}, contentW), "")), "\n")
+	heading := renderMenuHeading(MenuHeadingParams{AppName: m.appName, AppDescription: m.appDesc}, contentW, ctx)
 	headingH := lipgloss.Height(heading)
 	btnH := displayengine.ButtonRowHeight(contentW, 0, displayengine.ButtonSpec{Text: m.createLabel()}, displayengine.ButtonSpec{Text: "Cancel"}, displayengine.ButtonSpec{Text: "Exit"})
 

@@ -11,7 +11,6 @@ import (
 
 	"DockSTARTer2/internal/appenv"
 	"DockSTARTer2/internal/displayengine"
-	"DockSTARTer2/internal/theme"
 	"DockSTARTer2/internal/tui"
 	"DockSTARTer2/internal/tui/components/sinput"
 )
@@ -598,6 +597,18 @@ func (m *setValueDialogModel) applySbDrag(mouseY int) bool {
 	return true
 }
 
+// heading returns the dialog's heading, width wide. Its current value follows the typing.
+func (m *setValueDialogModel) heading(width int, ctx displayengine.StyleContext) string {
+	return renderMenuHeading(MenuHeadingParams{
+		AppName:        m.appName,
+		AppDescription: m.appDesc,
+		FilePath:       m.filePath,
+		VarName:        m.varName,
+		OriginalValue:  m.origVal,
+		CurrentValue:   m.input.Value(),
+	}, width, ctx)
+}
+
 func (m *setValueDialogModel) SetSize(w, h int) {
 	m.width = w
 	m.height = h
@@ -609,16 +620,7 @@ func (m *setValueDialogModel) recalc() {
 	contentW := m.innerWidth()
 
 	// Robust layout calculation: Render components at the current width to get their true heights.
-	headingRaw := FormatMenuHeading(MenuHeadingParams{
-		AppName:        m.appName,
-		AppDescription: m.appDesc,
-		FilePath:       m.filePath,
-		VarName:        m.varName,
-		OriginalValue:  m.origVal,
-		CurrentValue:   m.input.Value(),
-	}, contentW)
-	headingStyle := ctx.Dialog.Padding(1, 2).Width(contentW).Border(lipgloss.Border{})
-	headingH := lipgloss.Height(headingStyle.Render(theme.ToANSI(headingRaw, "")))
+	headingH := lipgloss.Height(m.heading(contentW, ctx))
 
 	currentValueH := setValueInputBoxHeight
 
@@ -709,17 +711,7 @@ func (m *setValueDialogModel) ViewString() string {
 	contentW := m.innerWidth()
 	sInnerW := contentW - 2 // inner width of each section (section border adds 2)
 
-	// Heading — CurrentValue updates live as the user types
-	headingRaw := FormatMenuHeading(MenuHeadingParams{
-		AppName:        m.appName,
-		AppDescription: m.appDesc,
-		FilePath:       m.filePath,
-		VarName:        m.varName,
-		OriginalValue:  m.origVal,
-		CurrentValue:   m.input.Value(),
-	}, contentW)
-	headingText := strings.TrimRight(
-		ctx.Dialog.Padding(1, 2).Width(contentW).Render(theme.ToANSI(headingRaw, "")), "\n")
+	headingText := m.heading(contentW, ctx)
 
 	// "Current Value": an input section, focused while the focus is on it.
 	m.inputSection.SetSubFocused(m.focus == setValueFocusInput)
@@ -812,12 +804,7 @@ func (m *setValueDialogModel) GetHitRegions(offsetX, offsetY int) []displayengin
 	ctx := displayengine.GetActiveContext()
 	contentW := m.innerWidth()
 
-	headingRaw := FormatMenuHeading(MenuHeadingParams{
-		AppName: m.appName, AppDescription: m.appDesc,
-		FilePath: m.filePath,
-		VarName:  m.varName, OriginalValue: m.origVal, CurrentValue: m.input.Value(),
-	}, contentW)
-	headingH := lipgloss.Height(ctx.Dialog.Padding(1, 2).Width(contentW).Render(theme.ToANSI(headingRaw, "")))
+	headingH := lipgloss.Height(m.heading(contentW, ctx))
 	currentValueH := setValueInputBoxHeight
 	btnH := displayengine.ButtonRowHeight(contentW, 0, m.buttonSpecs()...)
 
