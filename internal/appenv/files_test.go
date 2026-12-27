@@ -2,6 +2,8 @@ package appenv
 
 import (
 	"context"
+	"fmt"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
@@ -10,11 +12,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/GhostWriters/semstyle"
 	"github.com/compose-spec/compose-go/v2/dotenv"
 
 	"DockSTARTer2/internal/config"
 	"DockSTARTer2/internal/constants"
 	"DockSTARTer2/internal/paths"
+	"DockSTARTer2/internal/system"
 )
 
 // testFolders is where a test's program keeps its files.
@@ -233,17 +237,149 @@ func TestUpdateUnreadable(t *testing.T) {
 
 func TestAppFolders(t *testing.T) {
 	f := newTestFolders(t)
-	f.template("plex", "plex.folders", "# comment\n${DOCKER_VOLUME_CONFIG?}/plex\n\n${UNKNOWN?}/plex\n${OWN}/x\n")
+	capture := &warnCapture{}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(capture))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	f.write(f.env(".env"), "DOCKER_VOLUME_CONFIG='/my conf'\nPUID='1001'\nPGID='1002'\nEMPTY=''\nID='5050'\n")
 	f.template("plex", ".env.app.plex", "OWN=''\n")
-	f.write(f.env(".env"), "DOCKER_VOLUME_CONFIG='/conf'\n")
 	f.write(f.env(".env.app.plex"), "OWN='/own'\n")
-	folders, err := AppFolders(t.Context(), "plex", f.conf)
-	want := []AppFolder{
-		{"${DOCKER_VOLUME_CONFIG?}/plex", filepath.Clean("/conf/plex")},
-		{"${OWN}/x", filepath.Clean("/own/x")},
+	f.template("plex", "plex.folders", "${DOCKER_VOLUME_CONFIG?}/plex\n/a\n${NONE?}/%d\n")
+	const unset = "The folder '${NONE?}/%d' of 'Plex' uses a variable that isn't set."
+
+	// Each .folders.toml file, the folders that it leads to, and what it warns about.
+	for _, test := range []struct{ content, want, warning string }{
+		{"", "/my conf/plex 1001:1002, /a 1001:1002", ""},
+		{`# comment
+[[folders]]
+user = "5050:0" # comment
+paths = [
+	"/Disc #1", # comment
+	"${DOCKER_VOLUME_CONFIG}/plex/",
+	"/C# [x].y",
+	"/ends in a=b",
+]
+[[folders]]
+user = 5050
+paths = ["/a"]`, "/my conf/plex 5050:0, /a 5050:1002, /Disc #1 5050:0, /C# [x].y 5050:0, /ends in a=b 5050:0", ""},
+		{"[[folders]]\nuser = '5050'\npaths = ['/a']", "/my conf/plex 1001:1002, /a 5050:1002", ""},
+		{"[[folders]]\nuser = '${ID?}:${PGID?}'\npaths = ['/a']", "/my conf/plex 1001:1002, /a 5050:1002", ""},
+		{"[[folders]]\npaths = ['/a', '/b']", "/my conf/plex 1001:1002, /a 1001:1002, /b 1001:1002", ""},
+		{"[[folders]]\nuser = '0:0'\npaths = ['/a']\n[[folders]]\nuser = 0\npaths = ['/b']", "/my conf/plex 1001:1002, /a 0:0, /b 0:1002", ""},
+
+		{"[[folders]]\nuser = 'me'\npaths = ['/a']", "/my conf/plex 1001:1002, /a 1001:1002", "The user 'me' "},
+		{"[[folders]]\nuser = ''\npaths = ['/a']", "/my conf/plex 1001:1002, /a 1001:1002", "The user '' "},
+		{"[[folders]]\nuser = '1:'\npaths = ['/a']", "/my conf/plex 1001:1002, /a 1001:1002", "The user '1:' "},
+		{"[[folders]]\nuser = -1\npaths = ['/a']", "/my conf/plex 1001:1002, /a 1001:1002", "The user '-1' "},
+		{"[[folders]]\nuser = '${NONE}'\npaths = ['/a']", "/my conf/plex 1001:1002, /a 1001:1002", "The user '${NONE}' "},
+		{"[[folders]]\nmode = '0700'\nuser = 5050\npaths = ['/a']", "/my conf/plex 1001:1002, /a 5050:1002", "the setting 'folders.mode'"},
+
+		{"[[folders]]\nuser = 5050\npaths = ['${NONE?}/%d', '/a']", "/my conf/plex 1001:1002, /a 5050:1002", ""},
+		{"[[folders]]\nuser = 5050\npaths = ['${EMPTY}/plex']", "/my conf/plex 1001:1002, /a 1001:1002", "'${EMPTY}/plex' of 'Plex' uses a variable that isn't set"},
+		{"[[folders]]\nuser = 5050\npaths = ['${OWN}/plex']", "/my conf/plex 1001:1002, /a 1001:1002", "'${OWN}/plex' of 'Plex' uses a variable that isn't set"},
+		{"[[folders]]\nuser = 5050\npaths = ['plex']", "/my conf/plex 1001:1002, /a 1001:1002", "'plex' of 'Plex' isn't a full path"},
+
+		{"[[folder]]\npaths = ['/b']", "/my conf/plex 1001:1002, /a 1001:1002", "the setting 'folder'"},
+		{"[[folders]]\nuser = 5050:0\npaths = ['/a']", "/my conf/plex 1001:1002, /a 1001:1002", "can't be used: line 2: "},
+		{"[[folders]]\npaths = '/a'", "/my conf/plex 1001:1002, /a 1001:1002", "can't be used: line 2: "},
+	} {
+		capture.got = nil
+		f.template("plex", "plex.folders.toml", test.content+"\n")
+		folders, err := AppFolders(t.Context(), "PLEX", f.conf)
+		var got []string
+		for _, folder := range folders {
+			got = append(got, fmt.Sprintf("%s %d:%d", filepath.ToSlash(folder.Path), folder.UID, folder.GID))
+		}
+		if got := strings.Join(got, ", "); err != nil || got != test.want {
+			t.Errorf("%s\ngives %q, %v; want %q", test.content, got, err, test.want)
+		}
+		var warnings []string
+		for _, warning := range capture.got {
+			warnings = append(warnings, semstyle.StripTags(warning))
+		}
+		// The one about .folders is always there, and only once.
+		i := slices.Index(warnings, unset)
+		if i < 0 {
+			t.Errorf("%s\nwarns %q, without %q", test.content, warnings, unset)
+			continue
+		}
+		warnings = slices.Delete(warnings, i, i+1)
+		if test.warning == "" && len(warnings) > 0 || test.warning != "" && (len(warnings) != 1 || !strings.Contains(warnings[0], test.warning)) {
+			t.Errorf("%s\nwarns %q; want %q", test.content, warnings, test.warning)
+		}
 	}
-	if err != nil || !slices.Equal(folders, want) {
-		t.Errorf("got %v, %v; want %v", folders, err, want)
+}
+
+// TestAppFoldersFile checks which of an app's two folder files are read, and that a line of
+// .folders is a folder as it is.
+func TestAppFoldersFile(t *testing.T) {
+	f := newTestFolders(t)
+	check := func(when string, want ...string) {
+		t.Helper()
+		folders, err := AppFolders(t.Context(), "plex__4k", f.conf)
+		var got []string
+		for _, folder := range folders {
+			got = append(got, folder.Name)
+		}
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("%s: got %q, %v; want %q", when, got, err, want)
+		}
+	}
+	remove := func(name string) {
+		t.Helper()
+		if err := os.Remove(filepath.Join(paths.GetTemplatesDir(), constants.TemplatesDirName, "plex", name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check("neither file")
+	f.template("plex", "plex.folders", "/one<__instance>\n\n# comment\n /Disc #1 user=5050 \n")
+	check("only .folders", "/one__4k", "/Disc #1 user=5050")
+	f.template("plex", "plex.folders.toml", "[[folders]]\nuser = 1\npaths = ['/two<__instance>']\n")
+	check("both files", "/one__4k", "/Disc #1 user=5050", "/two__4k")
+	remove("plex.folders")
+	check("only .folders.toml", "/two__4k")
+	remove("plex.folders.toml")
+	check("both are gone")
+}
+
+// TestDefaultOwner checks when an app's folders aren't given to PUID and PGID.
+func TestDefaultOwner(t *testing.T) {
+	uid, gid := system.GetIDs()
+	for _, test := range []struct {
+		puid, pgid string
+		uid, gid   int
+	}{
+		{"1001", "1002", 1001, 1002},
+		{"", "", uid, gid},
+		{"1001", "", uid, gid},
+		{"0", "1002", uid, gid},
+		{"1001", "0", uid, gid},
+		{"x1000x", "1002", uid, gid},
+	} {
+		if gotUID, gotGID := defaultOwner(map[string]string{"PUID": test.puid, "PGID": test.pgid}); gotUID != test.uid || gotGID != test.gid {
+			t.Errorf("PUID=%q PGID=%q gives %d:%d, want %d:%d", test.puid, test.pgid, gotUID, gotGID, test.uid, test.gid)
+		}
+	}
+}
+
+func TestCreateAppFolders(t *testing.T) {
+	f := newTestFolders(t)
+	config := filepath.Join(f.dir, "app data")
+	f.write(f.env(".env"), "DOCKER_VOLUME_CONFIG='"+filepath.ToSlash(config)+"'\n")
+	f.template("plex", "plex.folders", "${DOCKER_VOLUME_CONFIG?}/plex/my logs\n${DOCKER_VOLUME_CONFIG?}/plex\n${NONE?}/x\n")
+	for range 2 {
+		if err := CreateAppFolders(t.Context(), "PLEX", f.conf); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got []string
+	err := filepath.WalkDir(config, func(path string, _ os.DirEntry, err error) error {
+		rel, _ := filepath.Rel(config, path)
+		got = append(got, filepath.ToSlash(rel))
+		return err
+	})
+	if want := []string{".", "plex", "plex/my logs"}; err != nil || !slices.Equal(got, want) {
+		t.Errorf("the folders are %q, %v; want %q", got, err, want)
 	}
 }
 

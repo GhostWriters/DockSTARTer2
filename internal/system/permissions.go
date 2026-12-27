@@ -2,7 +2,9 @@ package system
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -18,15 +20,12 @@ import (
 // applyPermissionFix sets the owner and permissions of path (fixPermissions), in this
 // process if it may, else in a DS2 run by sudo (RunInternalFixPermissions).
 //
-// Changing the owner takes CAP_CHOWN (see AutoSetcapStartup), and the permissions
-// CAP_FOWNER or owning the files. The files are puid's by then: either they were already,
-// or that was changed just before.
+// It may change the permissions of its account's own files, and their group to another that
+// the account is in. The rest takes CAP_CHOWN and CAP_FOWNER (see AutoSetcapStartup).
 func applyPermissionFix(ctx context.Context, path string, puid, pgid int, doChown, doChmod, recursive bool) error {
-	nativeChown := !doChown || hasCapChown()
-	nativeChmod := !doChmod || hasCapFowner() || (os.Getuid() == puid && os.Getgid() == pgid)
-	if nativeChown && nativeChmod {
-		logger.Debug(ctx, "Fixing ownership/permissions natively (no sudo needed).")
-		return fixPermissions(path, puid, pgid, doChown, doChmod, recursive)
+	err := fixPermissions(path, puid, pgid, doChown, doChmod, recursive)
+	if !errors.Is(err, fs.ErrPermission) {
+		return err
 	}
 
 	exe, err := os.Executable()
@@ -62,6 +61,22 @@ func SetPermissions(ctx context.Context, path string) {
 // TrySetPermissions is SetPermissions returning the fix's error instead of
 // exiting.
 func TrySetPermissions(ctx context.Context, path string) error {
+	puid, pgid := GetIDs()
+	if puid == 0 || pgid == 0 {
+		return nil
+	}
+	return setPermissions(ctx, path, puid, pgid, true)
+}
+
+// SetFolderOwner gives the folder path the owner uid:gid, and the permissions that
+// SetPermissions does, but leaves what's in it alone.
+func SetFolderOwner(ctx context.Context, path string, uid, gid int) error {
+	return setPermissions(ctx, path, uid, gid, false)
+}
+
+// setPermissions gives path, and what's in it if recursive is set, the owner puid:pgid and
+// the permissions of fixPermissions.
+func setPermissions(ctx context.Context, path string, puid, pgid int, recursive bool) error {
 	if runtime.GOOS == "windows" {
 		return nil
 	}
@@ -86,11 +101,7 @@ func TrySetPermissions(ctx context.Context, path string) error {
 	// warning about, so that warning is deferred until we know it'll run.
 	logger.Info(ctx, "Checking ownership and permissions of '"+console.FormatFolderPath(path)+"'")
 
-	puid, pgid := GetIDs()
-	if puid == 0 || pgid == 0 {
-		return nil
-	}
-	needsChown, needsChmod := checkPermissions(path, puid, pgid, true)
+	needsChown, needsChmod := checkPermissions(path, puid, pgid, recursive)
 	if !needsChown && !needsChmod {
 		return nil
 	}
@@ -110,7 +121,7 @@ func TrySetPermissions(ctx context.Context, path string) error {
 		logger.Info(ctx, "Setting file and folder permissions in '"+console.FormatFolderPath(path)+"'")
 	}
 
-	return applyPermissionFix(ctx, path, puid, pgid, needsChown, needsChmod, true)
+	return applyPermissionFix(ctx, path, puid, pgid, needsChown, needsChmod, recursive)
 }
 
 // TakeOwnership mimics the non-recursive chown used in some bash scripts,

@@ -111,3 +111,22 @@ func TestCheckPermissionsNonRecursive(t *testing.T) {
 		t.Errorf("expected only chmod needed when dir's own mode differs from the expected 0775, got chown=%v chmod=%v", chown, chmod)
 	}
 }
+
+func TestFolderOwner(t *testing.T) {
+	dir := t.TempDir()
+	file, link := filepath.Join(dir, "file"), filepath.Join(dir, "link")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dir, link); err != nil {
+		t.Fatal(err)
+	}
+	if uid, _, ok := FolderOwner(dir); !ok || uid != os.Getuid() {
+		t.Errorf("a new folder's user is %d (%v), want %d", uid, ok, os.Getuid())
+	}
+	for _, path := range []string{file, link, filepath.Join(dir, "none")} {
+		if _, _, ok := FolderOwner(path); ok {
+			t.Errorf("%s has a folder's owner", filepath.Base(path))
+		}
+	}
+}

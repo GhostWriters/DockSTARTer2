@@ -49,13 +49,28 @@ func checkPermissions(root string, puid, pgid int, recursive bool) (needsChown, 
 	return needsChown, needsChmod
 }
 
-// ownerMatches reports whether info is already owned by puid:pgid.
-func ownerMatches(info os.FileInfo, puid, pgid int) bool {
+// FolderOwner returns the user and group that own the folder path. It has none if it's
+// something else, such as a symlink to a folder.
+func FolderOwner(path string) (uid, gid int, ok bool) {
+	info, err := os.Lstat(path)
+	if err != nil || !info.IsDir() {
+		return 0, 0, false
+	}
+	return owner(info)
+}
+
+func owner(info os.FileInfo) (uid, gid int, ok bool) {
 	stat, ok := info.Sys().(*syscall.Stat_t)
 	if !ok {
-		return false
+		return 0, 0, false
 	}
-	return int(stat.Uid) == puid && int(stat.Gid) == pgid
+	return int(stat.Uid), int(stat.Gid), true
+}
+
+// ownerMatches reports whether info is already owned by puid:pgid.
+func ownerMatches(info os.FileInfo, puid, pgid int) bool {
+	uid, gid, ok := owner(info)
+	return ok && uid == puid && gid == pgid
 }
 
 // modeMatches reports whether info's mode already matches DS2's target for
