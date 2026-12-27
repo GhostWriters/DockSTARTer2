@@ -57,9 +57,9 @@ func NoteImageSource(ctx context.Context, appName, source string, conf config.Ap
 	}
 }
 
-// usedConfigFolder reports whether any of appName's config folders (.folders
-// entries in DOCKER_VOLUME_CONFIG) holds files, and the first that does. One
-// that can't be read counts as used, without a path if even the .folders file
+// usedConfigFolder reports whether any of appName's config folders (those of
+// AppFolders in DOCKER_VOLUME_CONFIG) holds files, and the first that does. One
+// that can't be read counts as used, without a path if even the folder file
 // can't be; one that doesn't exist doesn't.
 func usedConfigFolder(ctx context.Context, appName string, conf config.AppConfig) (string, bool) {
 	folders, err := AppFolders(ctx, appName, conf)
@@ -67,7 +67,7 @@ func usedConfigFolder(ctx context.Context, appName string, conf config.AppConfig
 		return "", true
 	}
 	for _, f := range folders {
-		if !strings.Contains(f.Line, "DOCKER_VOLUME_CONFIG") {
+		if !strings.Contains(f.Name, "DOCKER_VOLUME_CONFIG") {
 			continue
 		}
 		entries, err := os.ReadDir(f.Path)

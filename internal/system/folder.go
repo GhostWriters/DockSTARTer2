@@ -2,9 +2,12 @@ package system
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 
 	"DockSTARTer2/internal/console"
+	dsexec "DockSTARTer2/internal/exec"
 	"DockSTARTer2/internal/logger"
 )
 
@@ -32,6 +35,16 @@ func MakeFolder(ctx context.Context, dir string, mode os.FileMode) (created bool
 		}, console.Literal(dir))
 	}
 	return true
+}
+
+// TryMakeFolder creates the folder dir, with those it's in, by sudo if this process may
+// not. It returns the error instead of ending the program.
+func TryMakeFolder(ctx context.Context, dir string) error {
+	err := os.MkdirAll(dir, 0o755)
+	if errors.Is(err, fs.ErrPermission) {
+		return dsexec.Sudo(ctx, "mkdir", "-p", dir)
+	}
+	return err
 }
 
 // IsFolder reports whether path is a folder.
