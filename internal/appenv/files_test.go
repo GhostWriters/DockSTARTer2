@@ -33,6 +33,8 @@ type testFolders struct {
 func newTestFolders(t *testing.T) testFolders {
 	t.Helper()
 	dir := t.TempDir()
+	// Setting permissions outside of the home folder gives a warning.
+	t.Setenv("HOME", filepath.Dir(dir))
 	for override, path := range map[*string]string{
 		&paths.ConfigHomeOverride:   dir,
 		&paths.StateHomeOverride:    filepath.Join(dir, "state"),
