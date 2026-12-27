@@ -109,3 +109,27 @@ func TestContextMenuResize(t *testing.T) {
 		t.Errorf("submenu at row %d beside a row at %d", m.subMenu.menuY, want+1)
 	}
 }
+
+// TestContextMenuOpenBeside checks a menu goes under the item that it's for, over it, with
+// its shadow between, when it only fits there, or else in the right half of the screen.
+func TestContextMenuOpenBeside(t *testing.T) {
+	items := []ContextMenuItem{{IsHeader: true, Label: "Row"}, {Label: "One"}, {Label: "Two"}, {Label: "Three"}}
+	const itemH = 2
+	for _, tt := range []struct {
+		name           string
+		screenH, itemY int
+		left           int
+		top            func(boxH int) int
+	}{
+		{"room under it", 30, 5, 6, func(int) int { return 5 + itemH }},
+		{"room over it", 30, 26, 6, func(boxH int) int { return 26 - 1 - boxH }},
+		{"no room", 12, 6, 40, func(boxH int) int { return 12 - 1 - boxH }},
+	} {
+		m := NewContextMenuModel(5, tt.itemY, 80, tt.screenH, items)
+		m.OpenBeside(itemH)
+		m.SetSize(80, tt.screenH)
+		if box := m.GetHitRegions(0, 0)[0]; box.X != tt.left || box.Y != tt.top(box.Height) {
+			t.Errorf("%s: %d rows at %d, %d; want them at %d, %d", tt.name, box.Height, box.X, box.Y, tt.left, tt.top(box.Height))
+		}
+	}
+}

@@ -71,7 +71,7 @@ func (m *MenuModel) withHooks(regions []HitRegion) []HitRegion {
 			focusedCol = m.activeColumn
 		}
 		// The name is the row's own region, or in App Select its border's.
-		r.Focused = m.focused && idx == m.cursor && col == focusedCol && (col != ColName || r.ID == id || r.ID == id+"-border")
+		r.Focused = m.IsActive() && idx == m.cursor && col == focusedCol && (col != ColName || r.ID == id || r.ID == id+"-border")
 	}
 	return regions
 }

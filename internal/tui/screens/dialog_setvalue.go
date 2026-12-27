@@ -923,17 +923,7 @@ func (m *setValueDialogModel) GetHitRegions(offsetX, offsetY int) []displayengin
 	widgets := m.ActiveWidgets()
 	widgetsStartX := offsetX + m.width - 1 - endPad - (4*len(widgets) - 1)
 	widgetY := displayengine.TitleBarWidgetY(offsetY, useLarge)
-	for i, w := range widgets {
-		regions = append(regions, displayengine.HitRegion{
-			ID: "setvalue_dialog." + w.ID,
-			X:  widgetsStartX + 4*i, Y: widgetY, Width: 3, Height: 1,
-			ZOrder: displayengine.ZDialog + 25,
-			Label:  w.Label,
-			Help:   &displayengine.HelpContext{ScreenName: m.setValueTitle(), PageTitle: w.Label, PageText: w.HelpText},
-		})
-	}
-
-	return regions
+	return append(regions, displayengine.TitleBarWidgetRegions("setvalue_dialog", widgets, widgetsStartX, widgetY, displayengine.ZDialog)...)
 }
 
 func (m *setValueDialogModel) closeWith(result any) tea.Cmd {

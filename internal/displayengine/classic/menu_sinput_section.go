@@ -267,6 +267,7 @@ func newSinputSectionWithEcho(id, title, initialValue string, echoMode textinput
 			Help:   m.inputHelp,
 			// The input's own menu.
 			RightClick: true,
+			Focused:    m.IsActive(),
 		}}
 		// The controls end one column (the padding) before the right border.
 		x := offsetX + m.width - layout.SingleBorder() - 1 - controlsWidth

@@ -58,6 +58,7 @@ type ContextMenuModel struct {
 	offset int // the first item shown
 
 	clickX, clickY   int
+	itemY            int // the first row of the item that it opens beside, 0 without one
 	screenW, screenH int
 
 	// What recalculate works out: the box's place, the columns between its marker column
@@ -87,6 +88,14 @@ func NewContextMenuModel(clickX, clickY, screenW, screenH int, items []ContextMe
 	m := &ContextMenuModel{clickX: clickX, clickY: clickY, screenW: screenW, screenH: screenH, cursor: -1}
 	m.setItems(items)
 	return m
+}
+
+// OpenBeside has the menu leave the item that it's for in view: height rows from where it
+// was clicked. It goes under the item, or over it when it only fits there. When it fits
+// neither way, it goes in the right half of the screen, away from the item's name.
+func (m *ContextMenuModel) OpenBeside(height int) {
+	m.itemY, m.clickY = m.clickY, m.clickY+height
+	m.recalculate()
 }
 
 // splitTitle returns a leading header, the border's title, and the items
@@ -217,6 +226,13 @@ func (m *ContextMenuModel) recalculate() {
 	// Right of the click and down from it, as far as the screen's edges let it.
 	m.menuX = max(min(m.clickX+1, m.screenW-1-m.menuW-ctxChromeW), 1)
 	m.menuY = max(min(m.clickY, m.screenH-1-m.menuH-chromeH), 1)
+	if m.itemY > 0 && m.menuY < m.clickY {
+		if over := m.itemY - 1 - m.menuH - chromeH; over >= 1 {
+			m.menuY = over
+		} else {
+			m.menuX = max(m.menuX, min(m.screenW/2, m.screenW-1-m.menuW-ctxChromeW))
+		}
+	}
 }
 
 // contextBracketSlots returns the columns that the brackets around a focused row's label

@@ -160,7 +160,6 @@ type (
 	PaneTitleBarFocusable = classic.PaneTitleBarFocusable
 	TitleBarRefreshMsg    = classic.TitleBarRefreshMsg
 	TitleBarState         = classic.TitleBarState
-	TitleBarWidgetHelper  = classic.TitleBarWidgetHelper
 	TitleSpinner          = classic.TitleSpinner
 	ToggleFocusedMsg      = classic.ToggleFocusedMsg
 	TriggerHelpMsg        = classic.TriggerHelpMsg
@@ -230,6 +229,7 @@ var (
 	InitStyles                     = classic.InitStyles
 	InjectBorderFlags              = classic.InjectBorderFlags
 	IsScrollbarEnabled             = classic.IsScrollbarEnabled
+	IsTitleWidgetID                = classic.IsTitleWidgetID
 	MaintainBackground             = classic.MaintainBackground
 	NewBackdropModel               = classic.NewBackdropModel
 	NewButtonRow                   = classic.NewButtonRow

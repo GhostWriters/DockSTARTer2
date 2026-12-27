@@ -942,6 +942,25 @@ func (m *addVarDialogModel) HelpText() string {
 	return ""
 }
 
+// pageHelp returns the help of the dialog as a whole.
+func (m *addVarDialogModel) pageHelp() displayengine.HelpContext {
+	return displayengine.HelpContext{
+		ScreenName: m.Title(),
+		PageTitle:  "Description",
+		PageText:   "Enter a name for the new environment variable.",
+	}
+}
+
+// HelpContext returns the dialog's help, with the selected row's when a list has the focus.
+func (m *addVarDialogModel) HelpContext(int) displayengine.HelpContext {
+	h := m.pageHelp()
+	if h.ItemText = m.HelpText(); h.ItemText != "" {
+		l := m.focusedList()
+		h.ItemTitle, _ = l.items[l.cursor].columns()
+	}
+	return h
+}
+
 func (m *addVarDialogModel) SetFocused(f bool) { m.focused = f }
 
 // ClearProcessingState stops the button spinner; AppModel calls it when a
@@ -1133,6 +1152,7 @@ func (m *addVarDialogModel) GetHitRegions(offsetX, offsetY int) []displayengine.
 	}
 
 	// Dialog background
+	help := m.pageHelp()
 	regions = append(regions, displayengine.HitRegion{
 		ID:     "addvar_dialog",
 		X:      offsetX,
@@ -1141,11 +1161,7 @@ func (m *addVarDialogModel) GetHitRegions(offsetX, offsetY int) []displayengine.
 		Height: m.height,
 		ZOrder: displayengine.ZDialog,
 		Label:  "Add Variable",
-		Help: &displayengine.HelpContext{
-			ScreenName: "Add Variable",
-			PageTitle:  "Description",
-			PageText:   "Enter a name for the new environment variable.",
-		},
+		Help:   &help,
 	})
 
 	btnH := lay.btnH
@@ -1158,18 +1174,10 @@ func (m *addVarDialogModel) GetHitRegions(offsetX, offsetY int) []displayengine.
 		Height: btnH,
 		ZOrder: displayengine.ZDialog + 5,
 		Label:  "Actions",
-		Help: &displayengine.HelpContext{
-			ScreenName: "Add Variable",
-			PageTitle:  "Description",
-			PageText:   "Enter a name for the new environment variable.",
-		},
+		Help:   &help,
 	})
 	regions = append(regions, displayengine.GetButtonHitRegions(
-		displayengine.HelpContext{
-			ScreenName: "Add Variable",
-			PageTitle:  "Description",
-			PageText:   "Enter a name for the new environment variable.",
-		},
+		help,
 		"addvar_dialog", offsetX+1, offsetY+buttonY, contentW, displayengine.ZDialog+20,
 		m.buttonSpecs()...,
 	)...)
