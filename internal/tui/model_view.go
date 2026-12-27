@@ -49,6 +49,7 @@ type frameLayout struct {
 	contentY      int // the first row under the status bar
 	width, height int
 	topX, topY    int // the top dialog, or the screen when none is open
+	topZ          int // the lowest z of the top dialog's items, 0 when none is open
 }
 
 // activate has what draws or opens something by that place use f. It's a setting of
@@ -176,6 +177,7 @@ func (m *AppModel) view() (v tea.View) {
 
 		_, menu := d.(*displayengine.ContextMenuModel)
 		baseZ := maxZ + displayengine.ZModalBaseOffset + i*displayengine.ZModalStackStep
+		m.frame.topZ = baseZ
 		raise := baseZ - displayengine.ZScreen
 		for _, l := range layersOf(d, content) {
 			l = l.X(l.GetX() + x).Y(l.GetY() + y).Z(l.GetZ() + raise)

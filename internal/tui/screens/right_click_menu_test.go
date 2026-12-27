@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"DockSTARTer2/internal/config"
+	"DockSTARTer2/internal/displayengine"
 	"DockSTARTer2/internal/tui"
 )
 
@@ -68,5 +69,60 @@ func TestRowMenuHelpAndFocus(t *testing.T) {
 	}
 	if got := selectedTag(screen); got != "Full Setup" {
 		t.Errorf("selection on %q after the right-click; want Full Setup, where it was", got)
+	}
+}
+
+// TestMenuKeyInBoxes checks the context menu key opens the menu of the box that's typed
+// in, with its clipboard, as a right-click on it does.
+func TestMenuKeyInBoxes(t *testing.T) {
+	for title, d := range map[string]tea.Model{
+		"Current Value": newSetValueDialog("QBIT__TAG", "Qbit", "", "/tmp/.env", "'latest'", nil, "", "", "", nil, nil),
+		"Variable Name": newAddVarDialog("Qbit", "", nil, []addVarItem{{name: "QBIT__TAG"}}, nil),
+	} {
+		var m tea.Model = tui.NewAppModel(context.Background(), config.AppConfig{}, "", "local", "", nil, NewConfigMenuScreen(true, "local"))
+		m = pumpApp(m, tea.WindowSizeMsg{Width: 120, Height: 40})
+		m = pumpApp(m, displayengine.ShowDialogMsg{Dialog: d})
+		if x, _ := findText(m, title); x < 0 { // draws the frame the key is pressed on
+			t.Fatalf("%s: no such box:\n%s", title, ansi.Strip(m.View().Content))
+		}
+		m = pumpApp(m, tea.KeyPressMsg{Code: tea.KeyF3})
+		if x, _ := findText(m, "Clipboard"); x < 0 {
+			t.Errorf("%s: not the box's own menu:\n%s", title, ansi.Strip(m.View().Content))
+		}
+	}
+}
+
+// TestKeysOnFocus checks F1 and the context menu key act on what has the focus: a title
+// bar's or a pane's icon, not the row or line under it, and Add Variable's row.
+func TestKeysOnFocus(t *testing.T) {
+	server := func() tui.ScreenModel { return newServerOptionsScreen(false, false) }
+	for _, tt := range []struct {
+		name   string
+		screen func() tui.ScreenModel
+		dialog func() tea.Model // over the screen
+		key    rune             // moves the focus there
+		help   string
+		menu   string // the menu's title
+	}{
+		{"page's title bar", server, nil, tea.KeyF9, "Close this dialog.", "Close"},
+		{"program box's title bar", server, func() tea.Model { return tui.NewProgramBoxModel("Task", "", "") }, tea.KeyF9, "Close this dialog.", "Close"},
+		{"editor pane's icon", func() tui.ScreenModel { return testEditor(t, envLayoutSideBySide) }, nil, tea.KeyF9, "Show only this tab", "Maximize"},
+		{"Add Variable's row", server, func() tea.Model {
+			return newAddVarDialog("Qbit", "", []struct{ prefix, label, tag, help string }{{"QBIT__", "QBIT__", "Generic", "Any name."}}, nil, nil)
+		}, tea.KeyTab, "Any name.", "Generic"},
+	} {
+		for key, want := range map[rune]string{tea.KeyF1: tt.help, tea.KeyF3: ">" + tt.menu + "<"} {
+			var m tea.Model = tui.NewAppModel(context.Background(), config.AppConfig{}, "", "local", "", nil, tt.screen())
+			m = pumpApp(m, tea.WindowSizeMsg{Width: 120, Height: 40})
+			if tt.dialog != nil {
+				m = pumpApp(m, displayengine.ShowDialogMsg{Dialog: tt.dialog()})
+			}
+			m = pumpApp(m, tea.KeyPressMsg{Code: tt.key})
+			_ = m.View() // the frame the key is pressed on
+			m = pumpApp(m, tea.KeyPressMsg{Code: key})
+			if view := ansi.Strip(m.View().Content); !strings.Contains(view, want) {
+				t.Errorf("%s: %v doesn't show %q:\n%s", tt.name, key, want, view)
+			}
+		}
 	}
 }

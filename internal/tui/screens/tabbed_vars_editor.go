@@ -518,14 +518,19 @@ func (m *TabbedVarsEditorModel) paneLayoutWidgets() []displayengine.WidgetDef {
 	}
 	sideBySide := envLayoutWidget(displayengine.IDTitleWidgetSideBySide, "Side by side", "Show the open tabs side by side.", "▥", "|", "SideBySide", envLayoutSideBySide)
 	stacked := envLayoutWidget(displayengine.IDTitleWidgetStacked, "Stacked", "Show the open tabs stacked vertically.", "▤", "-", "Stacked", envLayoutStacked)
+	var widgets []displayengine.WidgetDef
 	switch m.layoutMode {
 	case envLayoutMaximized:
-		return []displayengine.WidgetDef{sideBySide, stacked}
+		widgets = []displayengine.WidgetDef{sideBySide, stacked}
 	case envLayoutSideBySide:
-		return []displayengine.WidgetDef{stacked, maximizeWidget()}
+		widgets = []displayengine.WidgetDef{stacked, maximizeWidget()}
 	default: // envLayoutStacked
-		return []displayengine.WidgetDef{sideBySide, maximizeWidget()}
+		widgets = []displayengine.WidgetDef{sideBySide, maximizeWidget()}
 	}
+	for i := range widgets {
+		widgets[i].Focused = m.paneTitleFocused && widgets[i].ID == m.paneActiveWidget
+	}
+	return widgets
 }
 
 // paneBoxTop returns the Y coordinate where every pane's own outer box

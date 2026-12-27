@@ -33,7 +33,9 @@ type WidgetDef struct {
 	// widgets are read (see TitleBarFocus.ActiveWidgets), so it follows
 	// changes, like ButtonDef.Disabled.
 	DisabledWhen func() bool
-	Action       func() tea.Cmd // nil = no action; caller supplies closeCmd for Close widget
+	// Focused marks the widget with the keyboard focus, for its hit region.
+	Focused bool
+	Action  func() tea.Cmd // nil = no action; caller supplies closeCmd for Close widget
 }
 
 // Pre-built widget vars -- replace the old TitleBarWidget enum constants.
@@ -104,21 +106,22 @@ func (t *TitleBarFocus) ConfigureWidgets(widgets ...WidgetDef) {
 	t.tbWidgets = widgets
 }
 
+// ActiveWidgets returns the title bar's widgets as they are now: which are disabled, and
+// which one has the focus.
 func (t *TitleBarFocus) ActiveWidgets() []WidgetDef {
-	if len(t.tbWidgets) == 0 {
-		return defaultWidgets
+	widgets := t.tbWidgets
+	if len(widgets) == 0 {
+		widgets = defaultWidgets
 	}
-	out, copied := t.tbWidgets, false
-	for i, w := range t.tbWidgets {
-		if w.DisabledWhen == nil {
-			continue
+	widgets = slices.Clone(widgets) // leave the configured ones as they are
+	for i := range widgets {
+		w := &widgets[i]
+		if w.DisabledWhen != nil {
+			w.Disabled = w.DisabledWhen()
 		}
-		if !copied { // leave the configured widgets as they are
-			out, copied = slices.Clone(t.tbWidgets), true
-		}
-		out[i].Disabled = w.DisabledWhen()
+		w.Focused = t.tbFocused && w.ID == t.tbWidget
 	}
-	return out
+	return widgets
 }
 
 func (t *TitleBarFocus) FocusTitleBar() {
@@ -365,12 +368,6 @@ func TitleBarWidgetY(offsetY int, largeTitleBar bool) int {
 	return offsetY
 }
 
-// TitleBarWidgetHelper is implemented by models that can report the ID suffix of their
-// currently focused title bar widget. Used by F1 to find the matching HitRegion help.
-type TitleBarWidgetHelper interface {
-	FocusedWidgetID() string
-}
-
 // FocusedWidgetID returns the hit-region ID suffix for the currently focused widget
 // (e.g. IDTitleWidgetClose), or "" if no widget is focused.
 func (t *TitleBarFocus) FocusedWidgetID() string {
@@ -400,9 +397,10 @@ func TitleBarWidgetRegions(id string, widgets []WidgetDef, startX, y, baseZ int)
 		regions = append(regions, HitRegion{
 			ID: id + "." + w.ID,
 			X:  x, Y: y, Width: 3, Height: 1,
-			ZOrder: baseZ + 25,
-			Label:  w.Label,
-			Help:   &HelpContext{PageTitle: w.Label, PageText: w.HelpText},
+			ZOrder:  baseZ + 25,
+			Label:   w.Label,
+			Help:    &HelpContext{PageTitle: w.Label, PageText: w.HelpText},
+			Focused: w.Focused,
 		})
 		x += 4 // [X] = 3 chars + 1 separator/space
 	}

@@ -1,7 +1,7 @@
 package tui
 
 import (
-	"strings"
+	"cmp"
 
 	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
@@ -43,11 +43,7 @@ func (m *AppModel) handleKeyMsg(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool)
 		return cmd, true
 
 	case key.Matches(msg, displayengine.Keys.ContextMenu):
-		cmd := m.showContextMenuCmd()
-		if cmd != nil {
-			m.spinFocused()
-		}
-		return cmd, true
+		return m.showContextMenuCmd(), true
 
 	case key.Matches(msg, displayengine.Keys.ForceQuit):
 		if console.IsDaemon {
@@ -322,56 +318,32 @@ func textInputFocused(model any) bool {
 	return false
 }
 
-// focusedPanelHelpContext returns the displayengine.HelpContext for a focused non-screen panel
-// (log panel or header element), or nil so showHelpCmd falls through to the screen/dialog.
-func (m *AppModel) focusedPanelHelpContext() *displayengine.HelpContext {
-	// Check title bar widget focus on active dialog or screen first.
-	// Find the matching displayengine.HitRegion by ID suffix so we get the screen-specific help text.
-	widgetHelpFromHits := func(model interface{}) *displayengine.HelpContext {
-		wh, ok := model.(displayengine.TitleBarWidgetHelper)
-		if !ok {
-			return nil
-		}
-		suffix := wh.FocusedWidgetID()
-		if suffix == "" {
-			return nil
-		}
-		hrp, ok := model.(displayengine.HitRegionProvider)
-		if !ok {
-			return nil
-		}
-		for _, r := range hrp.GetHitRegions(0, 0) {
-			if strings.HasSuffix(r.ID, "."+suffix) && r.Help != nil {
-				return r.Help
-			}
-		}
-		return nil
-	}
-	if m.dialog != nil {
-		if h := widgetHelpFromHits(m.dialog); h != nil {
-			return h
-		}
-	} else if m.activeScreen != nil {
-		if h := widgetHelpFromHits(m.activeScreen); h != nil {
-			return h
+// focusedRegion returns the region of the item that has the keyboard focus, as the last
+// frame shows it, which the context menu key opens the menu of. It's nil when that's a
+// button, or a line of the editor, which knows its own.
+func (m *AppModel) focusedRegion() *displayengine.HitRegion {
+	// A row stays marked while a title bar's icon, the status bar or the panel has the focus.
+	var icon, row *displayengine.HitRegion
+	for i := range m.hitRegions {
+		switch r := &m.hitRegions[i]; {
+		case !r.Focused:
+		case onStatusBar(r.ID) || onPanel(r.ID):
+			return r
+		case r.ZOrder < m.frame.topZ: // under the top dialog
+		case displayengine.IsTitleWidgetID(r.ID):
+			icon = r
+		default:
+			row = r
 		}
 	}
+	return cmp.Or(icon, row)
+}
 
-	if m.panelFocused {
-		for _, r := range m.panel.GetHitRegions(0, 0) {
-			if r.Help != nil {
-				return r.Help
-			}
-		}
-	}
-	focus := m.backdrop.Header.GetFocus()
-	if focus == displayengine.HeaderFocusNone {
-		return nil
-	}
-	for _, r := range m.backdrop.Header.GetHitRegions(0, 0) {
-		if headerHitFocus[r.ID] == focus && r.Help != nil {
-			return r.Help
-		}
+// focusedPanelHelpContext returns the help of the status bar's item, the log panel or a
+// title bar's icon that has the focus, or nil so showHelpCmd asks the screen or dialog.
+func (m *AppModel) focusedPanelHelpContext() *displayengine.HelpContext {
+	if r := m.focusedRegion(); r != nil && (onStatusBar(r.ID) || onPanel(r.ID) || displayengine.IsTitleWidgetID(r.ID)) {
+		return r.HelpFor()
 	}
 	return nil
 }
@@ -415,25 +387,37 @@ func (m *AppModel) showHelpCmd(captured *displayengine.HelpContext, screenLevelO
 	}
 }
 
-// showContextMenuCmd builds a context menu for the currently focused element,
-// using the same focus detection as showHelpCmd so both F1 and the context menu
-// key always reflect the same focused item.
-func (m *AppModel) showContextMenuCmd() tea.Cmd {
-	x, y := m.width/2, m.height/2
-	helpContentWidth := displayengine.HelpContextWidth(m.width, m.height)
-
-	// Panel/header element has focus — use its displayengine.HelpContext, position near the element
-	if panelCtx := m.focusedPanelHelpContext(); panelCtx != nil {
-		r := displayengine.HitRegion{Help: panelCtx, Label: panelCtx.ScreenName}
-		// Try to find the hit region to get its screen position
-		for _, hr := range m.hitRegions {
-			if hr.Help != nil && hr.Help.ScreenName == panelCtx.ScreenName && hr.Help.PageTitle == panelCtx.PageTitle {
-				rx, ry := hr.X, hr.Y+hr.Height
-				return m.showGlobalContextMenu(rx, ry, &r)
+// besideItem has the context menu that cmd opens leave the item that it's for, height rows
+// high, in view: without the mouse on it, that's what shows which one it is.
+func besideItem(cmd tea.Cmd, height int) tea.Cmd {
+	if cmd == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		msg := cmd()
+		if show, ok := msg.(displayengine.ShowDialogMsg); ok {
+			if menu, ok := show.Dialog.(*displayengine.ContextMenuModel); ok {
+				menu.OpenBeside(height)
 			}
 		}
-		return m.showGlobalContextMenu(x, y, &r)
+		return msg
 	}
+}
+
+// showContextMenuCmd opens the context menu of the item that has the focus, as a
+// right-click on it does. The focus is detected as for showHelpCmd, so both F1 and the
+// context menu key always reflect the same focused item.
+func (m *AppModel) showContextMenuCmd() tea.Cmd {
+	if r := m.focusedRegion(); r != nil {
+		cmd, _ := m.mouseClick(tea.MouseClickMsg{X: r.X, Y: r.Y, Button: tea.MouseRight})
+		if onStatusBar(r.ID) {
+			return cmd // it opens under the bar
+		}
+		return besideItem(cmd, r.Height)
+	}
+
+	x, y := m.width/2, m.height/2
+	helpContentWidth := displayengine.HelpContextWidth(m.width, m.height)
 
 	// Dialog is open — use dialog's displayengine.HelpContext
 	if m.dialog != nil {
@@ -451,7 +435,7 @@ func (m *AppModel) showContextMenuCmd() tea.Cmd {
 			HandleContextMenuKey() (cmd tea.Cmd, handled bool)
 		}); ok {
 			if cmd, handled := s.HandleContextMenuKey(); handled {
-				return cmd
+				return besideItem(cmd, 1)
 			}
 		}
 		// Fallback: use screen's displayengine.HelpContext for the global menu header
@@ -605,15 +589,11 @@ func (m *AppModel) spinOrigin(hit *displayengine.HitRegion) {
 	m.backdrop.InvalidateBackdropCache()
 }
 
-// spinFocused spins the item holding the keyboard focus, as spinOrigin
-// does for a clicked one, for F1 and the context menu key: the topmost
-// region of the last frame marked Focused.
+// spinFocused spins the item that has the keyboard focus, as spinOrigin
+// does for a clicked one, for F1.
 func (m *AppModel) spinFocused() {
-	for i := len(m.hitRegions) - 1; i >= 0; i-- {
-		if r := m.hitRegions[i]; r.Focused && r.Spin != nil {
-			m.spinOrigin(&r)
-			return
-		}
+	if r := m.focusedRegion(); r != nil {
+		m.spinOrigin(r)
 	}
 }
 

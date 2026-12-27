@@ -5,7 +5,9 @@ import (
 	"strings"
 
 	"DockSTARTer2/internal/console"
+	"DockSTARTer2/internal/displayengine"
 	"DockSTARTer2/internal/strutil"
+	"DockSTARTer2/internal/theme"
 )
 
 // MenuHeadingParams holds data for FormatMenuHeading.
@@ -150,4 +152,10 @@ func FormatMenuHeading(p MenuHeadingParams, contentWidth int) string {
 	}
 
 	return strings.TrimRight(sb.String(), "\n")
+}
+
+// renderMenuHeading returns the heading as a dialog draws it, width wide.
+func renderMenuHeading(p MenuHeadingParams, width int, ctx displayengine.StyleContext) string {
+	const padX = 2
+	return ctx.Dialog.Padding(1, padX).Width(width).Render(theme.ToANSI(FormatMenuHeading(p, width-2*padX), ""))
 }

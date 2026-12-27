@@ -45,14 +45,15 @@ func (m PanelModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 		Help:   panelHelp,
 	})
 	regions = append(regions, HitRegion{
-		ID:     IDPanelToggle,
-		X:      offsetX + titleStart,
-		Y:      offsetY,
-		Width:  titleLayout.TitleSectionLen,
-		Height: 1,
-		ZOrder: ZPanelHeader,
-		Label:  "Console Panel",
-		Help:   panelHelp,
+		ID:      IDPanelToggle,
+		X:       offsetX + titleStart,
+		Y:       offsetY,
+		Width:   titleLayout.TitleSectionLen,
+		Height:  1,
+		ZOrder:  ZPanelHeader,
+		Label:   "Console Panel",
+		Help:    panelHelp,
+		Focused: m.Focused && !m.InputFocused,
 	})
 	// Right side of title bar: resize widgets [▲] [▼] only when expanded.
 	if m.Expanded {
@@ -81,14 +82,16 @@ func (m PanelModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 			HitRegion{
 				ID: IDPanelResizeUp, X: offsetX + resizeUpX, Y: offsetY,
 				Width: 3, Height: 1, ZOrder: ZPanelHeader + 1,
-				Label: "Grow panel",
-				Help:  &HelpContext{ScreenName: "Console Panel", PageTitle: "Resize", PageText: "Click to grow the panel by one line."},
+				Label:   "Grow panel",
+				Help:    &HelpContext{ScreenName: "Console Panel", PageTitle: "Resize", PageText: "Click to grow the panel by one line."},
+				Focused: m.FocusedWidgetID() == PanelWidgetUp,
 			},
 			HitRegion{
 				ID: IDPanelResizeDn, X: offsetX + resizeDnX, Y: offsetY,
 				Width: 3, Height: 1, ZOrder: ZPanelHeader + 1,
-				Label: "Shrink panel",
-				Help:  &HelpContext{ScreenName: "Console Panel", PageTitle: "Resize", PageText: "Click to shrink the panel by one line."},
+				Label:   "Shrink panel",
+				Help:    &HelpContext{ScreenName: "Console Panel", PageTitle: "Resize", PageText: "Click to shrink the panel by one line."},
+				Focused: m.FocusedWidgetID() == PanelWidgetDn,
 			},
 		)
 	}
@@ -121,6 +124,7 @@ func (m PanelModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 				Help:   inputHelp,
 				// The input's own menu.
 				RightClick: true,
+				Focused:    m.Focused && m.InputFocused,
 			})
 			// INS/OVR hit region — the label and its tees in the box's bottom
 			// border, inside the panel's side.

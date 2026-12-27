@@ -349,3 +349,22 @@ func TestAddVarTemplateClickFillsTheName(t *testing.T) {
 		t.Errorf("focus %d after picking; want the name box", m.focus)
 	}
 }
+
+// TestDialogHeadingWraps checks a long description in a dialog's heading wraps in its
+// column, with nothing to the left of it.
+func TestDialogHeadingWraps(t *testing.T) {
+	desc := strings.TrimSpace(strings.Repeat("word ", 60))
+	for width := 60; width < 72; width++ {
+		add := newAddVarDialog("Qbit", desc, nil, nil, nil)
+		set := newSetValueDialog("QBIT__TAG", "Qbit", desc, "", "'latest'", nil, "", "", "", nil, nil)
+		add.SetSize(width, 40)
+		set.SetSize(width, 40)
+		for name, view := range map[string]string{"Add Variable": add.ViewString(), "Set Value": set.ViewString()} {
+			for _, row := range strings.Split(ansi.Strip(view), "\n") {
+				if i := strings.Index(row, "word"); i >= 0 && ansi.StringWidth(row[:i]) < menuLabelW {
+					t.Errorf("%s, %d wide: %q isn't in the description's column", name, width, row)
+				}
+			}
+		}
+	}
+}
