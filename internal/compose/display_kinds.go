@@ -39,12 +39,12 @@ const modelPulledText = "Pulled"
 // rowKind is a kind of simple row (a model, an orphan container): a name, a status,
 // and lines under it.
 type rowKind struct {
-	section, singular, plural string
-	names                     []string                                      // its rows, in display order
-	taskID                    func(name string) string                      // a row's task
-	group                     func(name string) (word string, pending bool) // its unchanged group, "" for changed
-	order                     []string                                      // the unchanged groups' order
-	rowLines                  func(name string, termW, level int) ([]string, []timerEntry)
+	singular, plural string
+	names            []string                                      // its rows, in display order
+	taskID           func(name string) string                      // a row's task
+	group            func(name string) (word string, pending bool) // its unchanged group, "" for changed
+	order            []string                                      // the unchanged groups' order
+	rowLines         func(name string, termW, level int) ([]string, []timerEntry)
 	// rowStatus and rowDetail, when set, split a row into its marker and status and the
 	// lines under it, so rows that show the same thing fold (kindRows).
 	rowStatus func(name string) (icon, tag, text string)
@@ -93,9 +93,7 @@ func (p *consoleEventProcessor) kindSection(k rowKind, termW, level int) ([]stri
 	if len(k.names) == 0 {
 		return nil, nil
 	}
-	icon, tag, text := p.stateLine(p.kindState(k, k.names))
-	lines := []string{globalIndent + icon + " " + tag + strutil.Repeat(" ", sectionStatusW-utf8.RuneCountInString(text)) +
-		dockerlayout.Title(k.section, k.section, false) + "{{|DockerColon|}}:{{[-]}}"}
+	lines := []string{p.sectionHeading(k.plural, p.kindState(k, k.names))}
 	timers := []timerEntry{{task: p.sectionTaskFor(k.taskIDs(k.names)), style: timerSection}}
 	l, t := p.kindRows(k, k.names, termW, level)
 	return append(lines, l...), append(timers, t...)
@@ -214,7 +212,7 @@ func (p *consoleEventProcessor) upsertKindRow(taskID, name string, list *[]strin
 		t.message = stripControl(t.message)
 		t.text = api.StatusError
 	case e.Text != "":
-		t.text = e.Text
+		t.text = stripControl(e.Text)
 	}
 	t.status = e.Status
 	t.markWork(e.Status)
@@ -295,7 +293,7 @@ func (p *consoleEventProcessor) modelLines(svc string, termW int, all bool) []st
 			text, tag = modelUsingText, modelUsingText
 		}
 		// The line is unstyled, plain text: only a problem's status takes its warning or
-		// error colour.
+		// error color.
 		lines = append(lines, globalIndent+icon+" "+tag+strutil.Repeat(" ", sectionStatusW-utf8.RuneCountInString(text))+
 			label+m.name)
 		if all {
@@ -468,7 +466,7 @@ func (p *consoleEventProcessor) modelStatus(name string) (text, tag, icon string
 // model: line shows the model it runs, with -v or once the run pulled it.
 func (p *consoleEventProcessor) modelKind() rowKind {
 	return rowKind{
-		section: "models", singular: "model", plural: "models",
+		singular: "model", plural: "models",
 		names:  p.modelRows(),
 		taskID: modelTaskID,
 		order:  []string{unknownText, pendingText, notPulledText, existingText},
@@ -520,7 +518,7 @@ func isOrphanEvent(e api.Resource) bool {
 func (p *consoleEventProcessor) orphanKind() rowKind {
 	names := slices.Sorted(slices.Values(p.orphanIDs))
 	return rowKind{
-		section: "orphans", singular: "orphan", plural: "orphans",
+		singular: "orphan", plural: "orphans",
 		names:  names,
 		taskID: orphanTaskID,
 		group:  func(string) (string, bool) { return "", false },
@@ -578,7 +576,7 @@ func (p *consoleEventProcessor) containerKind() rowKind {
 		return lines
 	}
 	return rowKind{
-		section: "containers", singular: "container", plural: "containers",
+		singular: "container", plural: "containers",
 		names:  p.containers,
 		taskID: containerTaskID,
 		order:  teardownOrder,

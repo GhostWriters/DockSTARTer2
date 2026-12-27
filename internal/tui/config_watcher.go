@@ -14,63 +14,48 @@ import (
 	"DockSTARTer2/internal/paths"
 )
 
-// startConfigWatcher watches the config file for external changes (e.g. from
-// `ds2 --theme-no-shadows` run in a separate terminal or via the web server).
-// On a valid change it sends displayengine.ConfigChangedMsg to the running program.
-// Invalid TOML files are silently ignored so a mid-write partial file does not
-// flash bad state into the UI.
+// startConfigWatcher watches the config file until ctx is done, for changes that
+// other processes and sessions make. send gets a ConfigChangedMsg with each. A file
+// that can't be read is left alone: it may be half written.
 //
-// We watch the parent directory rather than the file itself because many
-// editors and os.WriteFile use atomic rename-based writes, which cause the
-// file watcher to lose track of the inode after the first write.
-func startConfigWatcher(ctx context.Context, p *tea.Program) {
-	cfgPath := paths.GetConfigFilePath()
-	cfgDir := filepath.Dir(cfgPath)
-	cfgBase := filepath.Base(cfgPath)
-
+// It watches the folder: a file replaced by another one would drop out of sight.
+func startConfigWatcher(ctx context.Context, send func(tea.Msg)) {
+	dir, name := filepath.Split(paths.GetConfigFilePath())
 	watcher, err := fsnotify.NewWatcher()
 	if err != nil {
 		logger.Debug(ctx, "config watcher unavailable: %v", err)
 		return
 	}
-
-	if err := watcher.Add(cfgDir); err != nil {
-		logger.Debug(ctx, "config watcher: cannot watch %s: %v", cfgDir, err)
+	if err := watcher.Add(dir); err != nil {
+		logger.Debug(ctx, "config watcher: cannot watch %s: %v", dir, err)
 		watcher.Close()
 		return
 	}
 
 	go func() {
+		defer logger.Recover(ctx)
 		defer watcher.Close()
 
-		const debounce = 500 * time.Millisecond
-		var timer *time.Timer
-
+		// One save can be several events.
+		const settle = 500 * time.Millisecond
+		var changed <-chan time.Time
 		for {
 			select {
 			case <-ctx.Done():
 				return
-
 			case event, ok := <-watcher.Events:
 				if !ok {
 					return
 				}
-				if filepath.Base(event.Name) != cfgBase {
-					continue
+				if filepath.Base(event.Name) == name &&
+					(event.Has(fsnotify.Write) || event.Has(fsnotify.Create) || event.Has(fsnotify.Rename)) {
+					changed = time.After(settle)
 				}
-				if event.Has(fsnotify.Write) || event.Has(fsnotify.Create) || event.Has(fsnotify.Rename) {
-					if timer != nil {
-						timer.Stop()
-					}
-					timer = time.AfterFunc(debounce, func() {
-						conf, err := config.TryLoadAppConfig()
-						if err != nil {
-							return
-						}
-						p.Send(displayengine.ConfigChangedMsg{Config: conf})
-					})
+			case <-changed:
+				changed = nil
+				if conf, err := config.TryLoadAppConfig(); err == nil {
+					send(displayengine.ConfigChangedMsg{Config: conf})
 				}
-
 			case err, ok := <-watcher.Errors:
 				if !ok {
 					return

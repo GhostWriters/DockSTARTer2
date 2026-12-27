@@ -76,16 +76,9 @@ func injectBeforeLastColorAnsi(line, code string) string {
 	return line
 }
 
-// InjectBorderFlags applies ANSI attribute codes derived from flags to the border characters
-// of an already-rendered lipgloss bordered string, without affecting the content area.
-//
-// flags  — applied to the top border row and the left border character on each middle row.
-// flags2 — applied to the right border character on each middle row.
-//
-//	If hasBottom is true, also applied to the bottom border row.
-//
-// Set hasBottom=false when the bottom border was removed (e.g. via BorderBottom(false))
-// and will be appended separately; the bottom builders apply flags2 themselves.
+// InjectBorderFlags gives the border characters of an already rendered box attributes:
+// flags at the top and left, flags2 at the right and, with hasBottom, the bottom. Without
+// that the last row isn't a border; the bottom builders apply flags2 themselves.
 func InjectBorderFlags(rendered string, flags, flags2 semstyle.StyleFlags, hasBottom bool) string {
 	flagCode := ansiCodeFromFlags(flags)
 	flag2Code := ansiCodeFromFlags(flags2)

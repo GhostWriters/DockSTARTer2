@@ -2,25 +2,19 @@ package config
 
 import (
 	"os"
-	"path/filepath"
+	"strings"
 	"testing"
 
 	toml "github.com/pelletier/go-toml/v2"
-
-	"DockSTARTer2/internal/paths"
 )
 
-// loadFromBytes mirrors LoadAppConfig's overlay-and-migrate steps for an
-// in-memory config file.
+// loadFromBytes parses a config file that has nothing wrong with it.
 func loadFromBytes(t *testing.T, data string) AppConfig {
 	t.Helper()
-	conf := DefaultConfig()
-	if _, err := UnmarshalRobust([]byte(data), &conf); err != nil {
-		t.Fatalf("UnmarshalRobust: %v", err)
+	conf, found := parse([]byte(data))
+	if !found.none() {
+		t.Fatalf("parse found problems: %+v", found)
 	}
-	migrateToAppearance([]byte(data), &conf)
-	migrateAnsiPaletteMenuNesting([]byte(data), &conf)
-	migrateAnsiPaletteInheritGap([]byte(data), &conf)
 	return conf
 }
 
@@ -134,16 +128,7 @@ tint = "embedded:dracula"
 // TestLoadAppConfigMigratesOldFile runs the migration through LoadAppConfig
 // itself, the way a real startup reaches it.
 func TestLoadAppConfigMigratesOldFile(t *testing.T) {
-	dir := t.TempDir()
-	prevConfig, prevState := paths.ConfigHomeOverride, paths.StateHomeOverride
-	paths.ConfigHomeOverride, paths.StateHomeOverride = dir, dir
-	t.Cleanup(func() { paths.ConfigHomeOverride, paths.StateHomeOverride = prevConfig, prevState })
-
-	cfgPath := paths.GetConfigFilePath()
-	if err := os.MkdirAll(filepath.Dir(cfgPath), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	old := `
+	cfgPath := writeConfigFile(t, `
 [ui]
 theme = 'RetroDockSTARTer'
 spinner_speed = 200
@@ -154,10 +139,7 @@ compose_folder = '${XDG_CONFIG_HOME}/compose'
 
 [ansi_palette.web.menu]
 tint = 'embedded:dracula'
-`
-	if err := os.WriteFile(cfgPath, []byte(old), 0o600); err != nil {
-		t.Fatal(err)
-	}
+`)
 
 	conf := LoadAppConfig()
 	for _, ct := range ConnTypes {
@@ -173,6 +155,9 @@ tint = 'embedded:dracula'
 	}
 
 	// The saved file must now be in the new layout and load back the same.
+	if data, err := os.ReadFile(cfgPath); err != nil || strings.Contains(string(data), "[ui]") {
+		t.Errorf("the file still has the old layout (%v)", err)
+	}
 	if again := LoadAppConfig(); again.Appearance.Local.Theme != "RetroDockSTARTer" {
 		t.Errorf("reloaded local theme = %q, want RetroDockSTARTer", again.Appearance.Local.Theme)
 	}

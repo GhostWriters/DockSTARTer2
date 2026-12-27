@@ -1,15 +1,10 @@
 package tui
 
 import (
-	"context"
-	"fmt"
-	"io"
 	"strings"
 
 	"charm.land/lipgloss/v2"
 
-	"DockSTARTer2/internal/config"
-	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/displayengine"
 	"DockSTARTer2/internal/logger"
 	"DockSTARTer2/internal/strutil"
@@ -182,99 +177,30 @@ func (m *ProgramBoxModel) calculateHeaderHeight(width int) int {
 	return headerHeight
 }
 
-// SetSize updates the dialog dimensions (called by AppModel on window resize).
-// Delegates to outer, which drives calculateSectionLayout -- the header/
-// command/viewport sections each compute their own height (fixed sections
-// via sectionHeightOverride, the viewport via IsVariableHeight filling
-// whatever's left), replacing this wrapper's former hand-rolled
-// calculateLayout.
+// SetSize gives the box its size, and with it an open question's. outer shares
+// it out between the sections.
 func (m *ProgramBoxModel) SetSize(w, h int) {
 	m.width = w
 	m.height = h
 	m.outer.SetSize(w, h)
+	if m.asking() {
+		m.questions[0].dialog.SetSize(w, h)
+	}
 }
 
-// GetHelpText returns the dynamic help text based on the current state
-// Implements displayengine.DynamicHelpProvider interface for use with DialogWithBackdrop
-func (m *ProgramBoxModel) GetHelpText() string {
-	if m.done {
-		if m.err != nil {
-			return "Error: " + m.err.Error() + " | Press Enter or Esc to close"
+// HelpText tells whether the task still runs, or what an open question's focused
+// item does.
+func (m *ProgramBoxModel) HelpText() string {
+	switch {
+	case m.asking():
+		if h, ok := m.questions[0].dialog.(interface{ HelpText() string }); ok {
+			return h.HelpText()
 		}
+		return ""
+	case m.done && m.err != nil:
+		return "Error: " + logger.ErrorText(m.err) + " | Press Enter or Esc to close"
+	case m.done:
 		return "Complete | Press Enter or Esc to close | PgUp/PgDn to scroll"
 	}
 	return "Running. | PgUp/PgDn to scroll"
-}
-
-// HelpText satisfies the model_update.go helpline interface (mirrors GetHelpText).
-func (m *ProgramBoxModel) HelpText() string { return m.GetHelpText() }
-
-// RunProgramBox displays a program box dialog that shows command output
-func RunProgramBox(ctx context.Context, title, subtitle, command string, task func(context.Context, io.Writer) error) error {
-
-	// Enable TUI mode for console prompts
-	console.SetTUIEnabled(true)
-	defer console.SetTUIEnabled(false)
-
-	logger.TUIMode = true
-	defer func() { logger.TUIMode = false }()
-
-	// Initialize TUI if not already done
-	cfg := config.LoadAppConfig()
-
-	cfg.Appearance.ApplyToConsole()
-	if _, err := theme.Load(cfg.Appearance.Local.Theme, ""); err == nil {
-		displayengine.InitStyles(cfg)
-	}
-
-	// Create dialog model
-	dialogModel := NewProgramBoxModel(title, subtitle, command).WithDialogType(displayengine.DialogTypeSuccess)
-	dialogModel.ctx = ctx
-	dialogModel.SetTask(task)
-	dialogModel.SetMaximized(true)
-
-	// Create full app model with standalone dialog to include log panel and backdrop
-	model := NewAppModelStandalone(ctx, cfg, "local", "cli", parseSessionKey(nil), nil, dialogModel)
-
-	// Create Bubble Tea program
-	p := NewProgram(model, ProgramOptions{RefreshRate: cfg.Appearance.Local.RefreshRate})
-
-	registerCallbacks()
-	defer func() {
-		program = nil
-		deregisterCallbacks()
-	}()
-
-	// Listen for context cancellation to shutdown program (standalone)
-	go func() {
-		<-ctx.Done()
-		if p != nil {
-			p.Quit()
-		}
-	}()
-
-	// Run the program (Init will start the task)
-	finalModel, err := p.Run()
-	model.Cleanup()
-
-	// Reset terminal colors on exit to prevent "bleeding" into the shell prompt
-	fmt.Print("\x1b[0m\n")
-
-	if err != nil {
-		return err
-	}
-
-	// Extract details from the model
-	if m, ok := finalModel.(*AppModel); ok {
-		if m.Fatal {
-			logger.TUIMode = false
-			console.AbortHandler(ctx)
-			return console.ErrUserAborted
-		}
-		if box, ok := m.dialog.(*ProgramBoxModel); ok {
-			return box.err
-		}
-	}
-
-	return nil
 }

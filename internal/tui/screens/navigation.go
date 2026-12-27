@@ -10,86 +10,77 @@ import (
 	"DockSTARTer2/internal/tui"
 )
 
-// navigateToConfigMenu returns a command to navigate to the config menu
+// navigateToConfigMenu opens the Configuration menu.
 func navigateToConfigMenu(connType string) tea.Cmd {
 	return func() tea.Msg {
 		return tui.NavigateMsg{Screen: NewConfigMenuScreen(false, connType)}
 	}
 }
 
-// navigateToGlobalVarsEditor returns a command to navigate to the global variables editor
+// navigateToGlobalVarsEditor opens the editor for the global variables.
 func navigateToGlobalVarsEditor(connType string) tea.Cmd {
 	return func() tea.Msg {
-		tui.CurrentEditorApp = ""
 		return tui.NavigateMsg{Screen: NewEnvEditorGlobal(navigateBack(), true, connType)}
 	}
 }
 
-// navigateToConfigApps returns a command to navigate to configure applications
+// navigateToConfigApps opens the list of apps to configure.
 func navigateToConfigApps(connType string) tea.Cmd {
 	return func() tea.Msg {
 		return tui.NavigateMsg{Screen: NewConfigAppsMenuScreen(connType)}
 	}
 }
 
-// navigateToAppConfigEditorWithRefresh returns a command to navigate to a specific app's config editor
-// and refresh the apps list when returning.
+// navigateToAppConfigEditorWithRefresh opens the editor for the variables of an app,
+// which has the list of apps refreshed when it's left.
 func navigateToAppConfigEditorWithRefresh(appName string, connType string) tea.Cmd {
 	return func() tea.Msg {
-		tui.CurrentEditorApp = appName
-		specs := buildAppEditorSpecs(appName)
-		return tui.NavigateMsg{Screen: NewTabbedVarsEditorScreen(navigateBackWithRefresh(), "Configure "+appenv.GetNiceName(context.Background(), appName), specs, true, connType)}
+		return tui.NavigateMsg{Screen: newAppEditor(appName, navigateBackWithRefresh(), true, connType)}
 	}
 }
 
-// navigateToOptionsMenu returns a command to navigate to the options menu
+// newAppEditor creates the editor for the variables of an app.
+func newAppEditor(appName string, onClose tea.Cmd, showBack bool, connType string) tui.ScreenModel {
+	title := "Configure " + appenv.GetNiceName(context.Background(), appName)
+	return NewTabbedVarsEditorScreen(onClose, title, buildAppEditorSpecs(appName), showBack, connType)
+}
+
+// navigateToOptionsMenu opens the Options menu.
 func navigateToOptionsMenu(connType string) tea.Cmd {
 	return func() tea.Msg {
 		return tui.NavigateMsg{Screen: NewOptionsMenuScreen(false, connType)}
 	}
 }
 
-// navigateToAppSelection returns a command to navigate to app selection
+// navigateToAppSelection opens the app selection.
 func navigateToAppSelection(connType string) tea.Cmd {
 	return func() tea.Msg {
-		cfg := config.LoadAppConfig()
-		return tui.NavigateMsg{Screen: NewAppSelectionScreen(cfg, false, connType)}
+		return tui.NavigateMsg{Screen: NewAppSelectionScreen(config.LoadAppConfig(), false, connType)}
 	}
 }
 
-// navigateToFullSetup returns a command that starts the guided setup wizard:
-// Edit Global Variables, then Select Applications, then Configure
-// Applications. All three are navigated to in one NavigateMsg via
-// PushStack, so each screen's own unmodified Back action (a stack pop)
-// naturally reveals the next step, with no custom "on complete" callback
-// needed. The final Back lands wherever Full Setup was launched from.
+// navigateToFullSetup starts the guided setup: Edit Global Variables, then
+// Select Applications, then Configure Applications, each under the one
+// before it, so that leaving a step shows the next.
 func navigateToFullSetup(connType string) tea.Cmd {
 	return func() tea.Msg {
-		tui.CurrentEditorApp = ""
-		cfg := config.LoadAppConfig()
-		configApps := NewConfigAppsMenuScreen(connType)
-		appSelection := NewAppSelectionScreen(cfg, false, connType)
-		globalVars := NewEnvEditorGlobal(navigateBack(), true, connType)
 		return tui.NavigateMsg{
-			Screen:    globalVars,
-			PushStack: []tui.ScreenModel{configApps, appSelection},
+			Screen: NewEnvEditorGlobal(navigateBack(), true, connType),
+			PushStack: []tui.ScreenModel{
+				NewConfigAppsMenuScreen(connType),
+				NewAppSelectionScreen(config.LoadAppConfig(), false, connType),
+			},
 		}
 	}
 }
 
-// navigateBack returns a command to navigate back
+// navigateBack goes back to the previous screen.
 func navigateBack() tea.Cmd {
-	return func() tea.Msg {
-		return tui.NavigateBackMsg{}
-	}
+	return func() tea.Msg { return tui.NavigateBackMsg{} }
 }
 
-// navigateBackWithRefresh returns a command to navigate back and refresh the apps list.
-// The refresh is dispatched by the NavigateBackMsg handler after the screen swap,
-// avoiding a race condition where RefreshAppsListMsg could arrive before back
-// navigation completes and be routed to the wrong screen.
+// navigateBackWithRefresh goes back to the previous screen, and has the lists of apps
+// made anew.
 func navigateBackWithRefresh() tea.Cmd {
-	return func() tea.Msg {
-		return tui.NavigateBackMsg{Refresh: true}
-	}
+	return func() tea.Msg { return tui.NavigateBackMsg{Refresh: true} }
 }

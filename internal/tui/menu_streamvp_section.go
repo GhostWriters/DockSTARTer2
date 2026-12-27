@@ -9,19 +9,9 @@ import (
 	"DockSTARTer2/internal/displayengine"
 )
 
-// newStreamOutputSection builds a borderless, variable-height
-// displayengine.Content section wrapping a ProgramBoxModel's streaming
-// output viewport (box.sv), following the displayengine.NewSinputSection
-// recipe (contentRenderer + extraHitRegions + SetUpdateInterceptor) but
-// reporting IsVariableHeight() true so it fills whatever height
-// calculateSectionLayout has left after the fixed header/command sections
-// and buttons -- the same "grow to fill" mechanism Config Apps Menu's app
-// list uses.
-//
-// The viewport owns its own self-contained inner border (with a
-// scroll-percent bottom border on overflow), rendered inside this section's
-// contentRenderer closure, so the section itself is borderless
-// (SetBorderless) to avoid a double-nested border.
+// newStreamOutputSection returns the section with a program box's output. It takes the
+// height that the others leave, and draws its own border, which shows how far it's
+// scrolled.
 func newStreamOutputSection(id string, box *ProgramBoxModel) *displayengine.MenuModel {
 	m := displayengine.NewMenuModel(id, "", "", nil)
 	m.SetSubMenuMode(true)
@@ -34,12 +24,8 @@ func newStreamOutputSection(id string, box *ProgramBoxModel) *displayengine.Menu
 	m.SetBorderless(true)
 	m.SetNonFocusable(true)
 	m.SetWantsAllMessages(true)
-	// This section renders its own console-styled viewport, not the
-	// dialog's usual background -- see SectionBackgrounder. Still needed
-	// for the viewport's blank padding rows (plain, unstyled content with
-	// no ANSI of their own). ContentRenderer refreshes it on every render so
-	// it follows the current tint.
-	m.SetSectionOwnBackground(displayengine.OutputConsoleStyle())
+	// Its background, for the blank rows, is the console's: ContentRenderer sets it
+	// on every render, so it follows the current tint.
 
 	// Always maximized in practice (see newProgramBox), so calculateSectionLayout's
 	// Pass 1 natural-height query (menu_sections.go's expandableNaturalTotal, used
@@ -148,7 +134,7 @@ func newStreamOutputSection(id string, box *ProgramBoxModel) *displayengine.Menu
 		innerW := width - displayengine.GetLayout().BorderWidth()
 		innerH := height - displayengine.GetLayout().BorderHeight()
 		box.sv.SetSize(innerW, innerH)
-		displayengine.SetActiveOutputWidth(innerW)
+		box.outputWidth.Store(int32(innerW))
 		box.sv.ReRenderWith(pbRenderFn())
 	}
 

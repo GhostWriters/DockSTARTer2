@@ -6,16 +6,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/atotto/clipboard"
 
+	"DockSTARTer2/internal/clip"
 	"DockSTARTer2/internal/tui/components/sinput"
 )
-
-// ShowInputContextMenu builds a right-click context menu for a sinput field and
-// returns a Cmd that opens it. Call from a dialog's LayerHitMsg handler when
-// msg.Button == tea.MouseRight on the input hit region, which sets
-// HitRegion.RightClick so the right-click reaches it.
-func ShowInputContextMenu(input sinput.Model, x, y, screenW, screenH int) tea.Cmd {
-	return ShowInputContextMenuWithTitle(input, "", nil, x, y, screenW, screenH)
-}
 
 // ShowInputContextMenuWithTitle is like ShowInputContextMenu but overrides
 // the header label and gives the Help item help, the input's own as F1
@@ -28,17 +21,15 @@ func ShowInputContextMenuWithTitle(input sinput.Model, titleOverride string, hel
 }
 
 func buildInputContextMenuItems(input sinput.Model, titleOverride string, help *HelpContext) []ContextMenuItem {
-	sel := input.SelectedText()
+	copyText := input.CopyText()
 	hasValue := input.Value() != ""
-	hasClip := false
-	if clip, err := clipboard.ReadAll(); err == nil && clip != "" {
-		hasClip = true
-	}
+	pasteText, err := clipboard.ReadAll()
+	hasClip := err == nil && pasteText != ""
 
 	// Copy label reflects whether there is a selection.
 	copyLabel := "Copy"
 	copyHelp := "Copy all text to clipboard."
-	if sel != "" {
+	if input.SelectedText() != "" {
 		copyLabel = "Copy Selection"
 		copyHelp = "Copy selected text to clipboard."
 	}
@@ -63,20 +54,15 @@ func buildInputContextMenuItems(input sinput.Model, titleOverride string, help *
 		{
 			Label:    copyLabel,
 			Help:     copyHelp,
-			Disabled: !hasValue,
+			Disabled: copyText == "",
 			Action: func() tea.Msg {
-				text := sel
-				if text == "" {
-					text = input.Value()
-				}
-				_ = clipboard.WriteAll(text)
-				return CloseDialogMsg{}
+				return CloseDialogMsg{Result: clip.Copy(copyText), ForwardToParent: true}
 			},
 		},
 		{
 			Label:    "Cut",
 			Help:     "Copy text to clipboard and delete it.",
-			Disabled: !hasValue,
+			Disabled: copyText == "",
 			Action: func() tea.Msg {
 				return CloseDialogMsg{Result: sinput.CutMsg{}, ForwardToParent: true}
 			},

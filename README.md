@@ -7,7 +7,7 @@
 [![GitHub contributors](https://img.shields.io/github/contributors/GhostWriters/DockSTARTer2.svg?style=flat-square&color=607D8B&logo=github&logoColor=white)](https://github.com/GhostWriters/DockSTARTer2/graphs/contributors)
 [![GitHub last commit main](https://img.shields.io/github/last-commit/GhostWriters/DockSTARTer2/main.svg?style=flat-square&color=607D8B&logo=github&logoColor=white&label=code%20committed)](https://github.com/GhostWriters/DockSTARTer2/commits/main)
 [![GitHub license](https://img.shields.io/github/license/GhostWriters/DockSTARTer2.svg?style=flat-square&color=607D8B&logo=github&logoColor=white)](https://github.com/GhostWriters/DockSTARTer2/blob/main/LICENSE)
-[![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/GhostWriters/DockSTARTer2/test.yml?style=flat-square&color=607D8B&logo=github&logoColor=white&branch=main)](https://github.com/GhostWriters/DockSTARTer2/actions?query=workflow%3ARun%20Tests+branch%3Amain)
+[![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/GhostWriters/DockSTARTer2/test.yml?style=flat-square&color=607D8B&logo=github&logoColor=white&branch=main)](https://github.com/GhostWriters/DockSTARTer2/actions?query=workflow%3ATest+branch%3Amain)
 
 The main goal of DockSTARTer2 is to make it quick and easy to get up and running with Docker.
 
@@ -29,7 +29,7 @@ You may choose to rely on DockSTARTer2 for various changes to your Docker system
 
 - You must be running a [supported platform](https://docs.docker.com/install/#supported-platforms) or an operating system based on a supported platform. Platforms named below will link to documentation listing compatible versions.
 - You must be logged in as a non-root user with sudo permissions.
-- The only dependencies is a working Docker install. `sh` and `curl` or `wget` are needed only to fetch and run the install script.
+- The only dependency is a working Docker install. `sh` and `curl` or `wget` are needed only to fetch and run the install script.
 
 ### One Time Setup (required)
 
@@ -155,7 +155,7 @@ Below are the commands for various systems to install curl and Docker:
   sudo systemctl enable --now docker
   ```
 
-- MacOS Systems ([Homebrew](https://brew.sh))
+- macOS Systems ([Homebrew](https://brew.sh))
 
   ```bash
   brew update
@@ -184,19 +184,19 @@ sh -c "$(curl -fsSL https://getv2.dockstarter.com)"
 sudo reboot
 ```
 
-- Additional Steps for MacOS:
-  - Run Docker at start up:
-    - In docker desktop (Docker.app) open settings and ensure "Start Docker Desktop when you sign in to your computer" is enabled in the General heading. This step is required to to start docker automatically after a restart and allow DockSTARTer to communicate with the docker daemon.
+- Additional Steps for macOS:
+  - Run Docker at startup:
+    - In Docker Desktop (Docker.app) open settings and ensure "Start Docker Desktop when you sign in to your computer" is enabled in the General heading. This step is required to start Docker automatically after a restart and allow DockSTARTer2 to communicate with the Docker daemon.
   - Approve Docker keychain permissions:
-    - At least once after installing DockSTARTer2 open the terminal.app from the MacOS desktop and run the DockSTARTer2 command `ds2`. A keychain access dialog will pop up. Type your MacOS login password into the dialog and click on "Always Allow".
+    - At least once after installing DockSTARTer2 open the terminal.app from the macOS desktop and run the DockSTARTer2 command `ds2`. A keychain access dialog will pop up. Type your macOS login password into the dialog and click on "Always Allow".
 
-### Running DockSTARTer
+### Running DockSTARTer2
 
 ```bash
 ds2
 ```
 
-To run DockSTARTer, use the command above. You should now see the main menu from the screenshots. Select `Configuration` and then `Full Setup`, and you will be guided through selecting apps and starting containers.
+To run DockSTARTer2, use the command above. You should now see the main menu from the screenshots. Select `Configuration` and then `Full Setup`, and you will be guided through selecting apps and starting containers.
 
 See our [documentation](https://dockstarter.com/introduction/) for more detailed information.
 
@@ -206,20 +206,20 @@ See our [documentation](https://dockstarter.com/introduction/) for more detailed
 
 Click the chat badge to join us on Discord for support!
 
-[Feature Request](https://github.com/GhostWriters/DockSTARTer2/issues/new?template=feature_request.md) | [Bug Report](https://github.com/GhostWriters/DockSTARTer2/issues/new?template=bug_report.md)
+[Feature Request](https://github.com/GhostWriters/DockSTARTer2/issues/new?template=feature-request.md) | [Bug Report](https://github.com/GhostWriters/DockSTARTer2/issues/new?template=bug_report.md)
 
 Additional information can be found on our [Support Page](https://dockstarter.com/basics/support/).
 
 ## Contributing
 
-Want to help develop DockSTARTer? Check out our [contributing guidelines](https://github.com/GhostWriters/DockSTARTer2/blob/main/.github/CONTRIBUTING.md) and [code of conduct](https://github.com/GhostWriters/DockSTARTer2/blob/main/.github/CODE_OF_CONDUCT.md).
+Want to help develop DockSTARTer2? Check out our [contributing guidelines](https://github.com/GhostWriters/DockSTARTer2/blob/main/.github/CONTRIBUTING.md) and [code of conduct](https://github.com/GhostWriters/DockSTARTer2/blob/main/.github/CODE_OF_CONDUCT.md).
 
 ### Contributors
 
-[![GitHub contributors](https://img.shields.io/github/contributors/GhostWriters/DockSTARTer.svg?style=flat-square&color=607D8B)](https://github.com/GhostWriters/DockSTARTer2/graphs/contributors)
+[![GitHub contributors](https://img.shields.io/github/contributors/GhostWriters/DockSTARTer2.svg?style=flat-square&color=607D8B)](https://github.com/GhostWriters/DockSTARTer2/graphs/contributors)
 
 This project exists thanks to all the people who contribute.
-[![GitHub contributors](https://opencollective.com/DockSTARTer/contributors.svg?button=false)](https://GitHub.com/GhostWriters/DockSTARTer/graphs/contributors)
+[![GitHub contributors](https://opencollective.com/DockSTARTer/contributors.svg?button=false)](https://github.com/GhostWriters/DockSTARTer2/graphs/contributors)
 
 ## Supporters
 

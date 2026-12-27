@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/adrg/xdg"
+
 	"DockSTARTer2/internal/config"
 	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/constants"
@@ -25,47 +27,22 @@ func ResolveDockerVolumeConfig(ctx context.Context, envFile string, conf config.
 	if dockerConfigFolder == "" {
 		dockerConfigFolder = VarDefaultValue(ctx, "DOCKER_CONFIG_FOLDER", conf)
 	}
-	dockerConfigFolder = sanitizePath(dockerConfigFolder)
-	literalConfigFolder := dockerConfigFolder
+	home, _ := os.UserHomeDir()
+	vars := map[string]string{"HOME": home, "XDG_CONFIG_HOME": xdg.ConfigHome}
+	vars["DOCKER_CONFIG_FOLDER"] = filepath.Clean(shellExpand(sanitizePath(dockerConfigFolder), vars))
 
-	// Sanitize/Expand DOCKER_CONFIG_FOLDER
-	// Bash: eval echo "${LITERAL_CONFIG_FOLDER}" with HOME and XDG_CONFIG_HOME
-	expandedConfigFolder := shellExpand(literalConfigFolder, map[string]string{
-		"HOME":            os.Getenv("HOME"),
-		"XDG_CONFIG_HOME": os.Getenv("XDG_CONFIG_HOME"),
-	})
-	expandedConfigFolder = filepath.Clean(expandedConfigFolder)
-
-	// 2. Get DOCKER_VOLUME_CONFIG
-	dockerVolumeConfig, _ := Get("DOCKER_VOLUME_CONFIG", envFile)
-	if dockerVolumeConfig == "" {
-		dockerVolumeConfig, _ = Get("DOCKERCONFDIR", envFile)
+	volumeConfig, _ := Get("DOCKER_VOLUME_CONFIG", envFile)
+	if volumeConfig == "" {
+		volumeConfig, _ = Get("DOCKERCONFDIR", envFile)
 	}
-	if dockerVolumeConfig == "" {
-		dockerVolumeConfig = VarDefaultValue(ctx, "DOCKER_VOLUME_CONFIG", conf)
-		// Strip quotes from default value (Read-only, no SetLiteral)
-		dockerVolumeConfig = strings.Trim(dockerVolumeConfig, "'\"")
+	if volumeConfig == "" {
+		volumeConfig = ParseValue(VarDefaultValue(ctx, "DOCKER_VOLUME_CONFIG", conf))
 	}
-
-	if dockerVolumeConfig == "" {
-		return "", fmt.Errorf("Variable '{{|Var|}}DOCKER_VOLUME_CONFIG{{[-]}}' is not set.")
+	folder := sanitizePath(shellExpand(volumeConfig, vars))
+	if folder == "" {
+		return "", logger.Errorf("Variable '{{|Var|}}DOCKER_VOLUME_CONFIG{{[-]}}' is not set.")
 	}
-
-	// Sanitize/Expand DOCKER_VOLUME_CONFIG
-	// Bash: eval echo with HOME, XDG_CONFIG_HOME, and DOCKER_CONFIG_FOLDER
-	expandedVolumeConfig := shellExpand(dockerVolumeConfig, map[string]string{
-		"HOME":                 os.Getenv("HOME"),
-		"XDG_CONFIG_HOME":      os.Getenv("XDG_CONFIG_HOME"),
-		"DOCKER_CONFIG_FOLDER": expandedConfigFolder,
-	})
-	expandedVolumeConfig = sanitizePath(expandedVolumeConfig)
-	expandedVolumeConfig = filepath.Clean(expandedVolumeConfig)
-
-	if expandedVolumeConfig == "" {
-		return "", fmt.Errorf("DOCKER_VOLUME_CONFIG is not set and could not be determined.")
-	}
-
-	return expandedVolumeConfig, nil
+	return filepath.Clean(folder), nil
 }
 
 // BackupEnv creates a timestamped backup of the environment files.
@@ -73,36 +50,22 @@ func BackupEnv(ctx context.Context, envFile string, conf config.AppConfig) error
 	composeFolder := filepath.Dir(envFile)
 
 	// Check if we should backup at all
-	hasEnv := false
-	if _, err := os.Stat(envFile); err == nil {
-		hasEnv = true
-	}
+	_, err := os.Stat(envFile)
+	hasEnv := err == nil
 
 	expandedVolumeConfig, err := ResolveDockerVolumeConfig(ctx, envFile, conf)
 	if err != nil {
 		return err
 	}
 
-	// info "Taking ownership of '${C["Folder"]}${DOCKER_VOLUME_CONFIG}${NC}' (non-recursive)."
-	// (Non-functional on Windows, but preserved for intent)
 	system.TakeOwnership(ctx, expandedVolumeConfig)
 
 	// 3. Setup backup paths
 	composeBackupsFolder := filepath.Join(expandedVolumeConfig, ".compose.backups")
 	composeFolderName := filepath.Base(composeFolder)
 
-	// Ensure the backups folder itself exists and is correctly permissioned
-	// before adding anything new to it. Doing this now (while it contains
-	// only older backups already corrected on a prior run, or nothing at
-	// all) means the check almost always succeeds instantly with no sudo
-	// call -- it only really costs anything the very first time this folder
-	// is created.
-	if err := os.MkdirAll(composeBackupsFolder, 0755); err != nil {
-		logger.FatalWithStack(ctx, []string{
-			"Failed to create folder.",
-			"Failing command: {{|FailingCommand|}}mkdir -p \"%s\"{{[-]}}",
-		}, composeBackupsFolder)
-	}
+	// What's in it has the right permissions already, so this is quick.
+	system.MakeFolder(ctx, composeBackupsFolder, 0o755)
 	system.SetPermissions(ctx, composeBackupsFolder)
 
 	// Retry until we find a folder name that doesn't already exist.
@@ -148,20 +111,14 @@ func BackupEnv(ctx context.Context, envFile string, conf config.AppConfig) error
 	if len(backupList) > 0 {
 		logger.Notice(ctx, "Backing up user files to folder:")
 		logger.Notice(ctx, "\t'"+console.FormatFolderPath(backupFolder)+"'")
-		logger.Info(ctx, "Creating folder '"+console.FormatFolderPath(backupFolder)+"'.")
-		if err := os.MkdirAll(backupFolder, 0755); err != nil {
-			logger.FatalWithStack(ctx, []string{
-				"Failed to create folder.",
-				"Failing command: {{|FailingCommand|}}mkdir -p \"%s\"{{[-]}}",
-			}, backupFolder)
-		}
+		system.MakeFolder(ctx, backupFolder, 0o755)
 		logger.Info(ctx, "Backing up files:")
 		for _, item := range backupList {
 			logger.Info(ctx, "\t'"+console.FormatFilePath(item)+"'")
 			dst := filepath.Join(backupFolder, filepath.Base(item))
 			if info, err := os.Stat(item); err == nil && info.IsDir() {
-				if err := copyDir(item, dst); err != nil {
-					return fmt.Errorf("Failed to copy directory: %w", err)
+				if err := os.CopyFS(dst, os.DirFS(item)); err != nil {
+					return fmt.Errorf("Failed to copy folder: %w", err)
 				}
 			} else {
 				if err := CopyFile(item, dst); err != nil {
@@ -173,25 +130,19 @@ func BackupEnv(ctx context.Context, envFile string, conf config.AppConfig) error
 		logger.Info(ctx, "No files to backup.")
 	}
 
-	// Only the freshly created backup folder ever needs fixing -- its
-	// content is always brand new, but every older backup under
-	// composeBackupsFolder was already corrected on a prior run. Scoping to
-	// backupFolder avoids re-walking (and, worse, re-chowning) the entire
-	// accumulated backup history on every single call.
+	// Only the new one: the older ones have had this done to them.
 	if len(backupList) > 0 {
 		system.SetPermissions(ctx, backupFolder)
 	}
 
-	// info "Removing old compose backups."
 	logger.Info(ctx, "Removing old compose backups.")
 	pruneOldBackups(ctx, composeBackupsFolder, composeFolderName)
 
-	// if [[ -d "${DOCKER_VOLUME_CONFIG}/.env.backups" ]]; then
 	legacyBackupDir := filepath.Join(expandedVolumeConfig, ".env.backups")
 	if _, err := os.Stat(legacyBackupDir); err == nil {
 		logger.Info(ctx, "Removing old backup location.")
 		if err := os.RemoveAll(legacyBackupDir); err != nil {
-			return fmt.Errorf("Failed to remove directory.")
+			return fmt.Errorf("Failed to remove folder: %w", err)
 		}
 	}
 
@@ -226,13 +177,13 @@ func shellExpand(val string, ctx map[string]string) string {
 	})
 }
 
-// sanitizePath mimics the bash sanitize_path.sh logic
-func sanitizePath(val string) string {
-	if strings.Contains(val, "~") {
+// sanitizePath returns path with a "~" that it starts with replaced by the home folder.
+func sanitizePath(path string) string {
+	if rest, ok := strings.CutPrefix(path, "~"); ok && (rest == "" || rest[0] == '/') {
 		home, _ := os.UserHomeDir()
-		return strings.ReplaceAll(val, "~", home)
+		return home + rest
 	}
-	return val
+	return path
 }
 
 func pruneOldBackups(ctx context.Context, backupsFolder, prefix string) {
@@ -277,49 +228,4 @@ func pruneOldBackups(ctx context.Context, backupsFolder, prefix string) {
 	if !composePruneOk {
 		logger.Warn(ctx, "Old compose backups not removed.")
 	}
-}
-
-// copyDir recursively copies a directory.
-func copyDir(src, dst string) error {
-	info, err := os.Stat(src)
-	if err != nil {
-		return err
-	}
-
-	if info, err := os.Stat(dst); err == nil && !info.IsDir() {
-		logger.Info(context.Background(), "Removing existing file '"+console.FormatFilePath(dst)+"' before folder can be created.")
-		if err := os.Remove(dst); err != nil {
-			logger.FatalWithStack(context.Background(), []string{
-				"Failed to remove existing file.",
-				"Failing command: {{|FailingCommand|}}rm -f \"%s\"{{[-]}}",
-			}, dst)
-		}
-	}
-	if err := os.MkdirAll(dst, info.Mode()); err != nil {
-		logger.FatalWithStack(context.Background(), []string{
-			"Failed to create folder.",
-			"Failing command: {{|FailingCommand|}}mkdir -p \"%s\"{{[-]}}",
-		}, dst)
-	}
-
-	files, err := os.ReadDir(src)
-	if err != nil {
-		return err
-	}
-
-	for _, f := range files {
-		srcPath := filepath.Join(src, f.Name())
-		dstPath := filepath.Join(dst, f.Name())
-
-		if f.IsDir() {
-			if err := copyDir(srcPath, dstPath); err != nil {
-				return err
-			}
-		} else {
-			if err := CopyFile(srcPath, dstPath); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
 }

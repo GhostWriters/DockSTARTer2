@@ -15,10 +15,14 @@ package dockercheck
 
 import (
 	"context"
+	"io"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/docker/cli/cli/command"
+	cliconfig "github.com/docker/cli/cli/config"
+	"github.com/docker/cli/cli/flags"
 	"github.com/moby/moby/client"
 	"github.com/moby/moby/client/pkg/versions"
 
@@ -73,6 +77,12 @@ var (
 	lastStat *Status
 )
 
+// NewClient returns a client for the daemon that the docker command would use: that of
+// DOCKER_HOST, or else of the context in use.
+func NewClient() (client.APIClient, error) {
+	return command.NewAPIClientFromFlags(&flags.ClientOptions{}, cliconfig.LoadDefaultConfigFile(io.Discard))
+}
+
 // Check probes the daemon once, with a short internal timeout so a bad
 // DOCKER_HOST can never hang the caller. Each call observes current
 // reality -- a daemon installed or upgraded after DS2 started is picked up.
@@ -80,7 +90,7 @@ func Check(ctx context.Context) Status {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
-	cli, err := client.New(client.FromEnv)
+	cli, err := NewClient()
 	if err != nil {
 		return Status{Err: err}
 	}

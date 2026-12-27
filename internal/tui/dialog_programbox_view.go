@@ -1,7 +1,7 @@
 package tui
 
 import (
-	"fmt"
+	"slices"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -9,23 +9,21 @@ import (
 	"DockSTARTer2/internal/displayengine"
 )
 
-// ViewString delegates to outer for the dialog's own content, overlaying the
-// sub-dialog (a blocking prompt shown during a running task) on top when
-// present -- sub-dialog overlay compositing is orchestration-level, not a
-// displayengine.Content-section concept, so it stays hand-rolled here rather than moving
-// into a section.
-func (m *ProgramBoxModel) ViewString() string {
-	base := m.outer.ViewString()
-	if m.subDialog != nil {
-		var subView string
-		if vs, ok := m.subDialog.(interface{ ViewString() string }); ok {
-			subView = vs.ViewString()
-		} else {
-			subView = fmt.Sprintf("%v", m.subDialog.View())
-		}
-		base = displayengine.Overlay(subView, base, displayengine.OverlayCenter, displayengine.OverlayCenter, 0, 0)
+// questionView returns what the open question looks like and where it is over
+// the box, "" without one.
+func (m *ProgramBoxModel) questionView() (view string, x, y int) {
+	if !m.asking() {
+		return "", 0, 0
 	}
-	return base
+	view = m.questions[0].dialog.ViewString()
+	box := m.outer.ViewString()
+	return view, (lipgloss.Width(box) - lipgloss.Width(view)) / 2, (lipgloss.Height(box) - lipgloss.Height(view)) / 2
+}
+
+// ViewString returns the box with an open question over it.
+func (m *ProgramBoxModel) ViewString() string {
+	view, _, _ := m.questionView()
+	return displayengine.OverlayCentered(view, m.outer.ViewString())
 }
 
 // View implements tea.Model
@@ -36,85 +34,43 @@ func (m *ProgramBoxModel) View() tea.View {
 	return v
 }
 
-// Layers implements LayeredView. When a sub-dialog is active, its layers
-// are returned as SIBLINGS of the base layer, not nested children -- the
-// caller (model_view.go's modal-stack loop) applies its own X/Y/Z modal
-// offset to each top-level layer this method returns but does not recurse
-// into a layer's children. Nesting the sub-dialog as a child left it at its
-// own small Z while the base layer got bumped to modalZBase, so it silently
-// rendered underneath ProgramBox's content. Siblings get the same offset,
-// preserving relative Z ordering.
+// Layers implements LayeredView. An open question's layers are next to the box's
+// and not inside them: the caller moves and lifts each layer it gets, but not
+// what's inside.
 func (m *ProgramBoxModel) Layers() []*lipgloss.Layer {
-	base := m.outer.Layers()
-	if m.subDialog == nil {
-		return base
+	layers := m.outer.Layers()
+	if !m.asking() {
+		return layers
 	}
-	if len(base) == 0 {
-		return base
+	const overBox = 1000 // more than what the box itself uses
+	_, x, y := m.questionView()
+	layers = slices.Clone(layers)
+	for _, l := range m.questions[0].dialog.Layers() {
+		layers = append(layers, lipgloss.NewLayer(l.GetContent()).X(l.GetX()+x).Y(l.GetY()+y).Z(l.GetZ()+overBox))
 	}
-
-	lv, ok := m.subDialog.(LayeredView)
-	if !ok {
-		return base
-	}
-	subLayers := lv.Layers()
-	if len(subLayers) == 0 {
-		return base
-	}
-
-	var subStr string
-	if vs, ok := m.subDialog.(interface{ ViewString() string }); ok {
-		subStr = vs.ViewString()
-	} else {
-		subStr = fmt.Sprintf("%v", m.subDialog.View())
-	}
-	subW := lipgloss.Width(subStr)
-	subH := lipgloss.Height(subStr)
-
-	containerStr := m.outer.ViewString()
-	containerW := lipgloss.Width(containerStr)
-	containerH := lipgloss.Height(containerStr)
-
-	offsetX := (containerW - subW) / 2
-	offsetY := (containerH - subH) / 2
-
-	// Z well above anything the base layer's own content uses, so the
-	// sub-dialog draws on top after both receive the same modal-offset bump.
-	const subDialogZBoost = 1000
-
-	result := append([]*lipgloss.Layer{}, base...)
-	for _, l := range subLayers {
-		result = append(result, lipgloss.NewLayer(l.GetContent()).
-			X(l.GetX()+offsetX).
-			Y(l.GetY()+offsetY).
-			Z(l.GetZ()+subDialogZBoost))
-	}
-	return result
+	return layers
 }
 
 // GetHitRegions implements displayengine.HitRegionProvider for mouse hit testing
 func (m *ProgramBoxModel) GetHitRegions(offsetX, offsetY int) []displayengine.HitRegion {
 	regions := m.outer.GetHitRegions(offsetX, offsetY)
-
-	if m.subDialog != nil {
-		if hrp, ok := m.subDialog.(displayengine.HitRegionProvider); ok {
-			containerStr := m.outer.ViewString()
-			containerW := lipgloss.Width(containerStr)
-			containerH := lipgloss.Height(containerStr)
-
-			var subStr string
-			if vs, ok := m.subDialog.(interface{ ViewString() string }); ok {
-				subStr = vs.ViewString()
-			}
-			subW := lipgloss.Width(subStr)
-			subH := lipgloss.Height(subStr)
-
-			subOffsetX := (containerW - subW) / 2
-			subOffsetY := (containerH - subH) / 2
-
-			regions = append(regions, hrp.GetHitRegions(offsetX+subOffsetX, offsetY+subOffsetY)...)
-		}
+	if m.asking() {
+		_, x, y := m.questionView()
+		regions = append(regions, m.questions[0].dialog.GetHitRegions(offsetX+x, offsetY+y)...)
 	}
-
 	return regions
+}
+
+// GetInputCursor implements InputCursorProvider for an open question.
+func (m *ProgramBoxModel) GetInputCursor() (relX, relY int, shape tea.CursorShape, ok bool) {
+	if !m.asking() {
+		return 0, 0, tea.CursorBar, false
+	}
+	cp, ok := m.questions[0].dialog.(InputCursorProvider)
+	if !ok {
+		return 0, 0, tea.CursorBar, false
+	}
+	relX, relY, shape, ok = cp.GetInputCursor()
+	_, x, y := m.questionView()
+	return x + relX, y + relY, shape, ok
 }

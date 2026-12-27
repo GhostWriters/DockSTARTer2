@@ -4,6 +4,7 @@ package system
 
 import (
 	"encoding/binary"
+	"errors"
 	"os"
 	"strconv"
 	"strings"
@@ -67,17 +68,14 @@ func hasCapFowner() bool { return effectiveCaps()&(1<<capFowner) != 0 }
 
 // fileHasFixCaps reports whether the file at path carries the
 // CAP_CHOWN+CAP_FOWNER grant in its security.capability xattr -- the
-// on-disk state that setcap manages. This is deliberately NOT the same
-// question as hasCapChown/hasCapFowner: those read the current PROCESS's
-// capabilities, which diverge from the file's when DS2 was launched via
-// sudo and demoted (root gets full caps at exec regardless of the file,
-// and the setuid drop then clears them all) -- using process caps there
-// made auto_setcap maintenance re-apply a grant the binary still had.
+// on-disk state that setcap manages. hasCapChown/hasCapFowner answer another
+// question: a process launched via sudo and demoted has no capabilities (the
+// setuid drop clears them all) while its file still has the grant.
 func fileHasFixCaps(path string) (bool, error) {
 	buf := make([]byte, 64)
 	n, err := unix.Getxattr(path, "security.capability", buf)
 	if err != nil {
-		if err == unix.ENODATA {
+		if errors.Is(err, unix.ENODATA) {
 			return false, nil // no capabilities set at all
 		}
 		return false, err

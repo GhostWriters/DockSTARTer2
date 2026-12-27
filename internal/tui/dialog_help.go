@@ -114,14 +114,6 @@ type HelpDialogModel struct {
 	lastDocBoxH int
 }
 
-func NewHelpDialogModel() *HelpDialogModel {
-	return NewHelpDialogModelWithMap(displayengine.Keys)
-}
-
-func NewHelpDialogModelWithMap(km help.KeyMap) *HelpDialogModel {
-	return NewHelpDialogWithContext(km, displayengine.HelpContext{}, false)
-}
-
 // NewHelpDialogWithContext creates a help dialog that shows contextInfo
 // (e.g. current variable info) above the standard key bindings.
 // Pass an empty displayengine.HelpContext to show only the key bindings.
@@ -164,8 +156,8 @@ func (m *HelpDialogModel) HaloColor() color.Color {
 	return helpHaloColor()
 }
 
-// helpHaloColor is the colour of the help dialog's halo and rim: the theme's
-// shadow colour, so that, like every themed colour, it goes through the tints
+// helpHaloColor is the color of the help dialog's halo and rim: the theme's
+// shadow color, so that, like every themed color, it goes through the tints
 // (a raw palette index bypasses them, and shows as a different black).
 func helpHaloColor() color.Color {
 	if c := displayengine.GetActiveContext().ShadowColor; c != nil && c != (lipgloss.NoColor{}) {

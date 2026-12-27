@@ -1,10 +1,11 @@
 package appenv
 
 import (
-	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -14,15 +15,8 @@ import (
 	"DockSTARTer2/internal/system"
 )
 
-// LogAppTemplateOverride logs (unconditionally -- callers decide when to
-// call this, not AppInstanceFile itself) that appName's template is
-// currently resolved from a user override rather than the bundled repo
-// copy, if that's the case; a no-op otherwise. AppInstanceFile itself is
-// called many times per app (once per file it resolves: .env,
-// .env.app.*, .meta.toml, .labels.yml, ...), so it doesn't log this on
-// every call -- a caller that performs one user-visible action per app
-// (CreateApp, compose merge, ...) calls this once, at the point where it's
-// already about to announce that action for the app.
+// LogAppTemplateOverride logs that appName's template is the user's own, if it is. Callers
+// do so once for each app that they announce something for.
 func LogAppTemplateOverride(ctx context.Context, appName string) {
 	baseApp := strings.ToLower(AppNameToBaseAppName(appName))
 	templateFolder, isUserOverride := resolveAppTemplateFolder(baseApp)
@@ -37,11 +31,16 @@ func LogAppTemplateOverride(ctx context.Context, appName string) {
 // Mirrors app_instance_file.sh with one change: the original template copy is
 // stored as instanceFile+".original" (alongside the instance file) instead of
 // in a separate instances/.apps/ subfolder.
+//
+// It deletes the instance folder of an app that has no template any more, so a name that
+// leads to some other folder is refused.
 func AppInstanceFile(ctx context.Context, appName, fileSuffix string) (string, error) {
+	if !validInstanceFolder.MatchString(appName) {
+		return "", fmt.Errorf("invalid application name '%s'", appName)
+	}
 	instancesDir := paths.GetInstancesDir()
 
 	baseApp := strings.ToLower(AppNameToBaseAppName(appName))
-	instance := AppNameToInstanceName(appName)
 
 	templateFolder := TemplateFolder(baseApp)
 	instanceFolder := filepath.Join(instancesDir, strings.ToLower(appName))
@@ -86,7 +85,7 @@ func AppInstanceFile(ctx context.Context, appName, fileSuffix string) (string, e
 	// current template, nothing has changed.
 	if _, err := os.Stat(instanceFile); err == nil {
 		if _, err := os.Stat(originalFile); err == nil {
-			if cmpContent(templateFile, originalFile) {
+			if SameContents(templateFile, originalFile) {
 				return instanceFile, nil
 			}
 		}
@@ -101,18 +100,7 @@ func AppInstanceFile(ctx context.Context, appName, fileSuffix string) (string, e
 	}
 
 	// 5. Create instance file by substituting <__INSTANCE> markers.
-	content := string(templateContent)
-	var __INSTANCE, __Instance, __instance string
-	if instance != "" {
-		__INSTANCE = "__" + strings.ToUpper(instance)
-		__Instance = "__" + CapitalizeFirstLetter(instance)
-		__instance = "__" + strings.ToLower(instance)
-	}
-
-	content = strings.ReplaceAll(content, "<__INSTANCE>", __INSTANCE)
-	content = strings.ReplaceAll(content, "<__Instance>", __Instance)
-	content = strings.ReplaceAll(content, "<__instance>", __instance)
-
+	content := instantiate(string(templateContent), appName)
 	if err := os.WriteFile(instanceFile, []byte(content), 0644); err != nil {
 		return instanceFile, err
 	}
@@ -127,39 +115,19 @@ func AppInstanceFile(ctx context.Context, appName, fileSuffix string) (string, e
 	return instanceFile, nil
 }
 
-// cmpContent compares two files (equivalent to cmp -s).
-func cmpContent(file1, file2 string) bool {
-	f1, err := os.ReadFile(file1)
-	if err != nil {
-		return false
-	}
-	f2, err := os.ReadFile(file2)
-	if err != nil {
-		return false
-	}
-	return bytes.Equal(f1, f2)
-}
+// validInstanceFolder matches the names of apps, their instances and their services.
+var validInstanceFolder = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
-// CopyFile copies a file from src to dst.
-func CopyFile(src, dst string) error {
-	input, err := os.ReadFile(src)
-	if err != nil {
-		return err
+// instantiate returns a template's text with its instance markers replaced by what
+// appName's instance is, or by nothing if it's not one.
+func instantiate(text, appName string) string {
+	upper, title, lower := "", "", ""
+	if instance := AppNameToInstanceName(appName); instance != "" {
+		upper = "__" + strings.ToUpper(instance)
+		title = "__" + CapitalizeFirstLetter(instance)
+		lower = "__" + strings.ToLower(instance)
 	}
-	return os.WriteFile(dst, input, 0644)
-}
-
-// CompareFiles returns true if two files have identical contents.
-func CompareFiles(file1, file2 string) bool {
-	f1, err := os.ReadFile(file1)
-	if err != nil {
-		return false
-	}
-	f2, err := os.ReadFile(file2)
-	if err != nil {
-		return false
-	}
-	return bytes.Equal(f1, f2)
+	return strings.NewReplacer("<__INSTANCE>", upper, "<__Instance>", title, "<__instance>", lower).Replace(text)
 }
 
 // AppTemplateChangedSince reports whether any file in appName's template

@@ -1,7 +1,6 @@
 package commands
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 )
@@ -69,7 +68,7 @@ func (spec argSpec) read(p *argParser, hasEquals bool) error {
 	for k := have; k < spec.Min; k++ {
 		if !p.word() {
 			what := spec.Missing[min(k, len(spec.Missing)-1)]
-			return p.fail(p.i-1, fmt.Sprintf("Command %s requires %s.", p.cmd, what))
+			return p.fail(p.i-1, "Command %c requires "+what+".")
 		}
 		p.take()
 	}
@@ -80,6 +79,16 @@ func (spec argSpec) read(p *argParser, hasEquals bool) error {
 	}
 	if spec.Check != nil {
 		return spec.Check(p)
+	}
+	return nil
+}
+
+// checkPairs refuses a word that isn't name=value.
+func checkPairs(p *argParser) error {
+	for k, arg := range p.group.Args {
+		if name, _, ok := strings.Cut(arg, "="); !ok || name == "" {
+			return p.fail(p.i-len(p.group.Args)+k, "Command %c requires a variable name and a value: '{{|UsageVar|}}<var>=<val>{{[-]}}'.")
+		}
 	}
 	return nil
 }
@@ -186,23 +195,6 @@ func parseServer(p *argParser) error {
 	}
 	if sub == "disconnect" && p.word() {
 		p.take()
-	}
-	return nil
-}
-
-// checkTintScope checks --tint's type and element words (those after its ref).
-func checkTintScope(p *argParser) error {
-	if len(p.group.Args) > 1 {
-		rest := p.group.Args[1:]
-		return checkCLIConnTypeScope(p.args, p.cmd, p.i-len(rest), rest)
-	}
-	return nil
-}
-
-// checkTypeElementScope checks a command's type and element words.
-func checkTypeElementScope(p *argParser) error {
-	if len(p.group.Args) > 0 {
-		return checkCLIConnTypeScope(p.args, p.cmd, p.i-len(p.group.Args), p.group.Args)
 	}
 	return nil
 }

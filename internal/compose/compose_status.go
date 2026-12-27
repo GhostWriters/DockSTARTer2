@@ -28,7 +28,7 @@ const statusCommand = "status"
 
 // The groups status gives a service with a problem, ahead of the states in groupOrder:
 // its container restarting, dead, exited non-zero, failed to start, or with its start
-// cancelled (notStartedText) when another service failed (downLog.problem), or
+// canceled (notStartedText) when another service failed (downLog.problem), or
 // unhealthy.
 const (
 	restartingText  = "Restarting"
@@ -78,7 +78,7 @@ func (p *consoleEventProcessor) statusGroupWord(svc, imgName string) string {
 func (p *consoleEventProcessor) statusIdle(svc string) bool {
 	imgName := ""
 	for img, svcs := range p.imageServices {
-		if contains(svcs, svc) {
+		if slices.Contains(svcs, svc) {
 			imgName = img
 			break
 		}
@@ -283,8 +283,7 @@ const (
 // differs from the digest pulled is an update (imageUpdates). Its version and date
 // (updateMeta) come from its config on ghcr.io, lscr.io's images included (the build
 // date its labels give), or from the Docker Hub tags for that digest (the version a tag
-// names, and when it was pushed). Runs in the background (waitUpdateChecks); writes
-// under p.mtx, so it starts after the unlocked first render.
+// names, and when it was pushed). Runs in the background (waitUpdateChecks).
 func (p *consoleEventProcessor) checkImageUpdates() {
 	if p.dockerClient == nil {
 		return
@@ -399,6 +398,7 @@ func (p *consoleEventProcessor) waitUpdateChecks() {
 	}()
 	select {
 	case <-done:
+	case <-p.canceled():
 	case <-time.After(updateWaitMax):
 	}
 }
@@ -490,7 +490,7 @@ func (p *consoleEventProcessor) updateSummaryLines() (updates, failed []string) 
 	}
 	if len(p.imageUpdates) > 0 {
 		lines, order, n := entries(slices.Collect(maps.Keys(p.imageUpdates)))
-		updates = append(updates, fmt.Sprintf("Found %d %s with updates (not pulled):", n, plural(n, "service", "services")))
+		updates = append(updates, fmt.Sprintf("Found %s with updates (not pulled):", strutil.Count(n, "service")))
 		for _, img := range order {
 			text := p.updateName(img).text
 			if date := strings.TrimSuffix(p.updateDate(img), ", "); date != "" {
@@ -501,7 +501,7 @@ func (p *consoleEventProcessor) updateSummaryLines() (updates, failed []string) 
 	}
 	if len(p.updateErrs) > 0 {
 		lines, order, n := entries(slices.Collect(maps.Keys(p.updateErrs)))
-		failed = append(failed, fmt.Sprintf("Couldn't check %d %s for updates:", n, plural(n, "service", "services")))
+		failed = append(failed, fmt.Sprintf("Couldn't check %s for updates:", strutil.Count(n, "service")))
 		for _, img := range order {
 			failed = append(failed, lines[img], label("image")+styleImage(img), label("error")+p.updateErrs[img])
 		}

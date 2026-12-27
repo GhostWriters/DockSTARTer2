@@ -3,109 +3,68 @@ package screens
 import (
 	tea "charm.land/bubbletea/v2"
 
-	"DockSTARTer2/internal/config"
 	"DockSTARTer2/internal/displayengine"
 )
 
-// sectionResetIcons returns a list's reset icon, disabled unless changed
-// reports it has unapplied changes (see
-// displayengine.MenuModel.SetTitleIcons).
-func sectionResetIcons(changed func() bool) func() []displayengine.WidgetDef {
-	return func() []displayengine.WidgetDef {
+// setResetIcon gives menu, one of the lists, an icon that discards its unapplied changes,
+// disabled while changed reports that it has none.
+func setResetIcon(menu *displayengine.MenuModel, changed func() bool) {
+	menu.SetTitleIcons(func() []displayengine.WidgetDef {
 		icon := displayengine.WidgetRefresh
 		icon.ID = displayengine.IDTitleWidgetReset
 		icon.Label = "Reset"
 		icon.HelpText = "Discard this list's unapplied changes on the shown tab (alt+r)."
 		icon.Disabled = !changed()
 		return []displayengine.WidgetDef{icon}
-	}
+	})
 }
 
-// sectionResetID returns the hit region ID of menu's reset icon.
-func sectionResetID(menu *displayengine.MenuModel) string {
-	return menu.TitleIconsID() + "." + displayengine.IDTitleWidgetReset
+// lists returns the lists of settings.
+func (s *DisplayOptionsScreen) lists() []*displayengine.MenuModel {
+	return []*displayengine.MenuModel{s.themeMenu, s.tintMenu, s.overrideMenu, s.optionsMenu}
 }
 
-// resetSection discards the unapplied changes of the list whose reset icon
-// id belongs to, on the shown tab and element; ok is false for any other id.
-func (s *DisplayOptionsScreen) resetSection(id string) (cmd tea.Cmd, ok bool) {
-	for _, menu := range []*displayengine.MenuModel{s.themeMenu, s.tintMenu, s.overrideMenu, s.optionsMenu} {
-		if id == sectionResetID(menu) {
-			return s.resetList(menu), true
-		}
-	}
-	return nil, false
-}
-
-// resetFocusedList discards the unapplied changes of the list holding
-// focus, its Find box included.
-func (s *DisplayOptionsScreen) resetFocusedList() tea.Cmd {
-	switch s.focusedSettingsLeaf() {
-	case nil:
-		return nil
-	case s.themeMenu, s.themeFindMenu:
-		return s.resetList(s.themeMenu)
-	case s.tintMenu, s.tintSearchMenu:
-		return s.resetList(s.tintMenu)
-	case s.overrideMenu:
-		return s.resetList(s.overrideMenu)
-	case s.optionsMenu:
-		return s.resetList(s.optionsMenu)
-	}
-	return nil
-}
-
-// resetList discards menu's unapplied changes on the shown tab and element.
-func (s *DisplayOptionsScreen) resetList(menu *displayengine.MenuModel) tea.Cmd {
+// resetList discards the unapplied changes of menu, one of the lists, on the shown tab and
+// for the shown element.
+func (s *DisplayOptionsScreen) resetList(menu *displayengine.MenuModel) {
+	staged, saved := s.tab(), s.savedTab()
+	colors, savedColors := s.colors(), s.savedColors()
 	switch menu {
 	case s.themeMenu:
-		return s.resetTheme()
+		s.stageTheme(s.editType, saved.Theme, false)
 	case s.tintMenu:
-		return s.resetElementPart(func(e *config.AnsiElementColors, base config.AnsiElementColors) {
-			e.Tint, e.TintEnabled = base.Tint, base.TintEnabled
-		})
+		colors.Tint, colors.TintEnabled = savedColors.Tint, savedColors.TintEnabled
 	case s.overrideMenu:
-		return s.resetElementPart(func(e *config.AnsiElementColors, base config.AnsiElementColors) {
-			base.Tint, base.TintEnabled = e.Tint, e.TintEnabled
-			*e = base
-		})
+		savedColors.Tint, savedColors.TintEnabled = colors.Tint, colors.TintEnabled
+		*colors = savedColors
 	case s.optionsMenu:
-		s.themeChangedFields = nil
-		return func() tea.Msg {
-			return updateDisplayOptionMsg{func(cfg *config.AppConfig) {
-				a := cfg.Appearance.Ptr(s.editType)
-				base := s.baseConfig.Appearance.ForConnType(s.editType)
-				base.Theme, base.AnsiColors = a.Theme, a.AnsiColors
-				*a = base
-			}}
-		}
+		s.suggested = nil
+		saved.Theme, saved.AnsiColors = staged.Theme, staged.AnsiColors
+		*staged = saved
 	}
-	return nil
+	s.sync()
+	if menu == s.themeMenu || menu == s.tintMenu {
+		selectChecked(menu)
+	}
 }
 
-// resetTheme puts the shown tab's saved theme back, without staging its
-// suggested options (see loadThemeDefaults).
-func (s *DisplayOptionsScreen) resetTheme() tea.Cmd {
-	loadDefaults := s.loadThemeDefaults
-	s.loadThemeDefaults = false
-	s.applyPreview(s.baseConfig.Appearance.ForConnType(s.editType).Theme)
-	s.loadThemeDefaults = loadDefaults
-	s.syncThemeList()
-	s.syncOptionsMenu()
-	if s.outerMenu != nil {
-		s.outerMenu.InvalidateCache()
+// resetFocused discards the unapplied changes of the list with the focus. A Find box counts
+// as the list it's for.
+func (s *DisplayOptionsScreen) resetFocused() {
+	if f := s.focusedFind(); f != nil {
+		s.resetList(f.menu)
+	} else if menu, ok := s.focusedStop().(*displayengine.MenuModel); ok {
+		s.resetList(menu)
 	}
-	return nil
 }
 
-// resetElementPart applies reset to the shown element's staged settings
-// with its saved ones.
-func (s *DisplayOptionsScreen) resetElementPart(reset func(e *config.AnsiElementColors, base config.AnsiElementColors)) tea.Cmd {
-	element := s.tintElement
-	return func() tea.Msg {
-		return updateDisplayOptionMsg{func(cfg *config.AppConfig) {
-			reset(cfg.Appearance.Ptr(s.editType).AnsiColors.ElementPtr(element),
-				s.baseConfig.Appearance.ForConnType(s.editType).AnsiColors.Element(element))
-		}}
-	}
+// resetTab discards all unapplied changes on the shown tab.
+func (s *DisplayOptionsScreen) resetTab() tea.Cmd {
+	s.stageTheme(s.editType, s.savedTab().Theme, false)
+	*s.tab() = s.savedTab()
+	s.suggested = nil
+	s.sync()
+	selectChecked(s.themeMenu)
+	selectChecked(s.tintMenu)
+	return nil
 }

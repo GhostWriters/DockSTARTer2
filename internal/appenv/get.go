@@ -1,10 +1,8 @@
 package appenv
 
 import (
-	"bufio"
-	"fmt"
-	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -51,122 +49,41 @@ func ParseValue(literal string) string {
 	return strings.TrimRightFunc(val, unicode.IsSpace)
 }
 
-// GetLine returns the full line containing the variable definition.
-// Mirrors env_get_line.sh.
-func GetLine(key, file string) (string, error) {
-	f, err := os.Open(file)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return "", nil
-		}
-		return "", err
-	}
-	defer f.Close()
-
-	// Regex to match variable definition: ^\s*KEY\s*=
-	re := regexp.MustCompile(fmt.Sprintf(`^\s*%s\s*=`, regexp.QuoteMeta(key)))
-
-	scanner := bufio.NewScanner(f)
-	for scanner.Scan() {
-		line := scanner.Text()
-		if re.MatchString(line) {
+// GetLine returns the first line of file that sets the variable, "" if none does.
+// It mirrors env_get_line.sh.
+func GetLine(name, file string) (string, error) {
+	lines, err := ReadLines(file)
+	for _, line := range lines {
+		if key, _, _ := lineVar(line); key == name {
 			return line, nil
 		}
 	}
-	return "", scanner.Err()
+	return "", err
 }
 
-// GetLineRegex returns all lines matching the variable key regex.
-// Mirrors env_get_line_regex.sh.
-func GetLineRegex(keyRegex, file string) ([]string, error) {
-	var lines []string
-	f, err := os.Open(file)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	defer f.Close()
-
-	re := regexp.MustCompile(fmt.Sprintf(`^\s*(%s)\s*=`, keyRegex))
-
-	scanner := bufio.NewScanner(f)
-	for scanner.Scan() {
-		line := scanner.Text()
-		if re.MatchString(line) {
-			lines = append(lines, line)
-		}
-	}
-	return lines, scanner.Err()
-}
-
-// FindMatchingKeys returns the actual variable names in file whose key matches
-// keyRegex. Mirrors env_migrate.sh's `grep -o -P "^\s*\K${FromVar}(?=\s*=)"` --
-// keyRegex can be a real regex (e.g. an alternation like "OLD_A|OLD_B") and
-// every distinct matching key found is returned, not just the first.
-func FindMatchingKeys(keyRegex, file string) ([]string, error) {
-	var keys []string
-	f, err := os.Open(file)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	defer f.Close()
-
-	re, err := regexp.Compile(fmt.Sprintf(`^\s*(%s)\s*=`, keyRegex))
+// FindMatchingKeys returns the names of the variables in file that the regular
+// expression pattern matches as a whole, as "OLD_A|OLD_B".
+func FindMatchingKeys(pattern, file string) ([]string, error) {
+	re, err := regexp.Compile(`^(?:` + pattern + `)$`)
 	if err != nil {
 		return nil, err
 	}
-
-	scanner := bufio.NewScanner(f)
-	for scanner.Scan() {
-		if m := re.FindStringSubmatch(scanner.Text()); m != nil {
-			keys = append(keys, m[1])
+	lines, err := ReadLines(file)
+	var names []string
+	for _, line := range lines {
+		if name, _, ok := lineVar(line); ok && re.MatchString(name) && !slices.Contains(names, name) {
+			names = append(names, name)
 		}
 	}
-	return keys, scanner.Err()
+	return names, err
 }
 
 // GetLiteral returns the raw value part (RHS) of the variable definition.
 // Mirrors env_get_literal.sh: returns line content after first '='.
 func GetLiteral(key, file string) (string, error) {
 	line, err := GetLine(key, file)
-	if err != nil || line == "" {
-		return "", err
-	}
-	parts := strings.SplitN(line, "=", 2)
-	if len(parts) == 2 {
-		return parts[1], nil
-	}
-	return "", nil
-}
-
-// GetLineNumber returns the line number of the variable definition.
-func GetLineNumber(key, file string) (int, error) {
-	f, err := os.Open(file)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return 0, nil
-		}
-		return 0, err
-	}
-	defer f.Close()
-
-	// Regex to match variable definition: ^\s*KEY\s*=
-	re := regexp.MustCompile(fmt.Sprintf(`^\s*%s\s*=`, regexp.QuoteMeta(key)))
-
-	lineNum := 0
-	scanner := bufio.NewScanner(f)
-	for scanner.Scan() {
-		lineNum++
-		if re.MatchString(scanner.Text()) {
-			return lineNum, nil
-		}
-	}
-	return 0, scanner.Err()
+	_, literal, _ := lineVar(line)
+	return literal, err
 }
 
 // closingQuote returns the index of the quote that closes the quoted value val

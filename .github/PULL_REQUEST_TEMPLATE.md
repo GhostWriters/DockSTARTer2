@@ -19,4 +19,4 @@ Links to blog posts, patterns, libraries or addons used to solve this problem
 Check all boxes as they are completed
 
 - [ ] These changes meet the standards for [contributing](https://github.com/GhostWriters/DockSTARTer2/blob/main/.github/CONTRIBUTING.md).
-- [ ] I have read the [code of conduct](https://github.com/GhostWriters/DockSTARTer/blob/main/.github/CODE_OF_CONDUCT.md).
+- [ ] I have read the [code of conduct](https://github.com/GhostWriters/DockSTARTer2/blob/main/.github/CODE_OF_CONDUCT.md).

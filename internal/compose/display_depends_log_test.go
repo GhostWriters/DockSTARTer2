@@ -228,10 +228,10 @@ func TestServiceLogLinesShowStateAndLog(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		failed bool
-		tag    string // the state's colour
-		logTag string // the log's colour
+		tag    string // the state's color
+		logTag string // the log's color
 	}{
-		{"a dependency that went down takes the warning colour", false, "{{|DockerMarkerWarn|}}", "{{|DockerStatusWarn|}}"},
+		{"a dependency that went down takes the warning color", false, "{{|DockerMarkerWarn|}}", "{{|DockerStatusWarn|}}"},
 		{"a dependency whose row failed is red throughout", true, "{{|DockerMarkerError|}}", "{{|DockerMarkerError|}}"},
 	} {
 		p := newDependsTestProcessor()
@@ -252,7 +252,7 @@ func TestServiceLogLinesShowStateAndLog(t *testing.T) {
 			t.Errorf("%s: log lines %q", tc.name, plain[1:])
 		}
 		if !strings.Contains(lines[0], tc.tag+"Restarting") || !strings.Contains(lines[2], tc.logTag+"see docs") {
-			t.Errorf("%s: lines not coloured with %s and %s:\n%q\n%q", tc.name, tc.tag, tc.logTag, lines[0], lines[2])
+			t.Errorf("%s: lines not colored with %s and %s:\n%q\n%q", tc.name, tc.tag, tc.logTag, lines[0], lines[2])
 		}
 		if !strings.Contains(lines[1], "{{[::D]}}[redacted]{{[-]}}") {
 			t.Errorf("%s: redaction not dim: %q", tc.name, lines[1])
@@ -391,13 +391,13 @@ func TestDownDependencyThatIsRequiredIsShownAsTheCause(t *testing.T) {
 	}
 	if l := byLabel("needs started by"); !strings.Contains(l, "{{|DockerMarkerCause|}}"+warn) || !strings.Contains(l, "{{|DockerStatusWarn|}}Crashed") ||
 		!strings.Contains(l, "{{|DockerDependsWaiting|}}web") {
-		t.Errorf("needed-by line = %q, want the cause marker with Crashed and the blocked dependents in the warning colour", l)
+		t.Errorf("needed-by line = %q, want the cause marker with Crashed and the blocked dependents in the warning color", l)
 	}
 	if l := byLabel("state:"); !strings.Contains(l, "{{|DockerMarkerError|}}Restarting") {
 		t.Errorf("state line = %q, want the cause's red", l)
 	}
 	if l := byLabel("log:"); !strings.Contains(l, "{{|DockerStatusWarn|}}boom") {
-		t.Errorf("log line = %q, want the message in the warning colour", l)
+		t.Errorf("log line = %q, want the message in the warning color", l)
 	}
 	needs := p.dependsLines("web", 160, false)
 	if len(needs) != 1 || !strings.Contains(needs[0], "{{|DockerMarkerWarn|}}"+warn) || !strings.Contains(needs[0], "{{|DockerStatusWarn|}}Crashed") ||
@@ -418,7 +418,7 @@ func TestDownDependencyThatIsOnlyOptionalStaysAWarning(t *testing.T) {
 	}
 	lines := p.serviceConditionLines("db", 160, 0, true, false)
 	if strings.Contains(lines[2], "DockerMarkerCause") || !strings.Contains(lines[0], "{{|DockerMarkerWarn|}}Restarting") {
-		t.Errorf("lines = %q, want warning colours for an optional dependent", lines)
+		t.Errorf("lines = %q, want warning colors for an optional dependent", lines)
 	}
 }
 

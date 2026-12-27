@@ -25,20 +25,14 @@ type PaneLayoutMsg struct {
 	Pane   int
 }
 
-// TabbedPanes shows several panes, each a column of sections drawn inside
-// its own box, either one at a time (maximized) or side by side or stacked
-// (tiled), like the tabbed vars editor. Maximized, the pane's box title is
-// the tab strip, with icons for the other two layouts. Tiled, the open panes
-// sit inside a middle box titled with the tab strip and carrying those
-// icons, and each pane's box is titled with its own label, with a close icon
-// while more than one is open. A closed pane reopens from its tab. A tiled
-// layout that doesn't fit, or with only one pane open, shows maximized.
+// TabbedPanes shows several panes, each a column of sections in a box of its own: one at a
+// time (maximized), with the tab strip as the box's title, or side by side or stacked
+// inside a box with the tab strip. Icons switch the layout, and close a pane, which its
+// tab opens again. With one pane open, or too little room, it's shown maximized.
 //
-// Every section is its own Tab stop, and so is the tab strip while tiled
-// (Left/Right choose a tab, Space/Enter open it). While maximized, Tab past
-// the last stop of one pane opens the next, and Shift+Tab before the first
-// opens the previous; Tab entering from outside starts at the first pane,
-// Shift+Tab at the last.
+// Every section is a Tab stop, and the tab strip too while several panes show (Left and
+// Right choose a tab, Space and Enter open it). Maximized, Tab past a pane's last stop
+// opens the next pane, and Shift+Tab before its first one the previous.
 type TabbedPanes struct {
 	id    string
 	Strip *TabStrip
@@ -245,8 +239,7 @@ func normalizePaneLayout(layout string) string {
 }
 
 // Layout returns the requested layout; EffectiveLayout the one shown.
-func (t *TabbedPanes) Layout() string          { return t.layout }
-func (t *TabbedPanes) EffectiveLayout() string { return t.effective }
+func (t *TabbedPanes) Layout() string { return t.layout }
 
 // Active returns the pane shown while maximized.
 func (t *TabbedPanes) Active() int { return t.Strip.Active }
@@ -707,6 +700,13 @@ func (t *TabbedPanes) GetHitRegions(offsetX, offsetY int) []HitRegion {
 // Update routes msg to the pane holding focus. A click on a tab shows that
 // pane; a click or wheel inside a visible pane focuses it first.
 func (t *TabbedPanes) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if forEverySection(msg) {
+		cmds := make([]tea.Cmd, len(t.panes))
+		for i, p := range t.panes {
+			_, cmds[i] = p.Update(msg)
+		}
+		return t, tea.Batch(cmds...)
+	}
 	var focusCmd tea.Cmd
 	switch m := msg.(type) {
 	case tea.KeyPressMsg:
@@ -824,6 +824,12 @@ func (t *TabbedPanes) SetLockedByOthers(v bool) {
 	}
 }
 
+func (t *TabbedPanes) SetCommandLocked(v bool) {
+	for _, p := range t.panes {
+		p.SetCommandLocked(v)
+	}
+}
+
 func (t *TabbedPanes) IsVariableHeight() bool {
 	for _, p := range t.panes {
 		if p.IsVariableHeight() {
@@ -836,8 +842,6 @@ func (t *TabbedPanes) IsVariableHeight() bool {
 func (t *TabbedPanes) Height() int { return t.height }
 
 func (t *TabbedPanes) ID() string { return t.id }
-
-func (t *TabbedPanes) ScrollID() string { return "" }
 
 // MatchesID reports whether id belongs to the tab strip, a pane box's title
 // or icons, or a visible pane.
@@ -931,10 +935,10 @@ func (p *panesStripStop) Init() tea.Cmd                        { return nil }
 func (p *panesStripStop) SetSubFocused(bool) tea.Cmd           { return nil }
 func (p *panesStripStop) SetIsDialog(bool)                     {}
 func (p *panesStripStop) SetLockedByOthers(bool)               {}
+func (p *panesStripStop) SetCommandLocked(bool)                {}
 func (p *panesStripStop) IsVariableHeight() bool               { return false }
 func (p *panesStripStop) Height() int                          { return 0 }
 func (p *panesStripStop) ID() string                           { return p.t.Strip.ID }
-func (p *panesStripStop) ScrollID() string                     { return "" }
 func (p *panesStripStop) MatchesID(string) bool                { return false }
 func (p *panesStripStop) WantsHorizontalKeys() bool            { return true }
 func (p *panesStripStop) WantsAllMessages() bool               { return false }

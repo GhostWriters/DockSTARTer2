@@ -6,23 +6,10 @@ import (
 	"time"
 )
 
-// FormatDuration formats a duration using a layout string that mirrors Go's time.Format convention.
-// Reference tokens for minutes and seconds (when minutes are present) are handled by
-// time.Time.Format. Fractional seconds and the no-minutes total-seconds case are handled
-// on top, as time.Format does not support them for durations.
-//
-//	Minutes: "04" zero-pad, "_4" space-pad, "4" no-pad
-//	Seconds: "05" zero-pad, "_5" space-pad, "5" no-pad
-//	Fractional: ".0" tenths, ".00" hundredths, ".000" milliseconds
-//
-// If the layout contains no minutes token ("4"), seconds reflect the total duration
-// (e.g. 62.3s → "62.3s" not "2.3s") and are handled without time.Format.
-//
-// Examples:
-//
-//	"4m05.0s"  → "1m02.3s"
-//	"5.0s"     → "9.1s" / "42.7s" / "200.3s"
-//	"05.0s"    → "09.1s"
+// FormatDuration formats d after an example, as time.Format does with 4 for minutes and 5
+// for seconds: "4m05.0s" gives "1m02.3s". A leading 0 or _ pads them, and ".0", ".00" and
+// ".000" are fractions. Without minutes in the layout, the seconds are all of d: "5.0s"
+// gives "62.3s".
 func FormatDuration(d time.Duration, layout string) string {
 	if d < 0 {
 		d = 0

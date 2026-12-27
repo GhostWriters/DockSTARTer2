@@ -41,13 +41,11 @@ func (p *consoleEventProcessor) buildLines(termW int, level int) []string {
 	for _, imgName := range p.imageOrder {
 		for _, s := range p.serviceIDsForImage(imgName) {
 			svcImageMap[s] = imgName
-			if !contains(svcRollupIDs, s) {
+			if !slices.Contains(svcRollupIDs, s) {
 				svcRollupIDs = append(svcRollupIDs, s)
 			}
 		}
 	}
-	svcIcon, svcStatusTag, svcStatusText, _ := p.sectionRollupWithPropagation(svcRollupIDs, func(id string) string { return svcImageMap[id] })
-	svcStatusPad := strutil.Repeat(" ", sectionStatusW-utf8.RuneCountInString(svcStatusText))
 	var lines []string
 	var timers []timerEntry
 
@@ -66,7 +64,7 @@ func (p *consoleEventProcessor) buildLines(termW int, level int) []string {
 	// changed and unchanged headings take the sections' place.
 	grouped := p.groupsRows()
 	if !grouped && (len(svcRollupIDs) > 0 || p.runJob == "") {
-		appendLine(globalIndent+svcIcon+" "+svcStatusTag+"{{[-]}}"+svcStatusPad+dockerlayout.Title("services", "services", false)+"{{|DockerColon|}}:{{[-]}}", p.serviceSectionTask(svcRollupIDs), timerSection)
+		appendLine(p.sectionHeading("services", p.rollupState(svcRollupIDs, func(id string) string { return svcImageMap[id] })), p.serviceSectionTask(svcRollupIDs), timerSection)
 	}
 
 	maxImgNameW := 0
@@ -206,7 +204,7 @@ func (p *consoleEventProcessor) buildLines(termW int, level int) []string {
 		}
 	}
 	for _, svcID := range p.serviceIDs {
-		if !coveredSvcs[svcID] && !looksLikeImageName(svcID) && !contains(p.imageIDs, svcID) {
+		if !coveredSvcs[svcID] && !looksLikeImageName(svcID) && !slices.Contains(p.imageIDs, svcID) {
 			place(block{svcs: []string{svcID}})
 		}
 	}
@@ -355,8 +353,8 @@ func (p *consoleEventProcessor) buildLines(termW int, level int) []string {
 	var sections [][]string
 	var sectionTimers [][]timerEntry
 	if !p.groupsResources() {
-		netLines, netTimers := p.buildNetworkLines(termW)
-		volLines, volTimers := p.buildVolumeLines(termW)
+		netLines, netTimers := p.resourceSection(networkKind, p.visibleNetworkIDs())
+		volLines, volTimers := p.resourceSection(volumeKind, p.volumeIDs)
 		sections = append(sections, netLines, volLines)
 		sectionTimers = append(sectionTimers, netTimers, volTimers)
 	}
@@ -591,7 +589,7 @@ func (p *consoleEventProcessor) buildImageLine(imgName string, t *consoleTask, l
 	worst := p.worstImageStatus(imgName)
 	icon := p.propagatedIcon(t, worst)
 	statusText := abbreviateStatus(t.text)
-	statusTag := imageStatusTag(t.status, t.text, p.command)
+	statusTag := imageStatusTag(t.status, t.text)
 	statusPad := strutil.Repeat(" ", sectionStatusW-utf8.RuneCountInString(statusText))
 	return globalIndent + icon + " " + statusTag + "{{[-]}}" + statusPad + imageLabel + urlWithCount + imgPad + sizes + bar
 }
@@ -652,72 +650,6 @@ func (p *consoleEventProcessor) buildImageSizesAndBar(layers []*consoleTask, max
 	return sizes, " " + renderProgressBarLayers(layerPcts, progressChars, "{{|DockerMarkerDone|}}")
 }
 
-func (p *consoleEventProcessor) buildNetworkLines(termW int) ([]string, []timerEntry) {
-	// Only surface networks we actually act on — in-use Warnings on teardown are hidden.
-	netIDs := p.visibleNetworkIDs()
-	if len(netIDs) == 0 {
-		return nil, nil
-	}
-	netIcon, netStatusTag, netStatusText, _ := p.sectionRollupWithPropagation(netIDs, nil)
-	netStatusPad := strutil.Repeat(" ", sectionStatusW-utf8.RuneCountInString(netStatusText))
-	lines := []string{globalIndent + netIcon + " " + netStatusTag + "{{[-]}}" + netStatusPad + dockerlayout.Title("networks", "networks", false) + "{{|DockerColon|}}:{{[-]}}"}
-	timers := []timerEntry{{task: p.sectionTaskFor(netIDs), style: timerSection}}
-	for _, netID := range netIDs {
-		t := p.tasks[netID]
-		nameTag := "{{|IPAddress|}}" + netID + "{{[-]}}"
-		var icon, statusText, statusTag string
-		if t != nil {
-			icon = p.spinnerIcon(t)
-			statusText = abbreviateStatus(t.text)
-			statusTag = networkStatusTag(t.status, t.text, p.command)
-		} else {
-			icon = "{{|DockerStatusPending|}}·{{[-]}}"
-			statusText = "Pending"
-			statusTag = "{{|DockerStatusPending|}}Pending{{[-]}}"
-		}
-		statusPad := strutil.Repeat(" ", sectionStatusW-utf8.RuneCountInString(statusText))
-		lines = append(lines, globalIndent+icon+" "+statusTag+"{{[-]}}"+statusPad+sectionChildIndent+nameTag+"{{|DockerColon|}}:{{[-]}}")
-		timers = append(timers, timerEntry{task: t, style: timerService})
-		if line := p.errorLine(t); line != "" {
-			lines = append(lines, line)
-			timers = append(timers, timerEntry{})
-		}
-	}
-	return lines, timers
-}
-
-func (p *consoleEventProcessor) buildVolumeLines(termW int) ([]string, []timerEntry) {
-	if len(p.volumeIDs) == 0 {
-		return nil, nil
-	}
-	volIcon, volStatusTag, volStatusText, _ := p.sectionRollupWithPropagation(p.volumeIDs, nil)
-	volStatusPad := strutil.Repeat(" ", sectionStatusW-utf8.RuneCountInString(volStatusText))
-	lines := []string{globalIndent + volIcon + " " + volStatusTag + "{{[-]}}" + volStatusPad + dockerlayout.Title("volumes", "volumes", false) + "{{|DockerColon|}}:{{[-]}}"}
-	timers := []timerEntry{{task: p.sectionTaskFor(p.volumeIDs), style: timerSection}}
-	for _, volID := range p.volumeIDs {
-		t := p.tasks[volID]
-		nameTag := "{{|Folder|}}" + volID + "{{[-]}}"
-		var icon, statusText, statusTag string
-		if t != nil {
-			icon = p.spinnerIcon(t)
-			statusText = abbreviateStatus(t.text)
-			statusTag = volumeStatusTag(t.status, t.text, p.command)
-		} else {
-			icon = "{{|DockerStatusPending|}}·{{[-]}}"
-			statusText = "Pending"
-			statusTag = "{{|DockerStatusPending|}}Pending{{[-]}}"
-		}
-		statusPad := strutil.Repeat(" ", sectionStatusW-utf8.RuneCountInString(statusText))
-		lines = append(lines, globalIndent+icon+" "+statusTag+"{{[-]}}"+statusPad+sectionChildIndent+nameTag+"{{|DockerColon|}}:{{[-]}}")
-		timers = append(timers, timerEntry{task: t, style: timerService})
-		if line := p.errorLine(t); line != "" {
-			lines = append(lines, line)
-			timers = append(timers, timerEntry{})
-		}
-	}
-	return lines, timers
-}
-
 func (p *consoleEventProcessor) buildLayerLine(t *consoleTask, statusW int, maxImgNameW int, layerPcts []int, groupNum int) string {
 	// DiffIDs are "sha256:<64hex>"; show first 12 hex chars to match Docker convention.
 	id := strings.TrimPrefix(t.id, "sha256:")
@@ -764,7 +696,6 @@ func (p *consoleEventProcessor) buildLayerLine(t *consoleTask, statusW int, maxI
 	}
 	statusTag := layerStatusTag(t.status, displayText)
 
-	// Shared-layer badge: [N] in yellow immediately after the layer ID.
 	// Shared-layer badge uses parens "(N)" to stay distinct from the image line's "[N]"
 	// layer-count suffix. The number is colored DockerSharedLayer (yellow); parens are dim.
 	badge := ""
@@ -858,13 +789,11 @@ func (p *consoleEventProcessor) buildTeardownLines(termW int, level int) []strin
 	for _, imgName := range p.imageOrder {
 		for _, s := range p.serviceIDsForImage(imgName) {
 			svcImageMap[s] = imgName
-			if !contains(svcRollupIDs, s) {
+			if !slices.Contains(svcRollupIDs, s) {
 				svcRollupIDs = append(svcRollupIDs, s)
 			}
 		}
 	}
-	svcIcon, svcStatusTag, svcStatusText, _ := p.sectionRollupWithPropagation(svcRollupIDs, func(id string) string { return svcImageMap[id] })
-	svcStatusPad := strutil.Repeat(" ", sectionStatusW-utf8.RuneCountInString(svcStatusText))
 
 	var lines []string
 	var timers []timerEntry
@@ -945,7 +874,7 @@ func (p *consoleEventProcessor) buildTeardownLines(termW int, level int) []strin
 		lines, timers = p.teardownGroupedLines(svcs, svcImageMap, renderRow, renderChanged, &lines, &timers, termW, level)
 	} else {
 		if p.containerVerb == "" { // container mode has only containers
-			appendLine(globalIndent+svcIcon+" "+svcStatusTag+"{{[-]}}"+svcStatusPad+dockerlayout.Title("services", "services", false)+"{{|DockerColon|}}:{{[-]}}", p.serviceSectionTask(svcRollupIDs), timerSection)
+			appendLine(p.sectionHeading("services", p.rollupState(svcRollupIDs, func(id string) string { return svcImageMap[id] })), p.serviceSectionTask(svcRollupIDs), timerSection)
 		}
 		for _, svc := range svcs {
 			word := "" // a service the command left alone keeps its state's word
@@ -954,8 +883,8 @@ func (p *consoleEventProcessor) buildTeardownLines(termW int, level int) []strin
 			}
 			renderRow(svc, word, false)
 		}
-		netLines, netTimers := p.buildNetworkLines(termW)
-		volLines, volTimers := p.buildVolumeLines(termW)
+		netLines, netTimers := p.resourceSection(networkKind, p.visibleNetworkIDs())
+		volLines, volTimers := p.resourceSection(volumeKind, p.volumeIDs)
 		modelLines, modelTimers := p.kindSection(p.modelKind(), termW, level)
 		jobLines, jobTimers := p.buildJobLines(termW, level)
 		orphanLines, orphanTimers := p.kindSection(p.orphanKind(), termW, level)

@@ -135,33 +135,6 @@ func StripHyperlinks(rendered string) string {
 	return osc8MarkerRegex.ReplaceAllString(rendered, "")
 }
 
-// HyperlinkPath renders path as a clickable OSC 8 hyperlink to itself
-// (file://path). styleTag is a semantic tag ("{{|Tag|}}") or a direct style
-// code ("{{[fg:bg:attrs]}}"), resolved like any other themed text. Call once
-// per independently-clickable path segment (e.g. each directory component
-// plus the filename) rather than trying to express multiple destinations in
-// one call. See StripHyperlinks for why this is local-session-only.
-//
-// Renders immediately (like style.Render()) -- not deferred semstyle
-// markup, so it's for callers with an already-resolved rendering context,
-// not for a logger.Notice/Info message resolved later per-destination
-// (console/file/TUI). For that, build the raw tag with strutil.FileURL
-// yourself (see console.FormatFilePath).
-func HyperlinkPath(styleTag, path string) string {
-	return theme.ThemeSemanticStyle(styleTag).Hyperlink(strutil.FileURL(path)).Render(path)
-}
-
-// HyperlinkText renders text as a clickable OSC 8 hyperlink to path
-// (file://path). styleTag is a semantic tag or direct style code, same as
-// HyperlinkPath. Use this when the visible label should differ from the path
-// itself (e.g. a friendly name); use HyperlinkPath when the path is its own
-// label. See HyperlinkPath's doc comment for the immediate-vs-deferred
-// rendering distinction, and StripHyperlinks for why this is
-// local-session-only.
-func HyperlinkText(styleTag, path, text string) string {
-	return theme.ThemeSemanticStyle(styleTag).Hyperlink(strutil.FileURL(path)).Render(text)
-}
-
 // ScanForHyperlinks scans a rendered string for OSC 8 hyperlinks and returns hit regions for them.
 // offsetX and offsetY are the absolute screen coordinates of the top-left of the rendered block.
 // Z is the base ZOrder for the new regions.
@@ -206,8 +179,6 @@ const (
 	ZScreen   = 10
 	ZPanel    = 20
 	ZDialog   = 30
-	ZHalo     = 35
-	ZOverlay  = 40
 
 	ZModalBaseOffset = 100 // Z gap above the highest screen layer for the first modal
 	ZModalStackStep  = 100 // Additional Z gap for each subsequent stacked modal
@@ -272,7 +243,6 @@ type Styles struct {
 	Dialog               lipgloss.Style
 	ContentBackground    lipgloss.Style
 	DialogTitle          lipgloss.Style
-	DialogTitleHelp      lipgloss.Style
 	SubmenuTitle         lipgloss.Style
 	SubmenuTitleFocused  lipgloss.Style
 	SubmenuTitleDisabled lipgloss.Style
@@ -325,7 +295,6 @@ type Styles struct {
 	TagSpinner        lipgloss.Style // Spinner flanking the tag when processing
 
 	// Header
-	HeaderBG         lipgloss.Style
 	StatusBar        lipgloss.Style
 	StatusBarBorder  lipgloss.Style
 	StatusBarFocused lipgloss.Style
@@ -348,6 +317,7 @@ type Styles struct {
 	RadioBrackets      string
 	MenuBrackets       bool
 	LineNumberBrackets bool
+	Spinner            bool
 
 	// Option value (dropdown/inline value in flow menus)
 	OptionValueFocused lipgloss.Style
@@ -361,100 +331,27 @@ type Styles struct {
 	PanelTitleColor color.Color
 }
 
-// StyleContext holds a subset of Styles for decoupled rendering
+// StyleContext is what a dialog or a box is drawn with: the Styles, and what's its own.
 type StyleContext struct {
-	LineCharacters bool
-	DrawBorders    bool
-	// AngledBorder forces the slanted/beveled border style independent of
-	// Type -- Type == DialogTypeConfirm already implies it by default (see
-	// the ctx.Type == DialogTypeConfirm checks), but a dialog that wants
-	// both the angled border AND a non-Confirm Type's title color (e.g. a
-	// colored message dialog) sets this explicitly instead.
-	AngledBorder bool
-	// SquareBorder forces the square border style even when Type ==
-	// DialogTypeConfirm would otherwise imply angled -- checked first so it
-	// wins over both AngledBorder and the DialogTypeConfirm default.
-	SquareBorder         bool
-	LargeButtons         bool
-	LargeTitleBars       bool
-	Type                 DialogType
-	Screen               lipgloss.Style
-	Dialog               lipgloss.Style
-	ContentBackground    lipgloss.Style
-	DialogTitle          lipgloss.Style
-	DialogTitleHelp      lipgloss.Style
-	SubmenuTitle         lipgloss.Style
-	SubmenuTitleFocused  lipgloss.Style
-	SubmenuTitleDisabled lipgloss.Style
-	LargeTitleArea       lipgloss.Style
-	Border               lipgloss.Border
-	BorderColor          color.Color
-	Border2Color         color.Color
-	BorderDisabledColor  color.Color
-	Border2DisabledColor color.Color
-	BorderFlags          semstyle.StyleFlags
-	Border2Flags         semstyle.StyleFlags
-	BorderDisabledFlags  semstyle.StyleFlags
-	Border2DisabledFlags semstyle.StyleFlags
-	ButtonActive         lipgloss.Style
-	ButtonInactive       lipgloss.Style
-	IconFocused          lipgloss.Style
-	IconPressed          lipgloss.Style
-	IconInactive         lipgloss.Style
-	IconHelpInactive     lipgloss.Style
-	IconRefreshInactive  lipgloss.Style
-	IconExitInactive     lipgloss.Style
-	IconResizeUpInactive lipgloss.Style
-	IconResizeDnInactive lipgloss.Style
-	ButtonKeyActive      lipgloss.Style
-	ButtonKeyInactive    lipgloss.Style
-	ItemNormal           lipgloss.Style
-	ItemFocused          lipgloss.Style
-	TagNormal            lipgloss.Style
-	TagFocused           lipgloss.Style
-	TagKey               lipgloss.Style
-	TagKeyFocused        lipgloss.Style
-	PositionIndicator    lipgloss.Style
-	TagSpinner           lipgloss.Style
-	ButtonSpinner        lipgloss.Style
-	LargeButtonSpinner   lipgloss.Style
-	Shadow               lipgloss.Style
-	ShadowColor          color.Color
-	ShadowLevel          int
-	HelpLine             lipgloss.Style
-	StatusSuccess        lipgloss.Style
-	StatusWarn           lipgloss.Style
-	Console              lipgloss.Style
-	OptionValueFocused   lipgloss.Style
-	StatusBarFocused     lipgloss.Style
-	PanelTitleColor      color.Color
-	DialogTitleAlign     string
-	SubmenuTitleAlign    string
-	PanelTitleAlign      string
-	CheckboxBrackets     string
-	RadioBrackets        string
-	MenuBrackets         bool
-	LineNumberBrackets   bool
-	Prefix               string // Prefix for semantic tag remapping (e.g. "Preview_")
-	DrawShadow           bool   // Whether to draw shadows for this context
+	Styles
+
+	Type DialogType
+	// The kinds of border besides the usual one. A DialogTypeConfirm has an angled one
+	// unless SquareBorder is set.
+	AngledBorder, SquareBorder bool
+	BlockBorder                bool // solid blocks, whatever the others say
+
+	DrawShadow  bool
+	ShadowLevel int
 }
 
-// GetStyles returns the Styles for the active theme prefix and tint (see
-// semstyle.RunWithRenderScope), building and caching them on first use in
-// that scope.
+// builtStyles has the Styles of each StylesKey, as a style's colors are those of the
+// theme and tint it was made with.
+var builtStyles = &theme.Cache[StylesKey, Styles]{}
+
+// GetStyles returns the styles for the rendering going on.
 func GetStyles() Styles {
-	key := StylesScopeKey()
-	stylesMu.Lock()
-	s, ok := stylesCache[key]
-	stylesMu.Unlock()
-	if ok {
-		return s
-	}
-	s = buildStyles(ActiveAppearance())
-	stylesMu.Lock()
-	stylesCache[key] = s
-	stylesMu.Unlock()
-	return s
+	return builtStyles.Get(ActiveStylesKey(), func() Styles { return buildStyles(ActiveAppearance()) })
 }
 
 // WithDisabledBorders returns c with its borders in the disabled colors
@@ -467,75 +364,19 @@ func (c StyleContext) WithDisabledBorders() StyleContext {
 	return c
 }
 
-// GetActiveContext returns the active scope's styles (see GetStyles) as a StyleContext
+// GetActiveContext returns the context for the rendering going on.
 func GetActiveContext() StyleContext {
-	cs := GetStyles()
-	return StyleContext{
-		LineCharacters:       cs.LineCharacters,
-		DrawBorders:          cs.DrawBorders,
-		LargeButtons:         cs.LargeButtons,
-		LargeTitleBars:       cs.LargeTitleBars,
-		Type:                 DialogTypeInfo, // Default to info
-		Screen:               cs.Screen,
-		Dialog:               cs.Dialog,
-		ContentBackground:    cs.ContentBackground,
-		DialogTitle:          cs.DialogTitle,
-		DialogTitleHelp:      cs.DialogTitleHelp,
-		SubmenuTitle:         cs.SubmenuTitle,
-		SubmenuTitleFocused:  cs.SubmenuTitleFocused,
-		SubmenuTitleDisabled: cs.SubmenuTitleDisabled,
-		LargeTitleArea:       cs.LargeTitleArea,
-		Border:               cs.Border,
-		BorderColor:          cs.BorderColor,
-		Border2Color:         cs.Border2Color,
-		BorderDisabledColor:  cs.BorderDisabledColor,
-		Border2DisabledColor: cs.Border2DisabledColor,
-		BorderFlags:          cs.BorderFlags,
-		Border2Flags:         cs.Border2Flags,
-		BorderDisabledFlags:  cs.BorderDisabledFlags,
-		Border2DisabledFlags: cs.Border2DisabledFlags,
-		ButtonActive:         cs.ButtonActive,
-		ButtonInactive:       cs.ButtonInactive,
-		IconFocused:          cs.IconFocused,
-		IconPressed:          cs.IconPressed,
-		IconInactive:         cs.IconInactive,
-		IconHelpInactive:     cs.IconHelpInactive,
-		IconRefreshInactive:  cs.IconRefreshInactive,
-		IconExitInactive:     cs.IconExitInactive,
-		IconResizeUpInactive: cs.IconResizeUpInactive,
-		IconResizeDnInactive: cs.IconResizeDnInactive,
-		ButtonKeyActive:      cs.ButtonKeyActive,
-		ButtonKeyInactive:    cs.ButtonKeyInactive,
-		ItemNormal:           cs.ItemNormal,
-		ItemFocused:          cs.ItemFocused,
-		TagNormal:            cs.TagNormal,
-		TagFocused:           cs.TagFocused,
-		TagKey:               cs.TagKey,
-		TagKeyFocused:        cs.TagKeyFocused,
-		PositionIndicator:    cs.PositionIndicator,
-		TagSpinner:           cs.TagSpinner,
-		ButtonSpinner:        cs.ButtonSpinner,
-		LargeButtonSpinner:   cs.LargeButtonSpinner,
-		Shadow:               cs.Shadow,
-		ShadowColor:          cs.ShadowColor,
-		ShadowLevel:          ActiveAppearance().ShadowLevel,
-		HelpLine:             cs.HelpLine,
-		StatusSuccess:        cs.StatusSuccess,
-		StatusWarn:           cs.StatusWarn,
-		Console:              cs.Console,
-		OptionValueFocused:   cs.OptionValueFocused,
-		StatusBarFocused:     cs.StatusBarFocused,
-		PanelTitleColor:      cs.PanelTitleColor,
-		DialogTitleAlign:     cs.DialogTitleAlign,
-		SubmenuTitleAlign:    cs.SubmenuTitleAlign,
-		PanelTitleAlign:      cs.PanelTitleAlign,
-		CheckboxBrackets:     cs.CheckboxBrackets,
-		RadioBrackets:        cs.RadioBrackets,
-		MenuBrackets:         cs.MenuBrackets,
-		LineNumberBrackets:   cs.LineNumberBrackets,
-		Prefix:               "", // Global context has no prefix
-		DrawShadow:           ActiveAppearance().Shadow,
-	}
+	return newStyleContext(GetStyles(), ActiveAppearance())
+}
+
+// AppearanceContext returns the context that a's settings give with the theme and tint
+// of the rendering going on.
+func AppearanceContext(a config.Appearance) StyleContext {
+	return newStyleContext(buildStyles(a), a)
+}
+
+func newStyleContext(styles Styles, a config.Appearance) StyleContext {
+	return StyleContext{Styles: styles, Type: DialogTypeInfo, DrawShadow: a.Shadow, ShadowLevel: a.ShadowLevel}
 }
 
 // AsciiBorder defines a simple ASCII-only border for terminals without Unicode support
@@ -598,6 +439,20 @@ var ThickRoundedBorder = lipgloss.Border{
 	BottomRight: "╯",
 }
 
+// roundedBorder returns the border with round corners, for what has the focus if heavy is
+// set.
+func roundedBorder(lineCharacters, heavy bool) lipgloss.Border {
+	switch {
+	case lineCharacters && heavy:
+		return ThickRoundedBorder
+	case lineCharacters:
+		return lipgloss.RoundedBorder()
+	case heavy:
+		return RoundedThickAsciiBorder
+	}
+	return RoundedAsciiBorder
+}
+
 // SlantedAsciiBorder defines a beveled ASCII border with slanted corners
 var SlantedAsciiBorder = lipgloss.Border{
 	Top:         "-",
@@ -646,13 +501,16 @@ var SlantedThickAsciiBorder = lipgloss.Border{
 	BottomRight: "/",
 }
 
-// currentConfig holds the loaded app configuration
-var currentConfig config.AppConfig
+// currentConfig is the settings everything's drawn with (see InitStyles).
+var (
+	configMu      sync.Mutex
+	currentConfig config.AppConfig
+)
 
-// CurrentConfig returns the app configuration most recently passed to InitStyles.
-// This is the read-only accessor for callers outside classic (e.g. internal/tui)
-// that need the same live config classic's own rendering code reads.
+// CurrentConfig returns the settings that everything's drawn with.
 func CurrentConfig() config.AppConfig {
+	configMu.Lock()
+	defer configMu.Unlock()
 	return currentConfig
 }
 
@@ -667,16 +525,8 @@ func hasHardResetField(tagName string, field int) bool {
 	return field < len(parts) && parts[field] == "~"
 }
 
-// styleWithFallback resolves tagName the same way SemanticRawStyle does,
-// filling in fallback's foreground and/or background on whichever channel
-// tagName leaves unset -- unless the theme explicitly authored a hard reset
-// ("~") on that channel, which must stay truly unset rather than silently
-// inheriting a color the author opted out of. Every interior dialog element
-// this is used for (buttons, icons, tags, items) always sits against a
-// themed background, so an unset foreground has no plausible reason to fall
-// through to the raw terminal default instead of matching fallback's own
-// foreground -- unlike ProgramBox's "~" fallback, which deliberately wants
-// the real terminal's own colors.
+// styleWithFallback returns tagName's style, with fallback's colors where it has none. A
+// color the theme resets on purpose ("~") stays unset.
 func styleWithFallback(tagName string, fallback lipgloss.Style) lipgloss.Style {
 	style := SemanticRawStyle(tagName)
 	if _, noBG := style.GetBackground().(lipgloss.NoColor); noBG && !hasHardResetField(tagName, 1) {
@@ -688,55 +538,31 @@ func styleWithFallback(tagName string, fallback lipgloss.Style) lipgloss.Style {
 	return style
 }
 
-// stylesCache holds one fully built Styles per (active theme prefix, active
-// tint key) pair seen since the last InitStyles, so each session renders
-// with its own theme and tint -- both are fixed into a lipgloss.Style when
-// it's built (see semstyle.ToColorCtx), so one shared struct can't serve
-// sessions that differ in either.
-var (
-	stylesMu    sync.Mutex
-	stylesCache = map[string]Styles{}
-)
-
-// InitStyles records cfg as the live configuration and discards every
-// cached Styles, so the next GetStyles call for each theme/tint scope
-// rebuilds from cfg and the currently registered theme tags.
+// InitStyles makes cfg the settings that everything's drawn with.
 func InitStyles(cfg config.AppConfig) {
-	// Clear the semantic style cache to ensure real-time visual updates on theme swap
-	ClearSemanticCache()
-
-	stylesMu.Lock()
-	// Update the global config so IsShadowEnabled(), GetActiveContext().ShadowLevel,
-	// and any other currentConfig readers see the new values immediately.
+	configMu.Lock()
 	currentConfig = cfg
-	stylesCache = map[string]Styles{}
-	stylesMu.Unlock()
+	configMu.Unlock()
+	theme.StylesChanged()
 }
 
-// InvalidateStyles discards every cached Styles and semantic render without
-// changing the live configuration -- for when a theme namespace or tint is
-// re-registered under a scope key that may already be cached.
-func InvalidateStyles() {
-	ClearSemanticCache()
-	stylesMu.Lock()
-	stylesCache = map[string]Styles{}
-	stylesMu.Unlock()
+// StylesKey identifies the settings, theme and tint that something was rendered with.
+// It holds for as long as ActiveStylesKey returns the same.
+type StylesKey struct {
+	ConnType   string
+	Scope      theme.Scope
+	Generation uint64
 }
 
-// StylesScopeKey identifies the active connType/theme/tint scope; anything
-// cached from resolved colors or per-connType settings must include it in
-// its key.
-func StylesScopeKey() string {
-	return console.ActiveConnType() + "|" + semstyle.ActiveThemePrefix() + "|" + semstyle.ActiveTintKey()
+// ActiveStylesKey returns the key of the rendering going on.
+func ActiveStylesKey() StylesKey {
+	return StylesKey{ConnType: console.ActiveConnType(), Scope: theme.ActiveScope(), Generation: theme.Generation()}
 }
 
 // ActiveAppearance returns the rendering connType's Appearance (see
 // console.ActiveConnType).
 func ActiveAppearance() config.Appearance {
-	ct := console.ActiveConnType()
-	stylesMu.Lock()
-	defer stylesMu.Unlock()
-	return currentConfig.Appearance.ForConnType(ct)
+	return CurrentConfig().Appearance.ForConnType(console.ActiveConnType())
 }
 
 // buildStyles resolves every Styles field from a and whichever theme
@@ -768,19 +594,16 @@ func buildStyles(a config.Appearance) Styles {
 
 	s.DialogTitle = SemanticRawStyle("Title")
 
-	s.DialogTitleHelp = SemanticRawStyle("TitleHelp")
+	border, border2 := BorderTags(a.BorderColor)
+	s.BorderColor = SemanticRawStyle(border).GetForeground()
+	s.Border2Color = SemanticRawStyle(border2).GetForeground()
+	s.BorderFlags = semstyle.CodeToFlags(semstyle.GetRawTagCode(border))
+	s.Border2Flags = semstyle.CodeToFlags(semstyle.GetRawTagCode(border2))
 
-	// Border colors and flags, merged per the Border Color mode setting.
-	borderOverrides := ResolveThemeOverrides(a.BorderColor, "")
-	s.BorderColor = borderOverrides["Border"].Style.GetForeground()
-	s.Border2Color = borderOverrides["Border2"].Style.GetForeground()
-	s.BorderFlags = borderOverrides["Border"].Flags
-	s.Border2Flags = borderOverrides["Border2"].Flags
-
-	s.BorderDisabledColor = borderOverrides["BorderDisabled"].Style.GetForeground()
-	s.Border2DisabledColor = borderOverrides["Border2Disabled"].Style.GetForeground()
-	s.BorderDisabledFlags = borderOverrides["BorderDisabled"].Flags
-	s.Border2DisabledFlags = borderOverrides["Border2Disabled"].Flags
+	disabled, flags := ResolveDisabledStyle(border)
+	disabled2, flags2 := ResolveDisabledStyle(border2)
+	s.BorderDisabledColor, s.BorderDisabledFlags = disabled.GetForeground(), flags
+	s.Border2DisabledColor, s.Border2DisabledFlags = disabled2.GetForeground(), flags2
 
 	// Shadow defines the shadow color and any attributes (e.g. dim, bold) for shade characters.
 	shadowDef := SemanticRawStyle("Shadow")
@@ -827,16 +650,7 @@ func buildStyles(a config.Appearance) Styles {
 	// Header / Status Bar
 	s.StatusBar = SemanticRawStyle("StatusBar")
 	s.StatusBarFocused = SemanticRawStyle("StatusBarFocused")
-	s.StatusBarBorder = SemanticRawStyle("StatusBarBorder")
-	{
-		// Fallback for themes that don't define StatusBarBorder: use full StatusBar style.
-		_, noFG := s.StatusBarBorder.GetForeground().(lipgloss.NoColor)
-		_, noBG := s.StatusBarBorder.GetBackground().(lipgloss.NoColor)
-		if noFG && noBG {
-			s.StatusBarBorder = s.StatusBar
-		}
-	}
-	s.HeaderBG = s.StatusBar // Backwards compatibility
+	s.StatusBarBorder = styleWithFallback("StatusBarBorder", s.StatusBar)
 
 	// Help line
 	s.HelpLine = SemanticRawStyle("Helpline")
@@ -868,6 +682,7 @@ func buildStyles(a config.Appearance) Styles {
 	s.RadioBrackets = a.RadioBrackets
 	s.MenuBrackets = a.MenuBrackets
 	s.LineNumberBrackets = a.LineNumberBrackets
+	s.Spinner = a.Spinner
 
 	return s
 }
@@ -885,13 +700,4 @@ func CenterText(s string, width int) string {
 	leftPad := (width - textWidth) / 2
 	rightPad := width - textWidth - leftPad
 	return strutil.Repeat(" ", leftPad) + s + strutil.Repeat(" ", rightPad)
-}
-
-// PadRight pads text to fill width
-func PadRight(s string, width int) string {
-	textWidth := lipgloss.Width(s)
-	if textWidth >= width {
-		return s
-	}
-	return s + lipgloss.NewStyle().Width(width-textWidth).Render("")
 }

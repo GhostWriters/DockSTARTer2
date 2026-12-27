@@ -31,7 +31,7 @@ var usageTermWidth = func() int {
 	if console.IsTUIEnabled() {
 		return usageFallbackWidth
 	}
-	if w, _, _ := console.GetTerminalSize(); w > 0 {
+	if w, _ := console.GetTerminalSize(); w > 0 {
 		return w
 	}
 	return usageFallbackWidth
@@ -56,22 +56,8 @@ func usageTextWidth(indent string, termW int) int {
 	return max(min(termW-indentWidth(indent), usageMaxTextWidth), 20)
 }
 
-// paragraph word-wraps text (which may contain semstyle "{{|Tag|}}...{{[-]}}"
-// markup) to the room usageTextWidth gives its indent on a terminal termW wide,
-// and returns each resulting line prefixed with text's own leading indent ("\t"
-// for a description, more for a hand-aligned line), so long prose stays
-// indented instead of soft-wrapping unindented at the terminal's edge. A short
-// text that already fits returns as a single line.
-//
-// Unlike strutil.WordWrapToSlice, this measures each word's *visible*
-// width (via semstyle.StripTags) while keeping its tags intact in the
-// output -- GetUsage's other callers (cmd/usage.go's ToANSI pass,
-// logger.Display, parse.go's error path) all expect raw untranslated tags
-// out of this function, so pre-converting to ANSI here (tempting, since
-// lipgloss/x/ansi's Wordwrap already handles ANSI-aware measurement) would
-// make this the only line in the whole file that skips the usual
-// tags-in/ANSI-out pipeline, and risks a garbled double conversion or
-// leftover escape codes wherever GetUsage's output ends up rendered plain.
+// paragraph returns text, which can have style tags, wrapped to the room its indentation
+// leaves on a terminal termW wide, each line indented as text is.
 func paragraph(text string, termW int) []string {
 	words := strings.Fields(text)
 	if len(words) == 0 {

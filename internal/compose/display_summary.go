@@ -7,15 +7,14 @@ import (
 
 	"github.com/docker/compose/v5/pkg/api"
 
-	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/dockerlayout"
 	"DockSTARTer2/internal/logger"
 	"DockSTARTer2/internal/strutil"
 )
 
-// countLabel returns n of a kind of row (n services) in its kind's colour.
+// countLabel returns n of a kind of row (n services) in its kind's color.
 func countLabel(n int, singular, pluralNoun string) string {
-	return fmt.Sprintf("{{|%s|}}%d %s{{[-]}}", dockerlayout.KindStyle(pluralNoun), n, plural(n, singular, pluralNoun))
+	return fmt.Sprintf("{{|%s|}}%d %s{{[-]}}", dockerlayout.KindStyle(pluralNoun), n, strutil.Plural(n, singular, pluralNoun))
 }
 
 func (p *consoleEventProcessor) buildSummaryLine() string {
@@ -48,10 +47,10 @@ func (p *consoleEventProcessor) buildSummaryLine() string {
 	// go in brackets after them in those lines' styles.
 	var imageParts []string
 	if imgCount > 0 {
-		imageParts = append(imageParts, fmt.Sprintf("{{|DockerImage|}}%d %s{{[-]}}", imgCount, plural(imgCount, "image", "images")))
+		imageParts = append(imageParts, fmt.Sprintf("{{|DockerImage|}}%s{{[-]}}", strutil.Count(imgCount, "image")))
 	}
 	if layerCount > 0 {
-		imageParts = append(imageParts, fmt.Sprintf("{{[::D]}}%d %s{{[-]}}", layerCount, plural(layerCount, "layer", "layers")))
+		imageParts = append(imageParts, fmt.Sprintf("{{[::D]}}%s{{[-]}}", strutil.Count(layerCount, "layer")))
 	}
 	var parts []string
 	switch {
@@ -281,7 +280,7 @@ func (p *consoleEventProcessor) rowMessages(match func(*consoleTask) bool) []row
 			if !failed(t) {
 				continue
 			}
-			if msg := shortMessage(t.message); !contains(msgs, msg) {
+			if msg := shortMessage(t.message); !slices.Contains(msgs, msg) {
 				msgs = append(msgs, msg)
 				out = append(out, rowFailure{svc, dockerlayout.StyleServiceName(svc), msg})
 			}
@@ -299,7 +298,7 @@ func (p *consoleEventProcessor) rowMessages(match func(*consoleTask) bool) []row
 	// An image's pull error has the text "Error", a service status, which also
 	// files the image under serviceIDs; it is already listed above.
 	for _, svc := range p.serviceIDs {
-		if !contains(p.imageOrder, svc) && !looksLikeImageName(svc) {
+		if !slices.Contains(p.imageOrder, svc) && !looksLikeImageName(svc) {
 			addService(svc, p.tasks[svc])
 		}
 	}
@@ -361,12 +360,7 @@ func (p *consoleEventProcessor) logSummary() {
 	if p.logCtx == nil {
 		return
 	}
-	ctx := logger.WithSuppressWriter(p.logCtx, logger.ConsoleWriter())
-	if p.noViewport {
-		if tuiW := console.GetTUIWriter(p.logCtx); tuiW != nil {
-			ctx = logger.WithSuppressWriter(ctx, tuiW)
-		}
-	}
+	ctx := logger.AlreadyShown(p.logCtx)
 
 	const pfx = "\t{{|RunningCommand|}}compose:{{[-]}} "
 
@@ -375,11 +369,8 @@ func (p *consoleEventProcessor) logSummary() {
 	lines, ascii := p.logLines()
 	p.mtx.Unlock()
 
-	// Passes the raw tag strings, not pre-rendered ANSI -- logger.Lines defers
-	// rendering to its own writer handlers, each scoped to the right session's
-	// tint/profile; pre-rendering here would read semstyle's global profile
-	// unscoped to any session, racing against every other concurrently
-	// rendering one.
+	// The lines keep their style tags: each of the logger's outputs renders them with its
+	// session's colors.
 	prefix := func(lines []string) []string {
 		out := make([]string, len(lines))
 		for i, line := range lines {

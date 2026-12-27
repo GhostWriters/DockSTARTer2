@@ -2,6 +2,7 @@ package docker
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -30,12 +31,14 @@ type PruneReport struct {
 	NetworksDeleted   []string
 	VolumesDeleted    []string
 	ContainersDeleted []string
+	CachesDeleted     int // the parts of the build cache
 	SpaceReclaimed    uint64
 	AsciiMode         bool
 	ImagesError       error
 	NetworksError     error
 	VolumesError      error
 	ContainersError   error
+	CacheError        error
 
 	// ContainerInfo maps a container ID (full and short forms) to its compose service and
 	// display name, captured before pruning. Deleted containers that match a service whose
@@ -58,9 +61,17 @@ type containerMeta struct {
 	name    string // display container name
 }
 
-func (r *PruneReport) hasErrors() bool {
-	return r.ImagesError != nil || r.NetworksError != nil ||
-		r.VolumesError != nil || r.ContainersError != nil
+// err returns all the errors, nil if there were none.
+func (r *PruneReport) err() error {
+	return errors.Join(r.ImagesError, r.NetworksError, r.VolumesError, r.ContainersError, r.CacheError)
+}
+
+func (r *PruneReport) hasErrors() bool { return r.err() != nil }
+
+// empty reports whether there's nothing to tell.
+func (r *PruneReport) empty() bool {
+	return r.SpaceReclaimed == 0 && len(r.ImagesDeleted) == 0 && len(r.NetworksDeleted) == 0 &&
+		len(r.VolumesDeleted) == 0 && len(r.ContainersDeleted) == 0 && r.CachesDeleted == 0 && !r.hasErrors()
 }
 
 // imageGroup is the display unit: one pruned image, shown by ref, with its layers.
@@ -105,7 +116,7 @@ func shortVolumeName(name string) string {
 // pruneTermWidth returns the terminal's width, for wrapping folded lines, or 80 when it
 // can't be read.
 func pruneTermWidth() int {
-	if w, _, err := console.GetTerminalSize(); err == nil && w > 0 {
+	if w, _ := console.GetTerminalSize(); w > 0 {
 		return w
 	}
 	return 80
@@ -148,10 +159,7 @@ func LogPruneReport(ctx context.Context, r PruneReport, imageServices map[string
 	}
 	console.ResumeSpinner()
 
-	logCtx := logger.WithSuppressWriter(ctx, logger.ConsoleWriter())
-	if tuiW := console.GetTUIWriter(ctx); tuiW != nil {
-		logCtx = logger.WithSuppressWriter(logCtx, tuiW)
-	}
+	logCtx := logger.AlreadyShown(ctx)
 	// The log's lines with line characters, and their versions without, whatever the
 	// session's setting, for logger.Lines to route.
 	var logLines, asciiLines []string
@@ -277,7 +285,7 @@ func buildPruneLines(r PruneReport, imageServices map[string][]string, showLayer
 	// At depth 1 it stands in for the kind's heading, in the heading's status style
 	// (statusTag), not a row's.
 	foldedRow := func(names []string, style, singular, plural string, depth int, statusTag string) {
-		label := fmt.Sprintf("%d %s", len(names), Plural(len(names), singular, plural))
+		label := fmt.Sprintf("%d %s", len(names), strutil.Plural(len(names), singular, plural))
 		status := semstyle.ToANSI("{{|" + statusTag + "|}}Removed{{[-]}}")
 		labelANSI := indent(depth) + semstyle.ToANSI("{{|"+dockerlayout.TitleStyle(plural)+"|}}{{[::U]}}"+label+"{{[-]}}{{|DockerColon|}}:{{[-]}}") + " "
 		labelW := depth*SectionChildIndentW + len(label) + 2
@@ -374,22 +382,25 @@ func buildPruneLines(r PruneReport, imageServices map[string][]string, showLayer
 
 	var headerParts []string
 	if totalServices > 0 {
-		headerParts = append(headerParts, fmt.Sprintf("{{|App|}}%d %s{{[-]}}", totalServices, Plural(totalServices, "service", "services")))
+		headerParts = append(headerParts, fmt.Sprintf("{{|App|}}%s{{[-]}}", strutil.Count(totalServices, "service")))
 	}
 	if totalImages > 0 {
-		headerParts = append(headerParts, fmt.Sprintf("{{|DockerImage|}}%d %s{{[-]}}", totalImages, Plural(totalImages, "image", "images")))
+		headerParts = append(headerParts, fmt.Sprintf("{{|DockerImage|}}%s{{[-]}}", strutil.Count(totalImages, "image")))
 	}
 	if totalLayers > 0 {
-		headerParts = append(headerParts, fmt.Sprintf("{{[::D]}}%d %s{{[-]}}", totalLayers, Plural(totalLayers, "layer", "layers")))
+		headerParts = append(headerParts, fmt.Sprintf("{{[::D]}}%s{{[-]}}", strutil.Count(totalLayers, "layer")))
 	}
 	if len(r.NetworksDeleted) > 0 {
-		headerParts = append(headerParts, fmt.Sprintf("{{|App|}}%d %s{{[-]}}", len(r.NetworksDeleted), Plural(len(r.NetworksDeleted), "network", "networks")))
+		headerParts = append(headerParts, fmt.Sprintf("{{|App|}}%s{{[-]}}", strutil.Count(len(r.NetworksDeleted), "network")))
 	}
 	if len(r.VolumesDeleted) > 0 {
-		headerParts = append(headerParts, fmt.Sprintf("{{|App|}}%d %s{{[-]}}", len(r.VolumesDeleted), Plural(len(r.VolumesDeleted), "volume", "volumes")))
+		headerParts = append(headerParts, fmt.Sprintf("{{|App|}}%s{{[-]}}", strutil.Count(len(r.VolumesDeleted), "volume")))
 	}
 	if len(r.ContainersDeleted) > 0 {
-		headerParts = append(headerParts, fmt.Sprintf("{{|App|}}%d %s{{[-]}}", len(r.ContainersDeleted), Plural(len(r.ContainersDeleted), "container", "containers")))
+		headerParts = append(headerParts, fmt.Sprintf("{{|App|}}%s{{[-]}}", strutil.Count(len(r.ContainersDeleted), "container")))
+	}
+	if r.CachesDeleted > 0 {
+		headerParts = append(headerParts, fmt.Sprintf("{{[::D]}}%d %s{{[-]}}", r.CachesDeleted, strutil.Plural(r.CachesDeleted, "cache entry", "cache entries")))
 	}
 	// Overall marker: error if any part failed, else success. Prune is rendered after
 	// completion, so there's no spinner, just the final marker, as in the compose
@@ -481,7 +492,7 @@ func buildPruneLines(r PruneReport, imageServices map[string][]string, showLayer
 	for _, k := range []struct {
 		n   int
 		err error
-	}{{len(r.NetworksDeleted), r.NetworksError}, {len(r.VolumesDeleted), r.VolumesError}, {len(leftoverContainers), r.ContainersError}} {
+	}{{len(r.NetworksDeleted), r.NetworksError}, {len(r.VolumesDeleted), r.VolumesError}, {len(leftoverContainers), r.ContainersError}, {r.CachesDeleted, r.CacheError}} {
 		if k.n > 0 || k.err != nil {
 			changedWords = append(changedWords, removedWord(k.n, k.err))
 		}
@@ -495,7 +506,7 @@ func buildPruneLines(r PruneReport, imageServices map[string][]string, showLayer
 			}
 		}
 	}
-	if len(groups) > 0 || len(r.NetworksDeleted) > 0 || len(r.VolumesDeleted) > 0 || len(leftoverContainers) > 0 || r.hasErrors() {
+	if len(groups) > 0 || len(r.NetworksDeleted) > 0 || len(r.VolumesDeleted) > 0 || len(leftoverContainers) > 0 || r.CachesDeleted > 0 || r.hasErrors() {
 		heading(0, "changed", "DockerGroupHeading", r.hasErrors(), changedWord)
 	}
 
@@ -546,7 +557,7 @@ func buildPruneLines(r PruneReport, imageServices map[string][]string, showLayer
 	}
 
 	if len(serviceGroups) > 0 {
-		heading(1, fmt.Sprintf("%d %s", totalServices, Plural(totalServices, "service", "services")), dockerlayout.TitleStyle("services"), r.ImagesError != nil, servicesWord)
+		heading(1, strutil.Count(totalServices, "service"), dockerlayout.TitleStyle("services"), r.ImagesError != nil, servicesWord)
 		errorRows(r.ImagesError, 1)
 		for _, g := range serviceGroups {
 			svcs := imageServices[g.ref]
@@ -601,7 +612,7 @@ func buildPruneLines(r PruneReport, imageServices map[string][]string, showLayer
 		}
 		label := plural
 		if len(names) > 0 {
-			label = fmt.Sprintf("%d %s", len(names), Plural(len(names), singular, plural))
+			label = fmt.Sprintf("%d %s", len(names), strutil.Plural(len(names), singular, plural))
 		}
 		heading(1, label, dockerlayout.TitleStyle(plural), err != nil, removedWord(len(names), nil))
 		errorRows(err, 1)
@@ -620,6 +631,10 @@ func buildPruneLines(r PruneReport, imageServices map[string][]string, showLayer
 	}
 	kind(volumes, r.VolumesError, "Folder", "volume", "volumes")
 	kind(leftoverContainers, r.ContainersError, "App", "container", "containers")
+	if r.CachesDeleted > 0 || r.CacheError != nil {
+		heading(1, "build cache", dockerlayout.TitleStyle("cache"), r.CacheError != nil, removedWord(r.CachesDeleted, nil))
+		errorRows(r.CacheError, 1)
+	}
 
 	// ── error notices ─────────────────────────────────────────────────────────
 	var errs []string
@@ -634,6 +649,9 @@ func buildPruneLines(r PruneReport, imageServices map[string][]string, showLayer
 	}
 	if r.ContainersError != nil {
 		errs = append(errs, "containers: "+r.ContainersError.Error())
+	}
+	if r.CacheError != nil {
+		errs = append(errs, "build cache: "+r.CacheError.Error())
 	}
 
 	// ── footer ────────────────────────────────────────────────────────────────

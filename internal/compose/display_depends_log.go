@@ -100,15 +100,14 @@ func (p *consoleEventProcessor) stopCrashWatch() {
 	}
 }
 
-// scanServicesDown reads the state and last log lines of each container of the run's
-// services (the ones asked for and their dependencies) that is down, and, once the run is
-// over, of each dependency that failed its condition, for the lines under its row and in
-// the summary. Compose reports a container started even when it crashes straight away.
-// Live (while the run is going) only a container restarting or dead counts: one exited
-// may be waiting for compose to start it. At the end an exit non-zero counts too. A
-// container down but outside the run is left to the runs that include it. Status counts
-// an exit non-zero at every look and a container that failed to start, and doesn't
-// look at stopped dependencies.
+// scanServicesDown reads the state and last log lines of the run's containers that are
+// down, for the lines under their rows and in the summary: compose says "started" even of
+// one that crashes at once.
+//
+// While the run goes on (live) only those restarting or dead count, as an exited one may
+// be waiting for its turn. At its end an exit other than 0 counts, and dependencies that
+// failed their condition. Status counts such exits at every look, and containers that
+// failed to start, but not stopped dependencies.
 func (p *consoleEventProcessor) scanServicesDown(live bool) {
 	if p.dockerClient == nil || p.projectName == "" || !commandWatchesHealth(p.command) {
 		return
@@ -126,7 +125,7 @@ func (p *consoleEventProcessor) scanServicesDown(live bool) {
 	var names []string
 	force := map[string]bool{} // service → it failed its condition, so its log is read whatever its state
 	add := func(name string, failed bool) {
-		if !contains(names, name) {
+		if !slices.Contains(names, name) {
 			names = append(names, name)
 		}
 		force[name] = force[name] || failed
@@ -158,7 +157,7 @@ func (p *consoleEventProcessor) scanServicesDown(live bool) {
 		}
 	}
 	for name := range p.downLogs {
-		if !contains(names, name) {
+		if !slices.Contains(names, name) {
 			delete(p.downLogs, name) // it came back up since the last look
 		}
 	}
@@ -205,7 +204,10 @@ func (p *consoleEventProcessor) waitForStartedToSettle() {
 		return
 	}
 	if wait := startSettle - time.Since(last); wait > 0 {
-		time.Sleep(wait)
+		select {
+		case <-time.After(wait):
+		case <-p.canceled():
+		}
 	}
 }
 
@@ -268,7 +270,7 @@ func (p *consoleEventProcessor) readServiceLog(svc string, force bool) *downLog 
 		case status == "exited" && st.ExitCode != 0:
 			info.problem = exitedText
 		case status == "created" && st.ExitCode != 0 && strings.Contains(st.Error, "context canceled"):
-			info.problem = notStartedText // its start was cancelled when another service failed
+			info.problem = notStartedText // its start was canceled when another service failed
 		case status == "created" && st.ExitCode != 0:
 			info.problem = failedStartText // it never got going
 		}
@@ -301,10 +303,10 @@ func (p *consoleEventProcessor) readServiceLog(svc string, force bool) *downLog 
 
 // serviceLogLines returns the state, error and log lines under svc's row when its
 // container went down or couldn't start, at the row's detail level, led by Crashed, or
-// by Start Failed or Not Started for one that never started. The state takes the colour
-// its row's icon does (the error colour when the row itself failed or, outside status, a
-// service requires it, the cause marker, else the warning colour), and the error and
-// log, as messages, the warning colour. Each line of text wraps to two rows (an error
+// by Start Failed or Not Started for one that never started. The state takes the color
+// its row's icon does (the error color when the row itself failed or, outside status, a
+// service requires it, the cause marker, else the warning color), and the error and
+// log, as messages, the warning color. Each line of text wraps to two rows (an error
 // line, downErrRows), then is cut.
 func (p *consoleEventProcessor) serviceLogLines(svc string, termW int) []string {
 	d := p.downLogs[svc]
@@ -312,7 +314,7 @@ func (p *consoleEventProcessor) serviceLogLines(svc string, termW int) []string 
 		return nil
 	}
 	// As on a ports line: the fact the icon stands for follows it, the message is in the
-	// warning colour, and a row that failed itself is red throughout.
+	// warning color, and a row that failed itself is red throughout.
 	errored := false
 	if t := p.tasks[svc]; t != nil && t.status == api.Error && !t.healthErr {
 		errored = true
@@ -388,7 +390,7 @@ func (p *consoleEventProcessor) dependencyCause(svc string) bool {
 	return p.serviceDown(svc) && slices.ContainsFunc(p.neededBy(svc), func(d serviceDep) bool { return d.required })
 }
 
-// styleLogText colours text with tag, its redacted parts dim.
+// styleLogText colors text with tag, its redacted parts dim.
 func styleLogText(text, tag string) string {
 	parts := strings.Split(text, redactedText)
 	for i, part := range parts {
@@ -406,7 +408,7 @@ func (p *consoleEventProcessor) downServices() []string {
 	defer p.mtx.Unlock()
 	var out []string
 	add := func(svc string) {
-		if p.serviceDown(svc) && !contains(out, svc) {
+		if p.serviceDown(svc) && !slices.Contains(out, svc) {
 			out = append(out, svc)
 		}
 	}
@@ -432,7 +434,7 @@ func (p *consoleEventProcessor) downSummaryLines(wrapW int) []string {
 	if len(down) == 0 {
 		return nil
 	}
-	lines := []string{fmt.Sprintf("%s %d %s down:", p.recapLead(), len(down), plural(len(down), "container", "containers"))}
+	lines := []string{fmt.Sprintf("%s %s down:", p.recapLead(), strutil.Count(len(down), "container"))}
 	const labelW = len("state")
 	p.mtx.Lock()
 	defer p.mtx.Unlock()

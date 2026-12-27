@@ -2,7 +2,6 @@ package compose
 
 import (
 	"strings"
-	"unicode/utf8"
 
 	"DockSTARTer2/internal/dockerlayout"
 	"DockSTARTer2/internal/strutil"
@@ -96,20 +95,8 @@ func trimTrailingSpaces(s string) string {
 // splitAtColumn splits a tag string at visible column col, a tag at the split going
 // to the second part.
 func splitAtColumn(s string, col int) (string, string) {
-	n := 0
-	for i := 0; i < len(s); {
-		if n == col {
-			return s[:i], s[i:]
-		}
-		if strings.HasPrefix(s[i:], "{{") {
-			if j := strings.Index(s[i+2:], "}}"); j >= 0 {
-				i += j + 4
-				continue
-			}
-		}
-		_, size := utf8.DecodeRuneInString(s[i:])
-		i += size
-		n++
+	if i := indexAfterColumns(s, col); i >= 0 {
+		return s[:i], s[i:]
 	}
 	return s, ""
 }

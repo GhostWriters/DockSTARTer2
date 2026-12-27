@@ -31,20 +31,11 @@ var systemDetectedVars = map[string]bool{
 	"TZ":                 true,
 }
 
-// GetVarOptions returns the predefined selectable options for a variable.
+// GetVarOptions returns the values to choose from for the variable varName of the app
+// appName, or a global one if that's "". nil if there are none.
 //
-// varName         is the full variable name (e.g. "WATCHTOWER__ENABLED").
-// appName         is the uppercase app-name prefix (e.g. "WATCHTOWER"), or "" for global variables.
-// computedDefault is the pre-computed quoted default value from builtinDefaults
-//
-//	(e.g. "'false'", "'192.168.1.0/24'"). Pass "" when unknown.
-//
-// meta            is optional per-app metadata loaded from appname.meta.toml; pass nil if unavailable.
-//
-// The first returned option (when computedDefault is meaningful) is labelled
-// "Default Value" or "System Value" to match the bash menu_value_prompt.sh wording.
-// Subsequent options are curated alternatives.
-// Returns nil when no options exist (caller should allow free-form editing only).
+// computedDefault is the quoted default value, "" if it isn't known. It's the first
+// option, labeled as in DS1's menu_value_prompt.sh. meta is the app's meta.toml, or nil.
 func GetVarOptions(varName, appName, computedDefault string, meta *AppMeta) []VarOption {
 	var opts []VarOption
 

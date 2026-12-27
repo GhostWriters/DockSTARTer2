@@ -2,47 +2,36 @@
 // executor and the TUI console panel.
 package commands
 
-// Def holds metadata for a command, shared by its flags.
-// SessionLocked: blocks the command when a TUI session is active.
-// ConsoleSafe: the command can be run from the console panel input bar, in
-// both Console and System Console mode (Execute refuses any other).
-// ConsoleBlocked: the command can never be run from EITHER console panel
-// mode, System Console included, regardless of sudo -- for commands that
-// would disrupt or restart the very process serving the console session
-// (re-exec, launching another daemon, etc.), not just ones that need
-// elevated trust. Some have handlers in this package (--uninstall, --setcap),
-// so this, not a missing handler, keeps them out of the console.
-// RequiresSudo: the command requires a fresh sudo re-verification when run
-// from a remote System Console session (local sessions and the restricted
-// Console mode are unaffected -- ConsoleSafe already gates the latter). For
-// ConsoleSafe commands whose action isn't already reachable unrestricted
-// through the normal TUI menus for any authenticated remote user -- e.g. one
-// that redirects a trusted path (config/compose folder) to somewhere an
-// attacker controls, rather than a routine app/config operation the menus
-// already permit freely.
-// ConfigChanging: after running, the TUI should reload config/styles (ConfigChangedMsg).
-// AppsChanging: after running, the TUI should refresh the app list (RefreshAppsListMsg).
-// NoComposeCheck: the command reads or changes only DS2's own settings, help or
-// versions, so a run of nothing else skips the compose override check.
-// OwnProgram: on the command line, the command starts its own Bubble Tea program,
-// so the cli tint is released before it runs.
-// NeedsEnv: the command reads or writes .env, so on a fresh install .env is set up
-// first, as -e does.
+// Def says how a command is run. Its flags share it.
 type Def struct {
-	Title          string
-	SessionLocked  bool
-	ConsoleSafe    bool
+	Title string
+
+	// SessionLocked has it hold the edit lock, so not run while a session is editing.
+	SessionLocked bool
+	// ConsoleSafe lets the console panel run it, in Console and System Console mode.
+	ConsoleSafe bool
+	// ConsoleBlocked keeps it out of the panel in both, even with sudo: it would
+	// disturb the very process that the panel is in.
 	ConsoleBlocked bool
-	RequiresSudo   bool
+	// RequiresSudo has a remote System Console session show that it knows the sudo
+	// password first. It's for what the menus don't let every remote user do, such
+	// as pointing the config folder somewhere else.
+	RequiresSudo bool
+	// ConfigChanging has the menus load the settings again after it.
 	ConfigChanging bool
-	AppsChanging   bool
+	// AppsChanging has the menus list the apps again after it.
+	AppsChanging bool
+	// NoComposeCheck leaves out the check of the compose override file: it has to do
+	// with DS2 itself only.
 	NoComposeCheck bool
-	OwnProgram     bool
-	NeedsEnv       bool
+	// OwnProgram is for one that runs the menus or a server itself.
+	OwnProgram bool
+	// NeedsEnv has .env set up first if it's missing, as -e does.
+	NeedsEnv bool
 }
 
 // Registry maps CLI flag strings to their definitions, built from commandTable.
-// Modelled after the bash version's associative arrays in
+// Modeled after the bash version's associative arrays in
 // DockSTARTer/includes/cmdline.sh.
 var Registry = buildRegistry()
 

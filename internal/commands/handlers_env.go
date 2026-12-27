@@ -2,8 +2,10 @@ package commands
 
 import (
 	"context"
-	"fmt"
+	"errors"
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"DockSTARTer2/internal/appenv"
@@ -13,193 +15,145 @@ import (
 	"DockSTARTer2/internal/logger"
 )
 
-// EnvEditArgs returns the app, variable and file group's --env-edit argument names:
-// the variable upper-cased unless the command is the -lower form, and the app when
-// the argument is APP:VAR. A missing or invalid name is logged and returned as an
-// error.
-func EnvEditArgs(ctx context.Context, group *CommandGroup, conf config.AppConfig) (appName, varName, file string, err error) {
-	if len(group.Args) == 0 {
-		logger.Error(ctx, "The '{{|UserCommand|}}%s{{[-]}}' command requires a variable name.", group.Command)
-		return "", "", "", fmt.Errorf("no variable name provided")
+// EnvEditArgs returns the app, variable and file that the argument of --env-edit names:
+// the app only when it's APP:VAR.
+func EnvEditArgs(group *CommandGroup, conf config.AppConfig) (appName, varName, file string, err error) {
+	varName, file, err = envVar(group, group.Args[0], conf)
+	if err != nil {
+		return "", "", "", err
 	}
-	arg := group.Args[0]
-	if !strings.Contains(group.Command, "-lower") {
-		if app, v, ok := strings.Cut(arg, ":"); ok {
-			arg = app + ":" + strings.ToUpper(v)
-		} else {
-			arg = strings.ToUpper(arg)
-		}
-	}
-	varName, file = ResolveEnvVar(arg, conf)
-	if !appenv.VarNameIsValid(varName, "") {
-		logger.Error(ctx, "'{{|Var|}}%s{{[-]}}' is an invalid variable name.", console.Literal(varName))
-		return "", "", "", fmt.Errorf("invalid variable name: %s", varName)
-	}
-	if app, _, ok := strings.Cut(arg, ":"); ok {
+	if app, _, ok := strings.Cut(group.Args[0], ":"); ok {
 		appName = strings.ToUpper(app)
 	}
 	return appName, varName, file, nil
 }
 
-// ResolveEnvVar resolves VAR and FILE from an argument.
-// Arg can be "VAR" (uses default file) or "APP:VAR" (uses app file).
-func ResolveEnvVar(arg string, conf config.AppConfig) (string, string) {
-	if strings.Contains(arg, ":") {
-		parts := strings.SplitN(arg, ":", 2)
-		appName := strings.ToLower(parts[0])
-		varName := parts[1]
-		filename := fmt.Sprintf("%s%s", constants.AppEnvFileNamePrefix, appName)
-		return varName, filepath.Join(conf.ComposeDir, filename)
+// envVar returns the variable arg names for group's command, and its file: .env for
+// VAR, the app's own for APP:VAR. The variable is upper-cased unless the command is
+// a -lower form.
+func envVar(group *CommandGroup, arg string, conf config.AppConfig) (varName, file string, err error) {
+	if !appenv.VarNameIsValid(arg, "") {
+		return "", "", logger.Errorf("'{{|Var|}}%s{{[-]}}' is an invalid variable name.", console.Literal(arg))
 	}
-	return arg, filepath.Join(conf.ComposeDir, constants.EnvFileName)
+	varName, file = arg, constants.EnvFileName
+	if app, v, ok := strings.Cut(arg, ":"); ok {
+		varName, file = v, constants.AppEnvFileNamePrefix+strings.ToLower(app)
+	}
+	if !strings.Contains(group.Command, "-lower") {
+		varName = strings.ToUpper(varName)
+	}
+	return varName, filepath.Join(conf.ComposeDir, file), nil
 }
 
+// HandleEnvGet prints the value, line or literal value of each variable, one line
+// each: an empty one for a variable that isn't set.
 func HandleEnvGet(ctx context.Context, group *CommandGroup) error {
 	conf := config.LoadAppConfig()
 
-	baseCmd := group.Command
-	upperCase := !strings.Contains(baseCmd, "-lower")
-
-	for _, arg := range group.Args {
-		if !appenv.VarNameIsValid(arg, "") {
-			logger.Error(ctx, "'{{|Var|}}%s{{[-]}}' is an invalid variable name.", console.Literal(arg))
-			continue
-		}
-		key, file := ResolveEnvVar(arg, conf)
-		if upperCase && !strings.Contains(arg, ":") {
-			key = strings.ToUpper(key)
-		}
-
-		var val string
-		var err error
-
-		switch {
-		case strings.HasPrefix(baseCmd, "--env-get-literal"):
-			val, err = appenv.GetLiteral(key, file)
-		case strings.HasPrefix(baseCmd, "--env-get-line"):
-			val, err = appenv.GetLine(key, file)
-		case strings.HasPrefix(baseCmd, "--env-get-line-regex"):
-			var lines []string
-			lines, err = appenv.GetLineRegex(key, file)
-			if err == nil {
-				val = strings.Join(lines, "\n")
-			}
-		case strings.HasPrefix(baseCmd, "--env-get"):
-			val, err = appenv.Get(key, file)
-		}
-
-		if err != nil {
-			logger.Error(ctx, "Error getting %s: %v", arg, err)
-			continue
-		}
-
-		if val != "" {
-			printRaw(ctx, val)
-		}
+	get := appenv.Get
+	switch {
+	case strings.HasSuffix(group.Command, "-line"):
+		get = appenv.GetLine
+	case strings.HasSuffix(group.Command, "-literal"):
+		get = appenv.GetLiteral
 	}
-	return nil
+
+	var errs []error
+	for _, arg := range group.Args {
+		varName, file, err := envVar(group, arg, conf)
+		if err != nil {
+			errs = append(errs, logger.Report(ctx, err))
+			continue
+		}
+		if _, err := os.Stat(file); os.IsNotExist(err) {
+			logger.Warn(ctx, "File '"+console.FormatFilePath(file)+"' does not exist.")
+		}
+		val, err := get(varName, file)
+		if err != nil {
+			logger.Error(ctx, "Failed to read '{{|Var|}}%s{{[-]}}': %v", console.Literal(arg), err)
+			errs = append(errs, err)
+			continue
+		}
+		printRaw(ctx, val)
+	}
+	return logger.Reported(errors.Join(errs...))
 }
 
+// HandleEnvSet sets each VAR=value or APP:VAR=value, then updates the env files, so
+// a new variable gets its place in them.
 func HandleEnvSet(ctx context.Context, group *CommandGroup) error {
 	conf := config.LoadAppConfig()
 
-	type kv struct {
-		key string
-		val string
+	set := appenv.Set
+	if strings.HasSuffix(group.Command, "-literal") {
+		set = appenv.SetLiteral
 	}
-	var pairs []kv
-	var retErr error
 
-	baseCmd := group.Command
+	var errs []error
+	changed := false
 	for _, arg := range group.Args {
-		if name, val, ok := strings.Cut(arg, "="); ok {
-			pairs = append(pairs, kv{name, val})
-		} else {
-			logger.Error(ctx, "Argument %s missing '='", console.Literal(arg))
-		}
-	}
-
-	upperCase := !strings.Contains(baseCmd, "-lower")
-	isLiteral := strings.Contains(baseCmd, "-literal")
-
-	for _, p := range pairs {
-		if !appenv.VarNameIsValid(p.key, "") {
-			logger.Error(ctx, "'{{|Var|}}%s{{[-]}}' is an invalid variable name.", console.Literal(p.key))
+		name, val, _ := strings.Cut(arg, "=")
+		varName, file, err := envVar(group, name, conf)
+		if err != nil {
+			errs = append(errs, logger.Report(ctx, err))
 			continue
 		}
-		varName, file := ResolveEnvVar(p.key, conf)
-		if upperCase && !strings.Contains(p.key, ":") {
-			varName = strings.ToUpper(varName)
+		if err := set(ctx, varName, val, file); err != nil {
+			logger.Error(ctx, "Failed to set '{{|Var|}}%s{{[-]}}': %v", console.Literal(name), err)
+			errs = append(errs, err)
+			continue
 		}
-
-		if err := appenv.Create(ctx, file); err != nil {
-			logger.Debug(ctx, "Ensure env file error: %v", err)
-		}
-
-		var err error
-		if isLiteral {
-			err = appenv.SetLiteral(ctx, varName, p.val, file)
-		} else {
-			err = appenv.Set(ctx, varName, p.val, file)
-		}
-
-		if err != nil {
-			logger.Error(ctx, "Error setting %s: %v", p.key, err)
-			retErr = err
-		} else {
-			logger.Debug(ctx, "Set %s=%s in %s", varName, console.Literal(p.val), file)
+		logger.Debug(ctx, "Set %s=%s in %s", varName, console.Literal(val), console.Literal(file))
+		changed = true
+	}
+	if changed {
+		if err := appenv.Update(ctx, false); err != nil {
+			logger.Warn(ctx, "Failed to update env usage: %v", err)
 		}
 	}
-	return retErr
+	return logger.Reported(errors.Join(errs...))
 }
 
+// HandleEnvAppVars implements --env-appvars, which lists the variables of apps, and
+// --env-appvars-lines, which lists their lines.
 func HandleEnvAppVars(ctx context.Context, group *CommandGroup) error {
 	conf := config.LoadAppConfig()
-	args := group.Args
-	if len(args) == 0 {
-		// The command-line check rejects this first; reaching it is a bug.
-		logger.FatalWithStack(ctx, "Command --env-appvars got no application names past the command-line check.")
-		return fmt.Errorf("no application name provided")
+	what, list := "variables", appenv.ListAppVars
+	if group.Command == "--env-appvars-lines" {
+		what, list = "variable lines", appenv.ListAppVarLines
 	}
-
-	for _, appName := range args {
-		vars, err := appenv.ListAppVars(ctx, appName, conf)
+	for _, app := range group.Args {
+		found, err := list(ctx, app, conf)
 		if err != nil {
-			logger.Error(ctx, "Failed to list variables for %s: %v", appName, err)
-			return err
+			return logger.Errorf("Failed to list the %s of '{{|App|}}%s{{[-]}}': %w", what, console.Literal(app), err)
 		}
-		for _, v := range vars {
-			printRaw(ctx, v)
+		for _, line := range found {
+			printRaw(ctx, line)
 		}
 	}
 	return nil
 }
 
-func HandleEnvAppVarsLines(ctx context.Context, group *CommandGroup) error {
-	conf := config.LoadAppConfig()
-	args := group.Args
-	if len(args) == 0 {
-		// The command-line check rejects this first; reaching it is a bug.
-		logger.FatalWithStack(ctx, "Command --env-appvars-lines got no application names past the command-line check.")
-		return fmt.Errorf("no application name provided")
+// HandleEnvAppFiles implements --env-appfiles, which lists an app's variable files: more
+// than one for an app with several services.
+func HandleEnvAppFiles(ctx context.Context, group *CommandGroup) error {
+	shown := console.Literal(group.Args[0])
+	files := appenv.AppVarFileNames(group.Args[0], config.LoadAppConfig())
+	if len(files) == 0 {
+		logger.Notice(ctx, "No .env.app.* files found for '{{|App|}}%s{{[-]}}'.", shown)
+		return nil
 	}
-
-	for _, appName := range args {
-		lines, err := appenv.ListAppVarLines(ctx, appName, conf)
-		if err != nil {
-			logger.Error(ctx, "Failed to list variable lines for %s: %v", appName, err)
-			return err
-		}
-		for _, l := range lines {
-			printRaw(ctx, l)
-		}
+	slices.Sort(files)
+	logger.Notice(ctx, "'{{|App|}}%s{{[-]}}' var files:", shown)
+	for _, file := range files {
+		printRaw(ctx, file)
 	}
 	return nil
 }
 
 func init() {
-	Handle(withGroup(HandleEnvAppVars), "--env-appvars")
-	Handle(withGroup(HandleEnvAppVarsLines), "--env-appvars-lines")
+	Handle(withGroup(HandleEnvAppVars), "--env-appvars", "--env-appvars-lines")
+	Handle(withGroup(HandleEnvAppFiles), "--env-appfiles")
 	Handle(withGroup(HandleEnvGet), "--env-get", "--env-get-line", "--env-get-literal", "--env-get-lower", "--env-get-lower-line", "--env-get-lower-literal")
 	Handle(withGroup(HandleEnvSet), "--env-set", "--env-set-lower", "--env-set-literal", "--env-set-lower-literal")
 }

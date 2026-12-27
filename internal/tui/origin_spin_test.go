@@ -8,7 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"DockSTARTer2/internal/console"
+	"DockSTARTer2/internal/config"
 	"DockSTARTer2/internal/displayengine"
 )
 
@@ -127,10 +127,16 @@ func TestRightClickSpinsStatusBarItems(t *testing.T) {
 // spinnersOn turns spinners on for the test; they're off by default.
 func spinnersOn(t *testing.T) {
 	t.Helper()
-	ct := console.ActiveConnType()
-	prev := console.DisplayFor(ct)
-	console.SetConnTypeDisplay(ct, console.ConnTypeDisplay{Spinner: true, SpinnerSpeed: 100, RefreshRate: 100})
-	t.Cleanup(func() { console.SetConnTypeDisplay(ct, prev) })
+	was := displayengine.CurrentConfig()
+	apply := func(conf config.AppConfig) {
+		conf.Appearance.ApplyToConsole()
+		displayengine.InitStyles(conf)
+	}
+	t.Cleanup(func() { apply(was) })
+	conf := was
+	on := conf.Appearance.Ptr("local")
+	on.Spinner, on.SpinnerSpeed, on.RefreshRate = true, 100, 100
+	apply(conf)
 }
 
 // TestDialogSpinnersDraw checks a right-clicked row and button of a dialog

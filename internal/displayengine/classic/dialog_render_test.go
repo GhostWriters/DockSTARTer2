@@ -14,7 +14,7 @@ import (
 // behavior. This is the property MaxRawTitleWidth exists to guarantee, so
 // it's verified against the real render rather than just its own formula.
 func TestMaxRawTitleWidth_NeverGrows(t *testing.T) {
-	ctx := StyleContext{LineCharacters: true, DrawBorders: true}
+	ctx := StyleContext{Styles: Styles{LineCharacters: true, DrawBorders: true}}
 	longTitle := ".env.app.immich___postgres"
 
 	widgetSets := [][]WidgetDef{
@@ -41,7 +41,7 @@ func TestMaxRawTitleWidth_NeverGrows(t *testing.T) {
 				if len(lines) == 0 {
 					t.Fatalf("contentWidth=%d align=%s widgets=%d: empty render", contentWidth, align, len(widgets))
 				}
-				gotWidth := WidthWithoutZones(lines[0])
+				gotWidth := CellWidth(lines[0])
 				if gotWidth > contentWidth+2 { // +2 for the box's own left/right border chars
 					t.Errorf("contentWidth=%d align=%s widgets=%d maxTitle=%d: top row width=%d, want <= %d",
 						contentWidth, align, len(widgets), maxTitle, gotWidth, contentWidth+2)

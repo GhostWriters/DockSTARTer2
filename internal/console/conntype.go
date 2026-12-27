@@ -107,7 +107,7 @@ func ActiveConnType() string {
 
 // SetActiveConnType makes connType the rendering connType and returns a
 // function restoring the previous one. Callers must hold semstyle's render
-// scope lock (see ActivateTintFor) so concurrent sessions never interleave.
+// lock (see BeginTint), so that sessions never get each other's.
 func SetActiveConnType(connType string) (restore func()) {
 	connTypeMu.Lock()
 	prev := activeConnType

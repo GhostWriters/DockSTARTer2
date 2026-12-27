@@ -2,6 +2,7 @@ package appenv
 
 import (
 	"context"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -159,6 +160,9 @@ VAR_D='TargetD'
 		t.Fatal(err)
 	}
 
+	if err := errors.Join(src.Close(), tgt.Close()); err != nil {
+		t.Fatal(err)
+	}
 	added, err := MergeNewOnly(ctx, tgt.Name(), src.Name())
 	if err != nil {
 		t.Fatal(err)
@@ -180,27 +184,6 @@ VAR_D='TargetD'
 	}
 	if strings.Contains(finalStr, "VAR_A='SourceA'") {
 		t.Error("Target should NOT have overwritten VAR_A")
-	}
-}
-
-func TestGetLineRegex(t *testing.T) {
-	testContent := `VAR_A='Val'
-VAR_B='Val'
-OTHER='Val'
-`
-	tmp, _ := os.CreateTemp("", "regex.env")
-	defer os.Remove(tmp.Name())
-	if err := os.WriteFile(tmp.Name(), []byte(testContent), 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	lines, err := GetLineRegex("VAR_.*", tmp.Name())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if len(lines) != 2 {
-		t.Errorf("Expected 2 matching lines, got %d", len(lines))
 	}
 }
 

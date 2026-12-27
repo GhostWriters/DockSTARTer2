@@ -2,8 +2,7 @@ package tui
 
 import (
 	"context"
-	"fmt"
-	"io"
+	"sync/atomic"
 	"time"
 
 	"charm.land/bubbles/v2/progress"
@@ -13,6 +12,7 @@ import (
 	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/displayengine"
 	"DockSTARTer2/internal/linebatch"
+	"DockSTARTer2/internal/logger"
 	"DockSTARTer2/internal/tui/components/streamvp"
 )
 
@@ -48,64 +48,44 @@ type ProgramBoxModel struct {
 	width                   int
 	height                  int
 
-	// Dialog behavior and auto-close
-	isDialog       bool
-	maximized      bool
-	autoClose      bool
-	autoCloseDelay time.Duration
-	// AutoExit determines if the dialog should automatically close (and exit app) on success
-	AutoExit bool
-	// SuccessMsg is forwarded as displayengine.CloseDialogMsg.Result when the task completes without error
-	// and the user dismisses the dialog.  shouldForwardResult routes it to the active screen.
-	SuccessMsg tea.Msg
-	task       func(context.Context, io.Writer) error
-	focused    bool
-	ctx        context.Context
+	// SuccessMsg and FailureMsg are what closing the box results in after its task
+	// succeeded, or didn't: a message for the screen under it.
+	SuccessMsg, FailureMsg tea.Msg
+	// task is what the box runs once it's shown, and unstarted what runs instead
+	// if the session ends before that. claimed is set by whichever comes first.
+	task      func(context.Context) error
+	unstarted func()
+	claimed   atomic.Bool
+	// outputWidth is how many columns the output has, for the task.
+	outputWidth atomic.Int32
+	focused     bool
+	ctx         context.Context
+	// session is the one the box is shown in.
+	session *AppModel
+	// questions are what's asked over the output, the first one shown.
+	questions []question
 
-	// taskCancel cancels the context passed to task -- always derived in
-	// Init so OK/Esc can stop a follow-mode task early (see console.IsFollowMode);
-	// harmless to call again after the task has already finished normally.
+	// taskCancel ends the task's context: closing the box stops a task that
+	// doesn't end by itself (see console.IsFollowMode).
 	taskCancel context.CancelFunc
-
-	// sendFunc, if set, delivers a tea.Msg to the owning session's own
-	// Program (see AppModel.Send) instead of the process-wide global program
-	// var -- set via SetSendFunc when this dialog is shown (model_update.go),
-	// since ProgramBoxModel doesn't otherwise know which session owns it.
-	sendFunc func(tea.Msg)
-
-	// choiceFunc, if set, is a session-scoped equivalent of the package-level
-	// PromptChoice, for the same reason as sendFunc.
-	choiceFunc func(title, question string, choices ...string) int
-
-	// displayengine.Overlay prompts (for blocking prompts during task)
-	subDialog     tea.Model
-	subDialogChan any
 
 	// Progress tracking
 	Tasks    []Task
 	Percent  float64
 	progress progress.Model
 
-	// headerLineCount tracks lines present before the first displayengine.ReplaceOutputMsg (-1 = not yet set).
+	// headerLineCount is how many lines came before the task's live output, -1
+	// without any yet.
 	headerLineCount int
 
-	// out queues the running task's output and live output; nil until the task starts.
-	out *linebatch.Writer
-
-	// displayengine.Scrollbar component
 	Scroll displayengine.Scrollbar
 
-	// outer is the outer container displayengine.MenuModel (title, buttons) owning the
-	// header/command/viewport content sections, following the pattern used
-	// by every other migrated dialog. Rendering/hit-regions/sizing delegate
-	// to it; sub-dialog overlay compositing and task-goroutine orchestration
-	// stay on this wrapper (see dialog_programbox_view.go / this file's
-	// Update).
+	// outer draws the box's title, buttons and the sections below.
 	outer           *displayengine.MenuModel
-	subtitleSection *displayengine.MenuModel // subtitle, as a standard plain-text Content section
-	commandSection  *displayengine.MenuModel // nil when command == ""
+	subtitleSection *displayengine.MenuModel
+	commandSection  *displayengine.MenuModel
 	viewportSection *displayengine.MenuModel
-	headerSection   *displayengine.MenuModel // Tasks/Percent only -- subtitle moved to subtitleSection
+	headerSection   *displayengine.MenuModel // Tasks and Percent
 }
 
 // UpdateTaskMsg updates a task's status or active app
@@ -120,55 +100,69 @@ type UpdatePercentMsg struct {
 	Percent float64
 }
 
-// SetProgramBoxHeaderMsg updates a running ProgramBoxModel's subtitle and/or
-// command-line display -- e.g. once a choice-dependent command (like
-// Stop/Down) is actually known, having started the dialog without one. Sent
-// via SetProgramBoxHeader from the task goroutine.
+// SetProgramBoxHeaderMsg changes the subtitle and command line, for a task that
+// only knows them once it has asked something.
 type SetProgramBoxHeaderMsg struct {
 	Subtitle string
 	Command  string
 }
 
-// newProgramBox creates a new program box dialog (internal use)
-func newProgramBox(title, subtitle, command string) *ProgramBoxModel {
-	output := displayengine.OutputConsoleStyle()
-	sv := streamvp.New()
-	sv.SetStyle(lipgloss.NewStyle().
-		Background(output.GetBackground()).
-		Foreground(output.GetForeground()))
+// outputItemsMsg carries everything a running task queued since the last batch,
+// in order: runs of lines, and live output replacing the last.
+type outputItemsMsg struct{ items []linebatch.Item }
 
+// outputDoneMsg tells that the task has ended.
+type outputDoneMsg struct{ err error }
+
+// boxMsg carries a message from box's task, which is for box whichever dialog is
+// on top.
+type boxMsg struct {
+	box *ProgramBoxModel
+	msg tea.Msg
+}
+
+// questionDialog is a dialog that can be asked over a program box's output.
+type questionDialog interface {
+	tea.Model
+	ViewStringer
+	LayeredView
+	SpinnerAdvancer
+	displayengine.HitRegionProvider
+	SetSize(width, height int)
+	SetFocused(focused bool)
+	ClearProcessingState()
+}
+
+// question is a dialog asked over the box's output. answer gets its result.
+type question struct {
+	dialog questionDialog
+	answer func(result any)
+}
+
+// NewProgramBoxModel creates a program box. subtitle and command may have a
+// console.FlagsMark (see CmdLine).
+func NewProgramBoxModel(title, subtitle, command string) *ProgramBoxModel {
 	m := &ProgramBoxModel{
 		title:           title,
 		command:         console.ExpandFlagsMark(command, nil),
 		commandRaw:      command,
 		subtitleRaw:     subtitle,
-		sv:              sv,
+		sv:              streamvp.New(),
 		Tasks:           []Task{},
 		focused:         true,
 		ctx:             context.Background(),
 		Scroll:          displayengine.Scrollbar{ID: "programbox_viewport"},
 		headerLineCount: -1,
-		// Every real caller ends up filling the full dialog content area
-		// regardless of whether it calls SetMaximized itself (getDialogArea
-		// hands ProgramBox the full content area either way, so the
-		// non-maximized "centered at natural size" path was already a
-		// no-op for callers that never explicitly set it) -- defaulting to
-		// maximized removes the ambiguity around what "natural height"
-		// should mean for a scrolling viewport section that has none.
-		maximized: true,
 	}
 	m.titleSpinner.Start()
 
-	// Initialize progress bar with default options
 	m.progress = progress.New()
 
 	outer := displayengine.NewMenuModel("programbox_dialog", title, "", nil)
 	outer.SetMaximized(true)
 	outer.SetIsDialog(true)
 	outer.SetTitleSpinnerIndicator(m.currentSpinnerIndicators)
-	// No SetButtons call here -- the OK button is only added once the task
-	// completes (outputDoneMsg calls outer.SetButtons(m.okButtons())), so
-	// there's never a moment where a button exists but shouldn't be shown.
+	// The OK button comes once the task has ended (see fromTask).
 	m.subtitleSection = displayengine.NewPlainTextSection("programbox_subtitle", console.ExpandFlagsMark(subtitle, nil))
 	outer.AddContentSection(m.subtitleSection)
 	m.headerSection = newProgramBoxHeaderSection("programbox_header", m)
@@ -182,37 +176,32 @@ func newProgramBox(title, subtitle, command string) *ProgramBoxModel {
 	return m
 }
 
-// okButtons returns the single OK button def, added to outer only once the
-// task completes (see outputDoneMsg's handler). ZoneID "btn-select" matches
-// the primary-action convention every other migrated dialog uses.
-// displayengine.MenuModel's Esc/title-bar-[x] handling falls back to this single button
-// when no btn-back/btn-cancel/btn-exit ZoneID is present, so Esc/[x]
-// correctly close via this Action without needing a borrowed ZoneID.
+// okButtons returns the OK button that closes the box. Esc and the title bar's
+// [x] do what it does.
 func (m *ProgramBoxModel) okButtons() []displayengine.ButtonDef {
 	return []displayengine.ButtonDef{
 		{Label: "OK", ZoneID: "btn-select", Action: func() tea.Msg {
-			// No-op if the task already finished on its own -- cancelling an
-			// already-passed context is harmless, and this is the only way
-			// a still-running follow-mode task gets stopped when closed early.
 			if m.taskCancel != nil {
 				m.taskCancel()
 			}
-			result := tea.Msg(true)
-			if m.err == nil && m.SuccessMsg != nil {
-				result = m.SuccessMsg
+			result := m.SuccessMsg
+			if m.err != nil {
+				result = m.FailureMsg
+			}
+			if result == nil {
+				result = true
 			}
 			return displayengine.CloseDialogMsg{Result: result}
 		}, Help: "Dismiss and return."},
 	}
 }
 
-// pbRenderFn returns the render function used by streamvp for the program
-// box. Renders under the "programbox" element's own tint (see
-// ActivateTintForElement). Plain lines are drawn as they are.
+// pbRenderFn returns what streamvp draws a program box's lines with: the program box's
+// own tint. Plain lines are drawn as they are.
 func pbRenderFn() streamvp.RenderFunc {
 	return func(raw string, plain bool) string {
 		var rendered string
-		ActivateTintForElement("programbox", func() {
+		console.ActivateTintForElement("programbox", func() {
 			if plain {
 				rendered = displayengine.RenderConsolePlain(raw, displayengine.GetStyles().Console)
 			} else {
@@ -249,29 +238,8 @@ func (m *ProgramBoxModel) SetPercent(percent float64) {
 	m.Percent = percent
 }
 
-// SetMaximized sets whether the dialog should be maximized
-func (m *ProgramBoxModel) SetMaximized(maximized bool) {
-	m.maximized = maximized
-	if m.outer != nil {
-		m.outer.SetMaximized(maximized)
-	}
-}
-
-// IsMaximized returns whether the dialog is maximized
-func (m *ProgramBoxModel) IsMaximized() bool {
-	return m.maximized
-}
-
-// SetAutoClose sets whether the dialog should auto-close after completion
-func (m *ProgramBoxModel) SetAutoClose(autoClose bool, delay time.Duration) {
-	m.autoClose = autoClose
-	m.autoCloseDelay = delay
-}
-
-// NewProgramBoxModel creates a new program box dialog (exported)
-func NewProgramBoxModel(title, subtitle, command string) *ProgramBoxModel {
-	return newProgramBox(title, subtitle, command)
-}
+// IsMaximized: a program box takes all the room there is.
+func (m *ProgramBoxModel) IsMaximized() bool { return true }
 
 // WithDialogType sets the dialog type for title area styling (e.g. displayengine.DialogTypeSuccess).
 func (m *ProgramBoxModel) WithDialogType(t displayengine.DialogType) *ProgramBoxModel {
@@ -279,30 +247,55 @@ func (m *ProgramBoxModel) WithDialogType(t displayengine.DialogType) *ProgramBox
 	return m
 }
 
-// SetTask sets the task function to execute
-func (m *ProgramBoxModel) SetTask(task func(context.Context, io.Writer) error) {
-	m.task = task
-}
+// SetTask sets what the box runs once it's shown. Its output goes to the box.
+func (m *ProgramBoxModel) SetTask(task func(context.Context) error) { m.task = task }
 
-// SetIsDialog sets whether this is a modal dialog overlay
-func (m *ProgramBoxModel) SetIsDialog(isDialog bool) {
-	m.isDialog = isDialog
-}
-
-// SetContext sets a cancelable context to be used for the task
-func (m *ProgramBoxModel) SetContext(ctx context.Context) {
-	if ctx != nil {
-		m.ctx = ctx
-		m.expandFlags()
+// whenOver has f run when the task has ended, or instead of it when the session
+// ends before it starts.
+func (m *ProgramBoxModel) whenOver(f func()) {
+	task := m.task
+	m.task = func(ctx context.Context) error {
+		defer f()
+		return task(ctx)
 	}
+	m.unstarted = f
 }
 
-// UseSessionFlags runs the task with the session's flags, unless its context
-// already carries flags (a console command's, with its own added).
-func (m *ProgramBoxModel) UseSessionFlags(f *console.SessionFlags) {
-	if console.SessionFlagsFrom(m.ctx) == nil {
-		m.ctx = console.WithSessionFlags(m.ctx, f)
-		m.expandFlags()
+// SetContext sets the context that the task's is made from.
+func (m *ProgramBoxModel) SetContext(ctx context.Context) {
+	m.ctx = ctx
+	m.expandFlags()
+}
+
+// useSession makes s the session that the box is shown in: its task runs with
+// s's flags and asks there. s's colors have to be active.
+func (m *ProgramBoxModel) useSession(s *AppModel) {
+	m.session = s
+	m.SetContext(s.inSession(m.ctx))
+	output := displayengine.OutputConsoleStyle()
+	m.sv.SetStyle(lipgloss.NewStyle().
+		Background(output.GetBackground()).
+		Foreground(output.GetForeground()))
+	m.viewportSection.SetSectionOwnBackground(output)
+}
+
+// Send gives msg to the box, from the task.
+func (m *ProgramBoxModel) Send(msg tea.Msg) { m.session.Send(boxMsg{box: m, msg: msg}) }
+
+// Choice asks for one of choices over the box's output, from the task, and
+// returns its index, -1 without an answer.
+func (m *ProgramBoxModel) Choice(title, question string, choices ...string) int {
+	return m.session.choose(title, question, choices...)
+}
+
+// claim reports whether the task is still to start. Only the first call gets it.
+func (m *ProgramBoxModel) claim() bool { return m.claimed.CompareAndSwap(false, true) }
+
+// abandon is called when the session has ended: a task that hasn't started never
+// will.
+func (m *ProgramBoxModel) abandon() {
+	if m.claim() && m.unstarted != nil {
+		m.unstarted()
 	}
 }
 
@@ -316,32 +309,9 @@ func (m *ProgramBoxModel) expandFlags() {
 	m.command = console.ExpandFlagsMark(m.commandRaw, f)
 }
 
-// SetSendFunc sets this dialog's session-scoped Send callback (see sendFunc).
-func (m *ProgramBoxModel) SetSendFunc(fn func(tea.Msg)) {
-	m.sendFunc = fn
-}
-
-// SetChoiceFunc sets this dialog's session-scoped choice callback (see choiceFunc).
-func (m *ProgramBoxModel) SetChoiceFunc(fn func(title, question string, choices ...string) int) {
-	m.choiceFunc = fn
-}
-
-// Choice shows a blocking multi-choice sub-dialog, using this dialog's
-// session-scoped callback if set (see choiceFunc), falling back to the
-// package-level (global-program-based) PromptChoice otherwise.
-func (m *ProgramBoxModel) Choice(title, question string, choices ...string) int {
-	if m.choiceFunc != nil {
-		return m.choiceFunc(title, question, choices...)
-	}
-	return PromptChoice(title, question, choices...)
-}
-
-// outputItemsMsg carries everything a running task queued since the last batch,
-// in order: runs of lines and live output replacing the last.
-type outputItemsMsg struct{ items []linebatch.Item }
-
 // appendOutputLines adds a run of the task's lines to the viewport, plain ones
-// shown as they are.
+// shown as they are. New output doesn't scroll the view while the scrollbar is
+// being dragged.
 func (m *ProgramBoxModel) appendOutputLines(lines []string, plain bool) {
 	m.sv.SetFollowFrozen(m.Scroll.Drag.Dragging)
 	m.sv.CommandRunning = true
@@ -349,11 +319,9 @@ func (m *ProgramBoxModel) appendOutputLines(lines []string, plain bool) {
 }
 
 // replaceOutputLines replaces the task's live output, keeping the lines shown
-// before its first. Auto-follow stays frozen while the scrollbar thumb is being
-// dragged, so new output can't yank the view out from under a manual scroll.
+// before its first.
 func (m *ProgramBoxModel) replaceOutputLines(lines []string) {
 	m.sv.SetFollowFrozen(m.Scroll.Drag.Dragging)
-	displayengine.SetActiveOutputWidth(m.sv.Width())
 	m.sv.CommandRunning = false
 	if m.headerLineCount < 0 {
 		m.headerLineCount = m.sv.TotalLineCount()
@@ -361,181 +329,74 @@ func (m *ProgramBoxModel) replaceOutputLines(lines []string) {
 	m.sv.ReplaceTailLines(m.headerLineCount, lines, pbRenderFn())
 }
 
-// ReplaceOutput replaces this dialog's current viewport output with lines.
-// While its task runs it queues them behind the task's lines (see out);
-// otherwise it sends them through this dialog's session-scoped send callback
-// if set (see sendFunc), falling back to the global Send. Suitable for
-// console.WithReplaceOutputFunc, e.g. for compose's live progress lines.
-func (m *ProgramBoxModel) ReplaceOutput(lines []string) {
-	if m.out != nil {
-		m.out.Replace(lines)
-		return
-	}
-	send := m.sendFunc
-	if send == nil {
-		send = Send
-	}
-	send(displayengine.ReplaceOutputMsg{Lines: lines})
-}
-
-// SetFocused sets the focus state
+// SetFocused gives the focus to the box, or to the question that's open over it.
 func (m *ProgramBoxModel) SetFocused(focused bool) {
 	m.focused = focused
 	m.outer.SetFocused(focused)
+	if m.asking() {
+		m.questions[0].dialog.SetFocused(focused)
+	}
 }
 
 func (m *ProgramBoxModel) IsFocused() bool { return m.focused }
 
-// IsDragging reports whether the viewport scrollbar thumb, or anything in
-// the outer menu, is being dragged. m.Scroll is owned directly by
-// ProgramBoxModel (shared via closures with the viewport content section,
-// see newStreamOutputSection), not by any section's own Scroll field, so
-// m.outer.IsDragging() -- which only recurses into sections -- can never
-// see it.
+// IsDragging reports whether the viewport's scrollbar, which outer doesn't know
+// of, or anything in outer is being dragged.
 func (m *ProgramBoxModel) IsDragging() bool {
 	return m.Scroll.Drag.Dragging || m.outer.IsDragging()
 }
 
-// FocusTitleBar, BlurTitleBar, TitleBarFocused implement displayengine.TitleBarFocusable
-// by delegating to outer, which now owns the sole displayengine.TitleBarFocus state (see
-// newProgramBox's SetTitleSpinnerIndicator wiring for how outer's title-bar
-// spinner reflects this wrapper's task-running state).
+// FocusTitleBar, BlurTitleBar and TitleBarFocused implement
+// displayengine.TitleBarFocusable with outer's title bar.
 func (m *ProgramBoxModel) FocusTitleBar()        { m.outer.FocusTitleBar() }
 func (m *ProgramBoxModel) BlurTitleBar()         { m.outer.BlurTitleBar() }
 func (m *ProgramBoxModel) TitleBarFocused() bool { return m.outer.TitleBarFocused() }
 
+// Init starts the task.
 func (m *ProgramBoxModel) Init() tea.Cmd {
-	// If a task function was set (dialog mode), start it now
-	if m.task != nil {
-		task := m.task
-		m.task = nil // Prevent double-start
-
-		m.sv.CommandRunning = true
-		// A follow-mode task (console.IsFollowMode) never returns on its own,
-		// so its OK button is available from the start.
-		if console.IsFollowMode(m.ctx) {
-			m.outer.SetButtons(m.okButtons())
-		}
-		taskCtx, cancel := context.WithCancel(m.ctx)
-		m.taskCancel = cancel
-		// The task's lines and live output share one queue, so live output
-		// never overtakes the lines written before it.
-		out := linebatch.New()
-		m.out = out
-		taskCtx = console.WithReplaceOutputFunc(taskCtx, m.ReplaceOutput)
-		lockID := fmt.Sprintf("programbox-%p", m)
-		return tea.Batch(
-			func() tea.Msg { return displayengine.ConsoleLockMsg{ID: lockID, Locked: true} },
-			func() tea.Msg {
-				errChan := make(chan error, 1)
-
-				// Each pass sends everything queued since the last, so output
-				// that arrives while the program is busy reaches the viewport
-				// as one batch.
-				send := m.sendFunc
-				if send == nil {
-					send = Send
-				}
-				readDone := make(chan struct{})
-				go func() {
-					defer close(readDone)
-					for {
-						items, done, _ := out.Next()
-						if done {
-							return
-						}
-						send(outputItemsMsg{items: items})
-					}
-				}()
-
-				// Run the task in a goroutine
-				go func() {
-					defer out.Close()
-					// task is already wrapped with WithTUIWriter if coming from RunCommand
-					if console.SendFuncFromContext(taskCtx) == nil {
-						taskCtx = console.WithSendFunc(taskCtx, send)
-					}
-					errChan <- task(taskCtx, out)
-				}()
-
-				go func() {
-					err := <-errChan
-					// The last batch goes out before done; the queue closes
-					// right after the task returns, which ends the reader.
-					<-readDone
-					send(outputDoneMsg{err: err})
-				}()
-
-				return nil
-			},
-		)
+	if m.task == nil {
+		return nil
 	}
-	return nil
+	task := m.task
+	m.task = nil // it runs once
+	m.sv.CommandRunning = true
+	if console.IsFollowMode(m.ctx) {
+		m.outer.SetButtons(m.okButtons())
+	}
+	ctx, cancel := context.WithCancel(m.ctx)
+	m.taskCancel = cancel
+	return func() tea.Msg {
+		defer cancel()
+		if !m.claim() {
+			return nil
+		}
+		// One queue for the lines and the live output keeps them in order. What
+		// comes while the program is busy goes to it as one batch.
+		out := linebatch.New()
+		sent := make(chan struct{})
+		go func() {
+			defer close(sent)
+			for {
+				items, done, _ := out.Next()
+				if done {
+					return
+				}
+				m.Send(outputItemsMsg{items: items})
+			}
+		}()
+		ctx := console.WithReplaceOutputFunc(console.WithTUIWriter(ctx, out), out.Replace)
+		ctx = console.WithOutputWidth(ctx, func() int { return int(m.outputWidth.Load()) })
+		err := logger.Report(ctx, task(ctx))
+		_ = out.Close()
+		<-sent
+		return boxMsg{box: m, msg: outputDoneMsg{err: err}}
+	}
 }
 
-func (m *ProgramBoxModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	// Sub-dialog result handling (completes blocking prompts)
-	if resultMsg, ok := msg.(SubDialogResultMsg); ok {
-		if m.subDialog != nil {
-			m.satisfySubDialogChan(resultMsg.Result)
-			m.subDialog = nil
-			m.subDialogChan = nil
-		}
-		return m, nil
-	}
-
-	var subCmd tea.Cmd
-	// Sub-dialog delegation
-	if m.subDialog != nil {
-		switch wsm := msg.(type) {
-		case tea.WindowSizeMsg:
-			// Special case: WindowSizeMsg goes to both to ensure ProgramBox stays sized correctly
-			m.width = wsm.Width
-			m.height = wsm.Height
-			m.outer.SetSize(wsm.Width, wsm.Height)
-			m.subDialog, subCmd = m.subDialog.Update(msg)
-		case outputItemsMsg, displayengine.ReplaceOutputMsg, UpdateTaskMsg, UpdatePercentMsg:
-			// Streaming output and task/progress state must keep flowing into
-			// the viewport/header even while a sub-dialog (e.g. a confirm
-			// prompt raised mid-task) is up, or the viewport looks frozen
-			// until an unrelated redraw catches it up. Fall through instead
-			// of exclusively delegating. outputDoneMsg is deliberately NOT
-			// included -- its task goroutine is blocked upstream on the
-			// sub-dialog's own answer channel, so letting it through early
-			// would show the OK button before the sub-dialog is answered.
-		default:
-			// Exclusive delegation for interaction while sub-dialog is active
-			m.subDialog, subCmd = m.subDialog.Update(msg)
-			return m, subCmd
-		}
-	}
-
+// fromTask takes in what the task sent.
+func (m *ProgramBoxModel) fromTask(msg tea.Msg) {
 	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.width = msg.Width
-		m.height = msg.Height
-		m.outer.SetSize(msg.Width, msg.Height)
-		return m, subCmd
-
-	case SubDialogMsg:
-		m.subDialog = msg.Model
-		m.subDialogChan = msg.Chan
-		if s, ok := m.subDialog.(interface{ SetSize(int, int) }); ok {
-			s.SetSize(m.width, m.height)
-		}
-		return m, nil
-
-	case displayengine.CloseDialogMsg:
-		if m.subDialog != nil {
-			m.satisfySubDialogChan(msg.Result)
-			m.subDialog = nil
-			m.subDialogChan = nil
-			return m, nil
-		}
-
 	case outputItemsMsg:
-		// Everything the task queued since the last batch, in order, applied in
-		// one update.
 		for _, it := range msg.items {
 			if it.Replace {
 				m.replaceOutputLines(it.Lines)
@@ -543,99 +404,86 @@ func (m *ProgramBoxModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.appendOutputLines(it.Lines, it.Plain)
 			}
 		}
-		// Both caches must be invalidated: the viewport section's own (keyed
-		// on its own state, not m.sv's) AND outer's top-level cache -- outer's
-		// ViewString() checks its OWN cache before ever reaching
-		// viewWithSections()'s per-section loop, so leaving outer's cache
-		// valid means the section-level invalidation below is never even
-		// consulted; the whole dialog keeps showing its last-rendered string
-		// until something else invalidates outer for an unrelated reason.
 		m.viewportSection.InvalidateCache()
-		m.outer.InvalidateCache()
-		if !m.done {
-			return m, nil
-		}
-
-	case displayengine.ReplaceOutputMsg:
-		m.replaceOutputLines(msg.Lines)
-		m.viewportSection.InvalidateCache()
-		m.outer.InvalidateCache()
-		if !m.done {
-			return m, nil
-		}
-
 	case outputDoneMsg:
-		m.done = true
+		m.done, m.err = true, msg.err
 		m.titleSpinner.Stop()
 		m.sv.CommandRunning = false
 		m.sv.ClearSpinner()
-		lockID := fmt.Sprintf("programbox-%p", m)
-		m.err = msg.err
+		m.viewportSection.InvalidateCache()
 		m.outer.SetButtons(m.okButtons())
 		m.outer.SetSize(m.width, m.height)
-		unlockCmd := func() tea.Msg { return displayengine.ConsoleLockMsg{ID: lockID, Locked: false} }
-		if m.AutoExit && m.err == nil {
-			result := tea.Msg(true)
-			if m.SuccessMsg != nil {
-				result = m.SuccessMsg
-			}
-			return m, tea.Batch(unlockCmd, func() tea.Msg { return displayengine.CloseDialogMsg{Result: result} })
-		}
-		return m, unlockCmd
-
 	case UpdateTaskMsg:
 		m.UpdateTaskStatus(msg.Label, msg.Status, msg.ActiveApp)
 		m.headerSection.InvalidateCache()
-		m.outer.InvalidateCache()
-		return m, nil
-
 	case UpdatePercentMsg:
 		m.SetPercent(msg.Percent)
 		m.headerSection.InvalidateCache()
-		m.outer.InvalidateCache()
-		return m, nil
-
 	case SetProgramBoxHeaderMsg:
 		m.subtitleRaw, m.commandRaw = msg.Subtitle, msg.Command
 		m.expandFlags()
-		// InvalidateCache alone only clears the cached rendered string --
-		// row-height allocation is computed by calculateSectionLayout, which
-		// only runs from SetSize. Without re-triggering it, the header/
-		// command rows keep whatever height was allocated when first shown
-		// (possibly blank/shorter), so new content ends up squeezed into a
-		// stale size instead of the box resizing to fit it.
-		m.outer.SetSize(m.outer.Width(), m.outer.Height())
-		return m, nil
+		// They may need more rows, or fewer.
+		m.outer.SetSize(m.width, m.height)
 	}
+	// outer draws from a cache of its own, before it looks at the sections'.
+	m.outer.InvalidateCache()
+}
 
-	newOuter, cmd := m.outer.Update(msg)
-	if o, ok := newOuter.(*displayengine.MenuModel); ok {
-		m.outer = o
+// asking reports whether a question is open over the output.
+func (m *ProgramBoxModel) asking() bool { return len(m.questions) > 0 }
+
+// ask shows q over the output, once those before it are answered.
+func (m *ProgramBoxModel) ask(q question) tea.Cmd {
+	m.questions = append(m.questions, q)
+	if len(m.questions) > 1 {
+		return nil
+	}
+	return m.showQuestion()
+}
+
+func (m *ProgramBoxModel) showQuestion() tea.Cmd {
+	d := m.questions[0].dialog
+	d.SetFocused(m.focused)
+	d.SetSize(m.width, m.height)
+	return d.Init()
+}
+
+// answerQuestion closes the open question with result, and shows the next one.
+func (m *ProgramBoxModel) answerQuestion(result any) tea.Cmd {
+	q := m.questions[0]
+	m.questions = m.questions[1:]
+	q.answer(result)
+	if !m.asking() {
+		return nil
+	}
+	return m.showQuestion()
+}
+
+// Update implements tea.Model. An open question gets everything.
+func (m *ProgramBoxModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	var cmd tea.Cmd
+	if m.asking() {
+		_, cmd = m.questions[0].dialog.Update(msg)
+	} else {
+		_, cmd = m.outer.Update(msg)
 	}
 	return m, cmd
 }
 
-// AdvanceSpinners advances the title-bar spinner and the inline streamvp spinner
-// if their interval has elapsed. Returns true if anything changed (caller should
-// trigger a re-render). Called by the global tick in AppModel.Update.
+// AdvanceSpinners advances the spinners in the title bar, the output, the buttons
+// and an open question, and reports whether any did.
 func (m *ProgramBoxModel) AdvanceSpinners(now time.Time) bool {
-	if m.done {
-		return false
+	advanced := m.outer.AdvanceSpinners(now)
+	if m.asking() && m.questions[0].dialog.AdvanceSpinners(now) {
+		advanced = true
 	}
-	changed := m.titleSpinner.AdvanceSpinner(now)
-	if m.sv.AdvanceSpinner(now) {
-		changed = true
-	}
-	if changed {
-		// Same stale-cache class as outputLinesMsg/displayengine.ReplaceOutputMsg: both the
-		// viewport section's own cache and outer's top-level cache must be
-		// invalidated, or the advanced spinner frame never actually reaches
-		// the screen despite AdvanceSpinners correctly mutating m.sv/
-		// m.titleSpinner every tick.
+	title, output := m.titleSpinner.AdvanceSpinner(now), m.sv.AdvanceSpinner(now)
+	if title || output {
 		m.viewportSection.InvalidateCache()
 		m.outer.InvalidateCache()
+		advanced = true
 	}
-	return changed
+	return advanced
 }
 
 // currentSpinnerIndicators returns the left and right spinner frame characters for the title bar,
@@ -647,33 +495,11 @@ func (m *ProgramBoxModel) currentSpinnerIndicators() (left, right string) {
 	return m.titleSpinner.Indicators()
 }
 
-func (m *ProgramBoxModel) satisfySubDialogChan(result any) {
-	if m.subDialogChan == nil {
-		return
-	}
-	// Handle result based on channel type
-	switch ch := m.subDialogChan.(type) {
-	case chan int:
-		if r, ok := result.(int); ok {
-			ch <- r
-		} else {
-			ch <- -1
-		}
-	case chan bool:
-		if r, ok := result.(bool); ok {
-			ch <- r
-		} else {
-			ch <- false // Default/cancel
-		}
-	case chan promptResultMsg:
-		if r, ok := result.(promptResultMsg); ok {
-			ch <- r
-		} else {
-			ch <- promptResultMsg{confirmed: false}
-		}
+// ClearProcessingState stops the spinner of the item that a context menu or help
+// opened from, once they close.
+func (m *ProgramBoxModel) ClearProcessingState() {
+	m.outer.ClearProcessingState()
+	if m.asking() {
+		m.questions[0].dialog.ClearProcessingState()
 	}
 }
-
-// ClearProcessingState stops the spinner of the item a context menu or help
-// opened from, once they close.
-func (m *ProgramBoxModel) ClearProcessingState() { m.outer.ClearProcessingState() }

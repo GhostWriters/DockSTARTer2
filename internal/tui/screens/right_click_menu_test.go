@@ -4,7 +4,6 @@ import (
 	"context"
 	"strings"
 	"testing"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -23,32 +22,6 @@ func pumpApp(m tea.Model, msg tea.Msg) tea.Model {
 		queue = append(queue[1:], cmdMsgs(cmd)...)
 	}
 	return m
-}
-
-// cmdMsgs runs cmd and returns its messages, flattening batches; a command
-// that waits longer than a button press gives none.
-func cmdMsgs(cmd tea.Cmd) []tea.Msg {
-	if cmd == nil {
-		return nil
-	}
-	ch := make(chan tea.Msg, 1)
-	go func() { ch <- cmd() }()
-	select {
-	case msg := <-ch:
-		if batch, ok := msg.(tea.BatchMsg); ok {
-			var out []tea.Msg
-			for _, c := range batch {
-				out = append(out, cmdMsgs(c)...)
-			}
-			return out
-		}
-		if msg == nil {
-			return nil
-		}
-		return []tea.Msg{msg}
-	case <-time.After(150 * time.Millisecond):
-		return nil
-	}
 }
 
 // findText returns the cell where text starts on m's screen, or -1s.

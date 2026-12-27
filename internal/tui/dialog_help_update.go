@@ -75,11 +75,6 @@ func (m *HelpDialogModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Logic previously here is now in HandleScrollbarUpdate above.
 		return m, nil
 
-	case tea.WindowSizeMsg:
-		m.width = msg.Width
-		m.height = msg.Height
-		return m, nil
-
 	case tea.MouseMotionMsg:
 		// Logic previously here is now in HandleScrollbarUpdate above.
 		return m, nil

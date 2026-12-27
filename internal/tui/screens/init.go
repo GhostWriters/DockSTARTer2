@@ -1,8 +1,6 @@
 package screens
 
 import (
-	"context"
-
 	tea "charm.land/bubbletea/v2"
 
 	"DockSTARTer2/internal/appenv"
@@ -30,9 +28,9 @@ func init() {
 		if appName == "" {
 			return NewEnvEditorGlobal(onClose, showBack, connType)
 		}
-		specs := buildAppEditorSpecs(appName)
-		return NewTabbedVarsEditorScreen(onClose, "Configure "+appenv.GetNiceName(context.Background(), appName), specs, showBack, connType)
+		return newAppEditor(appName, onClose, showBack, connType)
 	})
+
 	// Register each screen with its canonical page name, creator, the row in
 	// its parent menu that opens it, and parent stack. Parents are ordered
 	// outermost-first and define the navigation stack that is pre-populated
@@ -55,11 +53,13 @@ func init() {
 		"Options", []string{"main"})
 
 	tui.RegisterScreen("appearance",
-		func(isRoot bool, connType string) tui.ScreenModel { return NewDisplayOptionsScreen(isRoot, connType) },
+		func(isRoot bool, connType string) tui.ScreenModel {
+			return newDisplayOptionsScreen(isRoot, connType, false)
+		},
 		"Appearance", []string{"main", "options"})
 
 	tui.RegisterScreen("server",
-		func(isRoot bool, connType string) tui.ScreenModel { return NewServerOptionsScreen(isRoot, connType) },
+		func(isRoot bool, connType string) tui.ScreenModel { return newServerOptionsScreen(isRoot, false) },
 		"Server", []string{"main", "options"})
 
 	tui.RegisterScreen("app-select",

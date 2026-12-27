@@ -2,75 +2,44 @@ package console
 
 import (
 	"net"
+	"net/netip"
 	"sync"
+	"sync/atomic"
 )
 
-var (
-	clientIPMu sync.RWMutex
-	clientIP   string
-
-	localIPsOnce sync.Once
-	localIPs     map[string]struct{}
-)
-
-// SetClientIP records the remote client's IP address for the active
-// session, as captured from DS2's own SSH/web listener. Used to detect when
-// a client connecting through DS2's own server is actually on the same
-// machine DS2 is running on (e.g. a browser at http://localhost:PORT, or an
-// SSH client connecting to 127.0.0.1) -- in that case a file:// hyperlink IS
-// meaningful despite the connection going through DS2's own server. CLI
-// code never calls this since it never runs behind DS2's own servers.
-func SetClientIP(ip string) {
-	clientIPMu.Lock()
-	clientIP = ip
-	clientIPMu.Unlock()
-}
-
-// isSameMachineClient reports whether the recorded client IP appears to
-// belong to the machine DS2 is running on -- either a loopback address, or
-// one that matches one of the host's own network interface addresses. This
-// can false-positive if the client's IP happens to coincide with one of the
-// host's addresses despite being a different machine (possible behind
-// certain NAT/proxy setups, but unusual); that's an accepted tradeoff for
-// correctly handling the common case of a user connecting to their own
-// machine's SSH/web server from a browser or terminal on that same machine.
-func isSameMachineClient() bool {
-	clientIPMu.RLock()
-	ip := clientIP
-	clientIPMu.RUnlock()
-	if ip == "" {
+// SameMachine reports whether ip is an address of the machine DS2 runs on, as that of a
+// browser or SSH client on it is. Behind a proxy, another machine's can look like one.
+func SameMachine(ip string) bool {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil {
 		return false
 	}
-	parsed := net.ParseIP(ip)
-	if parsed == nil {
-		return false
-	}
-	if parsed.IsLoopback() {
+	addr = addr.Unmap().WithZone("")
+	if addr.IsLoopback() {
 		return true
 	}
-	_, ok := localAddresses()[ip]
-	return ok
+	own, err := net.InterfaceAddrs()
+	if err != nil {
+		return false
+	}
+	for _, a := range own {
+		if n, ok := a.(*net.IPNet); ok {
+			if o, ok := netip.AddrFromSlice(n.IP); ok && o.Unmap() == addr {
+				return true
+			}
+		}
+	}
+	return false
 }
 
-func localAddresses() map[string]struct{} {
-	localIPsOnce.Do(func() {
-		localIPs = make(map[string]struct{})
-		addrs, err := net.InterfaceAddrs()
-		if err != nil {
-			return
-		}
-		for _, addr := range addrs {
-			var ip net.IP
-			switch v := addr.(type) {
-			case *net.IPNet:
-				ip = v.IP
-			case *net.IPAddr:
-				ip = v.IP
-			}
-			if ip != nil {
-				localIPs[ip.String()] = struct{}{}
-			}
-		}
-	})
-	return localIPs
+// fileLinkBlocks counts the open sessions that a link to one of this machine's files is
+// no use in.
+var fileLinkBlocks atomic.Int32
+
+// BlockFileLinks keeps links to files out of text until unblock is called, for a
+// session whose client is on another machine. That's for every session of this process:
+// a log line is made once and shown in all their panels.
+func BlockFileLinks() (unblock func()) {
+	fileLinkBlocks.Add(1)
+	return sync.OnceFunc(func() { fileLinkBlocks.Add(-1) })
 }

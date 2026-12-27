@@ -47,7 +47,7 @@ func TestTitleControlsShortenToFit(t *testing.T) {
 		rows := strings.Split(m.ViewString(), "\n")
 		top := ansi.Strip(rows[0])
 		for i, row := range rows {
-			if w := WidthWithoutZones(row); w != tc.width {
+			if w := CellWidth(row); w != tc.width {
 				t.Errorf("width %d: row %d is %d wide: %q", tc.width, i, w, ansi.Strip(row))
 			}
 		}

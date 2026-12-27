@@ -2,6 +2,7 @@ package classic
 
 import (
 	"context"
+	"sync/atomic"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -15,9 +16,8 @@ import (
 )
 
 const (
-	panelZoneID    = IDPanelToggle
-	ResizeZoneID   = IDPanelResize
-	viewportZoneID = IDPanelViewport
+	panelZoneID  = IDPanelToggle
+	ResizeZoneID = IDPanelResize
 )
 
 // ─── Message types ────────────────────────────────────────────────────────────
@@ -37,31 +37,8 @@ type TogglePanelMsg struct{}
 // the last one: line runs and live output, in order.
 type ConsoleOutputMsg struct{ Items []linebatch.Item }
 
-// ConsoleOutputReadyMsg hands a newly created output queue back to Update so it
-// can assign m.consoleOut synchronously within an actual Update call.
-// PanelModel.Update has a value receiver, so a command that instead mutates
-// m.consoleOut directly from inside a deferred closure (e.g. one that
-// blocks on a password prompt before setting up the queue) mutates
-// an orphaned copy: Update already returned its own unmutated copy long
-// before the closure runs, and that copy -- not the mutated one -- is what
-// gets persisted back into AppModel.panel.
-type ConsoleOutputReadyMsg struct {
-	Output *linebatch.Writer
-	Cancel context.CancelFunc
-}
-
-// ConsoleLockMsg is sent by any long-running operation to lock or unlock the
-// console input bar. ID must be a unique identifier for the operation (e.g. a
-// UUID or stable name). Send Locked:true when starting, Locked:false when done.
-// The input bar unlocks only when all registered lockers have released.
-type ConsoleLockMsg struct {
-	ID     string
-	Locked bool
-}
-
 // ConsoleDoneMsg signals that a console command has finished.
 type ConsoleDoneMsg struct {
-	Err           error
 	ConfigChanged bool // reload TUI styles (ConfigChangedMsg)
 	AppsChanged   bool // refresh app list (RefreshAppsListMsg)
 }
@@ -105,30 +82,29 @@ type PanelModel struct {
 	// Title bar focus state (for keyboard resize and press flash)
 	TitleBarFocus
 
-	// Running console command state
+	// The running command: its output, and what it changes, which the session
+	// takes over once it's done.
+	running              bool
 	consoleOut           *linebatch.Writer
-	ConsoleCancel        context.CancelFunc
 	consoleConfigChanged bool
 	consoleAppsChanged   bool
 
-	// sessionLockers tracks active locks by ID. Input is locked when non-empty.
-	sessionLockers map[string]struct{}
-
-	PanelMode          string                                             // "log", "console", "system", or "none"
-	connType           string                                             // "local", "ssh", or "web"
-	graphicsSupported  bool                                               // whether the terminal shows Kitty placeholder images -- see AppModel.kittyImages; kept in sync via SetGraphicsSupported
-	clientIP           string                                             // the owning session's real client IP/address, for edit-lock terminal attribution (see sessionlocks.SessionManager.AcquireEditLock)
-	sessionKey         string                                             // identifies the owning TUI session for edit-lock re-entry (see sessionlocks.SessionManager.localSessionKey)
-	sessionFlags       *console.SessionFlags                              // the session's flags its ds2 commands start from
-	logSub             <-chan []logger.LogLine                            // this panel's own subscription to logger.SubscribeLogLines -- see UnsubscribeLog
-	logUnsub           func()                                             // releases logSub; call once when this panel's session ends (see UnsubscribeLog)
-	confirmFunc        func(title, question string, defaultYes bool) bool // this session's own confirm callback, set via SetConfirmFunc; attached to console commands' ctx so their prompts reach this session, not whichever session's Program is currently the global tui.program
-	promptFunc         console.PromptFunc                                 // this session's own text-prompt callback, set via SetPromptFunc; same purpose as confirmFunc but for TextPrompt (e.g. the sudo password prompt)
-	sendFunc           func(tea.Msg)                                      // this session's own message-delivery callback, set via SetSendFunc; same purpose as confirmFunc but for a bare tea.Msg (e.g. TUIBridge navigation, RunCommand's dialog)
+	PanelMode         string // "log", "console", "system", or "none"
+	connType          string // "local", "ssh", or "web"
+	graphicsSupported bool   // see SetGraphicsSupported
+	clientIP          string // who the edit lock names while a command holds it
+	sessionKey        string // the session the edit lock knows a command by
+	// inSession returns a context for work of the session (see SetSessionContext).
+	inSession func(context.Context) context.Context
+	// outputWidth is how many columns the output has, shared with the command
+	// that's running.
+	outputWidth        *atomic.Int32
+	logSub             <-chan []logger.LogLine // this panel's own log lines
+	logUnsub           func()                  // releases logSub (see Close)
 	titleSpinner       TitleSpinner
 	lastLineTime       time.Time // when the last log line arrived; spinner runs until idle for spinnerIdleTimeout
 	panelChanged       bool      // new content arrived while collapsed; cleared on expand
-	replaceHeaderCount int       // line count before first ReplaceOutputMsg (-1 = not yet set)
+	replaceHeaderCount int       // line count before the command's first live output (-1 = not yet set)
 }
 
 const spinnerIdleTimeout = 1500 * time.Millisecond
@@ -241,6 +217,8 @@ func NewPanelModel(panelMode string, connType string, clientIP string, sessionKe
 		graphicsSupported:  connType == "web", // local/ssh start false, resolved later via SetGraphicsSupported
 		clientIP:           clientIP,
 		sessionKey:         sessionKey,
+		inSession:          func(ctx context.Context) context.Context { return ctx },
+		outputWidth:        new(atomic.Int32),
 		logSub:             logSub,
 		logUnsub:           logUnsub,
 		Expanded:           false,
@@ -249,87 +227,26 @@ func NewPanelModel(panelMode string, connType string, clientIP string, sessionKe
 	return m
 }
 
-// SetSessionFlags gives the panel its session's flags, for the ds2 commands
-// typed in it.
-func (m *PanelModel) SetSessionFlags(f *console.SessionFlags) { m.sessionFlags = f }
+// SetSessionContext sets how the panel's commands get a context of its session,
+// where they ask their questions and open what they open.
+func (m *PanelModel) SetSessionContext(inSession func(context.Context) context.Context) {
+	m.inSession = inSession
+}
 
-// UnsubscribeLog releases this panel's log-line subscription. Call once when
-// the owning session ends -- otherwise its subscription (and the goroutine
-// blocked reading from it) leaks for the lifetime of a long-running
-// server-daemon process, since a new subscription is created per session but
-// nothing else ever removes it.
-func (m *PanelModel) UnsubscribeLog() {
-	if m.logUnsub != nil {
-		m.logUnsub()
+// Close ends the panel's part in what goes on without it, once its session has
+// ended: the log lines it would show, and the output of a command still running.
+func (m *PanelModel) Close() {
+	m.logUnsub()
+	if m.consoleOut != nil {
+		m.consoleOut.Discard()
 	}
 }
 
-// SetConfirmFunc sets this panel's session-scoped confirm callback (see
-// confirmFunc). Called once by the tui package after this session's own
-// *tea.Program is constructed, since PanelModel is built before that Program
-// exists (NewProgram needs the already-built AppModel/PanelModel as input).
-func (m *PanelModel) SetConfirmFunc(fn func(title, question string, defaultYes bool) bool) {
-	m.confirmFunc = fn
-}
-
-// ConfirmFunc returns this panel's session-scoped confirm callback, or nil
-// if SetConfirmFunc was never called.
-func (m *PanelModel) ConfirmFunc() func(title, question string, defaultYes bool) bool {
-	return m.confirmFunc
-}
-
-// SetPromptFunc sets this panel's session-scoped text-prompt callback (see
-// promptFunc). Called alongside SetConfirmFunc for the same reason.
-func (m *PanelModel) SetPromptFunc(fn console.PromptFunc) {
-	m.promptFunc = fn
-}
-
-// PromptFunc returns this panel's session-scoped text-prompt callback, or
-// nil if SetPromptFunc was never called.
-func (m *PanelModel) PromptFunc() console.PromptFunc {
-	return m.promptFunc
-}
-
-// SetGraphicsSupported updates this panel's copy of the owning session's
-// image capability (AppModel.kittyImages, see graphicsSupported), used when
-// running --man from the console panel. AppModel calls this once the
-// terminal answers its Kitty probe, since the capability isn't known yet
-// when the panel is first constructed.
+// SetGraphicsSupported tells whether the session's terminal shows images as Kitty
+// placeholders, which --man uses. It's known once the terminal has answered.
 func (m *PanelModel) SetGraphicsSupported(v bool) {
 	m.graphicsSupported = v
 }
-
-// GraphicsSupported returns this panel's copy of the owning session's image
-// capability, for passing into commands.Execute.
-func (m *PanelModel) GraphicsSupported() bool {
-	return m.graphicsSupported
-}
-
-// SetSendFunc sets this panel's session-scoped message-delivery callback (see sendFunc).
-func (m *PanelModel) SetSendFunc(fn func(tea.Msg)) {
-	m.sendFunc = fn
-}
-
-// SendFunc returns this panel's session-scoped message-delivery callback, or
-// nil if SetSendFunc was never called.
-func (m *PanelModel) SendFunc() func(tea.Msg) {
-	return m.sendFunc
-}
-
-// vpHeight returns the viewport height for the current panel state.
-func (m *PanelModel) vpHeight() int {
-	vpH := m.PanelHeight - 1
-	if m.PanelMode == "console" || m.PanelMode == "system" {
-		vpH -= 3
-	}
-	if vpH < 1 {
-		vpH = 1
-	}
-	return vpH
-}
-
-// CollapsedHeight returns the height the panel always occupies (the toggle strip).
-func (m PanelModel) CollapsedHeight() int { return 1 }
 
 // HasInputBox reports whether this panel mode renders the 3-row command
 // input box below the viewport (console/system modes) or just the viewport
@@ -341,19 +258,23 @@ func (m PanelModel) HasInputBox() bool {
 // Title returns the panel's title-bar text (marker-wrapped, mode-dependent:
 // "Log", "Console", or "System Console"). Used by both rendering and
 // hit-region placement.
-func (m PanelModel) Title() string {
+func (m PanelModel) Title() string { return PanelTitle(m.PanelMode, m.Expanded) }
+
+// PanelTitle returns the title of a panel in the given mode, between markers that tell
+// whether it opens or closes.
+func PanelTitle(mode string, expanded bool) string {
+	name := "Console"
+	switch mode {
+	case "log":
+		name = "Log"
+	case "system":
+		name = "System Console"
+	}
 	marker := "^"
-	if m.Expanded {
+	if expanded {
 		marker = "v"
 	}
-	titleText := "Console"
-	switch m.PanelMode {
-	case "log":
-		titleText = "Log"
-	case "system":
-		titleText = "System Console"
-	}
-	return marker + " " + titleText + " " + marker
+	return marker + " " + name + " " + marker
 }
 
 // TitleBarLayout describes where the title text sits along the panel's top
@@ -464,45 +385,15 @@ func (m *PanelModel) ResizeBy(delta int) bool {
 		return false
 	}
 	m.PanelHeight = newHeight
-	vpH := m.vpHeight()
+	vpH := m.ViewportHeight()
 	m.Sv.SetSize(m.Sv.Width(), vpH)
 	m.Sv.SetYOffset(m.Sv.YOffset())
 	return true
 }
 
-// lockSession adds or removes a locker by ID and returns a cmd that notifies
-// the app of the new CommandInProgress state so the exit button updates immediately.
-func (m *PanelModel) lockSession(id string, lock bool) tea.Cmd {
-	before := m.CommandInProgress()
-	if lock {
-		if m.sessionLockers == nil {
-			m.sessionLockers = make(map[string]struct{})
-		}
-		m.sessionLockers[id] = struct{}{}
-		if m.InputFocused {
-			m.Input.Blur()
-			m.InputFocused = false
-		}
-	} else {
-		delete(m.sessionLockers, id)
-	}
-	after := m.CommandInProgress()
-	if after != before {
-		locked := after
-		return func() tea.Msg { return PanelCommandLockChangedMsg{Locked: locked} }
-	}
-	return nil
-}
-
-// SetSessionActive is kept for compatibility; uses a fixed ID.
-func (m *PanelModel) SetSessionActive(active bool) tea.Cmd {
-	return m.lockSession("__session__", active)
-}
-
-func (m *PanelModel) SessionActive() bool { return len(m.sessionLockers) > 0 }
-
-// CommandInProgress reports whether a destructive console command is currently running.
-func (m *PanelModel) CommandInProgress() bool { return len(m.sessionLockers) > 0 }
+// CommandInProgress reports whether a console command is running. The Command box is
+// locked meanwhile.
+func (m PanelModel) CommandInProgress() bool { return m.running }
 
 // applyDragY computes the new panel height from the current mouse Y.
 func (m *PanelModel) applyDragY(mouseY int) {
@@ -517,7 +408,7 @@ func (m *PanelModel) applyDragY(mouseY int) {
 	}
 	m.PanelHeight = newHeight
 	if m.Expanded {
-		vpH := m.vpHeight()
+		vpH := m.ViewportHeight()
 		m.Sv.SetSize(m.Sv.Width(), vpH)
 		m.Sv.SetYOffset(m.Sv.YOffset())
 	}
@@ -538,7 +429,7 @@ func (m *PanelModel) SetSize(width, totalTermHeight int) {
 	m.totalHeight = totalTermHeight
 
 	svWidth := width - panelSideWidth
-	SetActiveOutputWidth(svWidth) // publish width so compose bars reflow on resize
+	m.outputWidth.Store(int32(svWidth))
 	if oldWidth != width && width > 0 {
 		m.Sv.SetSize(svWidth, m.Sv.Height())
 		m.Sv.ReRenderWith(panelRenderFn())
@@ -561,7 +452,7 @@ func (m *PanelModel) SetSize(width, totalTermHeight int) {
 			m.PanelHeight = 5
 		}
 
-		vpH := m.vpHeight()
+		vpH := m.ViewportHeight()
 		prevH := m.Sv.Height()
 		m.Sv.SetSize(svWidth, vpH)
 		if prevH == 0 && vpH > 0 {
@@ -572,19 +463,20 @@ func (m *PanelModel) SetSize(width, totalTermHeight int) {
 	}
 }
 
-// Init preloads the log file and starts the live subscription.
+// Init shows the last lines of the log file, then the new ones as they come.
 func (m PanelModel) Init() tea.Cmd {
-	return tea.Batch(
-		func() tea.Msg { return preloadPanelLog() },
-		waitForPanelLines(m.logSub),
-	)
+	return tea.Sequence(preloadPanelLog, waitForPanelLines(m.logSub))
 }
 
-// FocusInput transitions the panel to input-focused state (called from AppModel).
-// Returns the Blink command needed to activate the hardware cursor.
+// CanFocusInput reports whether there's a Command box to type in now.
+func (m PanelModel) CanFocusInput() bool {
+	return m.Expanded && m.HasInputBox() && !m.CommandInProgress()
+}
+
+// FocusInput gives the Command box the focus, if it can have it, and returns the
+// command that blinks its cursor.
 func (m *PanelModel) FocusInput() tea.Cmd {
-	hasInput := m.PanelMode == "console" || m.PanelMode == "system"
-	if !hasInput || m.SessionActive() || !m.Expanded {
+	if !m.CanFocusInput() {
 		return nil
 	}
 	m.InputFocused = true

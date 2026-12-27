@@ -6,49 +6,33 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/containerd/errdefs"
 	"github.com/moby/moby/client"
+
+	"DockSTARTer2/internal/dockercheck"
 )
 
 var (
-	dockerClient *client.Client
+	dockerClient client.APIClient
 	clientOnce   sync.Once
 	clientErr    error
 )
 
 // GetClient returns a shared Docker SDK client instance.
-func GetClient() (*client.Client, error) {
+func GetClient() (client.APIClient, error) {
 	clientOnce.Do(func() {
-		dockerClient, clientErr = client.New(client.FromEnv)
+		dockerClient, clientErr = dockercheck.NewClient()
 	})
 	return dockerClient, clientErr
 }
 
-// StopContainer stops a container by ID.
+// StopContainer stops a container by name or ID, giving it as long as it's set up to have.
 func StopContainer(ctx context.Context, containerID string) error {
 	cli, err := GetClient()
 	if err != nil {
 		return err
 	}
 
-	timeout := 10
-	_, err = cli.ContainerStop(ctx, containerID, client.ContainerStopOptions{
-		Timeout: &timeout,
-	})
-	return err
-}
-
-// RemoveContainer removes a container by ID.
-func RemoveContainer(ctx context.Context, containerID string) error {
-	cli, err := GetClient()
-	if err != nil {
-		return err
-	}
-
-	_, err = cli.ContainerRemove(ctx, containerID, client.ContainerRemoveOptions{
-		Force:         true,
-		RemoveVolumes: true,
-	})
+	_, err = cli.ContainerStop(ctx, containerID, client.ContainerStopOptions{})
 	return err
 }
 
@@ -159,24 +143,4 @@ func listContainerNames(ctx context.Context, all bool) ([]string, error) {
 		}
 	}
 	return names, nil
-}
-
-// GetContainerStatus returns the status of a container by ID.
-func GetContainerStatus(ctx context.Context, containerID string) (string, error) {
-	cli, err := GetClient()
-	if err != nil {
-		return "", err
-	}
-
-	res, err := cli.ContainerInspect(ctx, containerID, client.ContainerInspectOptions{})
-	if err != nil {
-		if errdefs.IsNotFound(err) {
-			return "not found", nil
-		}
-		return "", err
-	}
-	if res.Container.State == nil {
-		return "", nil
-	}
-	return string(res.Container.State.Status), nil
 }

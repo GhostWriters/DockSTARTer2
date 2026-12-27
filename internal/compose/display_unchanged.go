@@ -356,10 +356,7 @@ func (p *consoleEventProcessor) imageUnchanged(imgName string) bool {
 // whose image compose is checking, with a spinner; Interrupted, the rows a failed run
 // never got to, as a warning.
 func (p *consoleEventProcessor) groupLines(word string, pending bool, names []string, singular, plural string, termW int) []string {
-	noun := singular
-	if len(names) != 1 {
-		noun = plural
-	}
+	noun := strutil.Plural(len(names), singular, plural)
 	icon, style := "{{|DockerMarkerDone|}}"+p.icons().done+"{{[-]}}", serviceFinalTag
 	switch {
 	case word == processingText:

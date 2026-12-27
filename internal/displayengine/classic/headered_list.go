@@ -22,13 +22,6 @@ var (
 	_ SubFocusable = (*HeaderedList)(nil)
 )
 
-// NewHeaderedList draws header inside list's border above its rows.
-func NewHeaderedList(header Content, list *MenuModel) *HeaderedList {
-	slot := &sectionSlot{Content: header, shown: true}
-	list.SetHeader(header)
-	return &HeaderedList{ContentColumn: NewContentColumn(slot, list), list: list, slot: slot}
-}
-
 // NewFooteredList draws footer below list's rows, sharing its border (see
 // MenuModel.SetFooter).
 func NewFooteredList(footer Content, list *MenuModel) *HeaderedList {
@@ -53,9 +46,6 @@ func (h *HeaderedList) SetSectionShown(shown bool) {
 	}
 }
 
-// SectionShown reports whether the header or footer shows.
-func (h *HeaderedList) SectionShown() bool { return h.slot.shown }
-
 // sectionIndex is the header or footer's Tab stop.
 func (h *HeaderedList) sectionIndex() int {
 	if h.bottom {
@@ -72,7 +62,6 @@ func (h *HeaderedList) SectionNaturalWidth(w int) int      { return h.list.Secti
 func (h *HeaderedList) IsVariableHeight() bool             { return h.list.IsVariableHeight() }
 func (h *HeaderedList) Height() int                        { return h.list.Height() }
 func (h *HeaderedList) ID() string                         { return h.list.ID() }
-func (h *HeaderedList) ScrollID() string                   { return h.list.ScrollID() }
 func (h *HeaderedList) GetHitRegions(x, y int) []HitRegion { return h.list.GetHitRegions(x, y) }
 
 // SetSubFocused focuses whichever part holds focus; the list's border
@@ -94,21 +83,8 @@ func (h *HeaderedList) syncFrame() {
 	}
 }
 
-// Update routes msg to whichever part holds focus, except the list's own
-// scrollbar messages, which always go to the list.
+// Update routes msg to whichever part holds focus.
 func (h *HeaderedList) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	switch m := msg.(type) {
-	case ScrollDoneMsg:
-		if m.ID == h.list.ScrollID() {
-			_, cmd := h.list.Update(msg)
-			return h, cmd
-		}
-	case DragDoneMsg:
-		if m.ID == h.list.ScrollID() {
-			_, cmd := h.list.Update(msg)
-			return h, cmd
-		}
-	}
 	_, cmd := h.ContentColumn.Update(msg)
 	h.syncFrame()
 	return h, cmd

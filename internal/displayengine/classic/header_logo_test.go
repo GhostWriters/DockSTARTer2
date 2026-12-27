@@ -21,7 +21,7 @@ func testWordmark() image.Image {
 	return img
 }
 
-func TestLogoArtRecolour(t *testing.T) {
+func TestLogoArtRecolor(t *testing.T) {
 	art := NewLogoArt(testWordmark(), 10, 20)
 	at := func(img image.Image, x, y int) color.NRGBA {
 		return color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA)
@@ -40,8 +40,8 @@ func TestLogoArtRecolour(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			img, key := art.recoloured(tt.target, nil)
-			if !strings.Contains(key, "-c"+strings.TrimPrefix(colourHex(tt.target), "#")+"-f") {
+			img, key := art.recolored(tt.target, nil)
+			if !strings.Contains(key, "-c"+strings.TrimPrefix(colorHex(tt.target), "#")+"-f") {
 				t.Errorf("key %q doesn't name the target", key)
 			}
 			l := at(img, letterX, y)
@@ -58,18 +58,18 @@ func TestLogoArtRecolour(t *testing.T) {
 			if contrast(f, l) < 2 {
 				t.Errorf("fill %v hardly differs from letters %v", f, l)
 			}
-			// The fill takes the target's hue: red leads in a red target, none in a grey one.
+			// The fill takes the target's hue: red leads in a red target, none in a gray one.
 			if tt.target.R > tt.target.G && f.R <= f.G {
 				t.Errorf("fill %v lost the target's red hue", f)
 			}
 			if tt.target.R == tt.target.G && (!near(f.R, f.G) || !near(f.G, f.B)) {
-				t.Errorf("fill %v has a hue, want grey", f)
+				t.Errorf("fill %v has a hue, want gray", f)
 			}
 		})
 	}
 }
 
-func colourHex(c color.RGBA) string {
+func colorHex(c color.RGBA) string {
 	const digits = "0123456789abcdef"
 	b := []byte{'#', 0, 0, 0, 0, 0, 0}
 	for i, v := range []uint8{c.R, c.G, c.B} {
@@ -94,21 +94,21 @@ func TestLogoModes(t *testing.T) {
 				t.Errorf("key %q, want the plain picture", key)
 			}
 		}},
-		{"autocolor keeps fitting colours", LogoAutocolor, color.Black, nil, nil, func(t *testing.T, img image.Image, key string) {
+		{"autocolor keeps fitting colors", LogoAutocolor, color.Black, nil, nil, func(t *testing.T, img image.Image, key string) {
 			if !strings.Contains(key, "-c20498d-") {
-				t.Errorf("key %q, want the letters' own colour", key)
+				t.Errorf("key %q, want the letters' own color", key)
 			}
 		}},
 		{"autocolor lightens on navy", LogoAutocolor, navy, nil, nil, func(t *testing.T, img image.Image, key string) {
 			c := color.NRGBAModel.Convert(img.At(31, 10)).(color.NRGBA)
-			if d := oklabDistance(c, navy); d < minRecolourDistance-0.01 {
+			if d := oklabDistance(c, navy); d < minRecolorDistance-0.01 {
 				t.Errorf("letters %v only %.2f from the navy bar", c, d)
 			}
 			if luminance(c) <= luminance(art.letter) {
 				t.Errorf("letters %v, want lighter than %v", c, art.letter)
 			}
 		}},
-		{"theme uses its colours as they are", LogoTheme, black, green, black, func(t *testing.T, img image.Image, key string) {
+		{"theme uses its colors as they are", LogoTheme, black, green, black, func(t *testing.T, img image.Image, key string) {
 			if !strings.HasSuffix(key, "-c20c020-f000000") {
 				t.Errorf("key %q, want the theme's green letters and black fill", key)
 			}
@@ -116,12 +116,12 @@ func TestLogoModes(t *testing.T) {
 				t.Errorf("fill %v, want the theme's black", f)
 			}
 		}},
-		{"theme keeps a clashing colour", LogoTheme, navy, color.RGBA{0x00, 0x00, 0x90, 0xff}, nil, func(t *testing.T, img image.Image, key string) {
+		{"theme keeps a clashing color", LogoTheme, navy, color.RGBA{0x00, 0x00, 0x90, 0xff}, nil, func(t *testing.T, img image.Image, key string) {
 			if !strings.Contains(key, "-c000090-") {
 				t.Errorf("key %q, want the theme's own navy", key)
 			}
 		}},
-		{"theme without colours is autocolor", LogoTheme, navy, nil, nil, func(t *testing.T, img image.Image, key string) {
+		{"theme without colors is autocolor", LogoTheme, navy, nil, nil, func(t *testing.T, img image.Image, key string) {
 			if _, auto := art.forMode(LogoAutocolor, navy, nil, nil); key != auto {
 				t.Errorf("key %q, want autocolor's %q", key, auto)
 			}
@@ -167,7 +167,7 @@ func TestLogoArtOutline(t *testing.T) {
 		{"unknown bar", nil, light},
 		{"white bar", color.White, none},
 		{"black bar", color.Black, none},
-		{"dark grey bar", color.RGBA{0x1e, 0x1e, 0x1e, 0xff}, none},
+		{"dark gray bar", color.RGBA{0x1e, 0x1e, 0x1e, 0xff}, none},
 		{"cyan bar", color.RGBA{0x01, 0xc1, 0xe4, 0xff}, none},
 	}
 	for _, tt := range tests {
@@ -182,7 +182,7 @@ func TestLogoArtOutline(t *testing.T) {
 			if strings.Count(key, "-") != 4 {
 				t.Fatalf("key %q, want an outline", key)
 			}
-			// A pixel just outside the letters takes the outline colour.
+			// A pixel just outside the letters takes the outline color.
 			c := color.NRGBAModel.Convert(img.At(outX, outY)).(color.NRGBA)
 			if c.A < 192 {
 				t.Fatalf("no outline beside the letters at x=%d: alpha %d", outX, c.A)

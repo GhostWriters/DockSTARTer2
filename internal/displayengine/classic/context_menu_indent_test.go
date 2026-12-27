@@ -6,6 +6,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"DockSTARTer2/internal/theme"
 )
 
 // columnOf returns the column text starts in within view.
@@ -161,7 +163,7 @@ func TestContextMenuTitledSeparator(t *testing.T) {
 	}).ViewString())
 	optCol, _ := columnOf(t, view, "Options")
 	runCol, runRow := columnOf(t, view, "Runtime")
-	_, _, openW, _ := contextBracketSlots()
+	openW, _ := contextBracketSlots()
 	if start := sepColumn(t, view, runRow); runCol != start+1 || runCol != optCol-openW {
 		t.Errorf("Runtime at column %d, line from %d; want one dash in, in Options' bracket slot at %d",
 			runCol, start, optCol-openW)
@@ -271,15 +273,9 @@ func withStyles(t *testing.T, edit func(*Styles), f func()) {
 	t.Helper()
 	st := GetStyles()
 	edit(&st)
-	key := StylesScopeKey()
-	stylesMu.Lock()
-	stylesCache[key] = st
-	stylesMu.Unlock()
-	defer func() {
-		stylesMu.Lock()
-		delete(stylesCache, key)
-		stylesMu.Unlock()
-	}()
+	defer func(prev *theme.Cache[StylesKey, Styles]) { builtStyles = prev }(builtStyles)
+	builtStyles = &theme.Cache[StylesKey, Styles]{}
+	builtStyles.Get(ActiveStylesKey(), func() Styles { return st })
 	f()
 }
 

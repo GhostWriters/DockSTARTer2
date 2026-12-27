@@ -2,11 +2,8 @@ package compose
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
-	"time"
 
 	"DockSTARTer2/internal/appenv"
 	"DockSTARTer2/internal/config"
@@ -14,125 +11,61 @@ import (
 	"DockSTARTer2/internal/paths"
 )
 
-// NeedsYMLMerge checks if YML merge is needed using timestamp comparison
+// mergeState has the files that docker-compose.yml was made from as they were then.
+func mergeState() appenv.StateFolder {
+	return appenv.StateFolder(filepath.Join(paths.GetTimestampsDir(), "yml_merge"))
+}
+
+// mergedFiles returns the files, besides the templates, that docker-compose.yml depends
+// on, itself being the first, and the apps in it.
+func mergedFiles(conf config.AppConfig) (files, apps []string) {
+	files = []string{
+		filepath.Join(conf.ComposeDir, constants.ComposeFileName),
+		filepath.Join(conf.ComposeDir, constants.EnvFileName),
+	}
+	apps, _ = appenv.ListEnabledApps(conf)
+	for _, app := range apps {
+		files = append(files, appenv.AppVarFilePaths(app, conf)...)
+	}
+	return files, apps
+}
+
+// NeedsYMLMerge reports whether something that docker-compose.yml depends on changed since
+// it was made.
 func NeedsYMLMerge(ctx context.Context, force bool) bool {
 	if force {
 		return true
 	}
-
-	conf := config.LoadAppConfig()
-
-	// Check main files
-	dockerCompose := filepath.Join(conf.ComposeDir, constants.ComposeFileName)
-	if fileChanged(dockerCompose) {
-		return true
-	}
-
-	envFile := filepath.Join(conf.ComposeDir, constants.EnvFileName)
-	if fileChanged(envFile) {
-		return true
-	}
-
-	// Check enabled apps .env files and their source templates
-	enabledApps, _ := appenv.ListEnabledApps(conf)
-
-	// Use docker-compose.yml marker as reference time for template changes
-	var referenceTime time.Time
-	ymlMarkers := filepath.Join(paths.GetTimestampsDir(), "yml_merge")
-	dcMarker := filepath.Join(ymlMarkers, constants.ComposeFileName)
-	if info, err := os.Stat(dcMarker); err == nil {
-		referenceTime = info.ModTime()
-	}
-
-	for _, appName := range enabledApps {
-		appEnvFile := filepath.Join(conf.ComposeDir, fmt.Sprintf("%s%s", constants.AppEnvFileNamePrefix, strings.ToLower(appName)))
-		if fileChanged(appEnvFile) {
-			return true
-		}
-
-		if appenv.TemplateSourceChanged(ymlMarkers, appName) {
-			return true
-		}
-		if !referenceTime.IsZero() && appenv.AppTemplateChangedSince(appName, referenceTime) {
+	state := mergeState()
+	files, apps := mergedFiles(config.LoadAppConfig())
+	for _, file := range files {
+		if state.Changed(file, filepath.Base(file)) {
 			return true
 		}
 	}
-
-	return false
-}
-
-// UnsetNeedsYMLMerge marks YML merge as complete by clearing all yml_merge_* files
-// and updating timestamps for current state.
-func UnsetNeedsYMLMerge(ctx context.Context) {
-	conf := config.LoadAppConfig()
-	timestampsFolder := filepath.Join(paths.GetTimestampsDir(), "yml_merge")
-
-	// Clear existing yml_merge markers
-	_ = os.RemoveAll(timestampsFolder)
-	_ = os.MkdirAll(timestampsFolder, 0755)
-
-	dockerCompose := filepath.Join(conf.ComposeDir, constants.ComposeFileName)
-	updateTimestamp(dockerCompose)
-
-	envFile := filepath.Join(conf.ComposeDir, constants.EnvFileName)
-	updateTimestamp(envFile)
-
-	enabledApps, _ := appenv.ListEnabledApps(conf)
-	for _, appName := range enabledApps {
-		appEnvFile := filepath.Join(conf.ComposeDir, fmt.Sprintf("%s%s", constants.AppEnvFileNamePrefix, strings.ToLower(appName)))
-		updateTimestamp(appEnvFile)
-		appenv.RecordTemplateSource(timestampsFolder, appName)
-	}
-
-}
-
-// Helper functions
-
-func fileChanged(path string) bool {
-	if _, err := os.Stat(path); os.IsNotExist(err) {
-		return true
-	}
-
-	filename := filepath.Base(path)
-	timestampFile := filepath.Join(paths.GetTimestampsDir(), "yml_merge", filename)
-
-	info, err := os.Stat(path)
-	tsInfo, tsErr := os.Stat(timestampFile)
-
-	if os.IsNotExist(tsErr) {
-		return true
-	}
-
+	made, err := os.Stat(files[0])
 	if err != nil {
-		return false
-	}
-
-	if !info.ModTime().Equal(tsInfo.ModTime()) {
-		if appenv.CompareFiles(path, timestampFile) {
-			_ = os.Chtimes(timestampFile, info.ModTime(), info.ModTime())
-			return false
-		}
 		return true
 	}
-
+	for _, app := range apps {
+		if appenv.TemplateSourceChanged(string(state), app) || appenv.AppTemplateChangedSince(app, made.ModTime()) {
+			return true
+		}
+	}
 	return false
 }
 
-func updateTimestamp(path string) {
-	if !fileExists(path) {
-		return
+// UnsetNeedsYMLMerge records what docker-compose.yml was made from.
+func UnsetNeedsYMLMerge(ctx context.Context) {
+	state := mergeState()
+	_ = os.RemoveAll(string(state))
+	_ = os.MkdirAll(string(state), 0o755)
+	files, apps := mergedFiles(config.LoadAppConfig())
+	for _, file := range files {
+		state.Record(file, filepath.Base(file))
 	}
-
-	filename := filepath.Base(path)
-	timestampFile := filepath.Join(paths.GetTimestampsDir(), "yml_merge", filename)
-
-	_ = os.MkdirAll(filepath.Dir(timestampFile), 0755)
-
-	_ = appenv.CopyFile(path, timestampFile)
-
-	info, err := os.Stat(path)
-	if err == nil {
-		_ = os.Chtimes(timestampFile, info.ModTime(), info.ModTime())
+	for _, app := range apps {
+		appenv.RecordTemplateSource(string(state), app)
 	}
 }
 

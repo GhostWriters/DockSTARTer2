@@ -1,14 +1,10 @@
 package appenv
 
 import (
-	"bufio"
-	"bytes"
 	"context"
 	"fmt"
 	"os"
-	"regexp"
 	"strings"
-	"sync"
 
 	"DockSTARTer2/internal/config"
 	"DockSTARTer2/internal/constants"
@@ -28,18 +24,13 @@ const (
 func VarDefaultValue(ctx context.Context, key string, conf config.AppConfig) string {
 	var appName, cleanVarName, varType string
 
-	// derivedAppName keeps any service/shared qualifier (e.g. "IMMICH___ML")
-	// -- needed below to correctly strip the full "APPNAME___SERVICE__"
-	// prefix off cleanVarName. appName itself is the bare app name, used
-	// wherever we look up or group by the app (template file, nice name).
+	// This has the service, as in IMMICH___ML, that the variable's name starts with.
 	derivedAppName := VarNameToAppNameService(key)
 	if derivedAppName != "" {
 		appName = stripServiceSuffix(derivedAppName)
 		if strings.Contains(key, ":") {
 			varType = varTypeAppEnv
-			// Colon-syntax (.env.app.* vars) targets a specific file, which
-			// may itself be service/shared-qualified -- keep the raw
-			// qualifier here, not the bare app name.
+			// The app's name can have that of a service, as each has its own file.
 			appName = derivedAppName
 			parts := strings.SplitN(key, ":", 2)
 			cleanVarName = parts[1]
@@ -56,8 +47,7 @@ func VarDefaultValue(ctx context.Context, key string, conf config.AppConfig) str
 	case varTypeApp:
 		defFile, _ := AppInstanceFile(ctx, appName, constants.EnvFileName)
 		if defFile != "" {
-			exists, _ := EnvVarExists(ctx, cleanVarName, defFile)
-			if exists {
+			if EnvVarExists(cleanVarName, defFile) {
 				val, _ := GetLiteral(cleanVarName, defFile)
 				return val
 			}
@@ -83,10 +73,8 @@ func VarDefaultValue(ctx context.Context, key string, conf config.AppConfig) str
 		case "VOLUME_DOCKER_SOCKET":
 			return "\"${DOCKER_VOLUME_DOCKER_SOCKET?}\""
 		default:
-			matched, _ := regexp.MatchString(`^PORT_[0-9]+$`, suffix)
-			if matched {
-				portVal := strings.TrimPrefix(suffix, "PORT_")
-				return fmt.Sprintf("'%s'", portVal)
+			if port, ok := strings.CutPrefix(suffix, "PORT_"); ok && port != "" && strings.Trim(port, "0123456789") == "" {
+				return fmt.Sprintf("'%s'", port)
 			}
 			return "''"
 		}
@@ -94,8 +82,7 @@ func VarDefaultValue(ctx context.Context, key string, conf config.AppConfig) str
 	case varTypeAppEnv:
 		defFile, _ := AppInstanceFile(ctx, appName, AppNameToVarFilePattern(appName))
 		if defFile != "" {
-			exists, _ := EnvVarExists(ctx, cleanVarName, defFile)
-			if exists {
+			if EnvVarExists(cleanVarName, defFile) {
 				val, _ := GetLiteral(cleanVarName, defFile)
 				return val
 			}
@@ -126,70 +113,30 @@ func VarDefaultValue(ctx context.Context, key string, conf config.AppConfig) str
 		case "TZ":
 			return fmt.Sprintf("'%s'", detectTZ())
 		default:
-			// Fallback to .env.example from embedded assets
-			defs := getExampleDefaults()
-			if val, ok := defs[cleanVarName]; ok {
-				// Don't wrap in quotes if it already looks quoted or is a shell expression
-				if strings.Contains(val, "$") || strings.HasPrefix(val, "'") || strings.HasPrefix(val, "\"") {
-					return val
-				}
-				return fmt.Sprintf("'%s'", val)
+			literal, _ := GetLiteral(cleanVarName, paths.GetTemplatesEnvFile())
+			if literal == "" {
+				return "''"
 			}
-			return "''"
+			if strings.Contains(literal, "$") || strings.HasPrefix(literal, "'") || strings.HasPrefix(literal, "\"") {
+				return literal
+			}
+			return fmt.Sprintf("'%s'", literal)
 		}
 	}
 	return "''"
 }
 
-var (
-	exampleDefaults map[string]string
-	exampleOnce     sync.Once
-)
-
-func getExampleDefaults() map[string]string {
-	exampleOnce.Do(func() {
-		exampleDefaults = make(map[string]string)
-		data, err := os.ReadFile(paths.GetTemplatesEnvFile())
-		if err != nil {
-			return
-		}
-
-		re := regexp.MustCompile(`^\s*([a-zA-Z_][a-zA-Z0-9_]*)=(.*)`)
-		scanner := bufio.NewScanner(bytes.NewReader(data))
-		for scanner.Scan() {
-			line := scanner.Text()
-			matches := re.FindStringSubmatch(line)
-			if matches != nil {
-				key := matches[1]
-				val := matches[2] // Keep original for now, VarDefaultValue handles quotes
-				exampleDefaults[key] = val
-			}
-		}
-	})
-	return exampleDefaults
-}
-
 func detectTZ() string {
-	tz := "Etc/UTC"
-
-	// 1. Try /etc/timezone (standard on many distros)
 	if data, err := os.ReadFile("/etc/timezone"); err == nil {
-		tz = strings.TrimSpace(string(data))
-		if tz != "" {
+		if tz := strings.TrimSpace(string(data)); tz != "" {
 			return tz
 		}
 	}
-
-	// 2. Try parsing /etc/localtime symlink
+	// It's a link to a file such as /usr/share/zoneinfo/America/New_York.
 	if link, err := os.Readlink("/etc/localtime"); err == nil {
-		// Example: /usr/share/zoneinfo/America/New_York
-		if strings.Contains(link, "zoneinfo/") {
-			parts := strings.SplitN(link, "zoneinfo/", 2)
-			if len(parts) == 2 {
-				return parts[1]
-			}
+		if _, tz, ok := strings.Cut(link, "zoneinfo/"); ok {
+			return tz
 		}
 	}
-
-	return tz
+	return "Etc/UTC"
 }

@@ -1,7 +1,7 @@
 package commands
 
 import (
-	"context"
+	"slices"
 	"testing"
 )
 
@@ -27,7 +27,6 @@ func TestTintSearchMatcher(t *testing.T) {
 		{"variant mismatch", TintSearch{Variant: "light"}, dracula, false},
 		{"system base24", TintSearch{System: "base24"}, dracula, true},
 		{"system base24 missing", TintSearch{System: "base24"}, light, false},
-		{"system contradicts query", TintSearch{Query: "base16", System: "base24"}, dracula, false},
 		{"system agrees with query", TintSearch{Query: "base16", System: "base16"}, light, true},
 	}
 	for _, tt := range tests {
@@ -39,21 +38,73 @@ func TestTintSearchMatcher(t *testing.T) {
 			t.Errorf("%s: got %v, want %v", tt.name, got, tt.want)
 		}
 	}
+	for _, search := range []TintSearch{{Query: "base16", System: "base24"}, {Query: "base16,base24"}} {
+		if _, err := search.Matcher(); err == nil {
+			t.Errorf("%+v: no error about a scheme of two systems", search)
+		}
+	}
+}
+
+func TestWordMatcher(t *testing.T) {
+	for _, tt := range []struct {
+		query   string
+		partial bool
+		want    bool
+	}{
+		{"", false, true},
+		{" , ", false, true},
+		{"ayu", false, true},
+		{"AYU, dark", false, true},
+		{"ayu-dark", false, true},
+		{"dark ayu", false, false},
+		{"dark ayu", true, false},
+		{"yu", false, false},
+		{"yu", true, true},
+		{"yu-d", true, true},
+		{"a theme", true, true},
+		{"ayu, light", false, false},
+	} {
+		if got := WordMatcher(tt.query, tt.partial)("Ayu-Dark", "It's a theme."); got != tt.want {
+			t.Errorf("WordMatcher(%q, %v) = %v, want %v", tt.query, tt.partial, got, tt.want)
+		}
+	}
+}
+
+func TestParseTintQuery(t *testing.T) {
+	for _, tt := range []struct {
+		args    []string
+		sources []string
+		query   string
+	}{
+		{nil, tintSources, ""},
+		{[]string{"all:"}, tintSources, ""},
+		{[]string{"user:", "ayu"}, []string{"user"}, "ayu"},
+		{[]string{"ayu,user:,dark", "embedded:"}, []string{"embedded", "user"}, "ayu,dark"},
+	} {
+		sources, search, err := parseTintQuery(tt.args)
+		if err != nil || !slices.Equal(sources, tt.sources) || search.Query != tt.query {
+			t.Errorf("parseTintQuery(%q) = %v, %q, %v; want %v, %q", tt.args, sources, search.Query, err, tt.sources, tt.query)
+		}
+	}
+	if _, _, err := parseTintQuery([]string{"tinty:"}); err == nil {
+		t.Error("no error for an unknown source")
+	}
 }
 
 func TestTintEntrySourceURL(t *testing.T) {
 	cases := []struct {
-		e    TintEntry
-		want string
+		e            TintEntry
+		system, want string
 	}{
-		{TintEntry{Source: "repo", Slug: "dracula", HasBase16: true, HasBase24: true}, tintSchemeURL("base24", "dracula")},
-		{TintEntry{Source: "repo", Slug: "mocha", HasBase16: true}, tintSchemeURL("base16", "mocha")},
-		{TintEntry{Source: "user", Slug: "mine", HasBase16: true}, ""},
-		{TintEntry{Source: "embedded", Slug: "ansi", HasBase16: true}, ""},
+		{TintEntry{Source: "repo", Slug: "dracula", HasBase16: true, HasBase24: true}, "", repoTintURL("base24", "dracula")},
+		{TintEntry{Source: "repo", Slug: "dracula", HasBase16: true, HasBase24: true}, "base16", repoTintURL("base16", "dracula")},
+		{TintEntry{Source: "repo", Slug: "mocha", HasBase16: true}, "base24", repoTintURL("base16", "mocha")},
+		{TintEntry{Source: "user", Slug: "mine", HasBase16: true}, "", ""},
+		{TintEntry{Source: "embedded", Slug: "ansi", HasBase16: true}, "", ""},
 	}
 	for _, c := range cases {
-		if got := c.e.SourceURL(); got != c.want {
-			t.Errorf("%s:%s SourceURL() = %q, want %q", c.e.Source, c.e.Slug, got, c.want)
+		if got := c.e.SourceURLFor(c.system); got != c.want {
+			t.Errorf("%s:%s SourceURLFor(%q) = %q, want %q", c.e.Source, c.e.Slug, c.system, got, c.want)
 		}
 	}
 }
@@ -105,8 +156,8 @@ func TestCanonicalTintRefEmbedded(t *testing.T) {
 			t.Errorf("CanonicalTintRef(%q) = %q; want %q", ref, got, want)
 		}
 	}
-	if _, _, err := ResolveTintRefData(context.Background(), "embedded:base24-ansi"); err != nil {
-		t.Errorf("ResolveTintRefData(embedded:base24-ansi): %v", err)
+	if _, err := ReadTint(t.Context(), "embedded:base24-ansi"); err != nil {
+		t.Errorf("ReadTint(embedded:base24-ansi): %v", err)
 	}
 }
 

@@ -126,10 +126,10 @@ func TestEnvMigrate_EmptyValueStillMigrates(t *testing.T) {
 		t.Fatalf("EnvMigrate failed: %v", err)
 	}
 
-	if exists, _ := EnvVarExists(context.Background(), "NEW_NAME", envFile); !exists {
+	if !EnvVarExists("NEW_NAME", envFile) {
 		t.Errorf("NEW_NAME not present after migration; want it set (even to an empty value)")
 	}
-	if exists, _ := EnvVarExists(context.Background(), "OLD_NAME", envFile); exists {
+	if EnvVarExists("OLD_NAME", envFile) {
 		t.Errorf("OLD_NAME still present after migration; want unset")
 	}
 }

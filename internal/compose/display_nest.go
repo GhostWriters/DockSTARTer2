@@ -78,22 +78,13 @@ func indexAfterColumns(line string, n int) int {
 // over it; false when line isn't such a row.
 func labelRow(line string, count int, singular, plural string) (string, bool) {
 	const colon = "{{|DockerColon|}}:{{[-]}}"
-	noun := singular
-	if count != 1 {
-		noun = plural
-	}
+	noun := strutil.Plural(count, singular, plural)
 	// Before the name's style tag, so the name keeps its style after the label's reset.
 	i := indexAfterColumns(line, globalIndentW+iconW+spaceW+sectionStatusW+sectionChildIndentW)
 	if i < 0 || !strings.HasSuffix(line, colon) {
 		return line, false
 	}
 	return line[:i] + dockerlayout.Label(count, noun, true) + " " + strings.TrimSuffix(line[i:], colon), true
-}
-
-// headingLabel returns a kind heading's label, count noun and a colon, as a heading
-// styles it.
-func headingLabel(count int, noun string) string {
-	return dockerlayout.Label(count, noun, false)
 }
 
 // visibleText returns line without its style tags.
@@ -234,10 +225,7 @@ func setLook(set groupSet, state sectionRollupState) headLook {
 // status column, with the label (N services:) a heading over count rows of that noun
 // would show.
 func leadsWithLabel(line string, count int, singular, plural string) bool {
-	noun := singular
-	if count != 1 {
-		noun = plural
-	}
+	noun := strutil.Plural(count, singular, plural)
 	runes := []rune(visibleText(line))
 	start := globalIndentW + iconW + spaceW + sectionStatusW
 	if len(runes) <= start {
@@ -250,12 +238,9 @@ func leadsWithLabel(line string, count int, singular, plural string) bool {
 // rolled-up state in the status column, then how many rows of noun it holds, both as
 // a section heading's.
 func groupHeading(icon, statusTag, statusText string, count int, singular, plural string) string {
-	noun := singular
-	if count != 1 {
-		noun = plural
-	}
+	noun := strutil.Plural(count, singular, plural)
 	return globalIndent + icon + " " + statusTag + strutil.Repeat(" ", sectionStatusW-utf8.RuneCountInString(statusText)) +
-		sectionChildIndent + headingLabel(count, noun)
+		sectionChildIndent + dockerlayout.Label(count, noun, false)
 }
 
 // stateLine returns a rollup state's icon, styled status and status text, as a

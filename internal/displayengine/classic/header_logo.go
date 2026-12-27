@@ -30,20 +30,20 @@ const minLogoDistance = 0.2
 // letters: just enough to separate them, kept subtle.
 const minOutlineContrast = 2.0
 
-// minRecolourDistance is the OKLab distance from the status bar that
-// recoloured letters are moved to when they would blend in.
-const minRecolourDistance = 0.3
+// minRecolorDistance is the OKLab distance from the status bar that
+// recolored letters are moved to when they would blend in.
+const minRecolorDistance = 0.3
 
-// fillTint is how much of the target colour's chroma the recoloured fill of
+// fillTint is how much of the target color's chroma the recolored fill of
 // the "2" takes, so it reads as a light (or dark) shade of the letters.
 const fillTint = 0.3
 
 // The logo modes of the appearance setting "logo".
 const (
 	LogoText      = "text"      // the application name as text
-	LogoOriginal  = "original"  // the logo's own colours, outlined on a clashing bar
+	LogoOriginal  = "original"  // the logo's own colors, outlined on a clashing bar
 	LogoAutocolor = "autocolor" // the logo's hue, made lighter or darker to stand out
-	LogoTheme     = "theme"     // the theme's StatusLogo and StatusLogoFill colours
+	LogoTheme     = "theme"     // the theme's StatusLogo and StatusLogoFill colors
 )
 
 // The status bar sizes of the appearance setting "status_bar_size": the
@@ -64,11 +64,11 @@ type LogoArt struct {
 	base     *image.NRGBA
 	cover    []float32  // outline coverage per pixel, 0 to 1
 	fillPart []float32  // how much of each pixel is the fill of the "2", 0 to 1
-	letter   color.RGBA // the average colour of the coloured letters
-	fill     color.RGBA // the average colour of the fill of the "2"
+	letter   color.RGBA // the average color of the colored letters
+	fill     color.RGBA // the average color of the fill of the "2"
 	gen      int64
-	cache    map[color.RGBA]*image.NRGBA    // outlined pictures by outline colour
-	recolour map[[2]color.RGBA]*image.NRGBA // recoloured pictures by letter and fill colour
+	cache    map[color.RGBA]*image.NRGBA    // outlined pictures by outline color
+	recolor  map[[2]color.RGBA]*image.NRGBA // recolored pictures by letter and fill color
 }
 
 // NewLogoArt prepares img to be drawn one row tall in cells of cellW×cellH
@@ -79,7 +79,7 @@ func NewLogoArt(img image.Image, cellW, cellH int) *LogoArt {
 	return newLogoArt(img, cellW, cellH, 0, 1)
 }
 
-// NewIconArt is NewLogoArt for a picture exactly cols cells wide, centred,
+// NewIconArt is NewLogoArt for a picture exactly cols cells wide, centered,
 // and shrunk when it is wider.
 func NewIconArt(img image.Image, cellW, cellH, cols int) *LogoArt {
 	return newLogoArt(img, cellW, cellH, cols, 1)
@@ -121,18 +121,18 @@ func logoCell(cellW, cellH int) (w, h, pad, vpad int) {
 	return cellW, cellH, pad, pad
 }
 
-// drawLogoArt prepares img drawn w×h pixels, centred across a picture
+// drawLogoArt prepares img drawn w×h pixels, centered across a picture
 // boxW×boxH and y0 from its top, with an outline pad pixels wide.
 func drawLogoArt(img image.Image, boxW, boxH, w, h, y0, pad int) *LogoArt {
 	a := &LogoArt{
-		base:     image.NewNRGBA(image.Rect(0, 0, boxW, boxH)),
-		gen:      logoArtGen.Add(1),
-		cache:    map[color.RGBA]*image.NRGBA{},
-		recolour: map[[2]color.RGBA]*image.NRGBA{},
+		base:    image.NewNRGBA(image.Rect(0, 0, boxW, boxH)),
+		gen:     logoArtGen.Add(1),
+		cache:   map[color.RGBA]*image.NRGBA{},
+		recolor: map[[2]color.RGBA]*image.NRGBA{},
 	}
 	x0 := (boxW - w) / 2
 	xdraw.CatmullRom.Scale(a.base, image.Rect(x0, y0, x0+w, y0+h), img, img.Bounds(), draw.Src, nil)
-	a.letter, a.fill = logoColours(img)
+	a.letter, a.fill = logoColors(img)
 	a.cover = outlineCover(a.base, float64(pad))
 	a.fillPart = fillParts(a.base)
 	return a
@@ -187,9 +187,9 @@ func (a *LogoArt) Image() image.Image {
 // near zero, and the soft edge between them in between.
 const letterBlue = 80
 
-// logoColours averages the opaque letter pixels and the opaque pixels of the
+// logoColors averages the opaque letter pixels and the opaque pixels of the
 // fill of the "2".
-func logoColours(img image.Image) (letter, fill color.RGBA) {
+func logoColors(img image.Image) (letter, fill color.RGBA) {
 	var lr, lg, lb, ln, fr, fg, fb, fn int
 	bounds := img.Bounds()
 	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
@@ -299,7 +299,7 @@ func outlineCover(img *image.NRGBA, r float64) []float32 {
 	return cover
 }
 
-// outlined returns the logo drawn over an outline of colour c.
+// outlined returns the logo drawn over an outline of color c.
 func (a *LogoArt) outlined(c color.RGBA) *image.NRGBA {
 	if img, ok := a.cache[c]; ok {
 		return img
@@ -323,7 +323,7 @@ func (a *LogoArt) outlined(c color.RGBA) *image.NRGBA {
 	return img
 }
 
-// forBackground returns the logo for a status bar of colour bg, outlined when
+// forBackground returns the logo for a status bar of color bg, outlined when
 // its letters don't stand out from bg, and the picture's key. The outline is
 // the letters' blue made darker or lighter, whichever stands out more from
 // bg. A nil bg is unknown and gets the lighter outline, as most terminals
@@ -340,7 +340,7 @@ func (a *LogoArt) forBackground(bg color.Color) (image.Image, string) {
 	return a.outlined(best), key
 }
 
-// softest mixes the letters' colour towards c just far enough to reach
+// softest mixes the letters' color towards c just far enough to reach
 // minOutlineContrast against them, so the outline reads as a lighter or
 // darker edge of the letters.
 func softest(letter, c color.RGBA) color.RGBA {
@@ -356,20 +356,20 @@ func softest(letter, c color.RGBA) color.RGBA {
 	return c
 }
 
-// forMode returns the logo in mode for a status bar of colour bg, and the
+// forMode returns the logo in mode for a status bar of color bg, and the
 // picture's key. A nil bg is unknown. themeLetters and themeFill are the
-// theme's StatusLogo and StatusLogoFill colours, used as they are by
+// theme's StatusLogo and StatusLogoFill colors, used as they are by
 // LogoTheme; nil when the theme leaves them unset, where unset letters fall
 // back to LogoAutocolor and an unset fill to a shade of the letters.
 func (a *LogoArt) forMode(mode string, bg, themeLetters, themeFill color.Color) (image.Image, string) {
 	switch mode {
 	case LogoAutocolor:
-		return a.recoloured(standOut(a.letter, darkIfUnknown(bg)), nil)
+		return a.recolored(standOut(a.letter, darkIfUnknown(bg)), nil)
 	case LogoTheme:
 		if themeLetters == nil {
-			return a.recoloured(standOut(a.letter, darkIfUnknown(bg)), nil)
+			return a.recolored(standOut(a.letter, darkIfUnknown(bg)), nil)
 		}
-		return a.recoloured(toRGBA(themeLetters), themeFill)
+		return a.recolored(toRGBA(themeLetters), themeFill)
 	}
 	return a.forBackground(bg)
 }
@@ -384,10 +384,10 @@ func darkIfUnknown(bg color.Color) color.Color {
 }
 
 // standOut returns c, or c made lighter or darker, whichever needs the
-// smaller change, until it is minRecolourDistance from bg. Hue and chroma are
+// smaller change, until it is minRecolorDistance from bg. Hue and chroma are
 // kept; when no lightness gets far enough, the farthest one wins.
 func standOut(c color.RGBA, bg color.Color) color.RGBA {
-	if oklabDistance(c, bg) >= minRecolourDistance {
+	if oklabDistance(c, bg) >= minRecolorDistance {
 		return c
 	}
 	l, ch, h := toOklch(c)
@@ -399,7 +399,7 @@ func standOut(c color.RGBA, bg color.Color) color.RGBA {
 			}
 			n := fromOklch(nl, ch, h)
 			dist := oklabDistance(n, bg)
-			if dist >= minRecolourDistance {
+			if dist >= minRecolorDistance {
 				return n
 			}
 			if dist > bestDist {
@@ -410,15 +410,15 @@ func standOut(c color.RGBA, bg color.Color) color.RGBA {
 	return best
 }
 
-// recoloured returns the logo with its letters moved to target and the fill
+// recolored returns the logo with its letters moved to target and the fill
 // of the "2" to fill, and the picture's key. Every letter pixel keeps its
-// lightness, chroma and hue offsets from the average letter colour, so the
+// lightness, chroma and hue offsets from the average letter color, so the
 // gradient carries over, and its chroma scales by target's against the
 // letters'. A nil fill is a shade of target: the original's lightness gap
 // from the letters as far as it fits, on the lighter side like the
 // original's white unless less than half the gap fits there, with fillTint
-// of target's chroma. Soft edges between the two mix the two new colours.
-func (a *LogoArt) recoloured(target color.RGBA, fill color.Color) (image.Image, string) {
+// of target's chroma. Soft edges between the two mix the two new colors.
+func (a *LogoArt) recolored(target color.RGBA, fill color.Color) (image.Image, string) {
 	bl, bc, bh := toOklch(a.letter)
 	tl, tc, th := toOklch(target)
 	var newFill color.RGBA
@@ -435,8 +435,8 @@ func (a *LogoArt) recoloured(target color.RGBA, fill color.Color) (image.Image, 
 	}
 	key := fmt.Sprintf("ds2-header-logo-%d-c%02x%02x%02x-f%02x%02x%02x", a.gen,
 		target.R, target.G, target.B, newFill.R, newFill.G, newFill.B)
-	colours := [2]color.RGBA{target, newFill}
-	if img, ok := a.recolour[colours]; ok {
+	colors := [2]color.RGBA{target, newFill}
+	if img, ok := a.recolor[colors]; ok {
 		return img, key
 	}
 	scale := 0.0
@@ -461,7 +461,7 @@ func (a *LogoArt) recoloured(target color.RGBA, fill color.Color) (image.Image, 
 		}
 		p[0], p[1], p[2] = mix(letter.R, newFill.R), mix(letter.G, newFill.G), mix(letter.B, newFill.B)
 	}
-	a.recolour[colours] = img
+	a.recolor[colors] = img
 	return img, key
 }
 
@@ -477,7 +477,7 @@ func toOklch(c color.Color) (l, ch, h float64) {
 	return l, math.Hypot(a, b), math.Atan2(b, a)
 }
 
-// fromOklch converts an OKLCh colour to sRGB, lowering its chroma until it
+// fromOklch converts an OKLCh color to sRGB, lowering its chroma until it
 // fits, so the hue and lightness hold.
 func fromOklch(l, ch, h float64) color.RGBA {
 	if c, ok := oklabToRGB(l, ch*math.Cos(h), ch*math.Sin(h)); ok {
@@ -496,7 +496,7 @@ func fromOklch(l, ch, h float64) color.RGBA {
 	return c
 }
 
-// oklabToRGB converts an OKLab colour to sRGB, clamped, and reports whether
+// oklabToRGB converts an OKLab color to sRGB, clamped, and reports whether
 // it was inside the sRGB gamut.
 func oklabToRGB(l, a, b float64) (color.RGBA, bool) {
 	lc := l + 0.3963377774*a + 0.2158037573*b
@@ -520,7 +520,7 @@ func oklabToRGB(l, a, b float64) (color.RGBA, bool) {
 	return color.RGBA{enc(r), enc(g), enc(bl), 0xff}, ok
 }
 
-// toOklab converts c to the OKLab colour space.
+// toOklab converts c to the OKLab color space.
 func toOklab(c color.Color) (l, a, b float64) {
 	r, g, bl := linearRGB(c)
 	lc := math.Cbrt(0.4122214708*r + 0.5363325363*g + 0.0514459929*bl)
@@ -550,15 +550,15 @@ func luminance(c color.Color) float64 {
 	return 0.2126*r + 0.7152*g + 0.0722*b
 }
 
-// oklabDistance is how different two colours look, as the distance between
-// them in the OKLab colour space: about 0.1 is a close match, 0.4 far apart.
+// oklabDistance is how different two colors look, as the distance between
+// them in the OKLab color space: about 0.1 is a close match, 0.4 far apart.
 func oklabDistance(x, y color.Color) float64 {
 	l1, a1, b1 := toOklab(x)
 	l2, a2, b2 := toOklab(y)
 	return math.Sqrt((l1-l2)*(l1-l2) + (a1-a2)*(a1-a2) + (b1-b2)*(b1-b2))
 }
 
-// contrast is the WCAG contrast ratio of two colours, from 1 to 21.
+// contrast is the WCAG contrast ratio of two colors, from 1 to 21.
 func contrast(a, b color.Color) float64 {
 	la, lb := luminance(a), luminance(b)
 	if la < lb {
@@ -686,8 +686,8 @@ func (m *HeaderModel) TerminalBackground() color.Color {
 	return m.logo.termBG
 }
 
-// LogoPicture returns art as a status bar of colour bg shows it in logo
-// mode; letters and fill are the theme's StatusLogo colours, used by
+// LogoPicture returns art as a status bar of color bg shows it in logo
+// mode; letters and fill are the theme's StatusLogo colors, used by
 // LogoTheme, nil when unset.
 func LogoPicture(art *LogoArt, mode string, bg, letters, fill color.Color) (image.Image, string) {
 	return art.forMode(mode, bg, letters, fill)
@@ -731,20 +731,20 @@ func (m *BackdropModel) HeaderIcon() (tea.Image, bool) {
 	return tea.Image{Image: img, Key: key, X: 2, Y: h.iconTop(), Width: h.iconCols(), Height: h.iconRows()}, true
 }
 
-// logoPicture returns art in the logo mode for a status bar of colour bg.
+// logoPicture returns art in the logo mode for a status bar of color bg.
 func (m *BackdropModel) logoPicture(art *LogoArt, bg color.Color) (image.Image, string) {
 	var letters, fill color.Color
 	mode := ActiveAppearance().Logo
 	if mode == LogoTheme {
-		letters, fill = m.themeColour("StatusLogo"), m.themeColour("StatusLogoFill")
+		letters, fill = m.themeColor("StatusLogo"), m.themeColor("StatusLogoFill")
 	}
 	return art.forMode(mode, bg, letters, fill)
 }
 
-// logoBackground returns the status bar's colour behind the pictures, or the
+// logoBackground returns the status bar's color behind the pictures, or the
 // terminal's own when the theme leaves it unset.
 func (m *BackdropModel) logoBackground() color.Color {
-	// Rendered colours may be tint placeholders, filled in only once the frame is done.
+	// Rendered colors may be tint placeholders, filled in only once the frame is done.
 	bg := console.ResolveSessionColor(GetStyles().StatusBar.GetBackground(), m.Header.ConnType)
 	if _, unset := bg.(lipgloss.NoColor); unset {
 		return m.Header.logo.termBG
@@ -752,9 +752,9 @@ func (m *BackdropModel) logoBackground() color.Color {
 	return bg
 }
 
-// themeColour returns the foreground colour of the theme tag, resolved for
+// themeColor returns the foreground color of the theme tag, resolved for
 // the header's session, or nil when the theme leaves it unset.
-func (m *BackdropModel) themeColour(tag string) color.Color {
+func (m *BackdropModel) themeColor(tag string) color.Color {
 	c := console.ResolveSessionColor(SemanticRawStyle(tag).GetForeground(), m.Header.ConnType)
 	if _, unset := c.(lipgloss.NoColor); unset || c == nil {
 		return nil

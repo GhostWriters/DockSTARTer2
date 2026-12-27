@@ -4,11 +4,13 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/docker/compose/v5/pkg/api"
 
 	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/dockerlayout"
+	"DockSTARTer2/internal/strutil"
 )
 
 // sectionRollupState is the computed rollup state for a section header.
@@ -102,21 +104,12 @@ func (p *consoleEventProcessor) overallRollupIcon() string {
 	return iconTag + p.sectionRollupIcon(state) + "{{[-]}}"
 }
 
-// sectionRollupWithPropagation is like sectionRollup but also checks child tasks
-// (layers for image IDs, images for service IDs) for propagated errors/warnings.
-func (p *consoleEventProcessor) sectionRollupWithPropagation(ids []string, imageForID func(string) string) (icon, statusTag, statusText, labelTag string) {
-	state := p.rollupState(ids, imageForID)
-	text, stTag, iconTag := sectionStatusText(state)
-	ic := p.icons()
-	if state != rollupProcessing {
-		icon = iconTag + p.sectionRollupIcon(state) + "{{[-]}}"
-	} else {
-		icon = p.activeSpinnerTag(ic.spinner)
-	}
-	statusTag = stTag + text + "{{[-]}}"
-	statusText = text
-	labelTag = stTag
-	return
+// sectionHeading returns the heading of the section title, with state in its status
+// column, for a display that doesn't group its rows.
+func (p *consoleEventProcessor) sectionHeading(title string, state sectionRollupState) string {
+	icon, tag, text := p.stateLine(state)
+	return globalIndent + icon + " " + tag + strutil.Repeat(" ", sectionStatusW-utf8.RuneCountInString(text)) +
+		dockerlayout.Title(title, title, false) + "{{|DockerColon|}}:{{[-]}}"
 }
 
 func (p *consoleEventProcessor) sectionRollupIcon(s sectionRollupState) string {
@@ -162,7 +155,7 @@ func (p *consoleEventProcessor) rollupState(ids []string, imageForID func(string
 			anyWarning = true // compose refused the run before reaching it
 		} else if p.isTeardownCommand() {
 			anyStarted = true
-		} else if p.finished && p.succeeded && imageForID == nil && contains(p.imageOrder, id) {
+		} else if p.finished && p.succeeded && imageForID == nil && slices.Contains(p.imageOrder, id) {
 			// An image with no events by the time the SDK succeeds needed no pull; its row
 			// shows Cached, so it counts as done.
 			anyStarted = true
@@ -474,18 +467,18 @@ func applyStatusTag(s api.EventStatus, text, finalTag string, finalTexts, active
 		}
 		return "{{|DockerStatusFail|}}" + short + "{{[-]}}"
 	case api.Done:
-		if contains(finalTexts, text) {
+		if slices.Contains(finalTexts, text) {
 			return finalTag + short + "{{[-]}}"
 		}
 		return "{{|DockerStatusSuccess|}}" + short + "{{[-]}}"
 	default: // Working
-		if contains(finalTexts, text) {
+		if slices.Contains(finalTexts, text) {
 			return finalTag + short + "{{[-]}}"
 		}
-		if contains(activeTexts, text) {
+		if slices.Contains(activeTexts, text) {
 			return "{{|DockerStatusActive|}}" + short + "{{[-]}}"
 		}
-		if contains(successTexts, text) {
+		if slices.Contains(successTexts, text) {
 			return "{{|DockerStatusSuccess|}}" + short + "{{[-]}}"
 		}
 		return "{{|DockerStatusPending|}}" + short + "{{[-]}}"
@@ -517,18 +510,13 @@ func serviceStatusTag(s api.EventStatus, text string, command string) string {
 	final := serviceFinalStatuses(command)
 	success := []string{api.StatusCreated, api.StatusStarted, api.StatusStopped,
 		api.StatusRestarted, api.StatusKilled, api.StatusRemoved, api.StatusPulled, api.StatusBuilt, "Recreated"}
-	filtered := success[:0:len(success)]
-	for _, v := range success {
-		if !contains(final, v) {
-			filtered = append(filtered, v)
-		}
-	}
+	success = slices.DeleteFunc(success, func(v string) bool { return slices.Contains(final, v) })
 	return applyStatusTag(s, text, serviceFinalTag,
 		final,
 		[]string{api.StatusCreating, api.StatusStarting, api.StatusStopping,
 			api.StatusRestarting, api.StatusKilling, api.StatusRemoving,
 			"Recreate", "Restart", api.StatusWaiting, api.StatusPulling, api.StatusBuilding},
-		filtered,
+		success,
 	)
 }
 
@@ -556,8 +544,7 @@ func serviceFinalStatuses(command string) []string {
 }
 
 // imageStatusTag styles an image-level (pull/build) status.
-func imageStatusTag(s api.EventStatus, text string, command string) string {
-	_ = command
+func imageStatusTag(s api.EventStatus, text string) string {
 	return applyStatusTag(s, text, imageFinalTag,
 		[]string{api.StatusPulled, api.StatusBuilt},
 		[]string{api.StatusPulling, api.StatusBuilding},
@@ -576,54 +563,15 @@ func layerStatusTag(s api.EventStatus, text string) string {
 	)
 }
 
-// networkStatusTag styles a network lifecycle status.
-func networkStatusTag(s api.EventStatus, text string, command string) string {
-	final := networkFinalStatuses(command)
-	success := []string{api.StatusCreated, api.StatusRemoved}
-	filtered := success[:0:len(success)]
-	for _, v := range success {
-		if !contains(final, v) {
-			filtered = append(filtered, v)
-		}
+// resourceStatusTag styles a network's or volume's status.
+func resourceStatusTag(s api.EventStatus, text string, command string) string {
+	final, success := api.StatusCreated, api.StatusRemoved
+	if command == "down" || command == "rm" {
+		final, success = success, final
 	}
 	return applyStatusTag(s, text, serviceFinalTag,
-		final,
+		[]string{final},
 		[]string{api.StatusCreating, api.StatusRemoving},
-		filtered,
+		[]string{success},
 	)
-}
-
-func networkFinalStatuses(command string) []string {
-	switch command {
-	case "down", "rm":
-		return []string{api.StatusRemoved}
-	default:
-		return []string{api.StatusCreated}
-	}
-}
-
-// volumeStatusTag styles a volume lifecycle status.
-func volumeStatusTag(s api.EventStatus, text string, command string) string {
-	final := volumeFinalStatuses(command)
-	success := []string{api.StatusCreated, api.StatusRemoved}
-	filtered := success[:0:len(success)]
-	for _, v := range success {
-		if !contains(final, v) {
-			filtered = append(filtered, v)
-		}
-	}
-	return applyStatusTag(s, text, serviceFinalTag,
-		final,
-		[]string{api.StatusCreating, api.StatusRemoving},
-		filtered,
-	)
-}
-
-func volumeFinalStatuses(command string) []string {
-	switch command {
-	case "down", "rm":
-		return []string{api.StatusRemoved}
-	default:
-		return []string{api.StatusCreated}
-	}
 }

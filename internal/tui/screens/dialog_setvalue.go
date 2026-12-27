@@ -65,10 +65,6 @@ type setValueDialogModel struct {
 	onSave       func(string) tea.Cmd // non-nil in standalone mode: write value directly
 	onCancel     tea.Cmd              // non-nil in standalone mode: quit instead of CloseDialogMsg{}
 
-	// exitAction is Exit's confirmation: the editor's, which mentions unsaved
-	// changes. Nil: the standard one. Exit always asks.
-	exitAction func() tea.Cmd
-
 	// restores marks a variable whose line is staged for deletion: Done
 	// brings it back even with the value unchanged (see ApplyVarValueMsg).
 	restores bool
@@ -164,7 +160,7 @@ func (m *setValueDialogModel) buttonSpecs() []displayengine.ButtonSpec {
 		{Text: "Done", ZoneID: "Save", Active: m.buttons.ActiveFor("Save", doneDef || m.focus == setValueFocusSave), Disabled: m.doneDisabled(), Help: "Save the current value and return."},
 		{Text: "Reset", ZoneID: "Reset", Active: m.buttons.ActiveFor("Reset", m.focus == setValueFocusReset), Disabled: !m.hasChanges(), Help: "Put the original value back."},
 		{Text: "Cancel", ZoneID: "Cancel", Active: m.buttons.ActiveFor("Cancel", cancelDef || m.focus == setValueFocusCancel), Help: "Cancel and return to the editor."},
-		{Text: "Exit", ZoneID: "Exit", Active: m.buttons.ActiveFor("Exit", m.focus == setValueFocusExit), Help: "Close the editor and return to the main menu."},
+		{Text: "Exit", ZoneID: "Exit", Active: m.buttons.ActiveFor("Exit", m.focus == setValueFocusExit), Help: "Exit the application."},
 	}
 }
 
@@ -181,9 +177,6 @@ func (m *setValueDialogModel) Title() string { return m.setValueTitle() }
 
 // MenuName implements tui.ScreenModel; the standalone var editor has no menu alias.
 func (m *setValueDialogModel) MenuName() string { return "" }
-
-// HasDialog implements tui.ScreenModel.
-func (m *setValueDialogModel) HasDialog() bool { return false }
 
 func (m *setValueDialogModel) IsDestructive() bool {
 	return true
@@ -213,12 +206,6 @@ func (m *setValueDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.width = msg.Width
-		m.height = msg.Height
-		m.recalc()
-		return m, nil
-
 	case resetSetValueMsg:
 		m.input.SetValue(m.origVal)
 		m.input.CursorEnd()
@@ -308,7 +295,7 @@ func (m *setValueDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case setValueFocusCancel:
 				return m, m.buttons.SetProcessing("Cancel", m.cancelOrConfirm())
 			case setValueFocusExit:
-				return m, m.buttons.SetProcessing("Exit", m.confirmExit())
+				return m, m.buttons.SetProcessing("Exit", tui.ConfirmExitAction())
 			}
 
 		case msg.String() == "space" && m.focus == setValueFocusList:
@@ -316,22 +303,6 @@ func (m *setValueDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.selectOpt(m.cursor)
 			return m, nil
 		}
-
-	case displayengine.DragDoneMsg:
-		if m.sbDrag.Dragging && msg.ID == "setvalue_preset_box" {
-			m.sbDrag.DragPending = false
-			// Catch up to any position skipped while the render was in-flight.
-			if m.sbDrag.PendingDragY != m.sbDrag.LastDragY {
-				lastY := m.sbDrag.PendingDragY
-				if m.applySbDrag(lastY) {
-					m.sbDrag.LastDragY = lastY
-					m.sbDrag.DragPending = true
-					return m, displayengine.DragDoneCmd("setvalue_preset_box")
-				}
-				m.sbDrag.LastDragY = lastY
-			}
-		}
-		return m, nil
 
 	case tea.MouseWheelMsg:
 		// Fallback: raw wheel (e.g. keyboard-generated) scrolls the presets list.
@@ -420,7 +391,7 @@ func (m *setValueDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			if strings.HasSuffix(msg.ID, ".Exit") {
 				m.focus = setValueFocusExit
-				return m, m.buttons.SetProcessing("Exit", m.confirmExit())
+				return m, m.buttons.SetProcessing("Exit", tui.ConfirmExitAction())
 			}
 			if msg.ID == "setvalue_list" {
 				m.focus = setValueFocusList
@@ -525,13 +496,7 @@ func (m *setValueDialogModel) stepButtonFocus(dir int) {
 }
 
 func (m *setValueDialogModel) moveCursor(delta int) {
-	m.cursor += delta
-	if m.cursor < 0 {
-		m.cursor = 0
-	}
-	if m.cursor >= len(m.opts) {
-		m.cursor = len(m.opts) - 1
-	}
+	m.cursor = max(min(m.cursor+delta, len(m.opts)-1), 0)
 	if m.cursor < m.offset {
 		m.offset = m.cursor
 	}
@@ -593,7 +558,7 @@ func (m *setValueDialogModel) HelpContext(maxWidth int) displayengine.HelpContex
 		h.ItemText = "Cancel and return to the editor."
 	case setValueFocusExit:
 		h.ItemTitle = "Exit"
-		h.ItemText = "Close the editor and return to the main menu."
+		h.ItemText = "Exit the application."
 	}
 
 	return h
@@ -836,17 +801,11 @@ func (m *setValueDialogModel) ViewString() string {
 
 	title := m.setValueTitle()
 	parts := []string{headingText, currentValueSection, presetsSection, buttonRow}
-	return displayengine.RenderDialogWithTypeAndWidgets(title, lipgloss.JoinVertical(lipgloss.Left, parts...), m.focused || m.TitleBarFocused(), m.height, displayengine.DialogTypeInfo, m.State())
+	return displayengine.RenderDialog(title, lipgloss.JoinVertical(lipgloss.Left, parts...), m.focused || m.TitleBarFocused(), m.height, m.State())
 }
 
 func (m *setValueDialogModel) View() tea.View {
 	return tea.NewView(m.ViewString())
-}
-
-func (m *setValueDialogModel) Layers() []*lipgloss.Layer {
-	return []*lipgloss.Layer{
-		lipgloss.NewLayer(m.ViewString()).Z(displayengine.ZScreen).ID("setvalue_dialog"),
-	}
 }
 
 func (m *setValueDialogModel) GetHitRegions(offsetX, offsetY int) []displayengine.HitRegion {
@@ -1039,15 +998,6 @@ func (m *setValueDialogModel) cancelOrConfirm() tea.Cmd {
 	}
 }
 
-// confirmExit asks before quitting: the editor's question when opened
-// from it (see exitAction), else the standard one.
-func (m *setValueDialogModel) confirmExit() tea.Cmd {
-	if m.exitAction != nil {
-		return m.exitAction()
-	}
-	return tui.ConfirmExitAction()
-}
-
 func (m *setValueDialogModel) selectOpt(idx int) {
 	if idx >= 0 && idx < len(m.opts) {
 		m.input.SetValue(m.opts[idx].Value)
@@ -1083,6 +1033,9 @@ func (m *setValueDialogModel) settleFocus() {
 	}
 	m.focusSwapped = false
 }
+
+// HasUnsavedChanges reports whether leaving loses the value entered.
+func (m *setValueDialogModel) HasUnsavedChanges() bool { return m.hasChanges() }
 
 func (m *setValueDialogModel) hasChanges() bool {
 	return m.input.Value() != m.origVal

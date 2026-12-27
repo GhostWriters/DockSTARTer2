@@ -35,17 +35,6 @@ type daemonClient interface {
 	DistributionInspect(ctx context.Context, imageRef string, options dockerclient.DistributionInspectOptions) (dockerclient.DistributionInspectResult, error)
 }
 
-// consoleEventProcessor implements api.EventProcessor with a themed live-updating
-// display for terminals. Layout per image group:
-//
-//	svc1: Status, svc2: Status          ← service header (services sharing this image)
-//	  image:tag                  Pulled  ← image row
-//	    sha256:abc...  [⣿⣿⡀⠀⠀]  Done    ← layer rows (pull progress)
-//
-// Event classification:
-//   - Tasks with no ParentID and a pull/build status text → image tasks
-//   - Tasks with no ParentID and a container lifecycle status text → service tasks
-//   - Tasks with a ParentID → layer tasks (children of an image task)
 const (
 	// Layout constants from dockerlayout — change there to affect all Docker output.
 	globalIndentW        = dockerlayout.GlobalIndentW
@@ -196,6 +185,10 @@ func (t *consoleTask) completed() bool {
 	return t.text == "Extracting"
 }
 
+// consoleEventProcessor implements api.EventProcessor with a themed live-updating
+// display. Compose's events become tasks: one with a parent is a layer of an image, one
+// without is an image when its status is a pull's or a build's, or a service when it's a
+// container's.
 type consoleEventProcessor struct {
 	out    io.Writer
 	ctx    context.Context // set by SDK in Start(); may not have caller's context values
@@ -236,7 +229,7 @@ type consoleEventProcessor struct {
 	// jobOutPartial its last line until the newline ending it arrives
 	jobOutLines   []string
 	jobOutPartial string
-	// forLog marks a render for the log file, whose job output loses its colours
+	// forLog marks a render for the log file, whose job output loses its colors
 	forLog bool
 
 	// command is the ds2 command name (e.g. "up", "update") used for the summary header.
@@ -260,7 +253,7 @@ type consoleEventProcessor struct {
 	spinnerFrame  int
 	maxLineWidth  int            // widest visible line seen so far; grows but never shrinks
 	maxTimerWidth int            // widest timer string seen so far; grows but never shrinks
-	noViewport    bool           // when true, skip GlobalViewport activation (e.g. running inside program box)
+	noViewport    bool           // the output is a program box's or a console panel's, not the terminal
 	updateFn      func([]string) // called each render tick in noViewport mode instead of writing to out
 	lastSentLines []string       // last lines sent via updateFn; skip if unchanged
 	asciiMode     bool           // when true, use ASCII spinners, icons, and progress bar chars
@@ -357,10 +350,6 @@ type consoleEventProcessor struct {
 	// being on disk.
 	imageUnknown map[string]bool
 
-	// Links for versions on the info lines, found by background checks: versionLinks
-	// [versionKey] is the link a check found; versionChecked marks the checks started;
-	// digestVersions[digest] is the version a Docker Hub tag sharing the digest gives an
-	// image whose labels gave no version, or one with no release or tag.
 	// The project's models (models[name] is the model it runs, modelSettings[name] the
 	// settings it gives it, modelSettingsBefore[name] those the runner held before the
 	// run, when read), the models each service uses, the ones compose reported on, in
@@ -376,6 +365,10 @@ type consoleEventProcessor struct {
 	modelsUnknown       bool            // -c status: the runner couldn't be asked, so whether each model is pulled is unknown
 	orphanIDs           []string
 
+	// Links for versions on the info lines, found by background checks: versionLinks
+	// [versionKey] is the link a check found; versionChecked marks the checks started;
+	// digestVersions[digest] is the version a Docker Hub tag sharing the digest gives an
+	// image whose labels gave no version, or one with no release or tag.
 	versionLinks   map[string]string
 	versionChecked map[string]bool
 	digestVersions map[string]string
@@ -403,12 +396,8 @@ func NewConsoleEventProcessor(logCtx context.Context, out io.Writer, command str
 		containerToService: containerToService,
 		projectName:        projectName,
 		unknownContainers:  make(map[string]string),
-		// Also gate on console.IsTUIEnabled() directly, not just updateFn != nil:
-		// a caller that forgets to thread the TUI writer through context (and so
-		// never sets updateFn) would otherwise fall through to the raw-ANSI
-		// direct-terminal-write path below while the TUI's alt-screen owns the
-		// real cursor, leaving a stray animating glyph stuck at a fixed
-		// terminal position that survives redraws.
+		// While the menus have the terminal, nothing may be written to it directly, even
+		// by a run that has no updateFn.
 		noViewport:        updateFn != nil || console.IsTUIEnabled(),
 		updateFn:          updateFn,
 		asciiMode:         asciiMode,
@@ -457,34 +446,23 @@ func (p *consoleEventProcessor) Start(ctx context.Context, operation string) {
 		return
 	}
 
-	// Activate the viewport now — enters alt screen pre-filled with recent history.
 	if !p.noViewport {
-		if vp := console.GlobalViewport; vp != nil {
-			vp.Activate()
-		}
-	}
-
-	// Pre-print placeholder lines so render() can overwrite in-place.
-	// Skip when the global viewport is active or running in noViewport mode.
-	if !p.noViewport {
-		termW := goterm.Width()
-		if termW <= 0 {
-			termW = 80
-		}
-		vpActive := func() bool { vp := console.GlobalViewport; return vp != nil && vp.IsActive() }()
-		if !vpActive {
-			initialLines := p.buildLines(termW, p.verbosity)
-			if len(initialLines) > 0 {
-				for range initialLines {
+		console.GlobalViewport.Activate()
+		if !console.GlobalViewport.IsActive() {
+			// Without the full-screen view the lines are redrawn in place: this makes
+			// room for them.
+			p.mtx.Lock()
+			if lines := p.buildLines(outputWidth(p.logCtx), p.verbosity); len(lines) > 0 {
+				for range lines {
 					fmt.Fprintln(p.out)
 				}
-				p.numLines = len(initialLines)
+				p.numLines = len(lines)
 				p.started = true
 			}
+			p.mtx.Unlock()
 		}
 	}
 
-	// The health watch writes under p.mtx, so it starts after the unlocked first render.
 	p.startHealthWatch(ctx)
 	p.startCrashWatch(ctx)
 	if p.command == statusCommand {
@@ -550,7 +528,7 @@ func (p *consoleEventProcessor) finalizeActiveTasks() {
 }
 
 // Done is called once the operation finishes; success is false when it failed or
-// was cancelled.
+// was canceled.
 func (p *consoleEventProcessor) Done(_ string, success bool) {
 	// Synthesize final status for any service still in an active state.
 	// Some SDK operations (e.g. restart) never emit a per-service Done event.
@@ -574,11 +552,7 @@ func (p *consoleEventProcessor) Done(_ string, success bool) {
 		p.settleDependencies()
 		p.stopHealthWatch()
 		p.mtx.Lock()
-		termW := goterm.Width()
-		if termW <= 0 {
-			termW = 80
-		}
-		lines := p.buildLines(termW, p.verbosity)
+		lines := p.buildLines(outputWidth(p.logCtx), p.verbosity)
 		p.mtx.Unlock()
 		for _, line := range lines {
 			fmt.Fprintln(p.out, console.Unliteral(console.ToProfile(semstyle.ToANSI(line))))
@@ -615,27 +589,14 @@ func (p *consoleEventProcessor) Done(_ string, success bool) {
 	p.stopHealthWatch()
 	p.render()
 
-	// Deactivate the viewport first — leaves alt screen, dumps history to main screen.
-	// logSummary runs after it.
-	if !p.noViewport {
-		if vp := console.GlobalViewport; vp != nil {
-			// The final frame goes into the scrollback dump.
-			termW := goterm.Width()
-			if termW <= 0 {
-				termW = 80
-			}
-			// Built under p.mtx, as every render is, so a late event can't change a row
-			// partway through and leave this last frame disagreeing with itself.
-			p.mtx.Lock()
-			rawLines := p.buildLines(termW, p.verbosity)
-			p.mtx.Unlock()
-			finalLines := make([]string, len(rawLines))
-			for i, l := range rawLines {
-				finalLines[i] = semstyle.ToANSI(l)
-			}
-			vp.UpdateLines(finalLines)
-			vp.Deactivate()
-		}
+	// Closing the view prints its last lines to the main screen, so the summary comes
+	// after it.
+	if !p.noViewport && console.GlobalViewport.IsActive() {
+		p.mtx.Lock()
+		lines := p.buildLines(outputWidth(p.logCtx), p.verbosity)
+		p.mtx.Unlock()
+		console.GlobalViewport.UpdateLines(toANSI(lines))
+		console.GlobalViewport.Deactivate()
 	}
 
 	p.logSummary()
@@ -661,7 +622,7 @@ func (p *consoleEventProcessor) upsert(e api.Resource) {
 		p.upsertModel(e.ID, e) // a model's events carry its name alone
 		return
 	}
-	// Normalise SDK-prefixed IDs so they match project service/image names
+	// Normalize SDK-prefixed IDs so they match project service/image names
 	isNetwork := strings.HasPrefix(e.ID, "Network ")
 	isVolume := strings.HasPrefix(e.ID, "Volume ")
 	id := strings.TrimPrefix(e.ID, "Container ")
@@ -685,7 +646,7 @@ func (p *consoleEventProcessor) upsert(e api.Resource) {
 		p.upsertKindRow(containerTaskID(containerName), containerName, &p.containerSeen, e)
 		return
 	}
-	if strings.HasPrefix(e.ID, "Container ") && parentID == "" && !p.isKnownServiceName(id) && !contains(p.imageIDs, id) && isOrphanEvent(e) {
+	if strings.HasPrefix(e.ID, "Container ") && parentID == "" && !p.isKnownServiceName(id) && !slices.Contains(p.imageIDs, id) && isOrphanEvent(e) {
 		p.upsertKindRow(orphanTaskID(containerName), containerName, &p.orphanIDs, e)
 		return
 	}
@@ -736,7 +697,7 @@ func (p *consoleEventProcessor) upsert(e api.Resource) {
 	// If this is a top-level container event that still doesn't match any known
 	// service or image, assign it a stable numbered "<Unknown N>" id so it's
 	// visible rather than silently dropped. Each distinct raw name gets its own slot.
-	if !isNetwork && parentID == "" && isServiceStatus(e.Text) && !p.isKnownServiceName(id) && !contains(p.imageIDs, id) {
+	if !isNetwork && parentID == "" && isServiceStatus(e.Text) && !p.isKnownServiceName(id) && !slices.Contains(p.imageIDs, id) {
 		if assigned, ok := p.unknownContainers[id]; ok {
 			id = assigned
 		} else {
@@ -847,7 +808,7 @@ func (p *consoleEventProcessor) upsert(e api.Resource) {
 	}
 
 	// Post-pull inspect, to place the image's downloads on its real layers.
-	if t.completed() && contains(p.imageIDs, id) && p.dockerClient != nil && !p.inspectedImages[id] {
+	if t.completed() && slices.Contains(p.imageIDs, id) && p.dockerClient != nil && !p.inspectedImages[id] {
 		p.inspectedImages[id] = true
 		p.inspectWG.Add(1)
 		go func(imgRef string) {
@@ -867,45 +828,40 @@ func (p *consoleEventProcessor) upsert(e api.Resource) {
 
 	// Reclassify: if a top-level task initially looked like an image but later
 	// receives a service lifecycle status, move it to serviceIDs.
-	if !isNetwork && e.ParentID == "" && isServiceStatus(e.Text) && contains(p.imageIDs, id) {
-		p.imageIDs = remove(p.imageIDs, id)
-		if !contains(p.serviceIDs, id) {
+	if !isNetwork && e.ParentID == "" && isServiceStatus(e.Text) && slices.Contains(p.imageIDs, id) {
+		p.imageIDs = slices.DeleteFunc(p.imageIDs, func(x string) bool { return x == id })
+		if !slices.Contains(p.serviceIDs, id) {
 			p.serviceIDs = append(p.serviceIDs, id)
 		}
 	}
 }
 
-// renderWidth returns the width to size output against: the active TUI viewport's
-// content width (program box or console panel) when one is reporting, else the raw
-// terminal width. This keeps proportional bars inside the viewport instead of the tty.
-func (p *consoleEventProcessor) renderWidth() int {
-	return outputWidth()
+// outputWidth returns how many columns the output of ctx's run has: in the menus
+// those of the pane it's shown in, else the terminal's, or 80.
+func outputWidth(ctx context.Context) int {
+	if w := console.OutputWidth(ctx); w > 0 {
+		return w
+	}
+	if w := goterm.Width(); w > 0 {
+		return w
+	}
+	return 80
 }
 
-// outputWidth returns the width compose output has: the TUI output pane's when there
-// is one, else the terminal's, else 80.
-func outputWidth() int {
-	if console.OutputContentWidthFn != nil {
-		if w := console.OutputContentWidthFn(); w > 0 {
-			return w
-		}
+// toANSI resolves the style tags of lines.
+func toANSI(lines []string) []string {
+	out := make([]string, len(lines))
+	for i, line := range lines {
+		out[i] = semstyle.ToANSI(line)
 	}
-	w := goterm.Width()
-	if w <= 0 {
-		w = 80
-	}
-	return w
+	return out
 }
 
 func (p *consoleEventProcessor) render() {
 	if p.staticOut {
 		return // static mode renders once in Done, never live
 	}
-	termW := p.renderWidth()
-	termH := goterm.Height()
-	if termH <= 0 {
-		termH = 24
-	}
+	termW := outputWidth(p.logCtx)
 
 	p.mtx.Lock()
 	defer p.mtx.Unlock()
@@ -920,32 +876,19 @@ func (p *consoleEventProcessor) render() {
 		return
 	}
 
-	// When the global viewport is present, delegate rendering to it.
-	// If it exists but isn't active yet (Activate() is called from Start() which
-	// fires just before the first tick), skip this render and wait for next tick.
-	if !p.noViewport {
-		if vp := console.GlobalViewport; vp != nil {
-			if vp.IsActive() {
-				ansiLines := make([]string, len(lines))
-				for i, l := range lines {
-					ansiLines[i] = semstyle.ToANSI(l)
-				}
-				vp.UpdateLines(ansiLines)
-				p.started = true
-				p.numLines = len(lines)
-			}
-			return
+	// The full-screen view draws the lines, unless there's none. A tick that comes once
+	// it has closed draws nothing.
+	if !p.noViewport && console.GlobalViewport.IsStarted() {
+		if console.GlobalViewport.IsActive() {
+			console.GlobalViewport.UpdateLines(toANSI(lines))
+			p.started = true
+			p.numLines = len(lines)
 		}
+		return
 	}
 
-	// noViewport (program box) mode: call updateFn to replace lines in the TUI
-	// viewport. Sends raw tag strings, not pre-rendered ANSI -- updateFn (see
-	// console.ReplaceOutputFuncFromContext/ReplaceOutputLinesFn) ultimately
-	// reaches ProgramBoxModel's pbRenderFn, which renders each line itself
-	// from inside that session's own properly tint/profile-scoped Update()
-	// call. Rendering here instead would read semstyle's global profile from
-	// this ticker goroutine, unscoped to any particular session, racing
-	// against every other concurrently rendering session.
+	// A program box or console panel gets the lines with their style tags: its session
+	// renders them with its own colors, which this goroutine doesn't have.
 	if p.noViewport {
 		if p.updateFn != nil && !slices.Equal(lines, p.lastSentLines) {
 			p.updateFn(lines)
@@ -991,7 +934,6 @@ func (p *consoleEventProcessor) render() {
 	buf.WriteString("\033[?25h") // show cursor
 	fmt.Fprint(p.out, console.ToProfile(buf.String()))
 	p.numLines = len(lines)
-	_ = termH
 }
 
 // preflight calls ImageInspect on all known images concurrently before the pull starts,
@@ -1189,7 +1131,7 @@ func (p *consoleEventProcessor) applyInspectResult(imgRef string, layers []strin
 
 	// Position identifies a download's layer only on the graphdriver store with matching
 	// counts. The containerd store also reports manifest and config blobs, in no fixed
-	// order; counts that differ mean a cached layer went unrecognised (an incomplete disk
+	// order; counts that differ mean a cached layer went unrecognized (an incomplete disk
 	// scan, or a layer another image registered mid-pull). Otherwise list only the layers
 	// known to need no download, and keep the downloads as their own rows.
 	if p.containerdStore || len(downloadSlots) != len(order) {
@@ -1272,14 +1214,4 @@ func (p *consoleEventProcessor) recomputeDiffIDSharing() {
 			}
 		}
 	}
-}
-
-func remove(s []string, v string) []string {
-	out := s[:0]
-	for _, x := range s {
-		if x != v {
-			out = append(out, x)
-		}
-	}
-	return out
 }

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -36,7 +35,8 @@ func fixOwnership(ctx context.Context, path string) {
 
 func moveFolder(ctx context.Context, src, dst string) error {
 	logger.Info(ctx, "Running: {{|RunningCommand|}}mv \"%s\" \"%s\"{{[-]}}", src, dst)
-	if err := os.Rename(src, dst); err == nil {
+	renameErr := os.Rename(src, dst)
+	if renameErr == nil {
 		return nil
 	}
 	if _, err := os.Lstat(src); err != nil {
@@ -45,13 +45,18 @@ func moveFolder(ctx context.Context, src, dst string) error {
 	mv := exec.CommandContext(ctx, "mv", src, dst)
 	mv.Env = append(os.Environ(), "LC_ALL=C") // untranslated, for the check below
 	out, err := mv.CombinedOutput()
-	if err == nil {
+	switch {
+	case err == nil:
 		return nil
+	case errors.Is(err, exec.ErrNotFound):
+		return renameErr
+	case strings.Contains(strings.ToLower(string(out)), "permission denied"):
+		return dsexec.Sudo(ctx, "mv", src, dst)
+	case len(bytes.TrimSpace(out)) > 0:
+		return errors.New(strings.TrimSpace(string(out)))
+	default:
+		return err
 	}
-	if !strings.Contains(strings.ToLower(string(out)), "permission denied") {
-		return commandError(out, err)
-	}
-	return runSudo(ctx, "mv", src, dst)
 }
 
 // RemoveFolder removes path and everything in it, falling back to sudo rm
@@ -62,25 +67,7 @@ func RemoveFolder(ctx context.Context, path string) error {
 	if err == nil || !errors.Is(err, fs.ErrPermission) {
 		return err
 	}
-	return runSudo(ctx, "rm", "-rf", path)
-}
-
-func runSudo(ctx context.Context, name string, args ...string) error {
-	cmd, err := dsexec.SudoCommand(ctx, name, args...)
-	if err != nil {
-		return err
-	}
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return commandError(out, err)
-	}
-	return nil
-}
-
-func commandError(out []byte, err error) error {
-	if msg := strings.TrimSpace(string(out)); msg != "" {
-		return fmt.Errorf("%s: %w", msg, err)
-	}
-	return err
+	return dsexec.Sudo(ctx, "rm", "-rf", path)
 }
 
 // MergeResult reports what MergeFolder did with src's top-level entries.

@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -11,7 +10,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	"DockSTARTer2/internal/config"
 	"DockSTARTer2/internal/displayengine"
 	"DockSTARTer2/internal/tui/components/sinput"
 	"DockSTARTer2/internal/webmsg"
@@ -37,26 +35,21 @@ func DefaultWebDisplaySettings() WebDisplaySettings {
 		FontFamily:     "monospace",
 		FontSize:       14,
 		UseDefaultFont: true,
-		RefreshRate:    defaultRefreshRate(),
+		RefreshRate:    refreshRate("web"),
 	}
-}
-
-// defaultRefreshRate returns the Web Server appearance refresh rate,
-// falling back to the config package's default if unset.
-func defaultRefreshRate() int {
-	if rate := displayengine.CurrentConfig().Appearance.Web.RefreshRate; rate > 0 {
-		return rate
-	}
-	return config.DefaultConfig().Appearance.Web.RefreshRate
 }
 
 // refreshRateHelp is the helpline text shown while the Refresh Rate field is focused.
 func refreshRateHelp() string {
-	return fmt.Sprintf("How often the terminal repaints, in milliseconds (%d-%d). Lower is smoother but uses more bandwidth.", config.MinRefreshRateMS, config.MaxRefreshRateMS)
+	lowest, highest := refreshRateLimits()
+	return fmt.Sprintf("How often the terminal repaints, in milliseconds (%d-%d). Lower is smoother but uses more bandwidth.", lowest, highest)
 }
 
-// WebDisplayDialog is the dialog for configuring web terminal display settings.
+// WebDisplayDialog is the dialog for configuring web terminal display settings. Nothing
+// opens it for now: sip has no way for the server to push a changed font or size into an
+// open session.
 type WebDisplayDialog struct {
+	session        *AppModel // whose browser it sets up
 	outer          *displayengine.MenuModel
 	defaultSection *displayengine.MenuModel
 	familyMenu     *displayengine.MenuModel
@@ -284,7 +277,7 @@ func NewWebDisplayDialog(current WebDisplaySettings) *WebDisplayDialog {
 	// into initial/appliedFont/appliedRefresh, or Reset/Cancel would revert
 	// the field to that raw zero value instead of the rate actually shown.
 	if current.RefreshRate <= 0 {
-		current.RefreshRate = defaultRefreshRate()
+		current.RefreshRate = refreshRate("web")
 	}
 	d := &WebDisplayDialog{initial: current, appliedRefresh: current.RefreshRate, appliedFont: current}
 	d.defaultSection = buildDefaultSection(current.UseDefaultFont)
@@ -308,11 +301,10 @@ func NewWebDisplayDialog(current WebDisplaySettings) *WebDisplayDialog {
 	outer.SetIsDialog(true)
 	outer.SetDialogType(displayengine.DialogTypeConfirm)
 	outer.SetShowButtons(true)
-	outer.SetEscAction(func() tea.Msg { return displayengine.CloseDialogMsg{} })
 	outer.SetButtons([]displayengine.ButtonDef{
 		{Label: "Apply", ZoneID: "btn-select", Action: func() tea.Msg { return applyWebDisplayMsg{} }, Disabled: func() bool { return !d.changedSinceApply() }, Help: "Apply settings to the browser terminal."},
 		{Label: "Reset", ZoneID: "btn-reset", Action: func() tea.Msg { return resetWebDisplayMsg{} }, Disabled: func() bool { return !d.changedSinceApply() }, Help: "Discard staged changes and revert to the last applied settings."},
-		{Label: "Back", ZoneID: "btn-back", Action: func() tea.Msg { return backWebDisplayMsg{} }, Help: "Close without reverting changes."},
+		{Label: "Back", ZoneID: displayengine.IDBackButton, Action: func() tea.Msg { return backWebDisplayMsg{} }, Help: "Close without reverting changes."},
 		{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return cancelWebDisplayMsg{} }, Help: "Revert to original settings and close."},
 	})
 	d.familyMenu.SetDisabled(current.UseDefaultFont)
@@ -419,12 +411,10 @@ func (d *WebDisplayDialog) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return d, CloseDialog()
 
 	case backWebDisplayMsg:
-		// The refresh rate can only take effect on a new tea.Program (its FPS
-		// is fixed at construction), so if it changed during this dialog
-		// session, quitting -- same as Exit -- ends this web session and the
-		// browser auto-reconnects with the new rate. Only do this on a safe
-		// page, mirroring RestartForConfigChange's local-session guard.
-		if GetConnType() == "web" && d.appliedRefresh != d.initial.RefreshRate && isRestartSafeLocally() {
+		// A program keeps the refresh rate it started with. The browser connects
+		// again, with the new one, when this session ends, so end it unless that
+		// loses something.
+		if s := d.session; s != nil && s.connType == "web" && d.appliedRefresh != d.initial.RefreshRate && s.editScreen() == nil && !s.losesWork() {
 			return d, tea.Quit
 		}
 		return d, CloseDialog()
@@ -563,15 +553,17 @@ func fontFamilyIndex(family string) int {
 }
 
 func (d *WebDisplayDialog) sendAndStore(s WebDisplaySettings) {
-	data, _ := json.Marshal(map[string]any{
+	if d.session == nil {
+		return
+	}
+	d.session.sendWeb(map[string]any{
 		"type":           "display-settings",
 		"fontFamily":     s.FontFamily,
 		"fontSize":       s.FontSize,
 		"useDefaultFont": s.UseDefaultFont,
 		"refreshRate":    s.RefreshRate,
 	})
-	SendWebMsg(data)
-	webmsg.SetDisplaySettings(webToken, webmsg.DisplaySettings{
+	webmsg.SetDisplaySettings(d.session.webToken, webmsg.DisplaySettings{
 		FontFamily:     s.FontFamily,
 		FontSize:       s.FontSize,
 		UseDefaultFont: s.UseDefaultFont,
@@ -614,13 +606,8 @@ func (d *WebDisplayDialog) collectSettings() WebDisplaySettings {
 		}
 	}
 	if v, err := strconv.Atoi(d.refreshInput.Value()); err == nil && v > 0 {
-		switch {
-		case v < config.MinRefreshRateMS:
-			v = config.MinRefreshRateMS
-		case v > config.MaxRefreshRateMS:
-			v = config.MaxRefreshRateMS
-		}
-		s.RefreshRate = v
+		lowest, highest := refreshRateLimits()
+		s.RefreshRate = min(max(v, lowest), highest)
 	}
 	return s
 }
@@ -667,7 +654,7 @@ func (d *WebDisplayDialog) GetInputCursor() (relX, relY int, shape tea.CursorSha
 
 	switch row.SubFocusIndex() {
 	case 0:
-		relX = layout.SingleBorder() + layout.SingleMargin() + d.sizeSection.InputCursorX() // inside the dialog's border and margin
+		relX = layout.SingleBorder() + layout.ContentSideMargin + d.sizeSection.InputCursorX() // inside the dialog's border and margin
 		if (*d.sizeInput).IsOverwrite() {
 			shape = tea.CursorBlock
 		} else {
@@ -676,7 +663,7 @@ func (d *WebDisplayDialog) GetInputCursor() (relX, relY int, shape tea.CursorSha
 	case 1:
 		// Refresh input starts at the size child's assigned width (the two
 		// children split the row's width evenly).
-		relX = row.ItemWidth(0) + layout.SingleBorder() + layout.SingleMargin() + d.refreshSection.InputCursorX()
+		relX = row.ItemWidth(0) + layout.SingleBorder() + layout.ContentSideMargin + d.refreshSection.InputCursorX()
 		if (*d.refreshInput).IsOverwrite() {
 			shape = tea.CursorBlock
 		} else {

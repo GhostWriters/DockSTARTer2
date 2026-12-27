@@ -42,6 +42,9 @@ __debug_bin
 /shared/
 /site/
 
+# Python
+__pycache__/
+
 # Project Specific
 ds2.exe
 dockstarter.exe
@@ -59,7 +62,6 @@ ds2_test_linux
 ds2_linux
 ds2_current
 ds2_prev
-
 
 # Local agent tooling config (not needed by CI/GitHub)
 .agent/

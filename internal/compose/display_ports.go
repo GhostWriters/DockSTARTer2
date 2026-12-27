@@ -91,39 +91,26 @@ func portRun(published map[uint16]bool, port uint16) (lo, hi uint16) {
 	return lo, hi
 }
 
-// servicePublished returns the host ports ports publish with protocol proto.
-func servicePublished(ports []types.ServicePortConfig, proto string) map[uint16]bool {
-	out := map[uint16]bool{}
-	for _, p := range ports {
-		if pr := p.Protocol; pr != proto && (pr != "" || proto != "tcp") {
-			continue
-		}
-		lo, hi, isRange := strings.Cut(p.Published, "-")
-		first, err := strconv.ParseUint(lo, 10, 16)
-		if err != nil {
-			continue
-		}
-		last := first
-		if isRange {
-			if last, err = strconv.ParseUint(hi, 10, 16); err != nil {
-				continue
-			}
-		}
-		for n := first; n <= last; n++ {
-			out[uint16(n)] = true
+// servicePublished returns the host ports ports publish with protocol proto, each with
+// its port in the container.
+func servicePublished(ports []types.ServicePortConfig, proto string) (published map[uint16]bool, targets map[uint16]uint32) {
+	published, targets = map[uint16]bool{}, map[uint16]uint32{}
+	for _, s := range serviceSpecs(ports) {
+		if s.proto == proto && !published[s.port] {
+			published[s.port], targets[s.port] = true, s.target
 		}
 	}
-	return out
+	return published, targets
 }
 
 // serviceClaim returns svc's claim on port, from its published ports.
 func serviceClaim(svc string, ports []types.ServicePortConfig, port uint16, proto string) (portClaim, bool) {
-	target, ok := publishedTarget(ports, port, proto)
-	if !ok {
+	published, targets := servicePublished(ports, proto)
+	if !published[port] {
 		return portClaim{}, false
 	}
-	lo, hi := portRun(servicePublished(ports, proto), port)
-	return portClaim{name: svc, service: true, target: target, lo: lo, hi: hi}, true
+	lo, hi := portRun(published, port)
+	return portClaim{name: svc, service: true, target: targets[port], lo: lo, hi: hi}, true
 }
 
 // portConflict is a published port a service couldn't bind: the service, the port
@@ -136,31 +123,6 @@ type portConflict struct {
 	holder   *portClaim
 	hostHeld bool
 	wanters  []portClaim
-}
-
-// publishedTarget returns the container port that ports publish on host port port
-// and protocol proto, a range taken by offset.
-func publishedTarget(ports []types.ServicePortConfig, port uint16, proto string) (uint32, bool) {
-	for _, p := range ports {
-		if pr := p.Protocol; pr != proto && (pr != "" || proto != "tcp") {
-			continue
-		}
-		lo, hi, ok := strings.Cut(p.Published, "-")
-		first, err := strconv.ParseUint(lo, 10, 16)
-		if err != nil {
-			continue
-		}
-		last := first
-		if ok {
-			if last, err = strconv.ParseUint(hi, 10, 16); err != nil {
-				continue
-			}
-		}
-		if uint64(port) >= first && uint64(port) <= last {
-			return p.Target + uint32(uint64(port)-first), true
-		}
-	}
-	return 0, false
 }
 
 // findPortConflict looks, when err is Docker refusing a service's published port,
@@ -201,7 +163,7 @@ func (p *consoleEventProcessor) resolvePortConflict(failed string, port uint16, 
 	if proto == "" {
 		proto = "tcp"
 		for _, pr := range []string{"tcp", "udp", "sctp"} {
-			if _, ok := publishedTarget(servicePorts[failed], port, pr); ok {
+			if published, _ := servicePublished(servicePorts[failed], pr); published[port] {
 				proto = pr
 				break
 			}
@@ -688,7 +650,7 @@ func (p *consoleEventProcessor) predictPortConflicts(ctx context.Context, run []
 					}
 				}
 				for _, port := range slices.Sorted(maps.Keys(shared)) {
-					if shared[port-1] && port > 0 {
+					if port > 0 && shared[port-1] {
 						continue // inside a run already started
 					}
 					lo, hi := portRun(shared, port)

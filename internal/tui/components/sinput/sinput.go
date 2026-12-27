@@ -14,6 +14,7 @@
 package sinput
 
 import (
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
@@ -21,8 +22,11 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/atotto/clipboard"
+	"github.com/charmbracelet/x/ansi"
 
+	"DockSTARTer2/internal/clip"
 	"DockSTARTer2/internal/console"
+	"DockSTARTer2/internal/strutil"
 	"DockSTARTer2/internal/tui/components/selection"
 )
 
@@ -31,8 +35,7 @@ import (
 // PasteMsg inserts Text at the cursor position, replacing any active selection.
 type PasteMsg struct{ Text string }
 
-// CutMsg deletes the active selection (or the entire value) after the caller
-// has already written the text to the OS clipboard.
+// CutMsg moves the active selection (or the entire value) to the clipboard.
 type CutMsg struct{}
 
 // SelectAllMsg selects all text in the field.
@@ -83,13 +86,13 @@ type Model struct {
 	isSelecting bool // left button held, extending selection
 
 	// Click tracking for multi-click
-	clickTracker selection.ClickTracker
+	clickTracker selection.ClickTracker[int]
 
 	// Viewport maintained independently so we can compute visible slice for
 	// selection rendering (the textinput's internal offset is private).
 	viewOffset int
 
-	// Selection highlight style. Defaults to inverted text colours.
+	// Selection highlight style. Defaults to inverted text colors.
 	SelStyle lipgloss.Style
 
 	// screenTextX is the absolute screen X of the first text character
@@ -164,32 +167,50 @@ func (m Model) SelectedText() string {
 	return string(value[s:e])
 }
 
+// masked reports whether the field hides what's typed.
+func (m Model) masked() bool { return m.EchoMode != textinput.EchoNormal }
+
+// shown returns the value's runes as the field draws them.
+func (m Model) shown() []rune {
+	value := []rune(m.Value())
+	switch m.EchoMode {
+	case textinput.EchoPassword:
+		return []rune(strutil.Repeat(string(m.EchoCharacter), len(value)))
+	case textinput.EchoNone:
+		return nil
+	}
+	return value
+}
+
+// columnAt returns the position in the value of the character at screen column absX.
+func (m Model) columnAt(absX int) int {
+	value := m.shown()
+	col := clamp(m.viewOffset, 0, len(value))
+	x := absX - m.screenTextX
+	for ; x < 0 && col > 0; col-- { // left of the text: scrolls back
+		x++
+	}
+	for ; col < len(value); col++ {
+		w := ansi.StringWidth(string(value[col]))
+		if x < w {
+			break
+		}
+		x -= w
+	}
+	return col
+}
+
 // HandleClick processes a left-click at absolute screen X (absX).
 // Implements multi-click: 1=move cursor, 2=word, 3+=select all.
 func (m *Model) HandleClick(absX int) {
-	value := []rune(m.Value())
-	relX := absX - m.screenTextX
-	col := clamp(relX+m.viewOffset, 0, len(value))
-
-	count := m.clickTracker.Track(col)
-	switch {
-	case count >= 3:
-		// Triple-click: select entire value
-		m.selStart = 0
-		m.selEnd = len(value)
-		m.selAnchor = 0
-		m.selActive = len(value) > 0
-		m.isSelecting = false
+	col := m.columnAt(absX)
+	switch count := m.clickTracker.Track(col); {
+	case count >= 3 || count == 2 && m.masked(): // where a hidden value's words are is hidden too
+		m.selectRange(0, len([]rune(m.Value())))
 	case count == 2:
-		// Double-click: select word
-		s, e := selection.WordBoundsAt(value, col)
-		m.selStart = s
-		m.selEnd = e
-		m.selAnchor = s
-		m.selActive = s < e
-		m.isSelecting = false
+		m.selectRange(selection.WordBoundsAt([]rune(m.Value()), col))
 	default:
-		// Single click: move cursor, start potential drag
+		// Move the cursor and start a potential drag.
 		m.SetCursor(col)
 		m.clearSelection()
 		m.isSelecting = true
@@ -198,29 +219,77 @@ func (m *Model) HandleClick(absX int) {
 	m.syncViewport()
 }
 
+// selectRange selects the value's runes from start up to end.
+func (m *Model) selectRange(start, end int) {
+	m.selStart, m.selEnd, m.selAnchor = start, end, start
+	m.selActive = start < end
+	m.isSelecting = false
+}
+
+// selectAll selects the whole value, with the cursor at its end.
+func (m *Model) selectAll() {
+	n := len([]rune(m.Value()))
+	m.selectRange(0, n)
+	m.SetCursor(n)
+	m.syncViewport()
+}
+
 // HandleDragTo extends the selection to absX during a left-button drag.
 func (m *Model) HandleDragTo(absX int) {
 	if !m.isSelecting {
 		return
 	}
-	value := []rune(m.Value())
-	relX := absX - m.screenTextX
-	col := clamp(relX+m.viewOffset, 0, len(value))
-
-	anchor := m.selAnchor
-	if col < anchor {
-		m.selStart = col
-		m.selEnd = anchor
-	} else {
-		m.selStart = anchor
-		m.selEnd = col
-	}
-	m.selActive = m.selStart < m.selEnd
+	col := m.columnAt(absX)
+	m.updateSelectionFromAnchor(col)
 	m.SetCursor(col)
 	m.syncViewport()
 }
 
-// EndDrag finalises a drag-selection.
+// CopyText returns what Copy and Cut take: the selection, or all of the value without
+// one, and nothing from a field that hides its value.
+func (m Model) CopyText() string {
+	if m.masked() {
+		return ""
+	}
+	if text := m.SelectedText(); text != "" {
+		return text
+	}
+	return m.Value()
+}
+
+// copy puts CopyText on the clipboard.
+func (m Model) copy() tea.Cmd {
+	if text := m.CopyText(); text != "" {
+		return clip.Copy(text)
+	}
+	return nil
+}
+
+// cut copies the text and deletes it.
+func (m *Model) cut() tea.Cmd {
+	cmd := m.copy()
+	if cmd == nil {
+		return nil
+	}
+	if m.selActive {
+		m.deleteSelection()
+	} else {
+		m.SetValue("")
+	}
+	m.syncViewport()
+	return cmd
+}
+
+// paste puts text in at the cursor, in place of the selection.
+func (m *Model) paste(text string) {
+	m.deleteSelection()
+	value, pos, ins := []rune(m.Value()), m.Position(), []rune(text)
+	m.SetValue(string(slices.Concat(value[:pos], ins, value[pos:])))
+	m.SetCursor(pos + len(ins))
+	m.syncViewport()
+}
+
+// EndDrag finalizes a drag-selection.
 func (m *Model) EndDrag() { m.isSelecting = false }
 
 // Update handles messages. Key events are forwarded to the embedded
@@ -240,41 +309,15 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 
 	// ─── Context-menu clipboard messages ─────────────────────────────────────
 	case PasteMsg:
-		if m.selActive {
-			m.deleteSelection()
-			m.clearSelection()
-		}
-		val := []rune(m.Value())
-		pos := m.Position()
-		ins := []rune(msg.Text)
-		newVal := string(append(append(val[:pos:pos], ins...), val[pos:]...))
-		m.SetValue(newVal)
-		m.SetCursor(pos + len(ins))
-		m.syncViewport()
+		m.paste(msg.Text)
 		return m, nil
 
 	case CutMsg:
-		text := m.SelectedText()
-		if text == "" {
-			text = m.Value()
-			m.SetValue("")
-			m.SetCursor(0)
-		} else {
-			m.deleteSelection()
-			m.clearSelection()
-		}
-		_ = clipboard.WriteAll(text)
-		m.syncViewport()
-		return m, nil
+		cmd = m.cut()
+		return m, cmd
 
 	case SelectAllMsg:
-		val := []rune(m.Value())
-		m.selStart = 0
-		m.selEnd = len(val)
-		m.selAnchor = 0
-		m.selActive = len(val) > 0
-		m.SetCursor(len(val))
-		m.syncViewport()
+		m.selectAll()
 		return m, nil
 
 	case tea.KeyPressMsg:
@@ -299,55 +342,18 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			return m, cmd
 		}
 
-		// ─── Select all ───────────────────────────────────────────────────────
-		if key.Matches(msg, m.KeyMap.SelectAll) {
-			val := []rune(m.Value())
-			m.selStart = 0
-			m.selEnd = len(val)
-			m.selAnchor = 0
-			m.selActive = len(val) > 0
-			m.SetCursor(len(val))
-			m.syncViewport()
+		switch {
+		case key.Matches(msg, m.KeyMap.SelectAll):
+			m.selectAll()
 			return m, nil
-		}
-
-		// ─── Copy ─────────────────────────────────────────────────────────────
-		if key.Matches(msg, m.KeyMap.Copy) {
-			text := m.SelectedText()
-			if text == "" {
-				text = m.Value()
-			}
-			_ = clipboard.WriteAll(text)
-			return m, nil
-		}
-
-		// ─── Cut ──────────────────────────────────────────────────────────────
-		if key.Matches(msg, m.KeyMap.Cut) {
-			text := m.SelectedText()
-			if text == "" {
-				text = m.Value()
-				m.SetValue("")
-				m.SetCursor(0)
-			} else {
-				m.deleteSelection()
-				m.clearSelection()
-			}
-			_ = clipboard.WriteAll(text)
-			m.syncViewport()
-			return m, nil
-		}
-
-		// ─── Paste ────────────────────────────────────────────────────────────
-		if key.Matches(msg, m.KeyMap.Paste) {
-			text, err := clipboard.ReadAll()
-			if err == nil && text != "" {
-				if m.selActive {
-					m.deleteSelection()
-					m.clearSelection()
-				}
-				m.SetValue(m.Value()[:m.Position()] + text + m.Value()[m.Position():])
-				m.SetCursor(m.Position() + len([]rune(text)))
-				m.syncViewport()
+		case key.Matches(msg, m.KeyMap.Copy):
+			return m, m.copy()
+		case key.Matches(msg, m.KeyMap.Cut):
+			cmd = m.cut()
+			return m, cmd
+		case key.Matches(msg, m.KeyMap.Paste):
+			if text, err := clipboard.ReadAll(); err == nil && text != "" {
+				m.paste(text)
 			}
 			return m, nil
 		}
@@ -355,30 +361,16 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		// ─── Selection-aware delete / printable-replace ───────────────────────
 		if m.selActive {
 			km := m.Model.KeyMap
-			isDelete := false
-			for _, b := range []key.Binding{
-				km.DeleteCharacterBackward, km.DeleteCharacterForward,
+			if key.Matches(msg, km.DeleteCharacterBackward, km.DeleteCharacterForward,
 				km.DeleteWordBackward, km.DeleteWordForward,
-				km.DeleteAfterCursor, km.DeleteBeforeCursor,
-			} {
-				if key.Matches(msg, b) {
-					isDelete = true
-					break
-				}
-			}
-			if isDelete {
+				km.DeleteAfterCursor, km.DeleteBeforeCursor) {
 				m.deleteSelection()
-				m.clearSelection()
 				m.syncViewport()
 				return m, nil
 			}
-			// Printable input: delete selection then insert
 			if msg.Text != "" {
-				m.deleteSelection()
-				m.clearSelection()
-				// Fall through: textinput will insert the typed rune at cursor
+				m.deleteSelection() // what's typed takes its place
 			} else {
-				// Navigation / other modifier keys: just clear selection
 				m.clearSelection()
 			}
 		}
@@ -389,19 +381,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		val := []rune(m.Value())
 		pos := m.Position()
 		ins := []rune(kp.Text)
-		var newVal []rune
-		if pos < len(val) {
-			// Replace chars starting at cursor (overwrite)
-			end := pos + len(ins)
-			if end > len(val) {
-				end = len(val)
-			}
-			newVal = append(append([]rune{}, val[:pos]...), ins...)
-			newVal = append(newVal, val[end:]...)
-		} else {
-			// Cursor is at end — just append
-			newVal = append(val, ins...)
-		}
+		newVal := slices.Concat(val[:pos], ins, val[min(pos+len(ins), len(val)):])
 		m.SetValue(string(newVal))
 		m.SetCursor(pos + len(ins))
 		m.syncViewport()
@@ -414,16 +394,14 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	return m, cmd
 }
 
-// View renders the input. When a selection is active, renders a custom view
-// with the selection highlighted. Otherwise delegates to textinput.View().
-// View draws the field. Its text is wrapped with console.Literal, as a dialog
-// renders its content, input fields included, for style tags.
+// View draws the field, with any selection highlighted. Its text is wrapped with
+// console.Literal, as a dialog renders its content, input fields included, for style tags.
 func (m Model) View() string {
 	if !m.selActive {
 		return console.Literal(m.Model.View())
 	}
 
-	value := []rune(m.Value())
+	value := m.shown()
 	n := len(value)
 	w := m.Width()
 
@@ -433,7 +411,7 @@ func (m Model) View() string {
 	if w > 0 {
 		offRight = min(n, off+w)
 	}
-	visible := value[off:offRight]
+	visible := value[min(off, offRight):offRight]
 
 	// Selection bounds within the visible window
 	selS := clamp(m.selStart-off, 0, len(visible))
@@ -493,9 +471,9 @@ func (m *Model) deleteSelection() {
 	if s >= e {
 		return
 	}
-	newVal := string(value[:s]) + string(value[e:])
-	m.SetValue(newVal)
+	m.SetValue(string(value[:s]) + string(value[e:]))
 	m.SetCursor(s)
+	m.clearSelection()
 }
 
 // syncViewport keeps m.viewOffset consistent with the textinput cursor so that
@@ -524,18 +502,4 @@ func clamp(v, lo, hi int) int {
 		return hi
 	}
 	return v
-}
-
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}
-
-func max(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
 }

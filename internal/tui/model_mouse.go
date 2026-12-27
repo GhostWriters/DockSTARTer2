@@ -9,6 +9,9 @@ import (
 	"DockSTARTer2/internal/displayengine"
 )
 
+// contextMenuRegion starts the IDs of a context menu's regions.
+const contextMenuRegion = "ctxmenu."
+
 // interactionWindow is how recently a wheel event must have landed on a
 // component for panelInteractionActive/dialogInteractionActive to still
 // consider it active. Mirrors the frame budget below.
@@ -58,705 +61,303 @@ func (m *AppModel) interactionRenderDue() bool {
 	return true
 }
 
-// isButtonHitID returns true if the hit ID belongs to a button region.
-// Button IDs from menus use the "btn-" prefix; button IDs from screens/dialogs
-// use the "_button" suffix (e.g. "apply_button", "back_button", "exit_button").
-func isButtonHitID(id string) bool {
-	return strings.HasPrefix(id, "btn-") ||
-		strings.HasSuffix(id, "_button") ||
-		strings.Contains(id, ".") // Standard pattern for dialog buttons (dialogID.ZoneID)
+// onStatusBar reports whether region id is the status bar, or an item in it.
+func onStatusBar(id string) bool {
+	_, item := headerHitFocus[id]
+	return item || id == displayengine.IDStatusBar
 }
 
-// awaitingAnswer reports whether a confirm or prompt is waiting for its
-// answer (see pendingConfirm, pendingPrompt): the header's flags and version
-// items don't open their dialogs then, since closing one would be taken as
-// that answer.
-func (m *AppModel) awaitingAnswer() bool {
-	return m.pendingConfirm != nil || m.pendingConfirmOnResult != nil || m.pendingPrompt != nil
+// onPanel reports whether region id is in the log panel.
+func onPanel(id string) bool {
+	return id == displayengine.IDPanel || id == displayengine.IDConsoleInput ||
+		strings.HasPrefix(id, displayengine.IDPanel+"_") || strings.HasPrefix(id, displayengine.IDPanel+".")
 }
 
-// hitIDToPanelID converts a hit ID to its parent panel ID for hover-based interactions.
+// hitIDToPanelID returns the ID of the part of a screen or dialog that region hitID
+// is in, which the wheel and a middle-click give the focus.
 func hitIDToPanelID(hitID string) string {
-	// 1. Map menu item IDs ("item-<panelID>-<index>") to their parent panel IDs.
-	if strings.HasPrefix(hitID, "item-") {
-		parts := strings.Split(hitID, "-")
-		if len(parts) >= 3 {
-			return strings.Join(parts[1:len(parts)-1], "-")
+	if item, ok := strings.CutPrefix(hitID, "item-"); ok {
+		// "item-<part>-<index>"
+		if i := strings.LastIndex(item, "-"); i >= 0 {
+			return item[:i]
 		}
 		return displayengine.IDListPanel
 	}
-
-	// 2. Normalize prefixed IDs (e.g. "menuID.list_panel" -> "menuID")
-	// For multi-panel focus, we need the parent component ID (e.g. "options_panel")
-	// rather than the generic internal zone ID ("list_panel").
-	effectiveID := hitID
-	if strings.Contains(hitID, ".") {
-		parts := strings.Split(hitID, ".")
-		effectiveID = parts[0]
+	id, _, _ := strings.Cut(hitID, ".")
+	switch id {
+	case displayengine.IDApplyButton, displayengine.IDBackButton, displayengine.IDExitButton:
+		return displayengine.IDButtonPanel
+	case "setvalue_list", "addvar_templates", "addvar_stock", "addvar_manage":
+		return displayengine.IDListPanel
 	}
-
-	// 3. Map button IDs to the button panel ONLY IF they are panel-level buttons in a sub-menu.
-	// We want global buttons like Apply/Back/Exit to fall through to normal `MouseLeft` routing,
-	// so they don't get caught in the panel-hover -> displayengine.ToggleFocusedMsg auto-activation branch.
-	if strings.HasPrefix(effectiveID, "btn-") || effectiveID == displayengine.IDApplyButton || effectiveID == displayengine.IDBackButton || effectiveID == displayengine.IDExitButton {
+	if strings.HasPrefix(id, "btn-") {
 		return displayengine.IDButtonPanel
 	}
-
-	// 4. Panel IDs themselves
-	if effectiveID == displayengine.IDThemePanel || effectiveID == displayengine.IDOptionsPanel || effectiveID == displayengine.IDListPanel ||
-		effectiveID == displayengine.IDOverridePanel || effectiveID == displayengine.IDTintPanel ||
-		effectiveID == displayengine.IDPanelViewport || effectiveID == displayengine.IDButtonPanel {
-		return effectiveID
-	}
-
-	// 4b. Scrollable list regions in dialogs: map to displayengine.IDListPanel so wheel uses
-	// hover+displayengine.LayerWheelMsg routing instead of the focus-snap generic path.
-	if effectiveID == "setvalue_list" || effectiveID == "addvar_templates" || effectiveID == "addvar_stock" || effectiveID == "addvar_manage" {
-		return displayengine.IDListPanel
-	}
-
-	// 5. Base Menu IDs (the background region of a displayengine.MenuModel).
-	// If the user hovers the background of a menu, we still want the wheel to scroll the list.
-	// Common screen IDs are "main_menu", "config_menu", "options_menu", "app_selection", "global_flags"
-	// Rather than hardcoding every ID, if it's not a known panel/button but has a hit, it's likely a menu background.
-	if hitID != "" && hitID != displayengine.IDStatusBar && hitID != displayengine.IDAppVersion && hitID != displayengine.IDTmplVersion && hitID != displayengine.IDHeaderFlags && hitID != displayengine.IDPanel && hitID != displayengine.IDPanelToggle && hitID != displayengine.IDPanelResize && hitID != displayengine.IDPanelResizeUp && hitID != displayengine.IDPanelResizeDn {
-		return effectiveID
-	}
-
-	return ""
+	return id
 }
 
-// handleMouseMsg processes mouse input.
-// Returns (model, cmd, handled) where handled indicates if the event was consumed.
-func (m *AppModel) handleMouseMsg(msg tea.MouseMsg) (tea.Model, tea.Cmd, bool) {
-	// 1. RESIZE DRAG PRIORITY: If log panel is dragging, it intercepts EVERYTHING
-	if m.panel.ResizeDrag.Dragging {
-		prevHeight := m.panel.PanelHeight
-		updated, cmd := m.panel.Update(msg)
-		m.panel = updated.(displayengine.PanelModel)
-
-		// Only resize downstream components when the panel height actually changed.
-		// Mouse motion events fire at pixel resolution but terminal rows span many
-		// pixels, so many consecutive events map to the same row — skipping the
-		// resize avoids invalidating the menu render cache and recomputing shadows
-		// on those no-op frames.
-		if m.panel.PanelHeight != prevHeight {
-			m.backdrop.SetSize(m.width, m.backdropHeight())
-
-			caW, caH := m.getContentArea()
-			if m.activeScreen != nil {
-				m.activeScreen.SetSize(caW, caH)
-			}
-			if m.dialog != nil {
-				if sizable, ok := m.dialog.(interface{ SetSize(int, int) }); ok {
-					sizable.SetSize(caW, caH)
-				}
-			}
-		}
-		return m, cmd, true
+// handleMouseMsg does what a mouse event does anywhere in the program, and gives any
+// other to what's under the mouse. It reports false for one that the dialog, or the
+// screen when none is open, still has to get as it is.
+func (m *AppModel) handleMouseMsg(msg tea.MouseMsg) (cmd tea.Cmd, handled bool) {
+	if cmd, dragged := m.mouseDrag(msg); dragged {
+		return cmd, true
 	}
+	switch msg := msg.(type) {
+	case tea.MouseWheelMsg:
+		return m.mouseWheel(msg), true
+	case tea.MouseClickMsg:
+		if msg.Button == tea.MouseMiddle {
+			return m.middleClick(msg), true
+		}
+		return m.mouseClick(msg)
+	case tea.MouseMotionMsg:
+		// Without a dialog nothing minds the mouse moving, which comes up to 120
+		// times a second.
+		return nil, m.dialog == nil
+	}
+	return nil, false
+}
 
-	// 1b. LOG PANEL SCROLLBAR DRAG PRIORITY: If the log-panel scrollbar thumb is being dragged,
-	// intercept all mouse events for proportional scrolling.
-	if m.panelSbDrag.Dragging {
-		if _, ok := msg.(tea.MouseReleaseMsg); ok {
+// mouseDrag gives msg to what's being dragged, wherever the mouse is. It reports
+// false when nothing is.
+func (m *AppModel) mouseDrag(msg tea.MouseMsg) (cmd tea.Cmd, dragged bool) {
+	dragging := func(model any) bool {
+		// A scrollbar, a text selection, or an editor's line or gutter.
+		d, ok := model.(interface{ IsDragging() bool })
+		return ok && d.IsDragging()
+	}
+	switch {
+	case m.panel.ResizeDrag.Dragging:
+		height := m.panel.PanelHeight
+		cmd := m.updatePanel(msg)
+		if m.panel.PanelHeight != height {
+			m.layOut()
+		}
+		return cmd, true
+
+	case m.panelSbDrag.Dragging:
+		switch msg := msg.(type) {
+		case tea.MouseReleaseMsg:
 			m.panelSbDrag.StopDrag()
-			return m, nil, true
-		}
-		if motion, ok := msg.(tea.MouseMotionMsg); ok {
-			updated, changed := m.panel.DragScrollbar(motion.Y, &m.panelSbDrag, m.panelSbAbsTopY, m.panelSbInfo)
-			if changed {
-				m.panel = updated
+		case tea.MouseMotionMsg:
+			if panel, changed := m.panel.DragScrollbar(msg.Y, &m.panelSbDrag, m.panelSbAbsTopY, m.panelSbInfo); changed {
+				m.panel = panel
 			}
-			return m, nil, true
 		}
-		return m, nil, true
-	}
+		return nil, true
 
-	// 1c. CONSOLE INPUT TEXT DRAG: while a drag selects the Command box's
-	// text, its motion and release go to the panel, wherever the mouse is.
-	if m.panel.Input.IsSelecting() {
+	case m.panel.Input.IsSelecting():
 		switch msg.(type) {
 		case tea.MouseMotionMsg, tea.MouseReleaseMsg:
-			updated, cmd := m.panel.Update(msg)
-			m.panel = updated.(displayengine.PanelModel)
-			return m, cmd, true
+			return m.updatePanel(msg), true
 		}
+		return nil, false
+
+	case dragging(m.activeScreen):
+		return m.updateScreen(msg), true
+	case dragging(m.dialog):
+		return m.updateDialog(msg), true
 	}
+	return nil, false
+}
 
-	// 2. DRAG PRIORITY: If the active screen or dialog is dragging (a scrollbar
-	// thumb, a text selection, an editor line or gutter) it intercepts all
-	// mouse events (motion, release) until the drag ends.
-	type dragger interface{ IsDragging() bool }
-	if m.activeScreen != nil {
-		if d, ok := m.activeScreen.(dragger); ok && d.IsDragging() {
-			updated, cmd := m.activeScreen.Update(msg)
-			if s, ok := updated.(ScreenModel); ok {
-				m.activeScreen = s
-			}
-			return m, cmd, true
-		}
-	}
-	if m.dialog != nil {
-		if d, ok := m.dialog.(dragger); ok && d.IsDragging() {
-			updated, cmd := m.dialog.Update(msg)
-			m.dialog = updated
-			return m, cmd, true
-		}
-	}
-
-	// 3. FOCUS PRIORITY: If log panel has keyboard focus, it owns the scroll wheel and middle click.
-	// We do this BEFORE dialog checks so that if a user tabs to logs and a dialog is behind it,
-	// the wheel still scrolls the logs.
-	if m.panelFocused {
-		if _, ok := msg.(tea.MouseWheelMsg); ok {
-			updated, cmd := m.panel.Update(msg)
-			m.panel = updated.(displayengine.PanelModel)
-			return m, cmd, true
-		}
-		if click, ok := msg.(tea.MouseClickMsg); ok && click.Button == tea.MouseMiddle {
-			updated, cmd := m.panel.Update(msg)
-			m.panel = updated.(displayengine.PanelModel)
-			return m, cmd, true
-		}
-	}
-
-	// 4a. CONTEXT MENU OUTSIDE CLICK: left- or right-click outside an open context menu closes it.
-	if click, ok := msg.(tea.MouseClickMsg); ok {
-		if _, ok := m.dialog.(*displayengine.ContextMenuModel); ok && (click.Button == tea.MouseLeft || click.Button == tea.MouseRight) {
-			hit := m.hitRegions.FindHit(click.X, click.Y)
-			hitID := ""
-			if hit != nil {
-				hitID = hit.ID
-			}
-			if !strings.HasPrefix(hitID, "ctxmenu.") {
-				// Close the context menu. A dialog it opened over takes the
-				// focus back, as Esc gives it. A left-click only closes, as
-				// desktop menus do, so it never presses what's under it; a
-				// right-click falls through to 4b, opening a menu there.
-				m.dialog = nil
-				if len(m.dialogStack) > 0 {
-					m.restoreParentDialog()
-				} else {
-					m.stopScreenSpinner()
-				}
-				m.updateComponentFocus()
-				if click.Button == tea.MouseLeft {
-					return m, nil, true
-				}
-			}
-		}
-	}
-
-	// 4a'. HELP OUTSIDE CLICK: a left- or right-click outside Help only
-	// closes it, so nothing opens over it.
-	if click, ok := msg.(tea.MouseClickMsg); ok && (click.Button == tea.MouseLeft || click.Button == tea.MouseRight) {
-		if _, ok := m.dialog.(*HelpDialogModel); ok && !m.insideRegion("help_dialog", click.X, click.Y) {
-			return m, func() tea.Msg { return displayengine.CloseDialogMsg{} }, true
-		}
-	}
-
-	// 4b. GLOBAL RIGHT-CLICK: a right-click reaches only a region that
-	// handles its own (HitRegion.RightClick); anywhere else it opens the
-	// global context menu for what was clicked, so no handler takes it for
-	// a left-click.
-	if click, ok := msg.(tea.MouseClickMsg); ok && click.Button == tea.MouseRight {
-		hit := m.hitRegions.FindHitUnderLinks(click.X, click.Y)
-		// Stale context menu regions (no menu open) count as a miss.
-		_, menuOpen := m.dialog.(*displayengine.ContextMenuModel)
-		if hit == nil || !hit.RightClick || (strings.HasPrefix(hit.ID, "ctxmenu.") && !menuOpen) {
-			return m, m.showGlobalContextMenu(click.X, click.Y, hit), true
-		}
-	}
-
-	// 4. HOVER-AWARE WHEEL AND MIDDLE-CLICK
-	// When wheel scrolling or middle-clicking, first focus the panel under the mouse,
-	// then perform the action. This allows hover+scroll/click without needing to click first.
-	// If not hovering over a scrollable area, do nothing.
-	if wheelMsg, isWheel := msg.(tea.MouseWheelMsg); isWheel {
-		// Hit test to find what's under the mouse
-		hit := m.hitRegions.FindHit(wheelMsg.X, wheelMsg.Y)
-		hitID := ""
-		if hit != nil {
-			hitID = hit.ID
-		}
-
-		// No hit = not over a scrollable area, ignore the wheel
-		if hit == nil {
-			return m, nil, true
-		}
-
-		// Status bar: route wheel to the header for version cycling
-		if hitID == displayengine.IDStatusBar || hitID == displayengine.IDAppVersion || hitID == displayengine.IDTmplVersion {
-			if m.awaitingAnswer() {
-				return m, nil, true // a confirm or prompt is waiting
-			}
-			var cmd tea.Cmd
-			if m.backdrop != nil {
-				updated, bCmd := m.backdrop.Update(displayengine.LayerWheelMsg{ID: displayengine.IDStatusBar, Button: wheelMsg.Button, Hit: hit})
-				if backdrop, ok := updated.(*displayengine.BackdropModel); ok {
-					m.backdrop = backdrop
-				}
-				cmd = bCmd
-			}
-			return m, cmd, true
-		}
-
-		// Check if hovering over log panel - if so, focus and scroll it
-		if hitID == displayengine.IDPanel || hitID == displayengine.IDPanelViewport {
+// mouseWheel scrolls the log panel when that has the focus, and otherwise what's
+// under the mouse, which gets the focus first.
+func (m *AppModel) mouseWheel(msg tea.MouseWheelMsg) tea.Cmd {
+	hit := m.hitRegions.FindHit(msg.X, msg.Y)
+	switch {
+	case m.panelHasKeys(), hit != nil && onPanel(hit.ID):
+		if !m.panelFocused {
 			m.setPanelFocus(true)
-			m.lastPanelInteraction = time.Now()
-			updated, cmd := m.panel.Update(msg)
-			m.panel = updated.(displayengine.PanelModel)
-			return m, cmd, true
 		}
-
-		// Unfocus log panel since we're over something else
-		m.setPanelFocus(false)
-
-		// Clear header focus — wheel moved away from the status bar
-		m.setHeaderFocus(displayengine.HeaderFocusNone)
-
-		panelID := hitIDToPanelID(hitID)
-
-		// List panel: send a semantic displayengine.LayerWheelMsg so screens can scroll the list
-		// without changing button focus — mirrors keyboard up/down arrow behaviour.
-		if panelID == displayengine.IDListPanel {
-			// Trigger focus shift FIRST so the border changes visually
-			focusMsg := displayengine.LayerHitMsg{ID: displayengine.IDListPanel, Button: displayengine.HoverButton, X: wheelMsg.X, Y: wheelMsg.Y, Hit: hit} // Use custom displayengine.HoverButton
-			if m.dialog != nil {
-				m.dialog, _ = m.dialog.Update(focusMsg)
-			} else if m.activeScreen != nil {
-				updated, _ := m.activeScreen.Update(focusMsg)
-				if s, ok := updated.(ScreenModel); ok {
-					m.activeScreen = s
-				}
-			}
-
-			listWheel := displayengine.LayerWheelMsg{ID: displayengine.IDListPanel, Button: wheelMsg.Button, Hit: hit}
-			var listCmd tea.Cmd
-			if m.dialog != nil {
-				m.dialog, listCmd = m.dialog.Update(listWheel)
-			} else if m.activeScreen != nil {
-				updated, sCmd := m.activeScreen.Update(listWheel)
-				if s, ok := updated.(ScreenModel); ok {
-					m.activeScreen = s
-				}
-				listCmd = sCmd
-			}
-
-			return m, listCmd, true
+		m.lastPanelInteraction = time.Now()
+		return m.updatePanel(msg)
+	case hit == nil:
+		return nil
+	case onStatusBar(hit.ID):
+		if m.awaitingAnswer() {
+			return nil
 		}
-
-		// For other panels (submenus, button row), switch focus to the hovered panel first
-		if panelID != "" {
-			focusMsg := displayengine.LayerHitMsg{ID: panelID, Button: tea.MouseLeft, X: wheelMsg.X, Y: wheelMsg.Y, Hit: hit}
-			if m.dialog != nil {
-				m.dialog, _ = m.dialog.Update(focusMsg)
-			} else if m.activeScreen != nil {
-				updated, _ := m.activeScreen.Update(focusMsg)
-				if s, ok := updated.(ScreenModel); ok {
-					m.activeScreen = s
-				}
-			}
-		}
-
-		// Forward the wheel event to scroll
-		var cmd tea.Cmd
-		if m.dialog != nil {
-			m.lastDialogInteraction = time.Now()
-			m.dialog, cmd = m.dialog.Update(msg)
-		} else if m.activeScreen != nil {
-			updated, sCmd := m.activeScreen.Update(msg)
-			if s, ok := updated.(ScreenModel); ok {
-				m.activeScreen = s
-			}
-			cmd = sCmd
-		}
-		return m, cmd, true
+		return m.updateBackdrop(displayengine.LayerWheelMsg{ID: displayengine.IDStatusBar, Button: msg.Button, Hit: hit})
 	}
 
-	if click, ok := msg.(tea.MouseClickMsg); ok && click.Button == tea.MouseMiddle {
-		// Hit test to find what's under the mouse
-		hit := m.hitRegions.FindHit(click.X, click.Y)
-		hitID := ""
-		if hit != nil {
-			hitID = hit.ID
-		}
-
-		// Status bar: middle-click activates the currently focused version item
-		if hitID == displayengine.IDStatusBar || hitID == displayengine.IDAppVersion || hitID == displayengine.IDTmplVersion || hitID == displayengine.IDHeaderFlags {
-			if m.awaitingAnswer() {
-				return m, nil, true // a confirm or prompt is waiting
-			}
-			var cmd tea.Cmd
-			if m.backdrop != nil {
-				updated, bCmd := m.backdrop.Update(displayengine.ToggleFocusedMsg{})
-				if backdrop, ok := updated.(*displayengine.BackdropModel); ok {
-					m.backdrop = backdrop
-				}
-				cmd = bCmd
-			}
-			return m, cmd, true
-		}
-
-		// Check if hovering over log panel - focus it and send toggle
-		if hitID == displayengine.IDPanel || hitID == displayengine.IDPanelViewport {
-			m.setPanelFocus(true)
-			updated, cmd := m.panel.Update(displayengine.ToggleFocusedMsg{})
-			m.panel = updated.(displayengine.PanelModel)
-			return m, cmd, true
-		}
-
-		// Unfocus log panel
-		m.setPanelFocus(false)
-
-		// Clear header focus — middle-click landed away from the status bar
-		m.setHeaderFocus(displayengine.HeaderFocusNone)
-
-		// Check if the hit ID maps to a panel (submenu or button row).
-		// Panel-mapped IDs use the hover model: focus the panel, then activate the
-		// currently focused item in that panel via displayengine.ToggleFocusedMsg.
-		// This covers display_options submenus (theme/options) and button row.
-		panelID := hitIDToPanelID(hitID)
-		if panelID != "" {
-			focusMsg := displayengine.LayerHitMsg{ID: panelID, Button: tea.MouseLeft, X: click.X, Y: click.Y, Hit: hit}
-			if m.dialog != nil {
-				m.dialog, _ = m.dialog.Update(focusMsg)
-			} else if m.activeScreen != nil {
-				updated, _ := m.activeScreen.Update(focusMsg)
-				if s, ok := updated.(ScreenModel); ok {
-					m.activeScreen = s
-				}
-			}
-			var toggleCmd tea.Cmd
-			if m.dialog != nil {
-				m.dialog, toggleCmd = m.dialog.Update(displayengine.ToggleFocusedMsg{})
-			} else if m.activeScreen != nil {
-				updated, sCmd := m.activeScreen.Update(displayengine.ToggleFocusedMsg{})
-				if s, ok := updated.(ScreenModel); ok {
-					m.activeScreen = s
-				}
-				toggleCmd = sCmd
-			}
-			return m, toggleCmd, true
-		}
-
-		// For context menus, forward middle click as a displayengine.LayerHitMsg so the menu can
-		// select the focused item regardless of where the mouse cursor is.
-		if _, ok := m.dialog.(*displayengine.ContextMenuModel); ok {
-			layerMsg := displayengine.LayerHitMsg{Button: tea.MouseMiddle, X: click.X, Y: click.Y, Hit: hit}
-			if hit != nil {
-				layerMsg.ID = hit.ID
-			}
-			var ctxCmd tea.Cmd
-			m.dialog, ctxCmd = m.dialog.Update(layerMsg)
-			return m, ctxCmd, true
-		}
-
-		// For buttons not mapped to a panel (regular menu/dialog buttons like btn-select,
-		// Yes/No confirm buttons, OK dismiss buttons), dispatch as a left click so the
-		// button action fires normally.
-		if isButtonHitID(hitID) {
-			layerMsg := displayengine.LayerHitMsg{ID: hitID, Button: tea.MouseLeft, X: click.X, Y: click.Y, Hit: hit}
-			var btnCmd tea.Cmd
-			if m.dialog != nil {
-				m.dialog, btnCmd = m.dialog.Update(layerMsg)
-				return m, btnCmd, true
-			} else if m.activeScreen != nil {
-				updated, sCmd := m.activeScreen.Update(layerMsg)
-				if s, ok := updated.(ScreenModel); ok {
-					m.activeScreen = s
-				}
-				btnCmd = sCmd
-				return m, btnCmd, true
-			}
-		}
-
-		// For anything else with no panel and no button mapping, send displayengine.ToggleFocusedMsg
-		// generically (e.g., middle-clicking empty screen space).
-		var mainCmd tea.Cmd
-		if m.dialog != nil {
-			m.dialog, mainCmd = m.dialog.Update(displayengine.ToggleFocusedMsg{})
-		} else if m.activeScreen != nil {
-			updated, sCmd := m.activeScreen.Update(displayengine.ToggleFocusedMsg{})
-			if s, ok := updated.(ScreenModel); ok {
-				m.activeScreen = s
-			}
-			mainCmd = sCmd
-		}
-		return m, mainCmd, true
+	m.setPanelFocus(false)
+	m.setHeaderFocus(displayengine.HeaderFocusNone)
+	m.lastDialogInteraction = time.Now()
+	part := hitIDToPanelID(hit.ID)
+	if part == displayengine.IDListPanel {
+		// A list scrolls by itself: the button that has the focus keeps it.
+		m.updateTop(displayengine.LayerHitMsg{ID: part, Button: displayengine.HoverButton, X: msg.X, Y: msg.Y, Hit: hit})
+		return m.updateTop(displayengine.LayerWheelMsg{ID: part, Button: msg.Button, Hit: hit})
 	}
+	m.updateTop(displayengine.LayerHitMsg{ID: part, Button: tea.MouseLeft, X: msg.X, Y: msg.Y, Hit: hit})
+	return m.updateTop(msg)
+}
 
-	// 5. HIT TESTING & SEMANTIC DISPATCH (for other buttons/wheel)
-	var hitID string
-	var hitButton tea.MouseButton
-	var hitX, hitY int
-
-	var hit *displayengine.HitRegion
-	switch me := msg.(type) {
-	case tea.MouseClickMsg:
-		if me.Button == tea.MouseRight {
-			// A link inside a row is part of the row for its context menu.
-			hit = m.hitRegions.FindHitUnderLinks(me.X, me.Y)
-		} else {
-			hit = m.hitRegions.FindHit(me.X, me.Y)
-		}
-		hitButton = me.Button
-		hitX, hitY = me.X, me.Y
-	case tea.MouseWheelMsg:
-		hit = m.hitRegions.FindHit(me.X, me.Y)
-		hitButton = me.Button
-		hitX, hitY = me.X, me.Y
-	}
-
+// middleClick activates the item that's selected in what's under the mouse, which
+// gets the focus first.
+func (m *AppModel) middleClick(msg tea.MouseClickMsg) tea.Cmd {
+	hit := m.hitRegions.FindHit(msg.X, msg.Y)
+	hitMsg := displayengine.LayerHitMsg{Button: tea.MouseLeft, X: msg.X, Y: msg.Y, Hit: hit}
 	if hit != nil {
-		hitID = hit.ID
+		hitMsg.ID = hit.ID
+	}
+	switch {
+	case m.panelHasKeys():
+		return m.updatePanel(msg)
+	case onStatusBar(hitMsg.ID):
+		if m.awaitingAnswer() {
+			return nil
+		}
+		return m.updateBackdrop(displayengine.ToggleFocusedMsg{})
+	case onPanel(hitMsg.ID):
+		m.setPanelFocus(true)
+		return m.updatePanel(displayengine.ToggleFocusedMsg{})
 	}
 
-	if hitID != "" {
-		// Create semantic message with button info
-		var semanticMsg tea.Msg
-		if _, ok := msg.(tea.MouseWheelMsg); ok {
-			semanticMsg = displayengine.LayerWheelMsg{ID: hitID, Button: hitButton, Hit: hit}
-		} else {
-			semanticMsg = displayengine.LayerHitMsg{ID: hitID, Button: hitButton, X: hitX, Y: hitY, Hit: hit}
-		}
+	if _, menu := m.dialog.(*displayengine.ContextMenuModel); menu {
+		hitMsg.Button = tea.MouseMiddle
+		return m.updateDialog(hitMsg)
+	}
+	m.setPanelFocus(false)
+	m.setHeaderFocus(displayengine.HeaderFocusNone)
+	if hit != nil {
+		hitMsg.ID = hitIDToPanelID(hit.ID)
+		m.updateTop(hitMsg)
+	}
+	return m.updateTop(displayengine.ToggleFocusedMsg{})
+}
 
-		// A. AppModel Internal IDs (handled globally)
-		switch hitID {
-		case displayengine.IDPanelToggle:
-			if me, ok := msg.(tea.MouseClickMsg); ok && me.Button == tea.MouseLeft {
-				return m, func() tea.Msg { return displayengine.TogglePanelMsg{} }, true
+// mouseClick does what a click does on what's under the mouse, or outside a menu or
+// Help. It reports false for one that hit nothing.
+func (m *AppModel) mouseClick(msg tea.MouseClickMsg) (cmd tea.Cmd, handled bool) {
+	left, right := msg.Button == tea.MouseLeft, msg.Button == tea.MouseRight
+	hit := m.hitRegions.FindHit(msg.X, msg.Y)
+	if left || right {
+		switch m.dialog.(type) {
+		case *displayengine.ContextMenuModel:
+			if hit != nil && strings.HasPrefix(hit.ID, contextMenuRegion) {
+				break
 			}
-		case displayengine.IDPanelResize:
-			if me, ok := msg.(tea.MouseClickMsg); ok && me.Button == tea.MouseLeft {
-				// Correctly deliver raw msg to start dragging
-				updated, cmd := m.panel.Update(msg)
-				m.panel = updated.(displayengine.PanelModel)
-				m.setPanelFocus(true)
-				return m, cmd, true
+			// Outside it, a click closes the menu. A left-click does only that, as
+			// in desktop menus, and a right-click opens one where it is.
+			m.originSpin = nil
+			cmd := m.closeDialog(displayengine.CloseDialogMsg{})
+			if left {
+				return cmd, true
 			}
-		case displayengine.IDPanel + "." + displayengine.IDInsOvr:
-			if _, ok := msg.(tea.MouseClickMsg); ok {
-				m.panel.Input.ToggleOverwrite()
-			}
-			return m, nil, true
-		case displayengine.IDConsoleInput:
-			if me, ok := msg.(tea.MouseClickMsg); ok {
-				m.setPanelFocus(true)
-				if me.Button == tea.MouseLeft {
-					blinkCmd := m.panel.FocusInput()
-					m.panel.Input.HandleClick(me.X)
-					return m, blinkCmd, true
-				}
-				if me.Button == tea.MouseRight {
-					updated, cmd := m.panel.Update(displayengine.LayerHitMsg{ID: displayengine.IDConsoleInput, Button: tea.MouseRight, X: me.X, Y: me.Y, Hit: hit})
-					m.panel = updated.(displayengine.PanelModel)
-					return m, cmd, true
-				}
-			}
-		case displayengine.IDPanelResizeUp:
-			if _, ok := msg.(tea.MouseClickMsg); ok {
-				if m.panel.Expanded {
-					pressCmd := m.panel.PressWidgetID(displayengine.PanelWidgetUp, displayengine.IDPanelResizeUp)
-					m.panel.ResizeBy(1)
-					m.applyPanelMax()
-					m.refreshPanelLayout()
-					return m, pressCmd, true
-				}
-			}
-			return m, nil, true
-		case displayengine.IDPanelResizeDn:
-			if _, ok := msg.(tea.MouseClickMsg); ok {
-				if m.panel.Expanded {
-					pressCmd := m.panel.PressWidgetID(displayengine.PanelWidgetDn, displayengine.IDPanelResizeDn)
-					m.panel.ResizeBy(-1)
-					m.applyPanelMax()
-					m.refreshPanelLayout()
-					return m, pressCmd, true
-				}
-			}
-			return m, nil, true
-		case displayengine.IDPanel, displayengine.IDPanelViewport:
-			m.setPanelFocus(true)
-			if m.panel.InputFocused {
-				m.panel.Input.Blur()
-				m.panel.InputFocused = false
-			}
-			if _, ok := msg.(tea.MouseWheelMsg); ok {
-				updated, cmd := m.panel.Update(msg)
-				m.panel = updated.(displayengine.PanelModel)
-				return m, cmd, true
-			}
-			return m, nil, true
-		default:
-			// Title bar widget clicks: IDs are "menuID.title_widget_help" / "menuID.title_widget_close"
-			if _, ok := msg.(tea.MouseClickMsg); ok && hitButton == tea.MouseLeft {
-				if displayengine.IsTitleWidgetID(hitID) {
-					// Route the displayengine.LayerHitMsg (with the ID) through the active dialog/screen
-					// so sub-dialogs (e.g. confirm inside a programbox) receive and handle
-					// the click in their own Update().
-					if m.dialog != nil {
-						updated, cmd := m.dialog.Update(semanticMsg)
-						m.dialog = updated
-						return m, cmd, true
-					}
-					if m.activeScreen != nil {
-						updated, cmd := m.activeScreen.Update(semanticMsg)
-						if sm, ok := updated.(ScreenModel); ok {
-							m.activeScreen = sm
-						}
-						return m, cmd, true
-					}
-				}
-			}
-			// Hyperlinks (IDs are "link:<URL>"). OSC8-aware terminals (e.g.
-			// WezTerm) intercept a modifier-click on hyperlink text client-side
-			// before it reaches us, so this only fires for terminals without
-			// that support (e.g. MobaXterm). Routed through the same
-			// connType-aware helper Space uses on App Selection's Name column.
-			//
-			// Guarded on no modal dialog: hit regions from the screen underneath
-			// a dialog (e.g. app-name links behind an open "Docs Page" message
-			// box) are still present in m.hitRegions, so without this a click
-			// outside the dialog's bounds would open more dialogs instead of
-			// being ignored/dismissed.
-			if m.dialog == nil && strings.HasPrefix(hitID, displayengine.LinkHitPrefix) {
-				if me, ok := msg.(tea.MouseClickMsg); ok && me.Button == tea.MouseLeft {
-					url := strings.TrimPrefix(hitID, displayengine.LinkHitPrefix)
-					return m, OpenAppLink(m.ctx, url, "Docs Page"), true
-				}
-			}
-
-			// Log panel scrollbar hits (IDs are "panel.sb.*")
-			if strings.HasPrefix(hitID, displayengine.IDPanel+".sb.") {
-				m.setPanelFocus(true)
-				if !strings.HasSuffix(hitID, ".sb.thumb") {
-					// Arrow/track clicks: route displayengine.LayerHitMsg to log panel and return
-					updated, cmd := m.panel.Update(displayengine.LayerHitMsg{ID: hitID, Button: hitButton, Hit: hit})
-					m.panel = updated.(displayengine.PanelModel)
-					return m, cmd, true
-				}
-				// .sb.thumb: fall through to B0 to start the drag
-			} else if _, isClick := msg.(tea.MouseClickMsg); isClick {
-				// On an explicit click elsewhere, clear panel and header focus.
-				// Do not clear on motion or release — those must not override a focus
-				// that was intentionally set by a preceding click.
-				m.setPanelFocus(false)
-				m.setHeaderFocus(displayengine.HeaderFocusNone)
+		case *HelpDialogModel:
+			if !m.insideRegion("help_dialog", msg.X, msg.Y) {
+				return CloseDialog(), true
 			}
 		}
-
-		// B0. displayengine.Scrollbar thumb drag start — route raw click so the drag-target gets the Y coordinate.
-		// Other .sb.* IDs (up/down/above/below) are handled normally via displayengine.LayerHitMsg.
-		if strings.HasSuffix(hitID, ".sb.thumb") {
-			if me, ok := msg.(tea.MouseClickMsg); ok && me.Button == tea.MouseLeft {
-				// Log panel scrollbar thumb
-				if strings.HasPrefix(hitID, displayengine.IDPanel+".sb.") {
-					m.setPanelFocus(true)
-					sbAbsTopY := m.height - m.panel.Height() + 1
-					m.panelSbAbsTopY = sbAbsTopY
-					vpH := m.panel.ViewportHeight()
-					total := m.panel.Sv.TotalLineCount()
-					visible := m.panel.Sv.Height()
-					m.panelSbInfo = displayengine.ComputeScrollbarInfo(total, visible, m.panel.Sv.YOffset(), vpH)
-					m.panelSbDrag.StartDrag(me.Y, sbAbsTopY, m.panelSbInfo)
-					return m, nil, true
-				}
-				// Dialog scrollbar thumb
-				if m.dialog != nil {
-					updated, cmd := m.dialog.Update(semanticMsg)
-					m.dialog = updated
-					return m, cmd, true
-				}
-				// Active screen scrollbar thumb
-				if m.activeScreen != nil {
-					updated, cmd := m.activeScreen.Update(semanticMsg)
-					if s, ok := updated.(ScreenModel); ok {
-						m.activeScreen = s
-					}
-					return m, cmd, true
-				}
-			}
-		}
-
-		// B. Component-specific Dispatch (Semantic Pre-pass)
-		var semanticCmd tea.Cmd
-		if m.dialog != nil {
-			m.dialog, semanticCmd = m.dialog.Update(semanticMsg)
-		} else if m.activeScreen != nil {
-			updated, sCmd := m.activeScreen.Update(semanticMsg)
-			if screen, ok := updated.(ScreenModel); ok {
-				m.activeScreen = screen
-			}
-			semanticCmd = sCmd
-		}
-
-		// C. Global Backdrop (Header etc)
-		isStatusBarHit := hitID == displayengine.IDStatusBar || hitID == displayengine.IDAppVersion || hitID == displayengine.IDTmplVersion || hitID == displayengine.IDHeaderFlags
-		var backdropCmd tea.Cmd
-		if m.backdrop != nil {
-			if isStatusBarHit && m.awaitingAnswer() {
-				// While a confirm or prompt waits for its answer, status bar
-				// hits only focus: a dialog opened from them would close
-				// first and be taken as that answer. Over any other dialog
-				// they act, their dialog stacking on top.
-				hoverMsg := displayengine.LayerHitMsg{ID: hitID, Button: displayengine.HoverButton, X: hitX, Y: hitY, Hit: hit}
-				updated, _ := m.backdrop.Update(hoverMsg)
-				if backdrop, ok := updated.(*displayengine.BackdropModel); ok {
-					m.backdrop = backdrop
-				}
-			} else {
-				updated, bCmd := m.backdrop.Update(semanticMsg)
-				if backdrop, ok := updated.(*displayengine.BackdropModel); ok {
-					m.backdrop = backdrop
-				}
-				backdropCmd = bCmd
-			}
-		}
-
-		// Return handled=true if semantic messages were dispatched to stop raw click fall-through
-		m.updateComponentFocus()
-
-		// Final Fallback for unhandled right-clicks: trigger global context menu
-		if click, ok := msg.(tea.MouseClickMsg); ok && click.Button == tea.MouseRight {
-			// If we didn't show a context menu or handle the click semantically, show global menu.
-			// A context menu's own rows handle theirs, opening a submenu with no command.
-			if semanticCmd == nil && backdropCmd == nil && !strings.HasPrefix(hitID, "ctxmenu.") {
-				return m, m.showGlobalContextMenu(click.X, click.Y, hit), true
-			}
-			// Its own menu: it spins while that is up. Not before it takes
-			// the click: a spinning menu ignores input.
-			if hit != nil && hit.RightClick {
-				m.spinOrigin(hit)
-			}
-		}
-
-		return m, tea.Batch(semanticCmd, backdropCmd), true
 	}
 
-	// 6. MODAL FALLBACK (No hit, but dialog is open)
-	if m.dialog != nil {
-		// Only clear header focus on explicit clicks — not motion/release events.
-		// Motion fires continuously and would immediately cancel a focus set by a preceding click.
-		if _, isClick := msg.(tea.MouseClickMsg); isClick {
-			m.setHeaderFocus(displayengine.HeaderFocusNone)
+	if right {
+		// A link in a row is part of the row for its menu.
+		hit = m.hitRegions.FindHitUnderLinks(msg.X, msg.Y)
+		_, menu := m.dialog.(*displayengine.ContextMenuModel)
+		// The regions can be those of a menu that just closed.
+		if hit == nil || !hit.RightClick || strings.HasPrefix(hit.ID, contextMenuRegion) && !menu {
+			return m.showGlobalContextMenu(msg.X, msg.Y, hit), true
 		}
-		return m, nil, false // Let raw msg fall through to dialog in standard loop
+	}
+	if hit == nil || hit.ID == "" {
+		m.setHeaderFocus(displayengine.HeaderFocusNone)
+		return nil, false
 	}
 
-	// 7. DROP UNHANDLED HOVER: Stop unhandled MouseMotion events from falling
-	// through and triggering full-frame UI redrawing up to 120 times a second.
-	// However, if we're in a drag (or might be), we need these events.
-	// We've already let them fall through to dialogs/screens above if they are open.
-	if _, ok := msg.(tea.MouseMotionMsg); ok {
-		return m, nil, true
+	hitMsg := displayengine.LayerHitMsg{ID: hit.ID, Button: msg.Button, X: msg.X, Y: msg.Y, Hit: hit}
+	if onPanel(hit.ID) {
+		return m.panelClick(msg, hitMsg), true
+	}
+	m.setPanelFocus(false)
+	m.setHeaderFocus(displayengine.HeaderFocusNone)
+	// The links of a screen under a dialog aren't covered by it, and can be next to
+	// it.
+	if url, link := strings.CutPrefix(hit.ID, displayengine.LinkHitPrefix); link && left && m.dialog == nil {
+		return OpenAppLink(url, "Docs Page"), true
 	}
 
-	// 8. DEFAULT: No hits, no modal.
+	cmd = m.updateTop(hitMsg)
+	barMsg := hitMsg
+	if onStatusBar(hit.ID) && m.awaitingAnswer() && !regionOpensNoDialog(hit.ID) {
+		barMsg.Button = displayengine.HoverButton // only gives it the focus
+	}
+	barCmd := m.updateBackdrop(barMsg)
 	m.updateComponentFocus()
-	return m, nil, false
+	if right {
+		if cmd == nil && barCmd == nil && !strings.HasPrefix(hit.ID, contextMenuRegion) {
+			return m.showGlobalContextMenu(msg.X, msg.Y, hit), true
+		}
+		// What opened its own menu spins while that is up. Not before it got the
+		// click: spinning, it ignores input.
+		m.spinOrigin(hit)
+	}
+	return tea.Batch(cmd, barCmd), true
+}
+
+// panelClick does what a click in the log panel does.
+func (m *AppModel) panelClick(msg tea.MouseClickMsg, hitMsg displayengine.LayerHitMsg) tea.Cmd {
+	left := msg.Button == tea.MouseLeft
+	switch hitMsg.ID {
+	case displayengine.IDPanelToggle:
+		if !left {
+			return nil
+		}
+		return func() tea.Msg { return displayengine.TogglePanelMsg{} }
+
+	case displayengine.IDPanelResize:
+		if !left {
+			return nil
+		}
+		cmd := m.updatePanel(msg) // starts the drag
+		m.setPanelFocus(true)
+		return cmd
+
+	case displayengine.IDPanelResizeUp, displayengine.IDPanelResizeDn:
+		if !m.panel.Expanded {
+			return nil
+		}
+		widget, rows := displayengine.PanelWidgetUp, 1
+		if hitMsg.ID == displayengine.IDPanelResizeDn {
+			widget, rows = displayengine.PanelWidgetDn, -1
+		}
+		m.resizePanel(rows)
+		return m.panel.PressWidgetID(widget, hitMsg.ID)
+
+	case displayengine.IDPanel + "." + displayengine.IDInsOvr:
+		m.panel.Input.ToggleOverwrite()
+		return nil
+
+	case displayengine.IDConsoleInput:
+		m.setPanelFocus(true)
+		switch {
+		case !m.panelHasKeys():
+			return nil
+		case left:
+			cmd := m.panel.FocusInput()
+			m.panel.Input.HandleClick(msg.X)
+			return cmd
+		}
+		return m.updatePanel(hitMsg)
+	}
+
+	m.setPanelFocus(true)
+	if !strings.HasPrefix(hitMsg.ID, displayengine.IDPanel+".sb.") {
+		m.panel.Input.Blur()
+		m.panel.InputFocused = false
+		return nil
+	}
+	if left && strings.HasSuffix(hitMsg.ID, ".sb.thumb") {
+		sv := m.panel.Sv
+		m.panelSbAbsTopY = m.height - m.panel.Height() + 1
+		m.panelSbInfo = displayengine.ComputeScrollbarInfo(sv.TotalLineCount(), sv.Height(), sv.YOffset(), m.panel.ViewportHeight())
+		m.panelSbDrag.StartDrag(msg.Y, m.panelSbAbsTopY, m.panelSbInfo)
+		return nil
+	}
+	return m.updatePanel(hitMsg)
 }
 
 // insideRegion reports whether (x, y) lies in the hit region id, whatever

@@ -7,44 +7,32 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 
 	"DockSTARTer2/internal/config"
+	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/displayengine"
 	"DockSTARTer2/internal/graphics"
 	"DockSTARTer2/internal/logger"
 	"DockSTARTer2/internal/sessionlocks"
 	"DockSTARTer2/internal/terminals"
-	"DockSTARTer2/internal/theme"
-	"DockSTARTer2/internal/version"
+	"DockSTARTer2/internal/webmsg"
 )
 
-// Update implements tea.Model. Wraps updateWithTint so this session's own
-// connType's tint and color profile (see ActivateSessionRenderContext) are
-// active for the duration of the update -- concurrent sessions of a
-// different connType/profile don't clobber each other's rendering.
-func (m *AppModel) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
-	ActivateSessionRenderContext(m.connType, m.colorProfile, func() {
+// Update implements tea.Model. The session's own colors are active meanwhile:
+// sessions connected another way have theirs (see console.ActivateSessionRenderContext).
+func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	var cmd tea.Cmd
+	console.ActivateSessionRenderContext(m.connType, m.colorProfile, func() {
 		defer displayengine.SetKeyTracker(&m.keys)()
-		model, cmd = m.updateWithTint(msg)
+		m.frame.activate()
+		cmd = m.update(msg)
 		m.syncOptionsSpinner()
-	})
-	return model, cmd
-}
-
-// pageName returns the page a restart resumes on: the active screen's, or,
-// while the icon's Options or a screen opened from it is up, the page of the
-// screen under that Options.
-func (m *AppModel) pageName() string {
-	if m.activeScreen == nil {
-		return ""
-	}
-	if m.iconOptions != nil {
-		chain := append(slices.Clone(m.screenStack), m.activeScreen)
-		if i := slices.Index(chain, m.iconOptions); i > 0 {
-			return chain[i-1].MenuName()
-		} else if i == 0 {
-			return ""
+		switch msg.(type) {
+		case globalTickMsg, tea.MouseMotionMsg:
+			// They come often, and don't change what the help line is about.
+		default:
+			m.showHelpText()
 		}
-	}
-	return m.activeScreen.MenuName()
+	})
+	return m, logger.RecoverTUI(m.ctx, cmd)
 }
 
 // syncOptionsSpinner spins the status bar icon while the Options menu it
@@ -52,7 +40,7 @@ func (m *AppModel) pageName() string {
 // opened is open, and forgets each once it has closed. Its right-click
 // menu and help spin it as any item's do (spinOrigin).
 func (m *AppModel) syncOptionsSpinner() {
-	if m.iconOptions == nil && m.iconFlags == nil || m.backdrop == nil || m.backdrop.Header == nil {
+	if m.iconOptions == nil && m.iconFlags == nil {
 		return
 	}
 	open := false
@@ -78,7 +66,8 @@ func (m *AppModel) syncOptionsSpinner() {
 	}
 }
 
-func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
+// update is what Update does with msg.
+func (m *AppModel) update(msg tea.Msg) tea.Cmd {
 	defer func() {
 		if r := recover(); r != nil {
 			// Restore terminal immediately
@@ -89,18 +78,50 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}()
 
-	// The terminal's reply to the Init()-time DA1 query (see model.go's
-	// graphicsSupported doc comment). Handled before the !m.ready gate below
-	// since the reply can arrive before the first WindowSizeMsg; doesn't
-	// affect anything currently on screen, so no re-render is needed.
-	if da1, ok := msg.(uv.PrimaryDeviceAttributesEvent); ok {
-		if graphics.HasSixelSupport(da1) {
+	// Only throttleRender and a tick with nothing to draw keep the last frame.
+	m.renderSkipped = false
+
+	switch msg := msg.(type) {
+	// What the terminal answers to Init.
+	case uv.PrimaryDeviceAttributesEvent:
+		if graphics.HasSixelSupport(msg) {
 			m.graphicsSupported = true
 		}
-		return m, nil
+		return nil
+	case uv.KittyGraphicsEvent:
+		if graphics.IsKittyProbeReply(msg.Options.ID, msg.Payload) && !m.noPlaceholders {
+			m.kittyImages = true
+			m.panel.SetGraphicsSupported(true)
+		}
+		return nil
+	case tea.TerminalVersionMsg:
+		// This and the probe's reply may come in either order.
+		if info, ok := terminals.Lookup(msg.Name); ok && info.NoKittyPlaceholders {
+			m.noPlaceholders = true
+			m.kittyImages = false
+			m.panel.SetGraphicsSupported(false)
+		}
+		return nil
+	case tea.ImageSupportMsg:
+		m.applyImageSupport(msg)
+		return nil
+	case tea.BackgroundColorMsg:
+		m.applyTerminalBackground(msg)
+		return nil
+
+	// View asks for key event types so held keys can be told from presses. A
+	// release only updates which keys are down: nothing acts on one.
+	case tea.KeyboardEnhancementsMsg:
+		m.keys.SetEventTypes(msg.SupportsEventTypes())
+		return nil
+	case tea.KeyReleaseMsg:
+		m.keys.Observe(msg)
+		return nil
+	case tea.KeyPressMsg:
+		m.keys.Observe(msg)
 	}
 
-	// Input with no dialog up means a Back the icon asked for was cancelled.
+	// Input with no dialog up means a Back the icon asked for was canceled.
 	if m.iconUnwind != nil && m.dialog == nil {
 		switch msg.(type) {
 		case tea.KeyPressMsg, tea.MouseClickMsg:
@@ -108,412 +129,218 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 
-	// View asks for key event types so held keys can be told from presses. A
-	// release only updates which keys are down: nothing acts on one.
-	switch msg := msg.(type) {
-	case tea.KeyboardEnhancementsMsg:
-		m.keys.SetEventTypes(msg.SupportsEventTypes())
-		return m, nil
-	case tea.KeyReleaseMsg:
-		m.keys.Observe(msg)
-		return m, nil
-	case tea.KeyPressMsg:
-		m.keys.Observe(msg)
-	}
-
-	if reply, ok := msg.(uv.KittyGraphicsEvent); ok {
-		if graphics.IsKittyProbeReply(reply.Options.ID, reply.Payload) && !m.noPlaceholders {
-			m.kittyImages = true
-			m.panel.SetGraphicsSupported(true)
-		}
-		return m, nil
-	}
-
-	if version, ok := msg.(tea.TerminalVersionMsg); ok {
-		// Either reply may come first.
-		if info, ok := terminals.Lookup(version.Name); ok && info.NoKittyPlaceholders {
-			m.noPlaceholders = true
-			m.kittyImages = false
-			m.panel.SetGraphicsSupported(false)
-		}
-	}
-
-	if support, ok := msg.(tea.ImageSupportMsg); ok {
-		m.applyImageSupport(support)
-		return m, nil
-	}
-	if bg, ok := msg.(tea.BackgroundColorMsg); ok {
-		m.applyTerminalBackground(bg)
-		return m, nil
-	}
-
 	msg = m.keyAlias(msg)
-
-	var cmds []tea.Cmd
-
-	// Reset each cycle so only the coalesced-motion/wheel case below (which
-	// re-sets it when throttling) can make View() return the cached frame --
-	// every other message type always gets a fresh render.
-	m.renderSkipped = false
 
 	if !m.ready {
 		switch msg.(type) {
-		case tea.WindowSizeMsg:
-			// Allow resizing to proceed
-		case EnvLoadDoneMsg, RefreshAppsListMsg, SubDialogMsg, SubDialogResultMsg,
-			UniversalPromptMsg, ShowConfirmDialogMsg, ShowPromptDialogMsg, ShowMessageDialogMsg,
-			ConfirmQuitMsg, displayengine.ConsoleLockMsg:
-			// Allow data-loading, dialog triggers, and results to pass through
-			// even if terminal size isn't yet synced. ConsoleLockMsg must also pass:
-			// the lockfile watcher's startup goroutine sends the pre-existing
-			// edit.lock state almost immediately, racing the first WindowSizeMsg --
-			// if dropped here, m.lockedByOthers never gets set and no menu ever
-			// shows the lock markers for a lock that was already held at launch.
-		default:
-			return m, nil
+		case tea.KeyMsg, tea.MouseMsg, tea.PasteMsg:
+			// There's nothing to type in or click on before the first size.
+			return nil
 		}
-	}
-
-	if _, ok := msg.(displayengine.WidgetClearPressMsg); ok {
-		m.panel.ClearPress()
-		// Forward to dialog and screen so their title bar pressed states also clear,
-		// even if a different dialog (e.g. help) was open when the tick fired.
-		if m.dialog != nil {
-			m.dialog, _ = m.dialog.Update(msg)
-		}
-		if m.activeScreen != nil {
-			updated, _ := m.activeScreen.Update(msg)
-			if sm, ok := updated.(ScreenModel); ok {
-				m.activeScreen = sm
-			}
-		}
-		return m, nil
 	}
 
 	switch msg := msg.(type) {
-	case displayengine.PanelCommandLockChangedMsg:
-		m.updateExitLockedState(msg.Locked)
-		return m, logger.BatchRecoverTUI(m.ctx, cmds...)
+	case tea.WindowSizeMsg:
+		m.width, m.height, m.ready = msg.Width, msg.Height, true
+		m.backdrop.SetTerminalHeight(m.height)
+		m.layOut()
+		if m.suppressRender {
+			// The browser has changed to the size that this waited for.
+			return func() tea.Msg { return ThawDisplayMsg{} }
+		}
+		return nil
+
+	case displayengine.WidgetClearPressMsg:
+		// For the title bar it was pressed in, which a dialog may be over by now.
+		m.panel.ClearPress()
+		return m.updateAll(msg)
+
+	case editLockMsg:
+		// The lock this session holds for its own screen isn't in the way.
+		locked := msg.locked && !sessionlocks.Sessions.HoldEditLockAs(m.sessionKey)
+		if locked == m.lockedByOthers {
+			return nil
+		}
+		m.lockedByOthers = locked
+		return m.updateAll(displayengine.LockStateChangedMsg{LockedByOthers: locked})
 
 	case triggerComposeUpdateMsg:
-		return m, func() tea.Msg { return doTriggerComposeUpdate(m.clientIP, m.connType, m.sessionKey) }
+		return m.openLockedBox("Start All Applications", "compose-start", newComposeUpdateBox())
 
 	case triggerComposeStopMsg:
-		return m, func() tea.Msg { return doTriggerComposeStop(m.clientIP, m.connType, m.sessionKey) }
+		return m.openLockedBox("Stop All Applications", "compose-stop", newComposeStopBox())
 
 	case triggerDockerPruneMsg:
-		return m, func() tea.Msg { return doTriggerDockerPrune(m.clientIP, m.connType, m.sessionKey, m.colorProfile) }
-
-	case displayengine.LockStateChangedMsg:
-		// Broadcast lock changes to both the active screen and any open dialog
-		// to ensure background items update even if a dialog has focus.
-		if m.activeScreen != nil {
-			_, cmd := m.activeScreen.Update(msg)
-			if cmd != nil {
-				cmds = append(cmds, cmd)
-			}
-		}
-		if m.dialog != nil {
-			var cmd tea.Cmd
-			m.dialog, cmd = m.dialog.Update(msg)
-			if cmd != nil {
-				cmds = append(cmds, cmd)
-			}
-		}
-		return m, logger.BatchRecoverTUI(m.ctx, cmds...)
+		return m.openLockedBox("Prune Docker System", "docker-prune", newDockerPruneBox())
 
 	case displayengine.PickChoiceMsg:
-		// A choice picked in a context menu: it goes to what the menu is
-		// over, the dialog under it or the screen, and the menu redraws. A
-		// menu closed before the pick arrives leaves the top dialog its owner.
+		// A choice picked in a context menu: it's for what the menu is over, the
+		// dialog under it or the screen, and the menu redraws. A menu closed
+		// before the pick arrives leaves the top dialog its owner.
+		menu, open := m.dialog.(*displayengine.ContextMenuModel)
+		do, isDo := msg.Msg.(displayengine.DoMsg)
 		var cmd tea.Cmd
-		menu, menuUp := m.dialog.(*displayengine.ContextMenuModel)
-		if n := len(m.dialogStack); menuUp && n > 0 {
+		switch n := len(m.dialogStack); {
+		case isDo:
+			cmd = do()
+		case !open:
+			cmd = m.updateTop(msg.Msg)
+		case n > 0:
 			m.dialogStack[n-1], cmd = m.dialogStack[n-1].Update(msg.Msg)
-		} else if !menuUp && m.dialog != nil {
-			m.dialog, cmd = m.dialog.Update(msg.Msg)
-		} else if m.activeScreen != nil {
-			updated, sCmd := m.activeScreen.Update(msg.Msg)
-			if sm, ok := updated.(ScreenModel); ok {
-				m.activeScreen = sm
-			}
-			cmd = sCmd
+		default:
+			cmd = m.updateScreen(msg.Msg)
 		}
-		if menuUp {
-			menu.Rebuild()
-			// A pick's handler may stop the spin of the row the menu is
-			// still open on.
-			if m.originSpin != nil {
-				m.originSpin()
-				if m.backdrop != nil {
-					m.backdrop.InvalidateBackdropCache()
-				}
-			}
+		if !open {
+			return cmd
 		}
-		return m, logger.BatchRecoverTUI(m.ctx, cmd)
+		menu.Rebuild()
+		// A pick's handler may stop the spin of the row the menu is still
+		// open on.
+		if m.originSpin != nil {
+			m.originSpin()
+			m.backdrop.InvalidateBackdropCache()
+		}
+		return cmd
 
 	case regionActivateMsg:
 		// A status bar item's activate item: what a click on it does.
-		if m.backdrop == nil || m.awaitingAnswer() && !regionOpensNoDialog(msg.ID) {
-			return m, nil
+		if m.awaitingAnswer() && !regionOpensNoDialog(msg.ID) {
+			return nil
 		}
-		updated, cmd := m.backdrop.Update(displayengine.LayerHitMsg{ID: msg.ID, Button: tea.MouseLeft})
-		if backdrop, ok := updated.(*displayengine.BackdropModel); ok {
-			m.backdrop = backdrop
-		}
-		return m, cmd
+		return m.updateBackdrop(displayengine.LayerHitMsg{ID: msg.ID, Button: tea.MouseLeft})
 
 	case displayengine.TogglePanelMsg:
-		updated, cmd := m.panel.Update(msg)
-		m.panel = updated.(displayengine.PanelModel)
-		// Sync focus with expansion state
+		cmd := m.updatePanel(msg)
 		m.setPanelFocus(m.panel.Expanded)
-		// Resize backdrop, screen, and dialog to match new panel height
-		m.backdrop.SetSize(m.width, m.backdropHeight())
-
-		caW, caH := m.getContentArea()
-		if m.activeScreen != nil {
-			m.activeScreen.SetSize(caW, caH)
-		}
-		if m.dialog != nil {
-			if sizable, ok := m.dialog.(interface{ SetSize(int, int) }); ok {
-				dW, dH := m.getDialogArea(m.dialog)
-				sizable.SetSize(dW, dH)
-			}
-		}
-		return m, logger.BatchRecoverTUI(m.ctx, cmd)
+		m.layOut()
+		return cmd
 
 	case displayengine.MenuDeferredActionMsg:
-		// Route to both the active screen AND any open dialog — these messages are
-		// scoped by instanceID so each recipient ignores ones that aren't its own.
-		// Dialogs that are MenuModels (e.g. flags, shadow dropdown) own their own
-		// spinner/deferred-action pairs and must receive these messages directly.
-		var screenCmd, dialogCmd tea.Cmd
-		if m.activeScreen != nil {
-			updated, cmd := m.activeScreen.Update(msg)
-			if sm, ok := updated.(ScreenModel); ok {
-				m.activeScreen = sm
-			}
-			screenCmd = cmd
-		}
-		if m.dialog != nil {
-			m.dialog, dialogCmd = m.dialog.Update(msg)
-		}
-		return m, logger.BatchRecoverTUI(m.ctx, screenCmd, dialogCmd)
+		// For the menu that has its button spinning, in the dialog or on the
+		// screen: any other ignores it.
+		return tea.Batch(m.updateScreen(msg), m.updateDialog(msg))
 
 	case globalTickMsg:
-		// Advance all active spinners before the repaint so the frame is already
-		// updated when Bubble Tea flushes the frame to the terminal.
 		advanced := m.panel.AdvanceSpinners(msg.time)
-		if sa, ok := m.dialog.(SpinnerAdvancer); ok && sa.AdvanceSpinners(msg.time) {
-			advanced = true
-		}
 		if m.backdrop.Header.ExpirePending(msg.time) || m.backdrop.Header.AdvanceSpinner(msg.time) {
 			m.backdrop.InvalidateBackdropCache()
 			advanced = true
 		}
-		// Dialogs under the top one are drawn too, and a button there spins
-		// while the dialog its action opened is up (e.g. Exit under its
-		// prompt).
-		for _, d := range m.dialogStack {
-			if sa, ok := d.(SpinnerAdvancer); ok && sa.AdvanceSpinners(msg.time) {
+		// The dialogs under the top one are drawn too, and a button there spins
+		// while the dialog its action opened is up (e.g. Exit under its prompt).
+		for _, shown := range append(m.openDialogs(), m.activeScreen) {
+			if sa, ok := shown.(SpinnerAdvancer); ok && sa.AdvanceSpinners(msg.time) {
 				advanced = true
 			}
 		}
-		if sa, ok := m.activeScreen.(SpinnerAdvancer); ok && sa.AdvanceSpinners(msg.time) {
-			advanced = true
-		}
-		// A tick that moved nothing reuses the last frame, unless a
-		// coalesced motion/wheel frame is still waiting to be drawn.
 		m.renderSkipped = !advanced && !m.renderPending && m.haveCachedView
-		return m, logger.BatchRecoverTUI(m.ctx, globalTickCmd(m.connType))
+		return globalTickCmd(m.connType, m.webToken)
 
-	case displayengine.PanelLinesMsg:
-		// Freeze auto-follow while the log-panel scrollbar thumb is being
-		// dragged, so new lines can't yank the view back to the bottom out
-		// from under the user's manual scroll.
+	case displayengine.PanelLinesMsg, displayengine.ConsoleOutputMsg:
+		// New lines don't scroll the view while its scrollbar is being dragged.
 		m.panel.Sv.FollowFrozen = m.panelSbDrag.Dragging
-		updated, cmd := m.panel.Update(msg)
-		m.panel = updated.(displayengine.PanelModel)
+		cmd := m.updatePanel(msg)
 		if m.panelInteractionActive() {
-			m.renderSkipped = !m.interactionRenderDue()
-			m.renderPending = m.renderPending || m.renderSkipped
+			m.throttleRender()
 		}
-		return m, logger.BatchRecoverTUI(m.ctx, cmd)
+		return cmd
 
-	case displayengine.ReplaceOutputMsg:
-		// A running programbox dialog is the true owner of live-updating output
-		// (e.g. compose progress). Route it there, never to the panel, even if
-		// the panel also has a command pipe open — otherwise an unrelated
-		// programbox's live output bleeds into the console panel.
-		//
-		// While the dialog/panel is actively being dragged or was just
-		// wheel-scrolled, these renders are throttled to the same frame
-		// budget as mouse motion (state is still applied on every message;
-		// only the redraw is coalesced). Scoped per-component so mouse
-		// activity elsewhere on screen has no effect on this viewport.
-		if pb, ok := m.dialog.(*ProgramBoxModel); ok && !pb.done {
-			dialog, cmd := pb.Update(msg)
-			m.dialog = dialog
-			if m.dialogInteractionActive() {
-				m.renderSkipped = !m.interactionRenderDue()
-				m.renderPending = m.renderPending || m.renderSkipped
-			}
-			return m, logger.BatchRecoverTUI(m.ctx, cmd)
+	case boxMsg:
+		msg.box.fromTask(msg.msg)
+		if _, output := msg.msg.(outputItemsMsg); output && m.dialog == msg.box && m.dialogInteractionActive() {
+			m.throttleRender()
 		}
-		if m.panel.ConsoleCancel != nil {
-			m.panel.Sv.FollowFrozen = m.panelSbDrag.Dragging
-			updated, cmd := m.panel.Update(msg)
-			m.panel = updated.(displayengine.PanelModel)
-			if m.panelInteractionActive() {
-				m.renderSkipped = !m.interactionRenderDue()
-				m.renderPending = m.renderPending || m.renderSkipped
-			}
-			return m, logger.BatchRecoverTUI(m.ctx, cmd)
-		}
-
-	case outputItemsMsg:
-		// A program box task's batch: throttled like its live output above.
-		if pb, ok := m.dialog.(*ProgramBoxModel); ok {
-			dialog, cmd := pb.Update(msg)
-			m.dialog = dialog
-			if m.dialogInteractionActive() {
-				m.renderSkipped = !m.interactionRenderDue()
-				m.renderPending = m.renderPending || m.renderSkipped
-			}
-			return m, logger.BatchRecoverTUI(m.ctx, cmd)
-		}
-
-	case displayengine.ConsoleOutputMsg:
-		m.panel.Sv.FollowFrozen = m.panelSbDrag.Dragging
-		updated, cmd := m.panel.Update(msg)
-		m.panel = updated.(displayengine.PanelModel)
-		m.updateExitLocked()
-		if m.panelInteractionActive() {
-			m.renderSkipped = !m.interactionRenderDue()
-			m.renderPending = m.renderPending || m.renderSkipped
-		}
-		return m, logger.BatchRecoverTUI(m.ctx, cmd)
-
-	case displayengine.ConsoleOutputReadyMsg:
-		updated, cmd := m.panel.Update(msg)
-		m.panel = updated.(displayengine.PanelModel)
-		return m, logger.BatchRecoverTUI(m.ctx, cmd)
+		return nil
 
 	case displayengine.ConsoleDoneMsg:
-		updated, cmd := m.panel.Update(msg)
-		m.panel = updated.(displayengine.PanelModel)
+		cmds := []tea.Cmd{m.updatePanel(msg)}
+		if m.panelFocused {
+			cmds = append(cmds, m.panel.FocusInput()) // for the next command
+		}
 		if msg.ConfigChanged {
-			conf := config.LoadAppConfig()
-			cmd = tea.Batch(cmd, func() tea.Msg { return displayengine.ConfigChangedMsg{Config: conf} })
+			cmds = append(cmds, func() tea.Msg { return displayengine.ConfigChangedMsg{Config: config.LoadAppConfig()} })
 		}
 		if msg.AppsChanged {
-			cmd = tea.Batch(cmd, func() tea.Msg { return RefreshAppsListMsg{} })
+			cmds = append(cmds, func() tea.Msg { return RefreshAppsListMsg{} })
 		}
-		return m, logger.BatchRecoverTUI(m.ctx, cmd)
+		return tea.Batch(cmds...)
+
+	case displayengine.DoMsg:
+		return msg()
+
+	case ScreenMsg:
+		if msg.Screen == m.activeScreen {
+			return m.updateScreen(msg.Msg)
+		}
+		if i := slices.Index(m.screenStack, msg.Screen); i >= 0 {
+			return m.updateStacked(i, msg.Msg)
+		}
+		return nil
+
+	case RefreshAppsListMsg:
+		return m.updateScreens(msg)
 
 	case displayengine.ScrollDoneMsg:
-		if m.dialog != nil {
-			updated, cmd := m.dialog.Update(msg)
-			m.dialog = updated
-			return m, logger.BatchRecoverTUI(m.ctx, cmd)
-		}
-		if m.activeScreen != nil {
-			updated, cmd := m.activeScreen.Update(msg)
-			if s, ok := updated.(ScreenModel); ok {
-				m.activeScreen = s
-			}
-			return m, logger.BatchRecoverTUI(m.ctx, cmd)
+		// For the list it names, which a dialog may be over by now.
+		return m.updateAll(msg)
+
+	case tea.KeyPressMsg:
+		if cmd, handled := m.handleKeyMsg(msg); handled {
+			return cmd
 		}
 
-	case displayengine.DragDoneMsg:
-		if msg.ID == displayengine.ResizeZoneID {
-			updated, cmd := m.panel.Update(msg)
-			m.panel = updated.(displayengine.PanelModel)
-			m.refreshPanelLayout()
-			return m, logger.BatchRecoverTUI(m.ctx, cmd)
-		}
-
-	case tea.KeyMsg:
-		if model, cmd, handled := m.handleKeyMsg(msg); handled {
-			return model, logger.BatchRecoverTUI(m.ctx, cmd)
-		}
-
-	case tea.MouseClickMsg, tea.MouseWheelMsg, tea.MouseMotionMsg, tea.MouseReleaseMsg:
-		// Convert to tea.MouseMsg interface for the handler
-		resModel, resCmd, handled := m.handleMouseMsg(msg.(tea.MouseMsg))
-		m = resModel.(*AppModel) // Preserve any state changes from handleMouseMsg
-
+	case tea.MouseMsg:
+		cmd, handled := m.handleMouseMsg(msg)
 		// Motion and wheel events can arrive far faster than a frame can be
 		// composed (one motion event per cell crossed while dragging a
 		// scrollbar thumb or resize handle; fast wheel/trackpad scrolling).
-		// handleMouseMsg above has already applied this event's state
-		// unconditionally, so coalescing the render here only drops
-		// redundant intermediate frames -- the next tick or the eventual
-		// click/release (never throttled) always flushes the latest state.
+		// The event's state is applied above; only redundant frames are left
+		// out: the next tick, or the click or release that follows, draws it.
 		switch msg.(type) {
 		case tea.MouseMotionMsg, tea.MouseWheelMsg:
-			m.renderSkipped = !m.interactionRenderDue()
-			m.renderPending = m.renderPending || m.renderSkipped
+			m.throttleRender()
 		}
-
 		if handled {
-			// Update helpline on click/wheel/release — selection can change.
-			// Skip on motion: hover doesn't change the active item, and motion
-			// events fire at high frequency, making this a hot path over SSH.
-			if _, isMotion := msg.(tea.MouseMotionMsg); !isMotion {
-				if m.dialog != nil {
-					if h, ok := m.dialog.(interface{ HelpText() string }); ok {
-						m.backdrop.SetHelpText(h.HelpText())
-					}
-				} else if m.activeScreen != nil {
-					m.backdrop.SetHelpText(m.activeScreen.HelpText())
-				}
-			}
-			return m, logger.BatchRecoverTUI(m.ctx, resCmd)
+			return cmd
 		}
-		if resCmd != nil {
-			cmds = append(cmds, resCmd)
-		}
-		// Fall through to common update logic (backdrop and activeScreen)
 
 	case openFromIconMsg:
 		m.iconOptions, m.iconOptionsShown = msg.Screen, false
-		return m, func() tea.Msg { return NavigateMsg{Screen: msg.Screen} }
+		return func() tea.Msg { return NavigateMsg{Screen: msg.Screen} }
 
 	case flagsFromIconMsg:
 		if m.flagsLocked() {
-			return m, nil
+			return nil
 		}
 		d := NewFlagsToggleDialog(m.flags)
 		m.iconFlags, m.iconFlagsShown = d, false
-		return m, func() tea.Msg { return displayengine.ShowDialogMsg{Dialog: d} }
+		return func() tea.Msg { return displayengine.ShowDialogMsg{Dialog: d} }
 
 	case ShowOptionsMsg:
 		// On Options already, the icon does nothing; Back or Esc leaves.
 		// Under a dialog too, since Options would open behind it.
 		if m.onOptions() || m.dialogOpen() {
-			return m, nil
+			return nil
 		}
 		// From a screen the icon's Options led to, the icon goes Back as Esc
 		// does, prompting about unsaved changes, then on out past Options.
 		if m.iconOptions != nil && (m.activeScreen == m.iconOptions || slices.Contains(m.screenStack, m.iconOptions)) {
 			m.iconUnwind = m.activeScreen
 			if ea, ok := m.activeScreen.(EscapeActioner); ok {
-				return m, ea.EscapeAction()
+				return ea.EscapeAction()
 			}
-			return m, func() tea.Msg { return NavigateBackMsg{} }
+			return func() tea.Msg { return NavigateBackMsg{} }
 		}
 		if optionsFromIcon != nil {
 			s := optionsFromIcon(m.connType)
 			m.iconOptions, m.iconOptionsShown = s, false
-			return m, func() tea.Msg { return NavigateMsg{Screen: s} }
+			return func() tea.Msg { return NavigateMsg{Screen: s} }
 		}
-		return m, nil
+		return nil
 
 	case toggleSessionFlagMsg:
 		if m.flagsOpen() {
-			return m, nil
+			return nil
 		}
 		yes, force, debug := m.flags.AssumeYes(), m.flags.Force(), m.flags.Debug()
 		switch msg.Tag {
@@ -526,22 +353,22 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.flags.Set(yes, force, debug, m.flags.VerboseLevel())
 		m.refreshFlagsMenu()
-		return m, func() tea.Msg { return displayengine.RefreshHeaderMsg{} }
+		return func() tea.Msg { return displayengine.RefreshHeaderMsg{} }
 
 	case setSessionVerbosityMsg:
 		if m.flagsOpen() {
-			return m, nil
+			return nil
 		}
 		m.flags.Set(m.flags.AssumeYes(), m.flags.Force(), m.flags.Debug(), msg.Level)
 		m.refreshFlagsMenu()
-		return m, func() tea.Msg { return displayengine.RefreshHeaderMsg{} }
+		return func() tea.Msg { return displayengine.RefreshHeaderMsg{} }
 
 	case flagsFromMenuMsg:
 		// From the flags' own menu: they spin on into the dialog.
 		if !m.flagsLocked() {
 			m.backdrop.Header.StartProcessing(displayengine.HeaderFocusFlags)
 		}
-		return m, func() tea.Msg { return ShowGlobalFlagsMsg{} }
+		return func() tea.Msg { return ShowGlobalFlagsMsg{} }
 
 	case ShowGlobalFlagsMsg:
 		// With the flags dialog already open, or another dialog but a task's
@@ -550,18 +377,18 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.backdrop.Header.ProcessingPending() {
 				m.backdrop.Header.StopProcessing()
 			}
-			return m, nil
+			return nil
 		}
-		return m, func() tea.Msg { return displayengine.ShowDialogMsg{Dialog: NewFlagsToggleDialog(m.flags)} }
+		return func() tea.Msg { return displayengine.ShowDialogMsg{Dialog: NewFlagsToggleDialog(m.flags)} }
 
 	case ShowWebDisplaySettingsMsg:
 		if _, ok := m.dialog.(*WebDisplayDialog); ok {
 			if m.backdrop.Header.ProcessingPending() {
 				m.backdrop.Header.StopProcessing()
 			}
-			return m, func() tea.Msg { return displayengine.CloseDialogMsg{} }
+			return CloseDialog()
 		}
-		d := GetWebDisplaySettings()
+		d := webmsg.GetDisplaySettings(m.webToken)
 		current := WebDisplaySettings{
 			FontFamily:     d.FontFamily,
 			FontSize:       d.FontSize,
@@ -571,758 +398,361 @@ func (m *AppModel) updateWithTint(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if current.FontFamily == "" || current.FontSize == 0 {
 			current = DefaultWebDisplaySettings()
 		}
-		return m, func() tea.Msg { return displayengine.ShowDialogMsg{Dialog: NewWebDisplayDialog(current)} }
+		dialog := NewWebDisplayDialog(current)
+		dialog.session = m
+		return m.openDialog(dialog, nil)
 
 	case ShowPendingRestartMsg:
-		return m, showPendingRestartDialog(m.ctx)
+		return m.askRestart()
+
+	case RestartMsg:
+		return m.restart()
+
+	case busyMsg:
+		msg.answer <- m.losesWork()
+		return nil
+
+	case openLinkMsg:
+		return m.openLink(msg.url, msg.title)
 
 	case displayengine.TriggerHelpMsg:
-		return m, m.showHelpCmd(msg.CapturedContext, msg.ScreenLevelOnly)
-
-	case tea.WindowSizeMsg:
-		m.width = msg.Width
-		m.height = msg.Height
-		m.ready = true
-		invalidateShadowCache()
-		if m.backdrop != nil {
-			m.backdrop.SetTerminalHeight(m.height)
-		}
-
-		// If dialogs are hidden waiting for browser reflow, restore them now.
-		if m.hiddenDialog != nil || len(m.hiddenDialogStack) > 0 {
-			cmds = append(cmds, func() tea.Msg { return UnhideDialogsMsg{} })
-		}
-		// If display is frozen waiting for reflow, thaw now that resize arrived.
-		if m.suppressRender {
-			cmds = append(cmds, func() tea.Msg { return ThawDisplayMsg{} })
-		}
-
-		// Size the active screen first so calculateLayout populates SubtitleHeight (needed by MinHeight).
-		{
-			caW, caH := m.getContentArea()
-			if m.activeScreen != nil {
-				m.activeScreen.SetSize(caW, caH)
-			}
-		}
-		// Apply screen-aware log panel ceiling (may snap height down).
-		m.applyPanelMax()
-		// Update log panel with full dimensions (so Height() is correct for backdrop)
-		m.panel.SetSize(m.width, m.height)
-
-		// Update backdrop with adjusted height so helpline is visible above log panel
-		m.backdrop.SetSize(m.width, m.backdropHeight())
-
-		caW, caH := m.getContentArea()
-		contentSizeMsg := tea.WindowSizeMsg{Width: caW, Height: caH}
-
-		// Update dialog or active screen with content area dimensions
-		if m.dialog != nil {
-			if sizable, ok := m.dialog.(interface{ SetSize(int, int) }); ok {
-				dW, dH := m.getDialogArea(m.dialog)
-				sizable.SetSize(dW, dH)
-			}
-			var dialogCmd tea.Cmd
-			m.dialog, dialogCmd = m.dialog.Update(contentSizeMsg)
-			if dialogCmd != nil {
-				cmds = append(cmds, logger.BatchRecoverTUI(m.ctx, dialogCmd))
-			}
-		} else if m.activeScreen != nil {
-			m.activeScreen.SetSize(caW, caH)
-			updated, screenCmd := m.activeScreen.Update(contentSizeMsg)
-			if screen, ok := updated.(ScreenModel); ok {
-				m.activeScreen = screen
-			}
-			if screenCmd != nil {
-				cmds = append(cmds, logger.BatchRecoverTUI(m.ctx, screenCmd))
-			}
-			m.backdrop.SetHelpText(m.activeScreen.HelpText())
-		}
-		return m, logger.BatchRecoverTUI(m.ctx, cmds...)
+		return m.showHelpCmd(msg.CapturedContext, msg.ScreenLevelOnly)
 
 	case NavigateMsg:
-		// Block navigation if any screen in the stack is still loading.
-		type loader interface{ IsLoading() bool }
-		if l, ok := m.activeScreen.(loader); ok && l.IsLoading() {
-			return m, logger.BatchRecoverTUI(m.ctx, cmds...)
-		}
-		for _, s := range m.screenStack {
-			if l, ok := s.(loader); ok && l.IsLoading() {
-				return m, logger.BatchRecoverTUI(m.ctx, cmds...)
-			}
-		}
-		if msg.Screen != nil && msg.Screen.IsDestructive() {
-			if !sessionlocks.Sessions.AcquireEditLock(m.clientIP, msg.Screen.Title(), "menu", m.connType, m.sessionKey) {
-				info := sessionlocks.Sessions.ReadEditInfo()
-				busyMsg := editLockBusyMsg(info, msg.Screen.Title())
-				return m, func() tea.Msg {
-					return ShowMessageDialogMsg{
-						Title:   "Resource Busy",
-						Message: busyMsg,
-						Type:    MessageError,
-					}
-				}
-			}
-			// Lock acquired or already held — update ConnType to reflect current screen.
-			sessionlocks.Sessions.UpdateEditLockConnType(msg.Screen.Title())
-		}
+		return m.navigate(msg)
 
-		// Push current screen to stack and switch to new screen.
-		// Clear its spinner first — it kept spinning while the cmd built the new screen.
-		if m.activeScreen != nil {
-			if cp, ok := m.activeScreen.(interface{ ClearProcessingState() }); ok {
-				cp.ClearProcessingState()
-			}
-			m.screenStack = append(m.screenStack, m.activeScreen)
+	case openScreenMsg:
+		if screen := msg.create(m); screen != nil {
+			return m.navigate(NavigateMsg{Screen: screen})
 		}
-		if len(msg.PushStack) > 0 {
-			m.screenStack = append(m.screenStack, msg.PushStack...)
-			// Don't call Init() on these now -- messages are routed only to
-			// m.activeScreen.Update(), so firing Init() while a screen is
-			// still buried in the stack would strand its result message
-			// nowhere. Flag them instead; NavigateBackMsg calls Init() when
-			// one actually becomes active, same as this handler does for
-			// msg.Screen below.
-			for _, s := range msg.PushStack {
-				m.needsInit[s] = true
-			}
-		}
-		m.activeScreen = msg.Screen
-		if m.activeScreen != nil {
-			CurrentPageName = m.pageName()
-			// Size the screen first so calculateLayout populates SubtitleHeight (needed by MinHeight).
-			caW, caH := m.getContentArea()
-			m.activeScreen.SetSize(caW, caH)
-			// Re-apply log panel ceiling with accurate MinHeight data; snap if needed.
-			if m.applyPanelMax() {
-				m.panel.SetSize(m.width, m.height)
-				m.backdrop.SetSize(m.width, m.backdropHeight())
-				// Re-size with updated content area after panel snap.
-				caW, caH = m.getContentArea()
-				m.activeScreen.SetSize(caW, caH)
-			}
-			m.backdrop.SetHelpText(m.activeScreen.HelpText())
-			cmds = append(cmds, logger.BatchRecoverTUI(m.ctx, m.activeScreen.Init()))
-			m.updateComponentFocus()
-
-			// Sync current lock state to the new screen immediately
-			if m.lockedByOthers {
-				cmds = append(cmds, func() tea.Msg { return displayengine.LockStateChangedMsg{LockedByOthers: true} })
-			}
-		}
-		updateRestartSafeMarker()
-		checkPendingRestart(m.ctx)
-		return m, logger.BatchRecoverTUI(m.ctx, cmds...)
+		return nil
 
 	case NavigateBackMsg:
-		if m.iconUnwind != nil && m.activeScreen == m.iconUnwind {
-			m.iconUnwind, m.iconUnwinding = nil, true
-		}
-		if m.activeScreen != nil && m.activeScreen.IsDestructive() {
-			// Check if the previous screen is also destructive — if so, update
-			// the lock to reflect it rather than releasing.
-			var prevScreen ScreenModel
-			if len(m.screenStack) > 0 {
-				prevScreen = m.screenStack[len(m.screenStack)-1]
-			}
-			if prevScreen != nil && prevScreen.IsDestructive() {
-				sessionlocks.Sessions.UpdateEditLockConnType(prevScreen.Title())
-			} else {
-				sessionlocks.Sessions.ReleaseEditLockAs(m.sessionKey)
-			}
-		}
+		return m.goBack(msg)
 
-		// Pop from stack and return to previous screen
-		if m.activeScreen != nil && m.activeScreen.MenuName() == "tabbed_vars" {
-			CurrentEditorApp = ""
-		}
-		if len(m.screenStack) > 0 {
-			m.activeScreen = m.screenStack[len(m.screenStack)-1]
-			m.screenStack = m.screenStack[:len(m.screenStack)-1]
-			if m.activeScreen != nil {
-				if cp, ok := m.activeScreen.(interface{ ClearProcessingState() }); ok {
-					cp.ClearProcessingState()
-				}
-				CurrentPageName = m.pageName()
-				// Size the screen first so calculateLayout populates SubtitleHeight (needed by MinHeight).
-				caW, caH := m.getContentArea()
-				m.activeScreen.SetSize(caW, caH)
-				// Re-apply log panel ceiling with accurate MinHeight data; snap if needed.
-				if m.applyPanelMax() {
-					m.panel.SetSize(m.width, m.height)
-					m.backdrop.SetSize(m.width, m.backdropHeight())
-					// Re-size with updated content area after panel snap.
-					caW, caH = m.getContentArea()
-					m.activeScreen.SetSize(caW, caH)
-				}
-				m.backdrop.SetHelpText(m.activeScreen.HelpText())
-
-				// A screen pushed via NavigateMsg.PushStack (see that
-				// handler above) never got Init() called on it -- do so now
-				// that it's actually the active screen, so its Init() cmd's
-				// eventual result message has somewhere to land.
-				if m.needsInit[m.activeScreen] {
-					delete(m.needsInit, m.activeScreen)
-					cmds = append(cmds, logger.BatchRecoverTUI(m.ctx, m.activeScreen.Init()))
-				}
-
-				// Sync current lock state to the restored screen immediately
-				if m.lockedByOthers {
-					cmds = append(cmds, func() tea.Msg { return displayengine.LockStateChangedMsg{LockedByOthers: true} })
-				}
-			}
-		} else {
-			// If stack is empty, we "go back" to nothing (which triggers quit at the bottom)
-			m.activeScreen = nil
-			CurrentPageName = ""
-		}
-
-		// Check for application exit immediately if we just cleared the last screen and have no dialog.
-		// This avoids the "No active screen" splotch and ensures ESC works for standalone tools.
-		if m.ready && m.activeScreen == nil && m.dialog == nil {
-			return m, m.exitOrWarn()
-		}
-		updateRestartSafeMarker()
-		checkPendingRestart(m.ctx)
-		if m.iconUnwinding {
-			if m.iconOptions != nil && (m.activeScreen == m.iconOptions || slices.Contains(m.screenStack, m.iconOptions)) {
-				cmds = append(cmds, func() tea.Msg { return NavigateBackMsg{} })
-			} else {
-				m.iconUnwinding = false
-			}
-		}
-		if msg.Refresh && m.activeScreen != nil {
-			return m, func() tea.Msg { return RefreshAppsListMsg{} }
-		}
-		return m, logger.BatchRecoverTUI(m.ctx, cmds...)
 	case displayengine.ShowDialogMsg:
-		m.bindHeaderOrigin()
-		// Push current dialog to stack if one exists
-		if m.dialog != nil {
-			// Never push context menus to the stack; they should always be discarded when a new dialog opens.
-			if _, ok := m.dialog.(*displayengine.ContextMenuModel); !ok {
-				m.dialogStack = append(m.dialogStack, m.dialog)
-			}
+		if msg.Dialog == nil || msg.Dialog == m.activeScreen {
+			return nil
 		}
-
-		// Safeguard: Prevent pushing the active screen as its own dialog
-		if msg.Dialog == m.activeScreen {
-			return m, nil
-		}
-
-		m.dialog = msg.Dialog
-		if m.dialog != nil {
-			// Give a ProgramBoxModel this session's own Send/Choice callbacks
-			// (see AppModel.Send's doc comment) -- it doesn't otherwise know
-			// which session owns it, since it's constructed before being
-			// shown via this message.
-			if pb, ok := m.dialog.(*ProgramBoxModel); ok {
-				pb.UseSessionFlags(m.flags)
-				pb.SetSendFunc(m.Send)
-				pb.SetChoiceFunc(sessionChoiceFunc(m.program))
-			}
-			// Ensure MenuModels are marked as dialogs so they render with shadows
-			if menu, ok := m.dialog.(*displayengine.MenuModel); ok {
-				menu.SetIsDialog(true)
-			}
-			// Clear header focus so modal dialogs receive keyboard input immediately.
-			if _, isCtxMenu := m.dialog.(*displayengine.ContextMenuModel); !isCtxMenu {
-				m.backdrop.Header.SetFocus(displayengine.HeaderFocusNone)
-				m.backdrop.InvalidateBackdropCache()
-			}
-			dW, dH := m.getDialogArea(m.dialog)
-			if sizable, ok := m.dialog.(interface{ SetSize(int, int) }); ok {
-				sizable.SetSize(dW, dH)
-			}
-			m.updateComponentFocus()
-			cmds = append(cmds, logger.BatchRecoverTUI(m.ctx, m.dialog.Init()))
-			// Update lock ConnType to show the active screen + dialog context.
-			if m.activeScreen != nil && m.activeScreen.IsDestructive() {
-				connType := m.activeScreen.Title()
-				if titled, ok := m.dialog.(interface{ Title() string }); ok {
-					if t := titled.Title(); t != "" {
-						connType += "|" + t
-					}
-				}
-				sessionlocks.Sessions.UpdateEditLockConnType(connType)
-			}
-		}
-		return m, logger.BatchRecoverTUI(m.ctx, cmds...)
-
-	case HideDialogsMsg:
-		// Stash the entire dialog stack and freeze rendering so that spinner ticks
-		// and other async messages cannot paint a partial frame during reflow.
-		m.hiddenDialog = m.dialog
-		m.hiddenDialogStack = m.dialogStack
-		m.dialog = nil
-		m.dialogStack = nil
-		m.suppressRender = true
-		m.updateComponentFocus()
-		invalidateShadowCache()
-		m.backdrop.InvalidateBackdropCache()
-		return m, nil
-
-	case UnhideDialogsMsg:
-		// Restore the previously hidden dialog stack and unfreeze rendering so
-		// everything reappears in one clean frame at the new layout.
-		if m.hiddenDialog != nil || len(m.hiddenDialogStack) > 0 {
-			m.dialog = m.hiddenDialog
-			m.dialogStack = m.hiddenDialogStack
-			m.hiddenDialog = nil
-			m.hiddenDialogStack = nil
-			if m.dialog != nil {
-				dW, dH := m.getDialogArea(m.dialog)
-				if sizable, ok := m.dialog.(interface{ SetSize(int, int) }); ok {
-					sizable.SetSize(dW, dH)
-				}
-			}
-			m.updateComponentFocus()
-			invalidateShadowCache()
-			m.backdrop.InvalidateBackdropCache()
-		}
-		m.suppressRender = false
-		return m, nil
-
-	case ForceRepaintMsg:
-		// ClearScreen forces BubbleTea's renderer to repaint every cell,
-		// regardless of whether dimensions changed.
-		return m, tea.ClearScreen
-
-	case FreezeDisplayMsg:
-		// Suppress rendering — View() returns a blank frame while frozen,
-		// clearing the terminal until ThawDisplayMsg arrives.
-		m.suppressRender = true
-		return m, nil
-
-	case ThawDisplayMsg:
-		// Unfreeze and force a full repaint via ClearScreen so BubbleTea rewrites
-		// every cell, clearing any stale content from the browser reflow.
-		invalidateShadowCache()
-		m.backdrop.InvalidateBackdropCache()
-		if m.activeScreen != nil {
-			if ic, ok := m.activeScreen.(interface{ InvalidateCache() }); ok {
-				ic.InvalidateCache()
-			}
-		}
-		if m.dialog != nil {
-			if ic, ok := m.dialog.(interface{ InvalidateCache() }); ok {
-				ic.InvalidateCache()
-			}
-		}
-		m.suppressRender = false
-		return m, tea.ClearScreen
-
-	case ConfirmQuitMsg:
-		m.bindHeaderOrigin()
-		// Show an exit confirmation dialog. On Yes we quit; on No the dialog just closes.
-		resultChan := make(chan bool, 1)
-		dialog := newConfirmDialog("Exit "+version.ApplicationName, "Do you want to exit "+version.ApplicationName+"?", true)
-		dW, dH := m.getDialogArea(dialog)
-		if sizable, ok := interface{}(dialog).(interface{ SetSize(int, int) }); ok {
-			sizable.SetSize(dW, dH)
-		}
-		if m.dialog != nil {
-			if _, ok := m.dialog.(*displayengine.ContextMenuModel); !ok {
-				m.dialogStack = append(m.dialogStack, m.dialog)
-			}
-		}
-		m.dialog = dialog
-		m.updateComponentFocus()
-		m.pendingConfirm = resultChan
-		// Drain the channel in a goroutine and send tea.Quit when confirmed.
-		go func() {
-			if result := <-resultChan; result {
-				m.Send(tea.QuitMsg{})
-			}
-		}()
-		return m, logger.RecoverTUI(m.ctx, m.dialog.Init())
+		return m.openDialog(msg.Dialog, nil)
 
 	case ShowConfirmDialogMsg:
-		m.bindHeaderOrigin()
-		// If a dialog is already open, push it to stack and show the confirm dialog as the new top
-		if m.dialog != nil {
-			// Never push context menus to the stack
-			if _, ok := m.dialog.(*displayengine.ContextMenuModel); !ok {
-				m.dialogStack = append(m.dialogStack, m.dialog)
+		return m.openDialog(newConfirmDialog(msg.Title, msg.Question, msg.DefaultYes), func(result any) tea.Cmd {
+			if msg.OnResult == nil {
+				return nil
 			}
-		}
-
-		// Show it as the main dialog (top of stack)
-		dialog := newConfirmDialog(msg.Title, msg.Question, msg.DefaultYes)
-		dW, dH := m.getDialogArea(dialog)
-		if sizable, ok := interface{}(dialog).(interface{ SetSize(int, int) }); ok {
-			sizable.SetSize(dW, dH)
-		}
-		m.dialog = dialog
-		m.updateComponentFocus()
-		m.pendingConfirm = msg.ResultChan
-		m.pendingConfirmOnResult = msg.OnResult
-		return m, logger.RecoverTUI(m.ctx, m.dialog.Init())
-
-	case ShowMessageDialogMsg:
-		m.bindHeaderOrigin()
-		// If a dialog is already open, push it to stack
-		if m.dialog != nil {
-			// Never push context menus to the stack
-			if _, ok := m.dialog.(*displayengine.ContextMenuModel); !ok {
-				m.dialogStack = append(m.dialogStack, m.dialog)
-			}
-		}
-
-		// Show message dialog as the main dialog
-		dialog := newMessageDialog(msg.Title, msg.Message, msg.Type)
-		dW, dH := m.getDialogArea(dialog)
-		if sizable, ok := interface{}(dialog).(interface{ SetSize(int, int) }); ok {
-			sizable.SetSize(dW, dH)
-		}
-		m.dialog = dialog
-		m.updateComponentFocus()
-		return m, logger.BatchRecoverTUI(m.ctx, m.dialog.Init())
+			yes, _ := result.(bool)
+			return msg.OnResult(yes)
+		})
 
 	case ShowPromptDialogMsg:
-		// If a dialog is already open, push it to stack
-		if m.dialog != nil {
-			// Never push context menus to the stack
-			if _, ok := m.dialog.(*displayengine.ContextMenuModel); !ok {
-				m.dialogStack = append(m.dialogStack, m.dialog)
+		return m.openDialog(newPromptDialog(msg.Title, msg.Question, msg.Sensitive, msg.Value), func(result any) tea.Cmd {
+			if msg.OnResult == nil {
+				return nil
 			}
-		}
+			answer, _ := result.(promptResultMsg)
+			return msg.OnResult(answer.result, answer.confirmed)
+		})
 
-		// Show prompt dialog as the main dialog
-		dialog := newPromptDialog(msg.Title, msg.Question, msg.Sensitive, msg.Value)
-		dW, dH := m.getDialogArea(dialog)
-		if sizable, ok := interface{}(dialog).(interface{ SetSize(int, int) }); ok {
-			sizable.SetSize(dW, dH)
-		}
-		m.dialog = dialog
-		m.updateComponentFocus()
-		m.pendingPrompt = msg.ResultChan
-		return m, logger.RecoverTUI(m.ctx, m.dialog.Init())
-
-	case UniversalPromptMsg:
-		// Smart routing for prompts
-		// If we have an active ProgramBox, forward as a sub-dialog to keep the box visible and responsive.
-		if _, ok := m.dialog.(*ProgramBoxModel); ok {
-			var subModel tea.Model
-			if msg.Type == PromptTypeConfirm {
-				confirm := newConfirmDialog(msg.Title, msg.Question, msg.DefaultYes)
-				confirm.onResult = func(r bool) tea.Msg { return SubDialogResultMsg{Result: r} }
-				subModel = confirm
-			} else {
-				prompt := newPromptDialog(msg.Title, msg.Question, msg.Sensitive, msg.Value)
-				prompt.onResult = func(r string, c bool) tea.Msg {
-					return SubDialogResultMsg{Result: promptResultMsg{result: r, confirmed: c}}
-				}
-				subModel = prompt
+	case ShowChoiceDialogMsg:
+		return m.openDialog(newChoiceDialog(msg.Title, msg.Question, msg.Choices, msg.Default), func(result any) tea.Cmd {
+			choice, ok := result.(int)
+			if !ok {
+				choice = len(msg.Choices) - 1
 			}
-			return m, func() tea.Msg {
-				return SubDialogMsg{
-					Model: subModel,
-					Chan:  msg.ResultChan,
-				}
-			}
-		}
+			return msg.OnResult(choice)
+		})
 
-		// Otherwise, show as a normal global dialog
-		if msg.Type == PromptTypeConfirm {
-			return m, func() tea.Msg {
-				return ShowConfirmDialogMsg{
-					Title:      msg.Title,
-					Question:   msg.Question,
-					DefaultYes: msg.DefaultYes,
-					ResultChan: msg.ResultChan.(chan bool),
-				}
-			}
-		}
-		return m, func() tea.Msg {
-			return ShowPromptDialogMsg{
-				Title:      msg.Title,
-				Question:   msg.Question,
-				Sensitive:  msg.Sensitive,
-				Value:      msg.Value,
-				ResultChan: msg.ResultChan.(chan promptResultMsg),
-			}
-		}
+	case ShowMessageDialogMsg:
+		return m.openDialog(newMessageDialog(msg.Title, msg.Message, msg.Type), nil)
 
-	case SubDialogResultMsg:
-		// Forward result to the active dialog (likely a ProgramBox)
-		if m.dialog != nil {
-			var cmd tea.Cmd
-			m.dialog, cmd = m.dialog.Update(msg)
-			return m, logger.BatchRecoverTUI(m.ctx, cmd)
-		}
-		return m, nil
+	case ConfirmQuitMsg:
+		return m.confirmQuit()
 
-	case FinalizeSelectionMsg:
-		// Atomically clear/navigate and show dialog to avoid race conditions in batches
-		if len(m.screenStack) > 0 {
-			m.activeScreen = m.screenStack[len(m.screenStack)-1]
-			m.screenStack = m.screenStack[:len(m.screenStack)-1]
-		} else {
-			m.activeScreen = nil
+	case askMsg:
+		if box, ok := m.dialog.(*ProgramBoxModel); ok {
+			// The question gets the keys, which the log panel may have now.
+			m.setPanelFocus(false)
+			return box.ask(question{dialog: msg.dialog(), answer: msg.answer})
 		}
-
-		// Show the new dialog
-		if msg.Dialog != nil && msg.Dialog != m.activeScreen {
-			m.dialog = msg.Dialog
-			dW, dH := m.getDialogArea(m.dialog)
-			if sizable, ok := m.dialog.(interface{ SetSize(int, int) }); ok {
-				sizable.SetSize(dW, dH)
-			}
-			m.updateComponentFocus()
-			cmds = append(cmds, logger.BatchRecoverTUI(m.ctx, m.dialog.Init()))
-		}
-		return m, logger.BatchRecoverTUI(m.ctx, cmds...)
+		return m.openDialog(msg.dialog(), func(result any) tea.Cmd {
+			msg.answer(result)
+			return nil
+		})
 
 	case displayengine.CloseDialogMsg:
 		m.originSpin = nil
-		onResult := m.pendingConfirmOnResult
-		m.pendingConfirmOnResult = nil
-		var confirmed bool
-		if b, ok := msg.Result.(bool); ok {
-			confirmed = b
+		if box, ok := m.dialog.(*ProgramBoxModel); ok && box.asking() {
+			return box.answerQuestion(msg.Result)
 		}
-		newModel, cmd := m.handleCloseDialog(msg)
-		if onResult != nil {
-			return newModel, tea.Batch(cmd, onResult(confirmed))
+		closing := m.dialog
+		cmd := m.closeDialog(msg)
+		m.describeEdit()
+		return tea.Batch(cmd, m.answerClosed(closing, msg.Result))
+
+	case FreezeDisplayMsg:
+		m.suppressRender = true
+		return nil
+
+	case ThawDisplayMsg:
+		m.backdrop.InvalidateBackdropCache()
+		for _, shown := range append(m.openDialogs(), m.activeScreen) {
+			if ic, ok := shown.(interface{ InvalidateCache() }); ok {
+				ic.InvalidateCache()
+			}
 		}
-		return newModel, cmd
+		m.suppressRender = false
+		// Has every cell written again, over what the browser left.
+		return tea.ClearScreen
 
 	case UpdateHeaderMsg:
 		m.backdrop.Header.SyncFlags()
-		// SyncFlags only refreshes the header's own flag cache -- the
-		// backdrop's cached rendered frame also needs invalidating, or
-		// state that only the header reads at render time (e.g.
-		// update.RestartPending) won't visibly appear until something else
-		// happens to invalidate it later (a resize, a real ConfigChangedMsg).
+		// The header also reads what it shows as it renders, such as a pending
+		// restart.
 		m.backdrop.InvalidateBackdropCache()
-		return m, nil
+		return nil
 
 	case displayengine.ConfigChangedMsg:
 		m.config = msg.Config
-		msg.Config.Appearance.ApplyToConsole()
-		_, _ = theme.Load(m.config.Appearance.Local.Theme, "")
-		RegisterConnTypeTints(m.ctx, m.connType, m.config.Appearance.ForConnType(m.connType).AnsiColors)
-		RegisterConnTypeTheme(m.ctx, m.connType, m.config)
-		m.invalidateAllCaches()
+		applyAppearance(m.ctx, m.connType, m.config)
+		m.backdrop.InvalidateBackdropCache()
 		m.backdrop.Header.SyncFlags()
-		updated, _ := m.panel.Update(msg)
-		m.panel = updated.(displayengine.PanelModel)
-
-		// Manually trigger sizing to avoid the complexities of tea.WindowSizeMsg re-triggering
-		m.backdrop.SetSize(m.width, m.backdropHeight())
-		caW, caH := m.getContentArea()
+		cmd := m.updatePanel(msg)
+		m.layOut()
 		// Screens under the top one restyle too, e.g. an editor left open
 		// while Options was opened from the status bar icon.
-		for i, s := range m.screenStack {
-			updated, cmd := s.Update(msg)
-			if sm, ok := updated.(ScreenModel); ok {
-				m.screenStack[i] = sm
-			}
-			cmds = append(cmds, cmd)
-		}
-		if m.activeScreen != nil {
-			m.activeScreen.SetSize(caW, caH)
-			// Forward so screens like DisplayOptionsScreen can reload preview-namespace styles
-			// that were cleared by displayengine.InitStyles → displayengine.ClearSemanticCache above.
-			_, cmd := m.activeScreen.Update(msg)
-			cmds = append(cmds, cmd)
-		}
-		return m, logger.BatchRecoverTUI(m.ctx, cmds...)
-
-	case QuitMsg:
-		return m, tea.Quit
-
-	case displayengine.ConsoleLockMsg:
-		// remote.lock never locks the local console bar (it just indicates session presence)
-		if msg.ID == "remote.lock" {
-			return m, nil
-		}
-
-		// edit.lock state sync
-		if msg.ID == "edit.lock" {
-			// Only lock menu items when a genuinely external session holds the lock.
-			lockedByOthers := msg.Locked && !sessionlocks.Sessions.HoldEditLockAs(m.sessionKey)
-			if lockedByOthers != m.lockedByOthers {
-				m.lockedByOthers = lockedByOthers
-				cmds = append(cmds, func() tea.Msg { return displayengine.LockStateChangedMsg{LockedByOthers: lockedByOthers} })
-			}
-			return m, logger.BatchRecoverTUI(m.ctx, cmds...)
-		}
-
-		return m, nil
+		return tea.Batch(cmd, m.updateScreens(msg))
 	}
 
-	backdropMsg := msg
-	if m.dialog != nil {
-		if _, ok := msg.(tea.KeyPressMsg); ok {
-			backdropMsg = nil
-		}
+	var cmds []tea.Cmd
+	if _, isKey := msg.(tea.KeyPressMsg); !isKey || m.dialog == nil {
+		cmds = append(cmds, m.updateBackdrop(msg))
 	}
-
-	if backdropMsg != nil {
-		var backdropCmd tea.Cmd
-		backdropModel, backdropCmd := m.backdrop.Update(backdropMsg)
-		m.backdrop = backdropModel.(*displayengine.BackdropModel)
-		if backdropCmd != nil {
-			cmds = append(cmds, backdropCmd)
-		}
-	}
-
-	// Update dialog if present
-	if m.dialog != nil {
-		var dialogCmd tea.Cmd
-		m.dialog, dialogCmd = m.dialog.Update(msg)
-		if dialogCmd != nil {
-			cmds = append(cmds, logger.BatchRecoverTUI(m.ctx, dialogCmd))
-		}
-		// If dialog supports help text, update backdrop
-		if h, ok := m.dialog.(interface{ HelpText() string }); ok {
-			m.backdrop.SetHelpText(h.HelpText())
-		}
-	} else if m.activeScreen != nil {
-		var screenCmd tea.Cmd
-		updated, screenCmd := m.activeScreen.Update(msg)
-		if screen, ok := updated.(ScreenModel); ok {
-			m.activeScreen = screen
-		}
-		if screenCmd != nil {
-			cmds = append(cmds, logger.BatchRecoverTUI(m.ctx, screenCmd))
-		}
-		// Update helpline from screen
-		m.backdrop.SetHelpText(m.activeScreen.HelpText())
-	}
-
-	// Check for application exit when both activeScreen and dialog are nil
-	// This happens when NavigateBack is used on the "root" screen.
-	// We wait until the end of Update to handle batches (e.g. ShowDialog + NavigateBack)
-	if m.ready && m.activeScreen == nil && m.dialog == nil {
-		allCmds := make([]tea.Cmd, 0, len(cmds)+1)
-		allCmds = append(allCmds, m.exitOrWarn())
-		allCmds = append(allCmds, cmds...)
-		return m, logger.BatchRecoverTUI(m.ctx, allCmds...)
-	}
-
-	m.updateExitLocked()
-	return m, logger.BatchRecoverTUI(m.ctx, cmds...)
+	cmds = append(cmds, m.updateTop(msg))
+	return tea.Batch(cmds...)
 }
 
-// handleCloseDialog is CloseDialogMsg's handler, extracted from Update so its
-// result can be wrapped with ShowConfirmDialogMsg.OnResult's follow-up Cmd
-// (see the CloseDialogMsg case in Update) without touching every internal
-// return point below.
-func (m *AppModel) handleCloseDialog(msg displayengine.CloseDialogMsg) (tea.Model, tea.Cmd) {
-	// If we're waiting for a confirmation, send the result
-	if m.pendingConfirm != nil {
-		if b, ok := msg.Result.(bool); ok {
-			m.pendingConfirm <- b
-		} else {
-			m.pendingConfirm <- false
-		}
-		m.pendingConfirm = nil
+// updateTop gives msg to the top dialog, or to the screen when none is open.
+func (m *AppModel) updateTop(msg tea.Msg) tea.Cmd {
+	if m.dialog != nil {
+		return m.updateDialog(msg)
 	}
+	return m.updateScreen(msg)
+}
 
-	// If we're waiting for a prompt, send the result
-	if m.pendingPrompt != nil {
-		if r, ok := msg.Result.(promptResultMsg); ok {
-			m.pendingPrompt <- r
-		} else {
-			m.pendingPrompt <- promptResultMsg{confirmed: false}
-		}
-		m.pendingPrompt = nil
+// updateDialog gives msg to the top dialog, if there's one.
+func (m *AppModel) updateDialog(msg tea.Msg) tea.Cmd {
+	if m.dialog == nil {
+		return nil
 	}
+	var cmd tea.Cmd
+	m.dialog, cmd = m.dialog.Update(msg)
+	return cmd
+}
 
-	// If the dialog handles its own sub-dialogs (e.g. ProgramBox), forward it
-	// and return instead of clearing the main dialog.
-	if pb, ok := m.dialog.(*ProgramBoxModel); ok && pb.subDialog != nil {
-		var cmd tea.Cmd
-		m.dialog, cmd = m.dialog.Update(msg)
-		return m, logger.BatchRecoverTUI(m.ctx, cmd)
-	}
-
-	// Revert lock ConnType to the parent dialog+screen context (or just screen if no parent dialog).
-	if m.activeScreen != nil && m.activeScreen.IsDestructive() {
-		connType := m.activeScreen.Title()
-		if len(m.dialogStack) > 0 {
-			parent := m.dialogStack[len(m.dialogStack)-1]
-			if titled, ok := parent.(interface{ Title() string }); ok {
-				if t := titled.Title(); t != "" {
-					connType += "|" + t
-				}
-			}
-		}
-		sessionlocks.Sessions.UpdateEditLockConnType(connType)
-	}
-
-	// Capture whether the closing dialog was a context menu before clearing
-	_, closingContextMenu := m.dialog.(*displayengine.ContextMenuModel)
-
-	// Clear current dialog and try to pop from stack
-	m.dialog = nil
-	if len(m.dialogStack) > 0 {
-		if shouldForwardResult(msg.Result) && !msg.ForwardToParent {
-			// Result targets the active screen (e.g. ApplyVarValueMsg from a context
-			// submenu): drain the entire stack so all menus close, then forward.
-			m.dialogStack = nil
-			m.stopScreenSpinner()
-			m.updateComponentFocus()
-			if m.activeScreen != nil {
-				fwd := msg.Result
-				return m, func() tea.Msg { return fwd }
-			}
-			return m, nil
-		}
-
-		m.restoreParentDialog()
-
-		// ForwardToParent: deliver Result to the restored parent dialog.
-		if msg.ForwardToParent && shouldForwardResult(msg.Result) {
-			fwd := msg.Result
-			return m, (func() tea.Msg { return fwd })
-		}
-		return m, nil
-	}
-
-	// Fallback: if stack is empty and no screen, we quit.
+// updateScreen gives msg to the active screen.
+func (m *AppModel) updateScreen(msg tea.Msg) tea.Cmd {
 	if m.activeScreen == nil {
-		// If the dialog signaled success (e.g. "OK" button pressed), skip confirmation and quit immediately.
-		// Do NOT set m.dialog = nil yet, so the caller can still inspect the final state (errors, etc).
-		if result, ok := msg.Result.(bool); ok && result {
-			return m, tea.Quit
+		return nil
+	}
+	updated, cmd := m.activeScreen.Update(msg)
+	if s, ok := updated.(ScreenModel); ok {
+		m.activeScreen = s
+	}
+	return cmd
+}
+
+// updateStacked gives msg to screen i of those under the active one.
+func (m *AppModel) updateStacked(i int, msg tea.Msg) tea.Cmd {
+	updated, cmd := m.screenStack[i].Update(msg)
+	if s, ok := updated.(ScreenModel); ok {
+		m.screenStack[i] = s
+	}
+	return cmd
+}
+
+// updateScreens gives msg to the active screen and those under it.
+func (m *AppModel) updateScreens(msg tea.Msg) tea.Cmd {
+	cmds := []tea.Cmd{m.updateScreen(msg)}
+	for i := range m.screenStack {
+		cmds = append(cmds, m.updateStacked(i, msg))
+	}
+	return tea.Batch(cmds...)
+}
+
+// updateAll gives msg to every screen and dialog that's open.
+func (m *AppModel) updateAll(msg tea.Msg) tea.Cmd {
+	cmds := []tea.Cmd{m.updateScreens(msg), m.updateDialog(msg)}
+	for i, d := range m.dialogStack {
+		var cmd tea.Cmd
+		m.dialogStack[i], cmd = d.Update(msg)
+		cmds = append(cmds, cmd)
+	}
+	return tea.Batch(cmds...)
+}
+
+// updatePanel gives msg to the log panel.
+func (m *AppModel) updatePanel(msg tea.Msg) tea.Cmd {
+	busy := m.panel.CommandInProgress()
+	updated, cmd := m.panel.Update(msg)
+	m.panel = updated.(displayengine.PanelModel)
+	if m.panel.CommandInProgress() != busy {
+		m.showCommandLock()
+	}
+	return cmd
+}
+
+// updateBackdrop gives msg to the status bar.
+func (m *AppModel) updateBackdrop(msg tea.Msg) tea.Cmd {
+	updated, cmd := m.backdrop.Update(msg)
+	m.backdrop = updated.(*displayengine.BackdropModel)
+	return cmd
+}
+
+// showHelpText has the help line show the text of the top dialog, or of the
+// screen.
+func (m *AppModel) showHelpText() {
+	var top any = m.activeScreen
+	if m.dialog != nil {
+		top = m.dialog
+	}
+	if h, ok := top.(interface{ HelpText() string }); ok {
+		m.backdrop.SetHelpText(h.HelpText())
+	}
+}
+
+// throttleRender keeps the last frame on screen if it was drawn just now. The
+// next tick draws what changed.
+func (m *AppModel) throttleRender() {
+	m.renderSkipped = !m.interactionRenderDue()
+	m.renderPending = m.renderPending || m.renderSkipped
+}
+
+// navigate opens msg's screen, unless another session is editing and it would
+// too.
+func (m *AppModel) navigate(msg NavigateMsg) tea.Cmd {
+	// Not while a screen is still loading: this may be the press that opened it,
+	// again.
+	for _, s := range append(slices.Clone(m.screenStack), m.activeScreen) {
+		if l, ok := s.(interface{ IsLoading() bool }); ok && l.IsLoading() && !m.needsInit[s] {
+			return nil
 		}
-		return m, m.exitOrWarn()
+	}
+	if msg.Screen == nil {
+		return nil
+	}
+	if msg.Screen.IsDestructive() &&
+		!sessionlocks.Sessions.AcquireEditLock(m.clientIP, msg.Screen.Title(), sessionlocks.SourceMenu, m.connType, m.sessionKey) {
+		busy := editLockBusyMsg(sessionlocks.Sessions.ReadEditInfo(), msg.Screen.Title())
+		return m.openDialog(newMessageDialog("Resource Busy", busy, MessageError), nil)
 	}
 
-	// When returning to screen: restore focus to the active screen.
-	// Clear header focus so version numbers don't stay selected after a dialog closes.
-	// Exception: context menu opened from a header widget — preserve focus so ESC
-	// closes the menu first; a second ESC then unfocuses the widget.
-	// Blur any title bar that may have been focused before the dialog opened.
-	// The dialog has resolved, so the screen's spinner stops -- a context
-	// menu too (a dropdown opened by a list action spins it while open).
+	if m.activeScreen != nil {
+		// What opened the screen spins until it shows.
+		m.stopScreenSpinner()
+		m.screenStack = append(m.screenStack, m.activeScreen)
+	}
+	m.screenStack = append(m.screenStack, msg.PushStack...)
+	for _, s := range msg.PushStack {
+		m.needsInit[s] = true
+	}
+	m.activeScreen = msg.Screen
+	m.needsInit[msg.Screen] = true
+	return m.showScreen()
+}
+
+// goBack closes the screen, showing the one it was opened from. On a page of its
+// own that's exiting, which is asked about first.
+func (m *AppModel) goBack(msg NavigateBackMsg) tea.Cmd {
+	if m.iconUnwind != nil && m.activeScreen == m.iconUnwind {
+		m.iconUnwind, m.iconUnwinding = nil, true
+	}
+	under := len(m.screenStack) - 1
+	if under < 0 {
+		m.iconUnwinding = false
+		return ConfirmExitAction()
+	}
+	m.activeScreen, m.screenStack = m.screenStack[under], m.screenStack[:under]
 	m.stopScreenSpinner()
-	if !closingContextMenu {
+	cmds := []tea.Cmd{m.showScreen()}
+	if m.editScreen() == nil {
+		sessionlocks.Sessions.ReleaseEditHold(m.sessionKey, sessionlocks.SourceMenu)
+	}
+	if m.iconUnwinding {
+		m.iconUnwinding = m.iconOptions != nil && (m.activeScreen == m.iconOptions || slices.Contains(m.screenStack, m.iconOptions))
+		if m.iconUnwinding {
+			cmds = append(cmds, navigateBack)
+		}
+	}
+	if msg.Refresh {
+		cmds = append(cmds, func() tea.Msg { return RefreshAppsListMsg{} })
+	}
+	return tea.Batch(cmds...)
+}
+
+// showScreen has the screen that has just become the active one take its place,
+// starting it if it's new.
+func (m *AppModel) showScreen() tea.Cmd {
+	m.showHelpText()
+	m.layOut()
+	m.updateComponentFocus()
+	m.describeEdit()
+	m.pageChanged()
+	m.showCommandLock()
+	cmd := m.updateScreen(displayengine.LockStateChangedMsg{LockedByOthers: m.lockedByOthers})
+	if m.needsInit[m.activeScreen] {
+		delete(m.needsInit, m.activeScreen)
+		cmd = tea.Batch(cmd, m.activeScreen.Init())
+	}
+	return cmd
+}
+
+// closeDialog closes the top dialog, going back to the one under it or to the
+// screen. Its result, unless that's the answer to a question (see answerClosed),
+// is for the screen, closing what's still open over that, or with
+// ForwardToParent for the dialog under it.
+func (m *AppModel) closeDialog(msg displayengine.CloseDialogMsg) tea.Cmd {
+	_, menu := m.dialog.(*displayengine.ContextMenuModel)
+	forward := forwardResult(msg.Result)
+	m.dialog = nil
+	if len(m.dialogStack) > 0 && (forward == nil || msg.ForwardToParent || m.activeScreen == nil) {
+		m.restoreParentDialog()
+		return forward
+	}
+	if m.activeScreen == nil {
+		// A program box on its own has closed.
+		if done, _ := msg.Result.(bool); done && !m.panel.CommandInProgress() {
+			return tea.Quit
+		}
+		return ConfirmExitAction()
+	}
+	m.dialogStack = nil
+	m.stopScreenSpinner()
+	if !menu {
+		// A menu that the status bar has opened leaves it the focus, which the
+		// next Esc takes away.
 		m.setHeaderFocus(displayengine.HeaderFocusNone)
-		if m.activeScreen != nil {
-			if tb, ok := m.activeScreen.(displayengine.TitleBarFocusable); ok {
-				tb.BlurTitleBar()
-			}
-		}
-		m.updateComponentFocus()
-	}
-	// Forward any followup message or command piggybacked on Result (e.g. from context menus).
-	// Skip the known confirm (bool) and prompt (promptResultMsg) types already handled above.
-	if msg.Result != nil && m.activeScreen != nil {
-		fwd := msg.Result
-		if cmd, ok := fwd.(tea.Cmd); ok {
-			return m, cmd
-		}
-		if _, isBool := fwd.(bool); !isBool {
-			if _, isPrompt := fwd.(promptResultMsg); !isPrompt {
-				return m, func() tea.Msg { return fwd }
-			}
+		if tb, ok := m.activeScreen.(displayengine.TitleBarFocusable); ok {
+			tb.BlurTitleBar()
 		}
 	}
-	return m, nil
+	m.updateComponentFocus()
+	return forward
+}
+
+// forwardResult returns the command that delivers the result a dialog has closed
+// with: a message, or a command to run. An answer to a question is neither.
+func forwardResult(result any) tea.Cmd {
+	switch result := result.(type) {
+	case nil, bool, int, promptResultMsg:
+		return nil
+	case tea.Cmd:
+		return result
+	case func() tea.Msg:
+		return result
+	default:
+		return func() tea.Msg { return result }
+	}
 }
 
 // restoreParentDialog pops the dialog under the one that closed and gives it
@@ -1330,42 +760,54 @@ func (m *AppModel) handleCloseDialog(msg displayengine.CloseDialogMsg) (tea.Mode
 func (m *AppModel) restoreParentDialog() {
 	m.dialog = m.dialogStack[len(m.dialogStack)-1]
 	m.dialogStack = m.dialogStack[:len(m.dialogStack)-1]
-
-	// Re-focus and re-size the popped dialog
-	if m.dialog != nil {
-		dW, dH := m.getDialogArea(m.dialog)
-		if sizable, ok := m.dialog.(interface{ SetSize(int, int) }); ok {
-			sizable.SetSize(dW, dH)
-		}
-		if focusable, ok := m.dialog.(interface{ SetFocused(bool) }); ok {
-			focusable.SetFocused(true)
-		}
-		// Blur the title bar of the restored dialog so widgets don't stay focused.
-		if tb, ok := m.dialog.(displayengine.TitleBarFocusable); ok {
-			tb.BlurTitleBar()
-		}
-		// The dialog on top has resolved, so stop the spinner of the
-		// button whose action opened it (e.g. Exit, answered No), as
-		// handleCloseDialog does on returning to the screen. It spins
-		// while that dialog is open.
-		if cp, ok := m.dialog.(interface{ ClearProcessingState() }); ok {
-			cp.ClearProcessingState()
-		}
+	m.updateComponentFocus()
+	// Its title bar's icons don't keep the focus.
+	if tb, ok := m.dialog.(displayengine.TitleBarFocusable); ok {
+		tb.BlurTitleBar()
+	}
+	// The button or row that opened the one that closed stops spinning (e.g.
+	// Exit, answered No).
+	if cp, ok := m.dialog.(interface{ ClearProcessingState() }); ok {
+		cp.ClearProcessingState()
 	}
 	m.stopClosedHeaderSpin()
 }
 
-// setPanelFocus updates panelFocused and tells the active screen to
-// unfocus/refocus its border accordingly (if it supports the interface).
+// focusedDialog returns the top dialog, or the one under it when that's a context
+// menu, which leaves what it's over the focus. Nil is the screen.
+func (m *AppModel) focusedDialog() tea.Model {
+	if _, menu := m.dialog.(*displayengine.ContextMenuModel); !menu {
+		return m.dialog
+	}
+	if n := len(m.dialogStack); n > 0 {
+		return m.dialogStack[n-1]
+	}
+	return nil
+}
+
+// dialogOverPanel reports whether a dialog keeps the focus from the log panel: any
+// but a program box, beside which the panel can be used.
+func (m *AppModel) dialogOverPanel() bool {
+	d := m.focusedDialog()
+	_, box := d.(*ProgramBoxModel)
+	return d != nil && !box
+}
+
+// panelHasKeys reports whether the keys and the mouse wheel are for the log panel.
+func (m *AppModel) panelHasKeys() bool {
+	_, box := m.dialog.(*ProgramBoxModel)
+	return m.panelFocused && (m.dialog == nil || box)
+}
+
+// setPanelFocus gives the log panel the focus, or takes it away. Under a dialog the
+// focus stays where it is, for when that closes.
 func (m *AppModel) setPanelFocus(focused bool) {
+	if m.dialogOverPanel() {
+		return
+	}
 	m.panelFocused = focused
 	m.panelTitleFocused = false
-	m.panel.Focused = focused
-	m.panel.BlurTitleBar()
 	if focused {
-		// Must invalidate here too (setHeaderFocus's own SetFocus calls always do) --
-		// otherwise the header's rendered cache keeps showing whatever was focused
-		// before, even though the focus state itself moved to the panel.
 		m.backdrop.Header.SetFocus(displayengine.HeaderFocusNone)
 		m.backdrop.InvalidateBackdropCache()
 	} else {
@@ -1375,162 +817,119 @@ func (m *AppModel) setPanelFocus(focused bool) {
 	m.updateComponentFocus()
 }
 
+// setPanelTitleFocus gives the log panel's title bar the focus, or takes it away.
 func (m *AppModel) setPanelTitleFocus(focused bool) {
 	m.panelTitleFocused = focused
 	if focused {
-		m.panel.FocusTitleBar()
-		m.panel.SetWidget(displayengine.PanelWidgetUp) // default to [▲]
 		m.panelFocused = false
-		m.panel.Focused = false
 		m.panel.Input.Blur()
 		m.panel.InputFocused = false
 		m.backdrop.Header.SetFocus(displayengine.HeaderFocusNone)
-	} else {
-		m.panel.BlurTitleBar()
+		m.backdrop.InvalidateBackdropCache()
 	}
 	m.updateComponentFocus()
 }
 
-// headerEntryFocus returns the first stop when tabbing into the header from
-// the screen or panel (see FirstHeaderFocus).
-func (m *AppModel) headerEntryFocus() displayengine.HeaderFocus {
-	return displayengine.FirstHeaderFocus()
-}
-
+// setHeaderFocus gives a status bar item the focus, or with HeaderFocusNone takes it
+// away.
 func (m *AppModel) setHeaderFocus(focus displayengine.HeaderFocus) {
 	m.backdrop.Header.SetFocus(focus)
 	m.backdrop.InvalidateBackdropCache()
 	if focus != displayengine.HeaderFocusNone {
 		m.panelFocused = false
-		m.panel.Focused = false
 		m.panelTitleFocused = false
-		m.panel.BlurTitleBar()
 		m.panel.Input.Blur()
 		m.panel.InputFocused = false
 	}
 	m.updateComponentFocus()
 }
 
+// updateComponentFocus tells the log panel, the screen and the top dialog whether
+// they have the focus now.
 func (m *AppModel) updateComponentFocus() {
-	dialogOpen := m.dialog != nil
-	headerFocused := m.backdrop.Header.GetFocus() != displayengine.HeaderFocusNone
-
-	_, dialogIsProgramBox := m.dialog.(*ProgramBoxModel)
-	panelBlockedByDialog := dialogOpen && !dialogIsProgramBox
-
-	// Log panel only keeps its "internal" focus state if no modal dialog is blocking it.
-	// Program boxes are non-modal — the panel can be focused alongside them.
-	m.panel.Focused = m.panelFocused && !panelBlockedByDialog
-	if m.panelTitleFocused && !panelBlockedByDialog {
-		if !m.panel.TitleBarFocused() {
-			m.panel.FocusTitleBar()
-		}
-	} else if !m.panelTitleFocused || panelBlockedByDialog {
-		if m.panel.TitleBarFocused() {
-			m.panel.BlurTitleBar()
-		}
+	underDialog := m.dialogOverPanel()
+	m.panel.Focused = m.panelFocused && !underDialog
+	switch title := m.panelTitleFocused && !underDialog; {
+	case title && !m.panel.TitleBarFocused():
+		m.panel.FocusTitleBar()
+		m.panel.SetWidget(displayengine.PanelWidgetUp)
+	case !title && m.panel.TitleBarFocused():
+		m.panel.BlurTitleBar()
 	}
 
-	// Screen is focused only if no dialog is open AND neither panel nor header have focus.
-	// Exception: context menus are lightweight overlays — keep the screen focused so the
-	// selected item stays highlighted while the context menu is visible.
-	_, dialogIsContextMenu := m.dialog.(*displayengine.ContextMenuModel)
-	_, dialogIsMessage := m.dialog.(*messageDialogModel)
+	inPanel := m.panelFocused || m.panelTitleFocused
+	elsewhere := inPanel || m.backdrop.Header.GetFocus() != displayengine.HeaderFocusNone
+	_, menu := m.dialog.(*displayengine.ContextMenuModel)
+	_, message := m.dialog.(*messageDialogModel)
+	if s, ok := m.activeScreen.(interface{ SetFocused(bool) }); ok {
+		// Its selected item stays highlighted under a context menu.
+		s.SetFocused((m.dialog == nil || menu) && !elsewhere)
+	}
+	if s, ok := m.activeScreen.(interface{ SetListFocusOverride(bool) }); ok {
+		// Under a message that item does too, though the title has no focus.
+		s.SetListFocusOverride(message && !elsewhere)
+	}
+	if d, ok := m.dialog.(interface{ SetFocused(bool) }); ok {
+		_, box := m.dialog.(*ProgramBoxModel)
+		d.SetFocused(!box || !inPanel)
+	}
+}
+
+// layOut gives the status bar, the screen, the log panel and the open dialogs the
+// room there is for them. The first size does it for all that came before.
+func (m *AppModel) layOut() {
+	if !m.ready {
+		return
+	}
+	m.backdrop.SetSize(m.width, m.backdropHeight())
+	w, h := m.getContentArea()
 	if m.activeScreen != nil {
-		if focusable, ok := m.activeScreen.(interface{ SetFocused(bool) }); ok {
-			focusable.SetFocused((!dialogOpen || dialogIsContextMenu) && !m.panelFocused && !m.panelTitleFocused && !headerFocused)
-		}
-		// Plain message dialogs shouldn't make the screen's own title claim focus
-		// (that's genuinely on the dialog now), but the underlying list's own
-		// selection highlighting should still read clearly underneath it.
-		if lister, ok := m.activeScreen.(interface{ SetListFocusOverride(bool) }); ok {
-			lister.SetListFocusOverride(dialogIsMessage && !m.panelFocused && !m.panelTitleFocused && !headerFocused)
-		}
+		m.activeScreen.SetSize(w, h)
 	}
-
-	// Dialog focus: modal dialogs are always focused; program boxes yield to the panel.
-	if m.dialog != nil {
-		if focusable, ok := m.dialog.(interface{ SetFocused(bool) }); ok {
-			_, isProgramBox := m.dialog.(*ProgramBoxModel)
-			if isProgramBox {
-				focusable.SetFocused(!m.panelFocused && !m.panelTitleFocused)
-			} else {
-				focusable.SetFocused(true)
-			}
-		}
+	// How high the panel can be takes the screen's MinHeight, known once the
+	// screen has a size.
+	m.applyPanelMax()
+	m.panel.SetSize(m.width, m.height)
+	m.backdrop.SetSize(m.width, m.backdropHeight())
+	if w2, h2 := m.getContentArea(); m.activeScreen != nil && (w2 != w || h2 != h) {
+		m.activeScreen.SetSize(w2, h2)
+	}
+	for _, d := range m.openDialogs() {
+		m.sizeDialog(d)
 	}
 }
 
-// invalidateAllCaches clears every render cache in the TUI so a full redraw
-// occurs on the next frame. Call this before displayengine.InitStyles on any config change.
-func (m *AppModel) invalidateAllCaches() {
-	displayengine.InitStyles(m.config)
-	invalidateShadowCache()
-	m.backdrop.InvalidateBackdropCache()
+// resizePanel makes the log panel rows higher, or lower for less than 0.
+func (m *AppModel) resizePanel(rows int) {
+	m.panel.ResizeBy(rows)
+	m.layOut()
 }
 
-// applyPanelMax computes the maximum log panel height for the current active screen,
-// updates the log panel's ceiling, and snaps the log panel down if it now exceeds the new max.
-// Returns true if the log panel height changed (caller should resize the active screen/dialog).
-func (m *AppModel) applyPanelMax() bool {
-	layout := displayengine.GetLayout()
-	hasShadow := displayengine.ActiveAppearance().Shadow
-	headerH := 1
-	if m.backdrop != nil {
-		headerH = m.backdrop.Header.Height()
-	}
-	shadowH := 0
-	if hasShadow {
-		shadowH = layout.ShadowHeight
-	}
-
-	// Ask the active screen for its minimum height requirement (optional interface).
+// applyPanelMax limits the log panel's height to what leaves the screen its
+// minimum.
+func (m *AppModel) applyPanelMax() {
 	minContentH := displayengine.MinDialogHeight
-	if m.activeScreen != nil {
-		if mh, ok := m.activeScreen.(interface{ MinHeight() int }); ok {
-			if h := mh.MinHeight(); h > minContentH {
-				minContentH = h
-			}
-		}
+	if mh, ok := m.activeScreen.(interface{ MinHeight() int }); ok {
+		minContentH = max(minContentH, mh.MinHeight())
 	}
-
-	maxLogH := m.height - layout.ChromeHeight(headerH) - layout.BottomChrome(layout.HelplineHeight) - shadowH - minContentH
-	if maxLogH < 2 {
-		maxLogH = 2
+	_, contentH := m.contentArea(m.height, false)
+	maxHeight := max(contentH-minContentH, 2)
+	m.panel.SetMaxHeight(maxHeight)
+	if m.panel.Expanded && m.panel.PanelHeight > maxHeight {
+		m.panel.PanelHeight = maxHeight
 	}
-
-	m.panel.SetMaxHeight(maxLogH)
-
-	// Snap down if the current height exceeds the new ceiling.
-	if m.panel.Expanded && m.panel.PanelHeight > maxLogH {
-		m.panel.PanelHeight = maxLogH
-		m.panel.SetSize(m.width, m.height)
-		return true
-	}
-	return false
 }
 
 // backdropHeight returns the height available for the backdrop (terminal minus log panel).
-func (m AppModel) backdropHeight() int {
+func (m *AppModel) backdropHeight() int {
 	return m.height - m.panel.Height()
 }
 
-// updateExitLocked pushes the current panel command-in-progress state to the active screen's menu.
-func (m *AppModel) updateExitLocked() {
-	m.updateExitLockedState(m.panel.CommandInProgress())
-}
-
-// updateExitLockedState pushes an explicit locked state to the active screen's menu.
-// Use this when you have the authoritative state from the message rather than re-querying
-// the panel (which may have already been updated by a subsequent unlock).
-func (m *AppModel) updateExitLockedState(locked bool) {
-	if screen, ok := m.activeScreen.(interface{ SetCommandLocked(bool) }); ok {
-		screen.SetCommandLocked(locked)
-	} else if screen, ok := m.activeScreen.(interface{ SetExitLocked(bool) }); ok {
-		screen.SetExitLocked(locked)
-	}
-	if screen, ok := m.activeScreen.(interface{ SetExitAction(func() tea.Cmd) }); ok {
-		screen.SetExitAction(m.exitOrWarn)
+// showCommandLock has the screen show whether a console command is running: Exit,
+// and what changes the configuration, wait for it.
+func (m *AppModel) showCommandLock() {
+	if s, ok := m.activeScreen.(interface{ SetCommandLocked(bool) }); ok {
+		s.SetCommandLocked(m.panel.CommandInProgress())
 	}
 }
 
@@ -1547,7 +946,7 @@ func (m *AppModel) dialogDepth() int {
 // to open, remembering the depth beneath it: it spins until dialogs close
 // back to that depth (see stopClosedHeaderSpin).
 func (m *AppModel) bindHeaderOrigin() {
-	if m.backdrop != nil && m.backdrop.Header.ProcessingPending() {
+	if m.backdrop.Header.ProcessingPending() {
 		m.backdrop.Header.BindProcessing()
 		m.headerOriginDepth = m.dialogDepth()
 		m.backdrop.InvalidateBackdropCache() // it starts spinning
@@ -1559,7 +958,7 @@ func (m *AppModel) bindHeaderOrigin() {
 // restoreParentDialog and stopScreenSpinner stop what they return to. The
 // backdrop caches the header's drawing, so a change invalidates it.
 func (m *AppModel) stopClosedHeaderSpin() {
-	if m.backdrop == nil || !m.backdrop.Header.ProcessingBound() || m.dialogDepth() > m.headerOriginDepth {
+	if !m.backdrop.Header.ProcessingBound() || m.dialogDepth() > m.headerOriginDepth {
 		return
 	}
 	m.backdrop.Header.StopProcessing()
@@ -1575,69 +974,27 @@ func (m *AppModel) stopScreenSpinner() {
 	m.stopClosedHeaderSpin()
 }
 
-// exitOrWarn returns ConfirmExitAction normally, but blocks exit with a warning
-// when a destructive console command is in progress to prevent data corruption.
-func (m *AppModel) exitOrWarn() tea.Cmd {
-	if m.panel.CommandInProgress() {
-		return func() tea.Msg {
-			return ShowMessageDialogMsg{
-				Title:   "Cannot Exit",
-				Message: "A command is currently running.\nPlease wait for it to finish before exiting.",
-				Type:    MessageInfo,
-			}
-		}
-	}
-	return ConfirmExitAction()
-}
-
-// refreshPanelLayout updates the backdrop and active screen/dialog after the panel height changes.
-// Call this after any ResizeBy() + applyPanelMax() sequence.
-func (m *AppModel) refreshPanelLayout() {
-	m.panel.SetSize(m.width, m.height)
-	m.backdrop.SetSize(m.width, m.backdropHeight())
-	caW, caH := m.getContentArea()
-	if m.dialog != nil {
-		if sizable, ok := m.dialog.(interface{ SetSize(int, int) }); ok {
-			dW, dH := m.getDialogArea(m.dialog)
-			sizable.SetSize(dW, dH)
-		}
-	} else if m.activeScreen != nil {
-		m.activeScreen.SetSize(caW, caH)
-	}
-}
-
 // getContentArea returns the dimensions available for screens and dialogs.
-func (m AppModel) getContentArea() (int, int) {
-	// Use backdropHeight() to account for log panel
-	bh := m.backdropHeight()
-	layout := displayengine.GetLayout()
-	hasShadow := displayengine.ActiveAppearance().Shadow
-	headerH := 1
-	helplineH := layout.HelplineHeight
-	if m.backdrop != nil {
-		headerH = m.backdrop.Header.Height()
-		helplineH = m.backdrop.HelplineActualHeight()
-	}
-
-	return layout.ContentArea(m.width, bh, hasShadow, false, headerH, helplineH)
+func (m *AppModel) getContentArea() (int, int) {
+	return m.contentArea(m.backdropHeight(), false)
 }
 
-// getDialogArea returns the dimensions available for a specific dialog.
-// Help dialog uses the full terminal height, other dialogs use the backdrop's content area.
-func (m AppModel) getDialogArea(d tea.Model) (int, int) {
-	if _, isHelp := d.(*HelpDialogModel); isHelp {
-		// Use displayengine.Layout helpers directly to get full-screen content area for help
-		layout := displayengine.GetLayout()
-		headerH := 1
-		helplineH := layout.HelplineHeight
-		if m.backdrop != nil {
-			headerH = m.backdrop.ChromeHeight() - 1
-			helplineH = m.backdrop.HelplineActualHeight()
-		}
-		return layout.ContentArea(m.width, m.height, m.config.Appearance.ForConnType(m.connType).Shadow, true, headerH, helplineH)
-	}
-	return m.getContentArea()
+// contentArea returns the room between the status bar and the help line in height rows
+// of the screen, less that for a dialog's shadow, and its halo if it has one.
+func (m *AppModel) contentArea(height int, halo bool) (int, int) {
+	return displayengine.GetLayout().ContentArea(m.width, height, displayengine.ActiveAppearance().Shadow, halo,
+		m.backdrop.ChromeHeight()-1, m.backdrop.HelplineActualHeight())
 }
 
-// handleKeyMsg processes keyboard input.
-// Returns (model, cmd, handled) where handled indicates if the key was consumed.
+// getDialogArea returns the dimensions available for d. Help covers the log panel
+// too, and a context menu, which opens at the mouse, can be anywhere.
+func (m *AppModel) getDialogArea(d tea.Model) (int, int) {
+	switch d.(type) {
+	case *HelpDialogModel:
+		return m.contentArea(m.height, true)
+	case *displayengine.ContextMenuModel:
+		return m.width, m.height
+	default:
+		return m.getContentArea()
+	}
+}

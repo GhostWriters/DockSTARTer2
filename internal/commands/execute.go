@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"DockSTARTer2/internal/appenv"
 	"DockSTARTer2/internal/config"
@@ -11,7 +12,6 @@ import (
 	"DockSTARTer2/internal/graphics"
 	"DockSTARTer2/internal/logger"
 	"DockSTARTer2/internal/sessionlocks"
-	"DockSTARTer2/internal/theme"
 	"DockSTARTer2/internal/update"
 	"DockSTARTer2/internal/version"
 )
@@ -28,60 +28,46 @@ type CmdState struct {
 	NoDeps  bool // --no-deps: neither dependencies nor dependents
 }
 
-// UIProvider defines an interface for commands to request UI interactions.
+// UIProvider opens what console commands open, in the session their ctx is from.
 type UIProvider interface {
-	Prompt(ctx context.Context, title, message string, defaultVal bool) (bool, error)
+	Navigate(ctx context.Context, target string) error
 	AppSelect(ctx context.Context) error
-	ValueEdit(ctx context.Context, appName, varName, file, mode string) error
+	EditVars(ctx context.Context, appName string) error
 	EditValue(ctx context.Context, appName, varName, file string) error
 	RunCommand(ctx context.Context, title, subtitle, command string, task func(context.Context) error) error
-	Navigate(ctx context.Context, target string) error
+	ReExecArgs(ctx context.Context, rest []string) []string
 }
 
-var GlobalUIProvider UIProvider
+var uiProvider UIProvider
+
+// SetUIProvider has console commands open their screens through p.
+func SetUIProvider(p UIProvider) { uiProvider = p }
 
 // consoleHost opens a console command's screens in the session that owns the panel.
 type consoleHost struct{ graphicsSupported bool }
 
 func (consoleHost) Menu(ctx context.Context, target string) error {
-	if GlobalUIProvider == nil {
-		return nil
-	}
-	return GlobalUIProvider.Navigate(ctx, target)
+	return uiProvider.Navigate(ctx, target)
 }
 
-func (consoleHost) AppSelect(ctx context.Context) error {
-	if GlobalUIProvider == nil {
-		return nil
-	}
-	return GlobalUIProvider.AppSelect(ctx)
-}
+func (consoleHost) AppSelect(ctx context.Context) error { return uiProvider.AppSelect(ctx) }
 
 // EditVars opens the editor over the current screen; root applies only to the
 // command line's own program.
 func (consoleHost) EditVars(ctx context.Context, appName string, _ bool) error {
-	if GlobalUIProvider == nil {
-		return nil
-	}
-	if appName == "" {
-		return GlobalUIProvider.ValueEdit(ctx, "", "", "", "global")
-	}
-	return GlobalUIProvider.ValueEdit(ctx, appName, "", "", "app")
+	return uiProvider.EditVars(ctx, appName)
 }
 
 func (consoleHost) EditValue(ctx context.Context, appName, varName, file string) error {
-	if GlobalUIProvider == nil {
-		return nil
-	}
-	return GlobalUIProvider.EditValue(ctx, appName, varName, file)
+	return uiProvider.EditValue(ctx, appName, varName, file)
 }
 
 func (h consoleHost) ManProtocol(context.Context) graphics.Protocol {
 	return manProtocol(h.graphicsSupported)
 }
 
-func SetUIProvider(p UIProvider) {
-	GlobalUIProvider = p
+func (consoleHost) ReExecArgs(ctx context.Context, rest []string) []string {
+	return uiProvider.ReExecArgs(ctx, rest)
 }
 
 // runFlags returns a run's flags: the session's, plus the ones given with the
@@ -93,146 +79,125 @@ func runFlags(session *console.SessionFlags, state *CmdState) *console.SessionFl
 	return f
 }
 
-// Execute runs a sequence of command groups in console mode (no TUI, no GUI
-// wrapping). Non-consoleSafe commands are rejected with a warning line.
-// clientIP, connType, and sessionKey identify the owning session (not the
-// server daemon process) for edit-lock re-entry and "Resource Busy"
-// attribution -- see sessionlocks.SessionManager.localSessionKey and
-// sessionlocks.SessionLabel. graphicsSupported is the owning session's
-// already-resolved image capability (Kitty placeholders, see PanelModel.
-// GraphicsSupported), used by --man instead of re-querying the terminal --
-// a Bubble Tea Program already owns input/output here, so a second reader
-// would race it. Returns the exit code (0 = success).
-func Execute(ctx context.Context, groups []CommandGroup, clientIP, connType, sessionKey string, graphicsSupported bool) int {
-	// Reset -g on exit so it doesn't leak into the TUI. The other flags go
-	// with the context, so each run gets its session's flags plus its own,
-	// and no other session's change.
-	defer func() { console.GlobalGUI = false }()
-	sessionFlags := console.SessionFlagsFrom(ctx)
-
-	conf := config.LoadAppConfig()
-	_, _ = theme.Load(conf.Appearance.Local.Theme, "")
-	exitCode := 0
-
-	shouldValidate := false
-	for _, g := range groups {
-		if !SkipsComposeCheck(g.Command) {
-			shouldValidate = true
+// ReadFlags returns the state that a group's flags ask for.
+func ReadFlags(flags []string) CmdState {
+	var s CmdState
+	for _, flag := range flags {
+		if level, ok := ApplyVerbose(flag, s.Verbose); ok {
+			s.Verbose = level
+			continue
+		}
+		switch flag {
+		case "-x", "--debug":
+			s.Debug = true
+		case "-f", "--force":
+			s.Force = true
+		case "-g", "--gui":
+			s.GUI = true
+		case "-y", "--yes":
+			s.Yes = true
+		case "-F", "--follow":
+			s.Follow = true
+		case "-D", "--deps":
+			s.Deps = true
+		case "--no-deps":
+			s.NoDeps = true
 		}
 	}
-	if shouldValidate {
-		appenv.ValidateComposeOverride(ctx, conf)
+	return s
+}
+
+// CheckCompose checks the user's compose override file, unless groups only has
+// commands that don't need it.
+func CheckCompose(ctx context.Context, groups []CommandGroup) {
+	if slices.ContainsFunc(groups, func(g CommandGroup) bool { return !SkipsComposeCheck(g.Command) }) {
+		appenv.ValidateComposeOverride(ctx, config.LoadAppConfig())
 	}
+}
+
+// TakeEditLock takes the edit lock for a group whose command needs it, for the session
+// or process of sessionKey, connected from clientIP the way transport says. release
+// gives it back. It's nil if someone else is editing, which has been logged then.
+func TakeEditLock(ctx context.Context, group CommandGroup, clientIP, source, transport, sessionKey string) (release func()) {
+	if !GroupSessionLocked(group) {
+		return func() {}
+	}
+	line := group.CommandLine()
+	if !sessionlocks.Sessions.AcquireEditLock(clientIP, line, source, transport, sessionKey) {
+		closing := fmt.Sprintf("Cannot run '{{|UserCommand|}}%s{{[-]}}' while the configuration is being edited.", console.Literal(line))
+		logger.Error(ctx, sessionlocks.EditLockLines(sessionlocks.Sessions.ReadEditInfo(), closing))
+		return nil
+	}
+	return func() { sessionlocks.Sessions.ReleaseEditHold(sessionKey, source) }
+}
+
+// RunInBox runs task, group's command, in the program box that open opens and that
+// closes when the user is done with it (-g).
+func RunInBox(ctx context.Context, group *CommandGroup, state *CmdState, title string, task func(context.Context) error,
+	open func(ctx context.Context, title, subtitle, command string, task func(context.Context) error) error) error {
+	subtitle := ""
+	switch group.Command {
+	case "-c", "--compose":
+		subtitle = ComposeSubtitle(group)
+	case "-u", "--update":
+		subtitle = "Updating " + version.ApplicationName + " and Templates."
+	case "--update-app":
+		subtitle = "Updating " + version.ApplicationName + "."
+	case "--update-templates":
+		subtitle = "Updating app templates."
+	case "--logs":
+		if state.Follow {
+			ctx = console.WithFollowMode(ctx) // closing the box ends it
+		}
+	}
+	return open(ctx, title, subtitle, "{{[-]}} {{|CommandLine|}}"+console.Literal(group.CommandLine())+"{{[-]}}", task)
+}
+
+// Execute runs the commands of groups, typed in a session's console panel, one after
+// another. clientIP, connType and sessionKey are the session's, for the edit lock.
+// graphicsSupported is whether its terminal shows images, which --man can't ask it
+// while the session's program reads it.
+func Execute(ctx context.Context, groups []CommandGroup, clientIP, connType, sessionKey string, graphicsSupported bool) {
+	sessionFlags := console.SessionFlagsFrom(ctx)
+	CheckCompose(ctx, groups)
 
 	for i, group := range groups {
 		if ctx.Err() != nil {
-			return 1
+			return
 		}
-
-		// Block non-consoleSafe commands.
 		def := Registry[group.Command]
 		if group.Command != "" && !def.ConsoleSafe {
-			logger.Warn(ctx, fmt.Sprintf("'{{|UserCommand|}}%s{{[-]}}' cannot be run from the console panel.", group.Command))
+			logger.Warn(ctx, "'{{|UserCommand|}}%s{{[-]}}' cannot be run from the console panel.", group.Command)
 			continue
 		}
 
-		console.GlobalGUI = false
-
-		state := CmdState{}
-
-		flags := group.Flags
-		restArgs := Flatten(groups[i+1:])
-		console.CurrentFlags = flags
-		console.RestArgs = restArgs
-
-		for _, flag := range flags {
-			if level, ok := ApplyVerbose(flag, state.Verbose); ok {
-				state.Verbose = level
-				continue
-			}
-			switch flag {
-			case "-x", "--debug":
-				state.Debug = true
-			case "-f", "--force":
-				state.Force = true
-			case "-y", "--yes":
-				state.Yes = true
-			case "-g", "--gui":
-				state.GUI = true
-				console.GlobalGUI = true
-			case "-F", "--follow":
-				state.Follow = true
-			case "-D", "--deps":
-				state.Deps = true
-			case "--no-deps":
-				state.NoDeps = true
-			}
-		}
-
-		cmdStr := version.CommandName
-		for _, part := range group.FullSlice() {
-			cmdStr += " " + QuoteWord(part)
-		}
-		logger.Notice(ctx, fmt.Sprintf("DockSTARTer2 Console command: '{{|UserCommand|}}%s{{[-]}}'", console.Literal(cmdStr)))
-
-		console.GlobalGUI = state.GUI
+		state := ReadFlags(group.Flags)
 		ctx := console.WithSessionFlags(ctx, runFlags(sessionFlags, &state))
-
-		// Block action commands when someone else is currently editing the configuration.
-		locked := GroupSessionLocked(group)
-		if locked {
-			if !sessionlocks.Sessions.AcquireEditLock(clientIP, cmdStr, "console", connType, sessionKey) {
-				info := sessionlocks.Sessions.ReadEditInfo()
-				closing := fmt.Sprintf("Cannot run '{{|UserCommand|}}%s{{[-]}}' while the configuration is being edited.", console.Literal(cmdStr))
-				logger.Error(ctx, sessionlocks.EditLockLines(info, closing))
-				return 1
-			}
+		logger.Notice(ctx, "%s Console command: '{{|UserCommand|}}%s{{[-]}}'", version.ApplicationName, console.Literal(group.CommandLine()))
+		run := Handler(group.Command)
+		if run == nil {
+			continue
 		}
 
-		// Execute logic
-		runWithUI := func(innerCtx context.Context) error {
-			run := Handler(group.Command)
-			if run == nil {
-				return nil
-			}
-			return run(&Call{Ctx: innerCtx, Group: &group, State: &state, RestArgs: restArgs, Conf: &conf, Host: consoleHost{graphicsSupported}})
+		release := TakeEditLock(ctx, group, clientIP, sessionlocks.SourceConsole, connType, sessionKey)
+		if release == nil {
+			return
 		}
-
+		conf := config.LoadAppConfig() // the command before may have changed it
+		task := func(ctx context.Context) error {
+			return logger.Report(ctx, run(&Call{
+				Ctx: ctx, Group: &group, State: &state, RestArgs: Flatten(groups[i+1:]), Conf: &conf, Host: consoleHost{graphicsSupported},
+			}))
+		}
 		var err error
-		if state.GUI && GlobalUIProvider != nil && group.Command != "" && group.Command != "-h" && group.Command != "--help" {
-			// Wrap in Program Box
-			subtitle := ""
-			runCtx := ctx
-			switch group.Command {
-			case "-c", "--compose":
-				subtitle = ComposeSubtitle(&group)
-			case "--logs":
-				if state.Follow {
-					// See console.IsFollowMode: ProgramBoxModel shows its OK
-					// button immediately and cancels the task on early close.
-					runCtx = console.WithFollowMode(ctx)
-				}
-			}
-			err = GlobalUIProvider.RunCommand(runCtx, "Console Command", subtitle, "{{[-]}} {{|CommandLine|}}"+cmdStr+"{{[-]}}", runWithUI)
+		if state.GUI && !def.OwnProgram {
+			err = RunInBox(ctx, &group, &state, "Console Command", task, uiProvider.RunCommand)
 		} else {
-			err = runWithUI(ctx)
+			err = task(ctx)
 		}
-
-		if err != nil {
-			exitCode = 1
-			if errors.Is(err, console.ErrUserAborted) {
-				return exitCode
-			}
-		}
-
-		if locked {
-			sessionlocks.Sessions.ReleaseEditLockAs(sessionKey)
-		}
-
-		if update.PendingReExec != nil {
-			break
+		release()
+		if errors.Is(err, console.ErrUserAborted) || update.PendingReExec != nil {
+			return
 		}
 	}
-
-	return exitCode
 }

@@ -1,6 +1,7 @@
 package appenv
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -47,56 +48,26 @@ func TestStampLastWritten_AlignsWithFileLine(t *testing.T) {
 	}
 }
 
-func TestStripLastWrittenLine(t *testing.T) {
-	tests := []struct {
-		name    string
-		content string
-		want    string
-	}{
-		{
-			name:    "strips a present Last written line",
-			content: "### File:          /path/.env\n### Last written:   2026-08-29 01:23:45\n\nALLOW_CORS=1\n",
-			want:    "### File:          /path/.env\n\nALLOW_CORS=1\n",
-		},
-		{
-			name:    "no Last written line present -- unchanged",
-			content: "### File:          /path/.env\n\nALLOW_CORS=1\n",
-			want:    "### File:          /path/.env\n\nALLOW_CORS=1\n",
-		},
-		{
-			name:    "empty content",
-			content: "",
-			want:    "",
-		},
-		{
-			name:    "single line content -- unchanged (no line[1] to check)",
-			content: "### File:          /path/.env",
-			want:    "### File:          /path/.env",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := stripLastWrittenLine(tt.content); got != tt.want {
-				t.Errorf("stripLastWrittenLine(%q) = %q, want %q", tt.content, got, tt.want)
-			}
-		})
+func TestWithoutLastWritten(t *testing.T) {
+	stamp := "### Last written:   2026-08-29 01:23:45"
+	for _, tt := range []struct{ lines, want []string }{
+		{[]string{"### File:", stamp, "", "A=1"}, []string{"### File:", "", "A=1"}},
+		{[]string{"### File:", "", "A=1"}, []string{"### File:", "", "A=1"}},
+		{[]string{"### File:"}, []string{"### File:"}},
+		{nil, nil},
+	} {
+		if got := withoutLastWritten(tt.lines); !slices.Equal(got, tt.want) {
+			t.Errorf("withoutLastWritten(%q) = %q, want %q", tt.lines, got, tt.want)
+		}
 	}
 }
 
-// TestStampThenStrip_RoundTrips ensures the pair used by the write-comparison
-// logic in Update() actually round-trips: stamping and then stripping must
-// reproduce the original unstamped content, so the "did content actually
-// change" comparison isn't fooled by the inserted line's own ever-changing
-// timestamp.
-func TestStampThenStrip_RoundTrips(t *testing.T) {
-	original := []string{fileHeaderLines("/path/.env", time.Time{})[0], "", "ALLOW_CORS=1"}
-	stamped := stampLastWritten(original, time.Date(2026, 8, 29, 1, 23, 45, 0, time.Local))
-
-	joined := strings.Join(stamped, "\n")
-	stripped := stripLastWrittenLine(joined)
-
-	wantJoined := strings.Join(original, "\n")
-	if stripped != wantJoined {
-		t.Errorf("round-trip mismatch: got %q, want %q", stripped, wantJoined)
+// TestLastWrittenIsNoChange checks that a file's lines are the same without the time in
+// them, so that Update leaves a file alone that nothing changed in.
+func TestLastWrittenIsNoChange(t *testing.T) {
+	lines := []string{fileHeaderLines("/path/.env", time.Time{})[0], "", "ALLOW_CORS=1"}
+	stamped := stampLastWritten(lines, time.Date(2026, 8, 29, 1, 23, 45, 0, time.Local))
+	if got := withoutLastWritten(stamped); !slices.Equal(got, lines) {
+		t.Errorf("got %q, want %q", got, lines)
 	}
 }

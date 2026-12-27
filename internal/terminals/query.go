@@ -50,15 +50,13 @@ func Upgrade(base, p colorprofile.Profile) colorprofile.Profile {
 	return p
 }
 
-// DetectProfile queries a real, local terminal and returns base raised by
-// what it reports: the terminals.toml entry for its XTVERSION reply, then an
-// XTGETTCAP RGB/Tc reply unless that entry already gives truecolor. A
-// terminal that ignores XTVERSION is matched by its DA1 reply instead and is
-// never sent XTGETTCAP, since some such terminals print it as text. Returns
-// base without querying when it is already TrueColor or below ANSI, or inFd
-// isn't a terminal.
+// DetectProfile returns base, or a better profile if the terminal says it has more colors:
+// by its entry in terminals.toml for its answer to XTVERSION, or its answer to XTGETTCAP.
+// One that doesn't answer XTVERSION is found by its DA1 answer, and isn't sent XTGETTCAP,
+// which some of those print. It doesn't ask with base at TrueColor already or below ANSI,
+// nor when inFd isn't a terminal.
 //
-// Not safe while a Bubble Tea Program owns in/out.
+// Not for use while the menus run.
 func DetectProfile(base colorprofile.Profile, inFd int, in io.Reader, out io.Writer, timeout time.Duration) (colorprofile.Profile, Info) {
 	if base < colorprofile.ANSI || base == colorprofile.TrueColor || !term.IsTerminal(inFd) {
 		debugf("terminal query skipped: profile %s, stdin terminal %v", base, term.IsTerminal(inFd))

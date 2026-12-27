@@ -121,19 +121,10 @@ func RenderTwoColumnRow(label, value string, focused bool, maxLabelW, maxItemW i
 	return cursorRendered + labelStr + paddingStr + valStyle.Render(console.Literal(value)) + neutralStyle.Render(strutil.Repeat(" ", trailW))
 }
 
-// RenderListInBorderedBox wraps pre-built list rows in a scrollbar column and a
-// titled bordered box, replacing the bottom border with a scroll-percent indicator
-// when the list overflows.
-//
-//   - title:      section title rendered in the box's top border
-//   - listLines:  already-rendered rows (one per list item, not yet joined)
-//   - totalRows:  total logical rows in the full (un-windowed) list
-//   - visRows:    visible row budget (m.maxVis equivalent)
-//   - offsetRows: first logical row currently visible (for scroll percent)
-//   - sInnerW:    inner width of the section (contentW - 2)
-//   - targetH:    total height of the bordered box including top/bottom borders
-//   - focused:    whether the list has keyboard focus
-//   - ctx:        style context
+// RenderListInBorderedBox renders the rows of a list, listLines, in a box with a title, a
+// scrollbar, and how far it's scrolled when not all of totalRows fit visRows. offsetRows
+// is the first one shown, sInnerW the width inside the borders and targetH the height with
+// them.
 func RenderListInBorderedBox(
 	title string,
 	listLines []string,
@@ -181,17 +172,9 @@ func RenderListInBorderedBox(
 	return section, sbInfo
 }
 
-// ListBoxHitRegions returns the hit regions used by scrollable list boxes.
-//
-//  1. Outer box region (boxID) at z=baseZ — covers entire bordered box including
-//     borders; clicking here focuses the list without selecting an item.
-//
-//  2. Inner content region (contentID) at z=baseZ+5 — covers only the content
-//     rows excluding the scrollbar; clicking here focuses AND selects the item.
-//
-// boxX, boxY: top-left of the bordered box (at the top-left border character).
-// boxW: total width of the box including borders (sInnerW + 2).
-// contentH: visible content row count (m.maxVis).
+// ListBoxHitRegions returns the regions of a list's box, boxW wide at boxX, boxY: all of
+// it (boxID), which focuses the list, and above that its contentH rows without the
+// scrollbar (contentID), which also select one.
 func ListBoxHitRegions(
 	boxID, contentID string,
 	boxX, boxY, boxW, contentH int,

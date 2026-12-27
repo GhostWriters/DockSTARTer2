@@ -86,10 +86,6 @@ type addVarDialogModel struct {
 	// deletion); Create reads "Go To" for one. Nil: nothing is.
 	exists func(name string) bool
 
-	// exitAction is Exit's confirmation: the editor's, which mentions unsaved
-	// changes. Nil: the standard one. Exit always asks.
-	exitAction func() tea.Cmd
-
 	// prefix starts every name typed here (APPNAME__); the name box keeps
 	// it (see keepPrefix).
 	prefix string
@@ -324,12 +320,6 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.width = msg.Width
-		m.height = msg.Height
-		m.recalc()
-		return m, nil
-
 	case resetAddVarMsg:
 		m.reset()
 		return m, nil
@@ -414,29 +404,10 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case addVarFocusCancel:
 				return m, m.buttons.SetProcessing("Cancel", m.cancelOrConfirm())
 			case addVarFocusExit:
-				return m, m.buttons.SetProcessing("Exit", m.confirmExit())
+				return m, m.buttons.SetProcessing("Exit", tui.ConfirmExitAction())
 			}
 			return m, nil
 		}
-
-	case displayengine.DragDoneMsg:
-		for _, l := range m.lists() {
-			if !l.sbDrag.Dragging || msg.ID != l.boxID() {
-				continue
-			}
-			l.sbDrag.DragPending = false
-			// Catch up to any position skipped while the render was in-flight.
-			if l.sbDrag.PendingDragY != l.sbDrag.LastDragY {
-				lastY := l.sbDrag.PendingDragY
-				if l.applySbDrag(lastY) {
-					l.sbDrag.LastDragY = lastY
-					l.sbDrag.DragPending = true
-					return m, displayengine.DragDoneCmd(l.boxID())
-				}
-				l.sbDrag.LastDragY = lastY
-			}
-		}
-		return m, nil
 
 	case tea.MouseWheelMsg:
 		// Fallback: raw wheel scrolls the focused list.
@@ -526,7 +497,7 @@ func (m *addVarDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			if strings.HasSuffix(msg.ID, ".Exit") {
 				m.focus = addVarFocusExit
-				return m, m.buttons.SetProcessing("Exit", m.confirmExit())
+				return m, m.buttons.SetProcessing("Exit", tui.ConfirmExitAction())
 			}
 			for _, l := range m.lists() {
 				if !l.matchesHit(msg.ID) {
@@ -767,6 +738,9 @@ func (m *addVarDialogModel) closeWith(result any) tea.Cmd {
 	return func() tea.Msg { return displayengine.CloseDialogMsg{Result: result} }
 }
 
+// HasUnsavedChanges reports whether leaving loses what's been entered.
+func (m *addVarDialogModel) HasUnsavedChanges() bool { return m.hasEntries() }
+
 func (m *addVarDialogModel) cancelOrConfirm() tea.Cmd {
 	return func() tea.Msg {
 		question := "Discard the variable name you entered?"
@@ -847,15 +821,6 @@ func (m *addVarDialogModel) createHelp() string {
 		return "This variable is already in the file: go to its line in the editor."
 	}
 	return "Create the new variable with the entered name."
-}
-
-// confirmExit asks before quitting: the editor's question when opened
-// from it (see exitAction), else the standard one.
-func (m *addVarDialogModel) confirmExit() tea.Cmd {
-	if m.exitAction != nil {
-		return m.exitAction()
-	}
-	return tui.ConfirmExitAction()
 }
 
 func (m *addVarDialogModel) selectItem(l *addVarList, idx int) tea.Cmd {
@@ -1149,17 +1114,11 @@ func (m *addVarDialogModel) ViewString() string {
 	buttonRow := strings.TrimRight(displayengine.RenderCenteredButtonsCtx(contentW, ctx, m.buttonSpecs()...), "\n")
 
 	parts := append(append([]string{lay.heading, varNameSection}, boxes...), buttonRow)
-	return displayengine.RenderDialogWithTypeAndWidgets("Add Variable", lipgloss.JoinVertical(lipgloss.Left, parts...), m.focused || m.TitleBarFocused(), m.height, displayengine.DialogTypeInfo, m.State())
+	return displayengine.RenderDialog("Add Variable", lipgloss.JoinVertical(lipgloss.Left, parts...), m.focused || m.TitleBarFocused(), m.height, m.State())
 }
 
 func (m *addVarDialogModel) View() tea.View {
 	return tea.NewView(m.ViewString())
-}
-
-func (m *addVarDialogModel) Layers() []*lipgloss.Layer {
-	return []*lipgloss.Layer{
-		lipgloss.NewLayer(m.ViewString()).Z(displayengine.ZScreen).ID("addvar_dialog"),
-	}
 }
 
 func (m *addVarDialogModel) GetHitRegions(offsetX, offsetY int) []displayengine.HitRegion {

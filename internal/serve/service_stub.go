@@ -2,28 +2,27 @@
 
 package serve
 
-import "fmt"
+import (
+	"context"
+	"errors"
+)
 
-func InstallService(_ string, _, _ int) error {
-	return fmt.Errorf("service management is not supported on this platform")
-}
+var errNoServices = errors.New("service management is not supported on this platform")
 
-func UninstallService() error {
-	return fmt.Errorf("service management is not supported on this platform")
-}
+// InstallService is not supported on this platform.
+func InstallService(context.Context, string, int, int) error { return errNoServices }
 
-func EnableService() error {
-	return fmt.Errorf("service management is not supported on this platform")
-}
+// UninstallService is not supported on this platform.
+func UninstallService(context.Context) error { return errNoServices }
 
-func DisableService() error {
-	return fmt.Errorf("service management is not supported on this platform")
-}
+// EnableService is not supported on this platform.
+func EnableService(context.Context) error { return errNoServices }
 
-func ServiceInstalled() (bool, error) {
-	return false, nil
-}
+// DisableService is not supported on this platform.
+func DisableService(context.Context) error { return errNoServices }
 
-func ServiceEnabled() (bool, error) {
-	return false, nil
-}
+// ServiceInstalled always returns false on unsupported platforms.
+func ServiceInstalled() (bool, error) { return false, nil }
+
+// ServiceEnabled always returns false on unsupported platforms.
+func ServiceEnabled() bool { return false }

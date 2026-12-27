@@ -5,134 +5,96 @@ package serve
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
-	"sync/atomic"
+	"strings"
 	"time"
 
 	"charm.land/ssh"
 	"charm.land/wish/v2"
 	"charm.land/wish/v2/logging"
+	sip "github.com/Gaurav-Gosain/sip"
 
 	"DockSTARTer2/internal/config"
 	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/logger"
-	"DockSTARTer2/internal/paths"
 	"DockSTARTer2/internal/sessionlocks"
 	"DockSTARTer2/internal/tui"
+	"DockSTARTer2/internal/version"
 )
 
 func init() {
 	config.ServerTLSDefaultHook = applyServerTLSDefault
 }
 
-// applyServerTLSDefault backfills server.web.tls for a config file saved
-// before that field existed (see config.ServerTLSDefaultHook's doc comment).
-// The field is new with the switch to sip for the web frontend -- an
-// existing user who was already running a plain-HTTP web server under the
-// old frontend must not be silently switched to requiring HTTPS, since that
-// breaks any bookmark/script hitting "http://" outright. present["TLS"]
-// being false means this config predates the field entirely (a file saved
-// after this shipped always has it, once merged back to disk on any load or
-// save -- see LoadAppConfig), so this only ever fires once per such file.
+// applyServerTLSDefault sets server.web.tls for a config file without it (see
+// config.ServerTLSDefaultHook). The default needs HTTPS, which would break the
+// links and bookmarks to a web server in use, so one keeps plain HTTP.
 //
-// conf.Server.Web.Port alone can't answer "was a server already in active
-// use" -- the embedded default config ships with it already non-zero
-// (40080), so a install that has never touched server settings at all looks
-// identical to one that has. The two real signals are: another instance of
-// this program is right now registered as a running server with a web port
-// (sessionlocks tracks this across processes), or this one is installed/
-// enabled as a system service (systemd/launchd) -- both mean this user
-// deliberately set the web server up before, as opposed to just inheriting
-// an untouched default.
-//
-// Accepted gap: a server that was stopped and never installed/enabled as a
-// system service leaves no trace anywhere (not in config, not on disk), so
-// it looks identical to a fresh install and gets the secure default too --
-// there is no remaining signal to check.
+// server.web.port doesn't tell whether one is in use: the embedded default
+// config has a port too. A server that runs or is installed as a service does.
+// One only ever started by hand, and stopped now, leaves no trace and gets the
+// default.
 func applyServerTLSDefault(conf *config.AppConfig, present map[string]bool) {
-	if present["TLS"] {
-		return
-	}
-	if serverAlreadyInUse() {
+	if !present["server.web.tls"] && serverAlreadyInUse() {
 		conf.Server.Web.TLS = "none"
 	}
-	// Else: leave it at the compiled-in default ("self-signed") -- this is
-	// either a genuinely fresh install, or an existing config whose server
-	// was never actually enabled/run, which should get the secure default.
 }
 
-// serverAlreadyInUse reports whether the web server appears to already be
-// in active use by this installation, via either signal described in
-// applyServerTLSDefault's doc comment.
+// serverAlreadyInUse reports whether this installation has a web server that runs, or a
+// server installed as a service.
 func serverAlreadyInUse() bool {
 	for _, p := range sessionlocks.Sessions.ListProcInfos() {
 		if p.IsServer && p.WebPort > 0 {
 			return true
 		}
 	}
-	if installed, err := ServiceInstalled(); err == nil && installed {
-		return true
-	}
-	if enabled, err := ServiceEnabled(); err == nil && enabled {
-		return true
-	}
-	return false
+	installed, err := ServiceInstalled()
+	return err == nil && installed
 }
 
-// StartServer starts whichever of the SSH (wish) and web (sip) servers have
-// a port configured -- each is independently optional, matching the "port
-// is the intent signal" convention SSHConfig/WebConfig each already use on
-// their own. It blocks until ctx is cancelled. Returns an error if neither
-// is configured, or if the one(s) that are fail to start (e.g. port already
-// in use, bad config).
-func StartServer(ctx context.Context, cfg config.ServerConfig, startMenu string) error { //nolint:cyclop
-	// selfRequestedDisconnect tracks whether *this* instance is the one that
-	// wrote the disconnect-request file (via the ReExec hook below, or the
-	// file-based stop-request watcher further down) -- RequestDisconnect
-	// writes one persistent, unscoped file shared by every daemon instance
-	// on this machine (this codebase explicitly supports more than one
-	// running at once, e.g. on different ports), so clearing it just
-	// because *some* daemon is starting up would risk discarding a request
-	// a different, still-running instance's own session poll loop (see
-	// ssh_handler.go/web_sip.go) hasn't had a chance to consume yet. Only
-	// the instance that actually issued the request may safely clear it,
-	// and only once every one of its own sessions has had a full
-	// opportunity to consume it -- see this function's tail, after
-	// WaitForActiveSessions.
-	var selfRequestedDisconnect atomic.Bool
-
-	// Register a shutdown hook so that when an update is applied from within a
-	// TUI session running inside this daemon, ReExec can cancel the server
-	// context and allow main() to pick up PendingReExec and exec the new binary.
-	innerCtx, cancelInner := context.WithCancel(ctx)
-	defer cancelInner()
-	console.DaemonShutdown = cancelInner
+// StartServer runs whichever of the SSH (wish) and web (sip) servers have a port
+// configured, until ctx is done. It returns an error if one can't start.
+func StartServer(ctx context.Context, cfg config.ServerConfig, startMenu string) error {
+	// Ending this context stops the servers and closes their sessions. A
+	// session that applies an update does so through the hook, which lets
+	// main() pick up PendingReExec and exec the new binary.
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	console.DaemonShutdown = stop
 	defer func() { console.DaemonShutdown = nil }()
-	console.ServerDisconnect = func() {
-		selfRequestedDisconnect.Store(true)
-		_ = sessionlocks.Sessions.RequestDisconnect()
-	}
-	defer func() { console.ServerDisconnect = nil }()
-	ctx = innerCtx
 
-	if cfg.SSH.Port == 0 && cfg.Web.Port == 0 {
-		return fmt.Errorf("neither server.ssh.port nor server.web.port is set in dockstarter2.toml")
+	if err := cfg.Check(); err != nil {
+		return err
 	}
 
 	var sshServer *ssh.Server
+	var sshListener net.Listener
 	if cfg.SSH.Port > 0 {
 		var err error
-		sshServer, err = newSSHServer(cfg, startMenu)
-		if err != nil {
+		if sshServer, err = newSSHServer(ctx, cfg, startMenu); err != nil {
+			return err
+		}
+		if sshListener, err = net.Listen("tcp", sshServer.Addr); err != nil {
+			return fmt.Errorf("starting the SSH server: %w", err)
+		}
+		defer sshListener.Close()
+	}
+	var webServer *sip.Server
+	if cfg.Web.Port > 0 {
+		var err error
+		if webServer, err = newWebServer(ctx, cfg); err != nil {
 			return err
 		}
 	}
 
 	if err := sessionlocks.Sessions.AcquireServer(cfg.SSH.Port, cfg.Web.Port); err != nil {
-		logger.Warn(ctx, "Could not write server PID file: %v", err)
+		logger.Warn(ctx, "Could not record that the server is running: %v", err)
 	}
 	defer sessionlocks.Sessions.ReleaseServer()
 
@@ -143,17 +105,14 @@ func StartServer(ctx context.Context, cfg config.ServerConfig, startMenu string)
 	// Update proc registration with server port info so other instances
 	// can display it in startup warnings. Only meaningful in the daemon process.
 	if console.IsDaemon {
-		var connInfo string
+		var ports []string
 		if cfg.SSH.Port > 0 {
-			connInfo = fmt.Sprintf("SSH:%d", cfg.SSH.Port)
+			ports = append(ports, fmt.Sprintf("SSH:%d", cfg.SSH.Port))
 		}
 		if cfg.Web.Port > 0 {
-			if connInfo != "" {
-				connInfo += " "
-			}
-			connInfo += fmt.Sprintf("Web:%d", cfg.Web.Port)
+			ports = append(ports, fmt.Sprintf("Web:%d", cfg.Web.Port))
 		}
-		sessionlocks.Sessions.UpdateProcConnInfo(connInfo)
+		sessionlocks.Sessions.UpdateProcConnInfo(strings.Join(ports, " "))
 	}
 
 	// errCh carries the first failure from either server; a nil send means
@@ -161,12 +120,13 @@ func StartServer(ctx context.Context, cfg config.ServerConfig, startMenu string)
 	errCh := make(chan error, 2)
 	running := 0
 
-	if cfg.Web.Port > 0 {
+	if webServer != nil {
 		running++
+		logger.Notice(ctx, "Web server started on port %d", cfg.Web.Port)
 		go func() {
-			err := StartSipWebServer(ctx, cfg, startMenu)
+			err := webServer.ServeWithProgram(ctx, newSipProgramHandler(ctx, startMenu))
 			if err != nil {
-				logger.Error(ctx, "Web server stopped: %v", err)
+				err = fmt.Errorf("web server: %w", err)
 			}
 			errCh <- err
 		}()
@@ -174,6 +134,7 @@ func StartServer(ctx context.Context, cfg config.ServerConfig, startMenu string)
 
 	if sshServer != nil {
 		running++
+		logger.Notice(ctx, "SSH server started on port %d", cfg.SSH.Port)
 		go func() {
 			<-ctx.Done()
 			shutCtx, shutCancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -181,21 +142,18 @@ func StartServer(ctx context.Context, cfg config.ServerConfig, startMenu string)
 			_ = sshServer.Shutdown(shutCtx)
 		}()
 		go func() {
-			err := sshServer.ListenAndServe()
-			// ErrServerClosed is expected on clean shutdown.
-			if err != nil && err.Error() == "ssh: Server closed" {
+			err := sshServer.Serve(sshListener)
+			if errors.Is(err, ssh.ErrServerClosed) {
 				err = nil
 			}
 			if err != nil {
-				logger.Error(ctx, "SSH server stopped: %v", err)
+				err = fmt.Errorf("SSH server: %w", err)
 			}
 			errCh <- err
 		}()
 	}
 
 	// Watch for a file-based stop request (written by `ds2 --server stop`).
-	// On receipt: close any active session, then cancel the server context.
-	// This is more reliable than SIGTERM, which wish may intercept.
 	go func() {
 		ticker := time.NewTicker(500 * time.Millisecond)
 		defer ticker.Stop()
@@ -204,11 +162,8 @@ func StartServer(ctx context.Context, cfg config.ServerConfig, startMenu string)
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				if sessionlocks.Sessions.IsStopRequested() {
-					sessionlocks.Sessions.ClearStopRequest()
-					selfRequestedDisconnect.Store(true)
-					_ = sessionlocks.Sessions.RequestDisconnect()
-					cancelInner()
+				if sessionlocks.Sessions.StopRequested() {
+					stop()
 					return
 				}
 			}
@@ -225,28 +180,14 @@ func StartServer(ctx context.Context, cfg config.ServerConfig, startMenu string)
 	for range running {
 		if err := <-errCh; err != nil && firstErr == nil {
 			firstErr = err
-			cancelInner()
+			stop()
 		}
 	}
 
-	// sip's own session shutdown (see StartSipWebServer/web_sip.go) signals
-	// and cancels each session but doesn't itself wait for that session's
-	// cleanup goroutine -- edit-lock release included -- to actually finish.
-	// A caller re-execing right after StartServer returns (see
-	// update.ReExec) replaces the process image outright via syscall.Exec,
-	// which would simply erase any such cleanup still in flight. Wait for
-	// it here so that never happens -- bounded, same 5-second grace period
-	// as the SSH server's own shutdown above, so one wedged session can't
-	// block a restart forever.
-	//
-	// sync.WaitGroup has no cancellable wait, so the goroutine below is
-	// abandoned (not killed) if the timeout fires -- accepted rather than
-	// engineered around, since it's harmless here: StartServer has exactly
-	// one call site (cmd/executor_serve.go) and is never called again in
-	// the same process, whose very next step is always syscall.Exec
-	// (destroying every goroutine along with the rest of the process
-	// image) or exiting outright. Neither leaves anything for a stray
-	// goroutine to affect.
+	// The servers don't wait for their sessions to clean up, such as to let go of the
+	// edit lock, which replacing the process next would cut short (see update.ReExec).
+	// Only for as long as the SSH server's own shutdown gets, as one may be stuck; the
+	// process ends either way, and what's left of it here too.
 	waited := make(chan struct{})
 	go func() {
 		tui.WaitForActiveSessions()
@@ -255,48 +196,35 @@ func StartServer(ctx context.Context, cfg config.ServerConfig, startMenu string)
 	select {
 	case <-waited:
 	case <-time.After(5 * time.Second):
-		logger.Warn(ctx, "Timed out waiting for active sessions to finish cleanup before restarting.")
-	}
-
-	// Only clear the disconnect-request file if this instance is the one
-	// that wrote it (see selfRequestedDisconnect's doc comment above) --
-	// every one of its own sessions has now had a full opportunity to
-	// consume it during the wait just above, so a value still set at this
-	// point is this instance's own stale leftover, safe to discard rather
-	// than leaving it to strand the next session that ever connects, to
-	// this instance or another one sharing the same state directory.
-	if selfRequestedDisconnect.Load() {
-		if err := sessionlocks.Sessions.ClearDisconnectRequest(); err != nil {
-			logger.Warn(ctx, "Failed to clear disconnect-request file: %v", err)
-		}
+		logger.Warn(ctx, "Timed out waiting for active sessions to finish cleanup.")
 	}
 
 	return firstErr
 }
 
-// newSSHServer builds (but does not start) the wish SSH server using
-// settings from cfg.
-func newSSHServer(cfg config.ServerConfig, startMenu string) (*ssh.Server, error) {
-	if cfg.Auth.Mode == "none" {
-		logger.Warn(context.Background(), "SSH server is running with no authentication (server.auth.mode = \"none\"). "+
-			"This is insecure — anyone on the network can connect.")
+// noAuth reports whether a server lets everyone in, and warns if it does.
+func noAuth(ctx context.Context, cfg config.ServerConfig, server string) bool {
+	if cfg.Auth.Mode != "none" && cfg.Auth.Mode != "" {
+		return false
 	}
+	logger.Warn(ctx, "%s server is running with no authentication (server.auth.mode = \"none\"). "+
+		"This is insecure — anyone on the network can connect.", server)
+	return true
+}
 
-	hostKeyPath := cfg.HostKey
-	if hostKeyPath == "" {
-		hostKeyPath = filepath.Join(paths.GetStateDir(), "server_host_key")
-	}
+// newSSHServer builds (but does not start) the wish SSH server using
+// settings from cfg, which has been checked.
+func newSSHServer(ctx context.Context, cfg config.ServerConfig, startMenu string) (*ssh.Server, error) {
+	hostKeyPath := cfg.HostKeyPath()
 	if err := os.MkdirAll(filepath.Dir(hostKeyPath), 0700); err != nil {
 		return nil, fmt.Errorf("creating host key directory: %w", err)
 	}
 
-	addr := fmt.Sprintf(":%d", cfg.SSH.Port)
-
 	opts := []ssh.Option{
-		wish.WithAddress(addr),
+		wish.WithAddress(fmt.Sprintf(":%d", cfg.SSH.Port)),
 		wish.WithHostKeyPath(hostKeyPath),
 		wish.WithMiddleware(
-			tuiMiddleware(startMenu),
+			tuiMiddleware(ctx, startMenu),
 			logging.Middleware(),
 		),
 	}
@@ -304,29 +232,26 @@ func newSSHServer(cfg config.ServerConfig, startMenu string) (*ssh.Server, error
 	// Configure authentication. Every branch must register exactly one
 	// PublicKeyHandler (wish.WithPublicKeyAuth / wish.WithAuthorizedKeys each
 	// set the same underlying field, so two calls would overwrite each other).
-	switch cfg.Auth.Mode {
-	case "pubkey":
-		if cfg.Auth.AuthKeysFile == "" {
-			return nil, fmt.Errorf("server.auth.auth_keys_file must be set when auth mode is \"pubkey\"")
+	switch {
+	case noAuth(ctx, cfg, "SSH"):
+		// With no handler at all, a client gets in without a key as well.
+
+	case cfg.Auth.Mode == "pubkey":
+		keysFile := cfg.Auth.KeysPath()
+		// It's read at each login, so what's wrong with it can still be put right.
+		if f, err := os.Open(keysFile); err != nil {
+			logger.Warn(ctx, "Nobody can log in to the SSH server until its authorized keys file can be read: %v", err)
+		} else {
+			f.Close()
 		}
-		authKeysFile := cfg.Auth.AuthKeysFile
 		opts = append(opts, wish.WithPublicKeyAuth(func(_ ssh.Context, key ssh.PublicKey) bool {
-			return authorizedKeysContains(authKeysFile, key)
+			return authorizedKeysContains(ctx, keysFile, key)
 		}))
-	case "password":
-		if cfg.Auth.Password == "" {
-			return nil, fmt.Errorf("server.auth.password must be set when auth mode is \"password\"")
-		}
+
+	default:
 		opts = append(opts, wish.WithPasswordAuth(func(_ ssh.Context, password string) bool {
 			return checkPassword(password, cfg.Auth.Password)
 		}))
-	case "none", "":
-		// No auth — allow all connections (warning already logged above).
-		opts = append(opts, wish.WithPublicKeyAuth(func(_ ssh.Context, _ ssh.PublicKey) bool {
-			return true
-		}))
-	default:
-		return nil, fmt.Errorf("unknown server.auth.mode %q (valid: password, pubkey, none)", cfg.Auth.Mode)
 	}
 
 	srv, err := wish.NewServer(opts...)
@@ -338,10 +263,8 @@ func newSSHServer(cfg config.ServerConfig, startMenu string) (*ssh.Server, error
 	// doesn't guarantee restrictive permissions on it -- pin them explicitly
 	// rather than relying on the library's default or the OS umask.
 	if err := os.Chmod(hostKeyPath, 0600); err != nil {
-		logger.Warn(context.Background(), "Could not restrict host key file permissions: %v", err)
+		logger.Warn(ctx, "Could not restrict host key file permissions: %v", err)
 	}
-
-	logger.Notice(context.Background(), "SSH server started on port %d", cfg.SSH.Port)
 	return srv, nil
 }
 
@@ -371,196 +294,126 @@ func StopServer(ctx context.Context, force bool, targetPort int) error {
 		if targetPort != 0 {
 			logger.Warn(ctx, "No running server found on port %d.", targetPort)
 		} else {
-			logger.Info(ctx, "Server is not running.")
+			logger.Notice(ctx, "Server is not running.")
 		}
 		return nil
+	}
+
+	for _, s := range servers {
+		logger.Info(ctx, "Requesting graceful server stop (PID %d, %s).", s.PID, sessionlocks.FormatPorts(s.Port, s.WebPort))
+		if err := sessionlocks.Sessions.RequestStop(s.PID); err != nil {
+			return fmt.Errorf("requesting the server to stop: %w", err)
+		}
+		// The server takes it back itself unless it is stuck.
+		defer sessionlocks.Sessions.ClearStopRequest(s.PID)
 	}
 
 	timeout := 10 * time.Second
 	if force {
 		timeout = 5 * time.Second
 	}
-
-	type procEntry struct {
-		pid  int
-		proc *os.Process
+	running := func() []sessionlocks.ServerInfo {
+		return slices.DeleteFunc(slices.Clone(servers), func(s sessionlocks.ServerInfo) bool {
+			return !sessionlocks.ProcessExists(s.PID)
+		})
 	}
-	entries := make([]procEntry, 0, len(servers))
-	for _, s := range servers {
-		logger.Info(ctx, "Requesting graceful server stop (PID %d, port %d).", s.PID, s.Port)
-		e := procEntry{pid: s.PID}
-		if p, err := os.FindProcess(s.PID); err == nil {
-			e.proc = p
+	if !sessionlocks.WaitUntil(ctx, timeout, func() bool { return len(running()) == 0 }) {
+		if ctx.Err() != nil {
+			return ctx.Err()
 		}
-		entries = append(entries, e)
-	}
-
-	if targetPort != 0 {
-		// Targeted stop — write PID-specific request files for matched instances.
-		for _, s := range servers {
-			if err := sessionlocks.Sessions.RequestStopPID(s.PID); err != nil {
-				return fmt.Errorf("writing stop request: %w", err)
+		if !force {
+			return fmt.Errorf("the server did not stop within %s; '%s --force --server stop' stops it by force", timeout, version.CommandName)
+		}
+		for _, s := range running() {
+			logger.Warn(ctx, "Server did not stop gracefully — forcing stop (PID %d).", s.PID)
+			if p, err := os.FindProcess(s.PID); err == nil {
+				_ = p.Kill()
 			}
 		}
-	} else {
-		// Broadcast stop via request file — all daemons pick it up.
-		if err := sessionlocks.Sessions.RequestStop(); err != nil {
-			return fmt.Errorf("writing stop request: %w", err)
-		}
 	}
 
-	deadline := time.Now().Add(timeout)
-	for time.Now().Before(deadline) {
-		time.Sleep(250 * time.Millisecond)
-		allDead := true
-		for _, e := range entries {
-			if sessionlocks.ProcessExists(e.pid) {
-				allDead = false
-				break
-			}
-		}
-		if allDead {
-			logger.Notice(ctx, "Server stopped.")
-			return nil
-		}
-	}
-
-	if !force {
-		logger.Warn(ctx, "Server did not stop within 10s. Use '--force --server stop' to force.")
-		return nil
-	}
-
-	for _, e := range entries {
-		if e.proc != nil && sessionlocks.ProcessExists(e.pid) {
-			logger.Warn(ctx, "Server did not stop gracefully — forcing stop (PID %d).", e.pid)
-			_ = e.proc.Kill()
-		}
-	}
-	if targetPort == 0 {
-		sessionlocks.Sessions.ForceRelease()
-		if err := sessionlocks.Sessions.ClearDisconnectRequest(); err != nil {
-			logger.Warn(ctx, "Failed to clear disconnect-request file: %v", err)
-		}
-	}
 	logger.Notice(ctx, "Server stopped.")
 	return nil
 }
 
-// sessionLabel returns a display string for a connected session.
+// sessionLabel names a connected session, as styled text.
 func sessionLabel(cs sessionlocks.ConnectedSession) string {
-	s := "{{|IPAddress|}}" + cs.ClientIP + "{{[-]}}"
-	if cs.Terminal != "" {
-		s += " ({{|RunningCommand|}}" + console.Literal(cs.Terminal) + "{{[-]}})"
-	}
-	return cs.ConnType + " Server session " + s
+	return cs.ConnType + " Server session " + cs.FormatSession()
 }
 
-// Disconnect requests a graceful disconnect of the active editor session.
-// It writes a disconnect request file that the session handler watches for,
-// then waits up to 10 seconds for the session to close cleanly.
-// If force is true, it skips the graceful path and kills immediately.
+// Disconnect closes the session editing the configuration (see
+// sessionlocks.SessionManager.Disconnect).
 func Disconnect(ctx context.Context, force bool) error {
-	pid := sessionlocks.Sessions.EditLockPID()
-	if pid == 0 {
+	if !sessionlocks.Sessions.IsEditLocked() {
 		logger.Warn(ctx, "No active editor session to disconnect.")
 		return nil
 	}
-
-	err := sessionlocks.Sessions.Disconnect(ctx, force)
-	if err != nil {
+	if err := sessionlocks.Sessions.Disconnect(ctx, force); err != nil {
+		if errors.Is(err, sessionlocks.ErrStillEditing) && !force {
+			return fmt.Errorf("%w; '%s --force --disconnect' stops the program it runs in, which for a server ends every session", err, version.CommandName)
+		}
 		return err
 	}
-
-	if sessionlocks.Sessions.EditLockPID() == 0 {
-		logger.Notice(ctx, "Editor session disconnected.")
-	} else if force {
-		logger.Warn(ctx, "Editor session could not be forcibly disconnected.")
-	} else {
-		logger.Warn(ctx, "Editor session did not close within 10s. Use '--force --server disconnect' to forcibly disconnect.")
-	}
-
+	logger.Notice(ctx, "Editor session disconnected.")
 	return nil
 }
 
 // DisconnectSessions disconnects connected sessions matching target.
-// target may be "all", "web", "ssh", an "ip:port" string, or a bare port number.
-// A bare port number matches sessions on a server instance using that SSH or web port.
-func DisconnectSessions(ctx context.Context, target string, force bool) error {
-	sessions := sessionlocks.Sessions.ListConnectedSessions()
-
-	// Resolve a bare port number to the set of server PIDs using that port.
-	var portServerPIDs map[int]bool
-	if targetPort, err := strconv.Atoi(target); err == nil && targetPort > 0 {
-		portServerPIDs = make(map[int]bool)
-		for _, s := range FindServersByPort(targetPort) {
-			portServerPIDs[s.PID] = true
-		}
-	}
-
-	var matched []sessionlocks.ConnectedSession
-	for _, cs := range sessions {
-		switch {
-		case target == "all":
-			matched = append(matched, cs)
-		case target == "web":
-			if cs.ConnType == "Web" {
-				matched = append(matched, cs)
-			}
-		case target == "ssh":
-			if cs.ConnType == "SSH" {
-				matched = append(matched, cs)
-			}
-		case portServerPIDs != nil:
-			if portServerPIDs[cs.ServerPID] {
-				matched = append(matched, cs)
-			}
-		default:
-			if cs.ClientIP == target {
-				matched = append(matched, cs)
+// target may be "all", "web", "ssh", an IP address, or a port number, which
+// matches the sessions on a server instance using that SSH or web port.
+func DisconnectSessions(ctx context.Context, target string) error {
+	matches := func(cs sessionlocks.ConnectedSession) bool { return cs.ClientIP == formatIP(target) }
+	switch target {
+	case "all":
+		matches = func(sessionlocks.ConnectedSession) bool { return true }
+	case "web":
+		matches = func(cs sessionlocks.ConnectedSession) bool { return cs.ConnType == "Web" }
+	case "ssh":
+		matches = func(cs sessionlocks.ConnectedSession) bool { return cs.ConnType == "SSH" }
+	default:
+		if port, err := strconv.Atoi(target); err == nil && port > 0 {
+			servers := FindServersByPort(port)
+			matches = func(cs sessionlocks.ConnectedSession) bool {
+				return slices.ContainsFunc(servers, func(s sessionlocks.ServerInfo) bool { return s.PID == cs.ServerPID })
 			}
 		}
 	}
 
-	if len(matched) == 0 {
-		logger.Warn(ctx, "No matching sessions found for target %q.", target)
+	connected := func() []sessionlocks.ConnectedSession {
+		return slices.DeleteFunc(sessionlocks.Sessions.ListConnectedSessions(), func(cs sessionlocks.ConnectedSession) bool { return !matches(cs) })
+	}
+	asked := connected()
+	if len(asked) == 0 {
+		logger.Warn(ctx, "No matching sessions found for target '{{|Var|}}%s{{[-]}}'.", console.Literal(target))
 		return nil
 	}
+	for _, cs := range asked {
+		if err := sessionlocks.Sessions.RequestSessionDisconnect(cs.ID); err != nil {
+			return fmt.Errorf("requesting a session to disconnect: %w", err)
+		}
+		defer sessionlocks.Sessions.ClearSessionDisconnectRequest(cs.ID)
+	}
 
-	deadline := time.Now().Add(10 * time.Second)
-	for _, cs := range matched {
-		label := sessionLabel(cs)
-		if force {
-			_ = sessionlocks.Sessions.RequestSessionDisconnect(cs.ID)
-		} else {
-			_ = sessionlocks.Sessions.RequestSessionDisconnect(cs.ID)
-			// Wait up to deadline for this session to unregister.
-			for time.Now().Before(deadline) {
-				time.Sleep(250 * time.Millisecond)
-				found := false
-				for _, s := range sessionlocks.Sessions.ListConnectedSessions() {
-					if s.ID == cs.ID {
-						found = true
-						break
-					}
-				}
-				if !found {
-					break
-				}
-			}
+	// Of those asked: one that connects meanwhile isn't meant.
+	left := func() []sessionlocks.ConnectedSession {
+		now := connected()
+		return slices.DeleteFunc(slices.Clone(asked), func(cs sessionlocks.ConnectedSession) bool {
+			return !slices.ContainsFunc(now, func(c sessionlocks.ConnectedSession) bool { return c.ID == cs.ID })
+		})
+	}
+	sessionlocks.WaitUntil(ctx, 10*time.Second, func() bool { return len(left()) == 0 })
+
+	still := left()
+	for _, cs := range asked {
+		if !slices.Contains(still, cs) {
+			logger.Notice(ctx, "Disconnected session: %s.", sessionLabel(cs))
 		}
-		// Check if it's gone.
-		gone := true
-		for _, s := range sessionlocks.Sessions.ListConnectedSessions() {
-			if s.ID == cs.ID {
-				gone = false
-				break
-			}
-		}
-		if gone {
-			logger.Notice(ctx, "Disconnected session: %s.", label)
-		} else {
-			logger.Warn(ctx, "Failed to disconnect session: %s.", label)
-		}
+	}
+	for _, cs := range still {
+		logger.Error(ctx, "Failed to disconnect session: %s.", sessionLabel(cs))
+	}
+	if len(still) > 0 {
+		return logger.Reported(errors.New("not every session closed"))
 	}
 	return nil
 }

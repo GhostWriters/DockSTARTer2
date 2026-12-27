@@ -24,6 +24,5 @@ var (
 
 var (
 	AbbreviateStatus = dockerlayout.AbbreviateStatus
-	Plural           = dockerlayout.Plural
 	StyleImageRef    = dockerlayout.StyleImageRef
 )

@@ -11,14 +11,9 @@ import (
 	"DockSTARTer2/internal/tui/components/sinput"
 )
 
-// ComfortableMinHeight is implemented by an expandable content section that
-// wants more headroom than the generic minExpandable floor before the outer
-// dialog resorts to squeezing it -- e.g. one whose own children have a
-// cheaper internal degradation path (a child that scrolls, or its own
-// floor) that should be exhausted first. See calculateSectionLayout's
-// expandableComfortThreshold, which drops the large title bar and flattens
-// the button row -- both purely cosmetic losses -- before squeezing such a
-// section below what it reports here.
+// ComfortableMinHeight is for an expandable section that would like more rows than
+// minExpandable. The dialog gives up its large title and bordered buttons first, before
+// the section gets fewer.
 type ComfortableMinHeight interface {
 	ComfortableMinHeight() int
 }
@@ -30,14 +25,8 @@ func (m *MenuModel) AddContentSection(section Content) {
 	// Inherit isDialog so section hit regions use ZDialog base, staying above
 	// the outer dialog's frame catch-all region (ZDialog-1).
 	section.SetIsDialog(m.isDialog)
-	// Determine whether any section added before this one was already
-	// focusable, so we only claim focus for the first focusable section
-	// overall (e.g. a leading non-focusable plain-text subtitle section is
-	// skipped, and the list added after it becomes the initial focus). Before
-	// any focusable section exists, focus defaults to the buttons -- a
-	// dialog whose sections are ALL non-focusable (a pure information box)
-	// is a legitimate shape, and must land on its buttons, not get stuck on
-	// a non-interactive section.
+	// The first section that can have the focus gets it. Until there is one, the buttons
+	// have it.
 	hadFocusableSection := false
 	for _, sec := range m.contentSections {
 		if sec.Focusable() {
@@ -47,7 +36,7 @@ func (m *MenuModel) AddContentSection(section Content) {
 	}
 	if len(m.contentSections) == 0 {
 		m.focusedSection = -1
-		m.focusedItem = FocusSelectBtn
+		m.focusedItem = FocusBtn
 	}
 	m.contentSections = append(m.contentSections, section)
 	if !hadFocusableSection && section.Focusable() {
@@ -99,14 +88,8 @@ func (m *MenuModel) updateSections(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 		return m, nil, false
 	}
 
-	// Every content section must see its own deferred-action messages
-	// (button-row clicks, list-item Action clicks scheduled via deferAction)
-	// regardless of which section currently has focus -- a section's
-	// deferred MenuDeferredActionMsg/buttonRowDeferredActionMsg is scoped to
-	// its own instanceID and arrives one tick after the click, by which
-	// point normal message routing may no longer reach it (e.g. it's not
-	// the focused section). A plain *MenuModel container has no custom
-	// Update() to wire this manually, so updateSections does it here.
+	// A pressed button's or item's action starts a moment after the click, when the focus
+	// may be in another section already.
 	for i, sec := range m.contentSections {
 		if cmd := sec.AbsorbMessage(msg); cmd != nil {
 			// A row activated from its context menu takes the focus, as a
@@ -136,15 +119,16 @@ func (m *MenuModel) updateSections(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 			m.InvalidateCache()
 			return m, cmd, true
 		}
-		if key.Matches(msg, Keys.CycleTab) && !anyFocusable {
-			// Pure information box (no focusable section, e.g. all plain-text)
-			// -- Tab has nothing to cycle to but the buttons, which already
-			// have focus by construction (see AddContentSection); consume
-			// the key without changing state.
-			return m, nil, true
-		}
-		if key.Matches(msg, Keys.CycleShiftTab) && !anyFocusable {
-			return m, nil, true
+		if !anyFocusable && len(m.buttons) > 0 {
+			// The buttons are all there is to go to.
+			switch {
+			case key.Matches(msg, Keys.CycleTab):
+				m.cycleButtonFocus(1)
+				return m, nil, true
+			case key.Matches(msg, Keys.CycleShiftTab):
+				m.cycleButtonFocus(-1)
+				return m, nil, true
+			}
 		}
 		if key.Matches(msg, Keys.CycleTab) {
 			// A ContentRow contributes one Tab stop per child (Left/Right at
@@ -166,7 +150,7 @@ func (m *MenuModel) updateSections(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 			for next < n && !m.contentSections[next].Focusable() {
 				next++
 			}
-			if next >= n && !m.tabEntersButtons {
+			if next >= n {
 				next = 0
 				for next < n && !m.contentSections[next].Focusable() {
 					next++
@@ -174,7 +158,7 @@ func (m *MenuModel) updateSections(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 			}
 			if next >= n {
 				m.focusedSection = -1
-				m.focusedItem = FocusSelectBtn
+				m.focusedItem = FocusBtn
 			} else {
 				m.focusedSection = next
 				m.focusedItem = FocusList
@@ -207,14 +191,7 @@ func (m *MenuModel) updateSections(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 				prev--
 			}
 			if prev < 0 {
-				if m.tabEntersButtons {
-					m.focusedSection = -1
-					m.focusedItem = FocusSelectBtn
-					cmd := m.updateSectionFocus()
-					m.InvalidateCache()
-					return m, cmd, true
-				}
-				// Wrap to the last focusable section instead of the button row.
+				// Around to the last one.
 				prev = n - 1
 				for prev >= 0 && !m.contentSections[prev].Focusable() {
 					prev--
@@ -234,15 +211,7 @@ func (m *MenuModel) updateSections(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 			m.InvalidateCache()
 			return m, cmd, true
 		}
-		// Esc is never routed into a section: a section's own Update has no
-		// knowledge of the outer container's Back/Exit buttons (most
-		// sections have zero buttons of their own -- see
-		// AddContentSection), so forwarding Esc here would hit the
-		// section's own no-buttons Esc fallback (ConfirmExitFallback)
-		// instead of the outer's real Back/Exit/single-button logic. Fall
-		// through unhandled so it reaches the outer's own Esc case in
-		// Update's main switch, which checks m.buttons correctly regardless
-		// of which section (if any) currently has focus.
+		// Esc is for the buttons of this menu, which the section doesn't know.
 		if key.Matches(msg, Keys.Esc) {
 			return m, nil, false
 		}
@@ -321,46 +290,8 @@ func (m *MenuModel) updateSections(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 		}
 		return m, nil, false
 
-	case ScrollDoneMsg:
-		// Route to whichever section owns this scrollbar ID so Pending gets cleared.
-		for i, sec := range m.contentSections {
-			if sec.ScrollID() == msg.ID {
-				cmd := m.updateSection(i, msg)
-				return m, cmd, true
-			}
-		}
-		return m, nil, false
-
-	case WidgetClearPressMsg:
-		// No reliable per-section routing key (see HandleWidgetClearPress's
-		// own comment) -- broadcast to every section regardless of focus,
-		// same as AbsorbMessage does for deferred-action messages. Each
-		// section's own HandleWidgetClearPress no-ops unless its own
-		// tbPressed is actually set, so this is safe to send everywhere.
-		var cmds []tea.Cmd
-		for i := range m.contentSections {
-			if cmd := m.updateSection(i, msg); cmd != nil {
-				cmds = append(cmds, cmd)
-			}
-		}
-		return m, tea.Batch(cmds...), true
-
-	case DragDoneMsg:
-		// Route to whichever section owns this scrollbar ID so DragPending
-		// gets cleared -- without this, a section's scrollbar thumb drag
-		// gets stuck after the first motion event: the first MouseMotionMsg
-		// sets DragPending=true and schedules a DragDoneMsg to clear it one
-		// render cycle later, but with contentSections non-empty nothing
-		// routed that message back to the section, so DragPending never
-		// resets and every subsequent motion event is silently gated off by
-		// the "if !s.Drag.DragPending" guard in Scroll.Update.
-		for i, sec := range m.contentSections {
-			if sec.ScrollID() == msg.ID {
-				cmd := m.updateSection(i, msg)
-				return m, cmd, true
-			}
-		}
-		return m, nil, false
+	case ScrollDoneMsg, WidgetClearPressMsg:
+		return m, updateAll(m.contentSections, msg), true
 
 	case ToggleFocusedMsg:
 		if m.focusedSection >= 0 && m.focusedSection < n {
@@ -380,10 +311,9 @@ func (m *MenuModel) updateSections(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 					m.focusedItem = FocusList
 					focusCmd = m.updateSectionFocus()
 				}
-				_ = focusCmd
 				cmd := m.updateSection(i, msg)
 				m.InvalidateCache()
-				return m, cmd, true
+				return m, tea.Batch(focusCmd, cmd), true
 			}
 		}
 		return m, nil, false
@@ -491,15 +421,9 @@ func (m *MenuModel) SetMaxFlowRows(n int) {
 // content section defines a larger ComfortableMinHeight.
 const minExpandable = 4
 
-// expandableComfortThreshold is the minimum rows an expandable content
-// section wants left over before either the title bar or the button row is
-// allowed to keep its own overhead -- calculateSectionLayout's shared floor
-// for both decisions, and LargeTitleBarBudget's, so the two can never drift
-// out of sync the way the web-display dialog's hand-rolled height budget
-// once did. Defaults to minExpandable, raised by any section's own
-// ComfortableMinHeight (e.g. a scrollable list that wants more breathing
-// room than the generic default). With no expandable sections there's
-// nothing to protect, so this relaxes to 0.
+// expandableComfortThreshold returns the rows that the expandable sections should have
+// left before the title bar or the buttons get more than one row: minExpandable, or more
+// if a section wants that (ComfortableMinHeight). 0 without such sections.
 func (m *MenuModel) expandableComfortThreshold(expandableCount int) int {
 	if expandableCount == 0 {
 		return 0
@@ -518,32 +442,9 @@ func (m *MenuModel) expandableComfortThreshold(expandableCount int) int {
 	return threshold
 }
 
-// LargeTitleBarBudget returns the extra height (beyond whatever this menu's
-// content sections and buttons already need) a caller must add when sizing
-// this menu externally to guarantee calculateSectionLayout's own
-// DecideLargeTitleBar check will choose a large title bar. Use this instead
-// of hand-adding LargeTitleBarOverhead when pre-computing a height to pass
-// into SetSize -- LargeTitleBarOverhead alone pays for the title bar's own
-// rows; DecideLargeTitleBar also requires expandableComfortThreshold rows of
-// slack beyond that, so this must add the same to match.
-func (m *MenuModel) LargeTitleBarBudget() int {
-	expandableCount := 0
-	for _, sec := range m.contentSections {
-		if sec.IsVariableHeight() {
-			expandableCount++
-		}
-	}
-	return LargeTitleBarOverhead + m.expandableComfortThreshold(expandableCount)
-}
-
-// SectionHeight returns how many rows this MenuModel would occupy as a
-// content section at the given content width (i.e. width already inset for
-// the outer section's own border/margin — same convention calculateSectionLayout
-// uses when calling GetFlowHeight). Covers every fixed section "kind": flow-grid,
-// contentRenderer-based (e.g. sinput), and plain/checklist. variableHeight
-// (expandable) sections have no fixed answer; callers needing their height
-// must account for that separately (same as calculateSectionLayout itself
-// does via expandableCount).
+// SectionHeight returns the rows that this menu takes as a section, sectionWidth being the
+// width inside the outer dialog's border and margin. Sections with a variable height have
+// none; callers handle those themselves.
 func (m *MenuModel) SectionHeight(sectionWidth int) int {
 	layout := GetLayout()
 	switch {
@@ -571,17 +472,8 @@ func (m *MenuModel) SectionHeight(sectionWidth int) int {
 			flowContentW = 1
 		}
 		flowH := m.GetFlowHeight(flowContentW)
-		// FlowColumns>=2 (grid mode) callers set MaxFlowRows explicitly and
-		// persistently -- a deliberate "only ever wants N rows" pagination
-		// choice independent of caller, so honoring it here is correct.
-		// FlowColumns<2 (wrap mode) instead derives MaxFlowRows fresh inside
-		// SetSize from whatever height it was last given (see
-		// menu_update.go) -- a transient result of the PREVIOUS render, not
-		// this section's actual need. A parent computing "how much does
-		// this want" (e.g. ContentColumn deciding how much room to hand
-		// back in SetSize) must see the true uncapped natural height here,
-		// or a stale small cap and a stale small allocation reinforce each
-		// other indefinitely even once real room becomes available again.
+		// A grid's MaxFlowRows is set by its owner. That of wrapped items is what SetSize
+		// made of the height it got, not what they need, so they're counted in full.
 		if m.FlowColumns >= 2 && m.MaxFlowRows > 0 && flowH > m.MaxFlowRows {
 			flowH = m.MaxFlowRows
 		}
@@ -593,14 +485,8 @@ func (m *MenuModel) SectionHeight(sectionWidth int) int {
 	}
 }
 
-// SectionNaturalWidth returns how wide this section would naturally like to
-// be within maxWidth. The plain-list kind measures from item Tag/Desc text
-// (mirroring calculateMaxTagAndDescLength's use in the plain-list
-// calculateLayout path, menu_update.go); the plain-text kind measures its
-// own rendered text width (word-wrap-free at natural length, so a short
-// subtitle doesn't force the whole dialog to maxWidth); flow-grid and
-// sinput have no narrower natural width than whatever they're given, so
-// they simply return maxWidth.
+// SectionNaturalWidth returns the width this section would take of maxWidth: that of a
+// list's longest item or of a line of text, and all of it for flow lists and input fields.
 func (m *MenuModel) SectionNaturalWidth(maxWidth int) int {
 	if m.isPlainTextKind {
 		if m.plainText == "" {
@@ -642,8 +528,11 @@ func (m *MenuModel) SectionNaturalWidth(maxWidth int) int {
 	// actual text-formatting budget: viewSubMenu's own border (BorderWidth,
 	// 2) + listContentWidth's own -1 (menu_render_list.go). The scrollbar
 	// sits on the border.
-	const frameOverhead = 3
-	totalGutterWidth := m.StatusGutterWidth() + m.itemPaddingWidth
+	frameOverhead := 3
+	if !m.noLeftMargin {
+		frameOverhead += layout.ContentSideMargin
+	}
+	totalGutterWidth := m.StatusGutterWidth() + rowPadding
 	natural := maxTagLen + maxDescLen + minGap + frameOverhead + totalGutterWidth + menuPrefixWidth
 	// A dropdown value keeps a column after it for its close bracket, and in
 	// a marking list one for its trailing changed marker.
@@ -749,26 +638,9 @@ func (m *MenuModel) calculateSectionLayout() {
 		fixedTotal += sectionH
 	}
 
-	// Non-maximized dialogs shrink to their natural content height instead
-	// of filling whatever height AppModel handed them -- mirroring the
-	// plain-list path's own maximized check (menu_update.go's calculateLayout,
-	// "listHeight = totalItemHeight; if ... || m.maximized { shrink }"). Done
-	// once here, generically, so every future non-maximized sectioned dialog
-	// gets this for free instead of re-deriving its own natural-height clamp
-	// per dialog. Expandable
-	// sections' natural height (expandableNaturalTotal, from Pass 1 above)
-	// is folded in so a "grow to fit content, cap at available space, then
-	// scroll" dialog (e.g. Config Apps Menu's app list) shrinks correctly
-	// too -- with exactly one expandable section this composes cleanly with
-	// Pass 2's remaining/expandableCount split below (remaining ends up
-	// exactly expandableNaturalTotal after the shrink, so expandableH ==
-	// that section's own natural height). With multiple expandable sections
-	// in a non-maximized dialog, remaining still divides evenly rather than
-	// per-section-natural -- not needed by any current screen.
-	// Decide bordered vs. flat buttons before locking in m.height: a
-	// fixed-only dialog (expandableCount == 0) has no expandable section to
-	// absorb rows freed by a later demotion, so the button height must be
-	// final by the time naturalHeight is computed.
+	// A dialog that isn't maximized shrinks to its content, expandable sections included.
+	// With several of those, each still gets an equal share. What the buttons look like is
+	// settled first, as their height is part of it.
 	if !m.maximized {
 		naturalInner := fixedTotal + expandableNaturalTotal + buttonBudget
 		// Submenus never render a separate title-bar row -- viewSubMenu

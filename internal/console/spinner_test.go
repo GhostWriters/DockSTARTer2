@@ -2,8 +2,79 @@ package console
 
 import (
 	"math/bits"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 )
+
+// TestStartSpinner checks that the spinner runs until the last of its users stops it,
+// and leaves its line empty and the cursor shown.
+func TestStartSpinner(t *testing.T) {
+	stderr, tty, display := os.Stderr, IsTTY, DisplayFor("local")
+	defer func() {
+		os.Stderr, IsTTY = stderr, tty
+		SetConnTypeDisplay("local", display)
+	}()
+	file, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	os.Stderr, IsTTY = file, func() bool { return true }
+	SetConnTypeDisplay("local", ConnTypeDisplay{Spinner: true, SpinnerSpeed: 1, RefreshRate: 1})
+	output := func() string {
+		LockTerminal()
+		defer UnlockTerminal()
+		data, err := os.ReadFile(file.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	drawsAfter := func(before string) bool {
+		for range 200 {
+			if len(output()) > len(before) {
+				return true
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		return false
+	}
+
+	stopOuter, stopInner := StartSpinner(), StartSpinner()
+	stopInner()
+	stopInner()
+	if !drawsAfter(output()) {
+		t.Error("the spinner stopped with one user left")
+	}
+
+	// Output that ends in the middle of a line keeps the spinner off it.
+	if _, err := SpinnerSafeWriter(file).Write([]byte("half")); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(20 * time.Millisecond)
+	if got := output(); !strings.HasSuffix(got, "half") {
+		t.Errorf("%q drawn into a line that isn't finished", got[strings.LastIndex(got, "half"):])
+	}
+	if _, err := SpinnerSafeWriter(file).Write([]byte(" line\n")); err != nil {
+		t.Fatal(err)
+	}
+	if !drawsAfter(output()) {
+		t.Error("the spinner isn't drawn after a finished line")
+	}
+
+	stopOuter()
+	stopped := output()
+	if !strings.HasSuffix(stopped, "\r\033[K\033[?25h") {
+		t.Errorf("stopped with %q; want the line cleared and the cursor shown", stopped[max(len(stopped)-20, 0):])
+	}
+	time.Sleep(20 * time.Millisecond)
+	if output() != stopped {
+		t.Error("the spinner is drawn after it was stopped")
+	}
+}
 
 // dots returns a tall frame's dots, one bit per braille dot, top cell low.
 func dots(f []string) uint64 {

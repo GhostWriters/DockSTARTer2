@@ -1,18 +1,18 @@
 package commands
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"DockSTARTer2/internal/compose"
+	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/strutil"
 	"DockSTARTer2/internal/version"
 )
-
-var ErrHelp = errors.New("help shown")
 
 // isFlag reports whether arg is an option: it starts with "-" and isn't a lone "-",
 // which is a word like any other (a filter's subtract).
@@ -20,71 +20,61 @@ func isFlag(arg string) bool {
 	return strings.HasPrefix(arg, "-") && arg != "-"
 }
 
-// ParseError wraps argument parsing errors to provide rich output matching bash script style
+// ParseError is a command line that can't be read. Error shows it as the bash
+// version does: the line up to the word at fault, a caret under that word, the
+// message and the command's usage.
 type ParseError struct {
-	Args           []string // The full argument list passed to Parse
-	Index          int      // The index where the error occurred
-	Message        string   // The specific error message
-	FailingCommand string   // The command being processed (e.g. "--test")
+	Args  []string // the expanded command line
+	Index int      // the word at fault, in Args
+	// Message says what's wrong, with style tags; %c stands for the command and %o
+	// for the word at fault.
+	Message string
+	// FailingCommand is the command being read, for its usage; "" for none.
+	FailingCommand string
+}
+
+func (e *ParseError) StyledText() {} // see logger.ErrorText
+
+// message returns Message with %c and %o filled in.
+func (e *ParseError) message() string {
+	failing := ""
+	if e.Index < len(e.Args) {
+		failing = QuoteWord(e.Args[e.Index])
+	}
+	return strings.NewReplacer(
+		"%c", "'{{|UserCommand|}}"+e.FailingCommand+"{{[-]}}'",
+		"%o", "'{{|UserCommand|}}"+console.Literal(failing)+"{{[-]}}'",
+	).Replace(e.Message)
 }
 
 func (e *ParseError) Error() string {
-	indent := "   "
+	const indent = "   "
 
-	// Build command line string
-	var cmdLineParts []string
-
-	// Prepend "ds2" as the command text
-	cmdLineParts = append(cmdLineParts, fmt.Sprintf("{{|UserCommand|}}%s{{[-]}}", version.CommandName))
-
-	for i := 0; i <= e.Index && i < len(e.Args); i++ {
-		str := e.Args[i]
+	words := []string{"{{|UserCommand|}}" + version.CommandName + "{{[-]}}"}
+	caret := len(indent) + 1 + len(version.CommandName) + 1
+	for i, arg := range e.Args[:min(e.Index+1, len(e.Args))] {
+		word := QuoteWord(arg)
+		tag := "UserCommand"
 		if i == e.Index {
-			// Highlight failing option
-			str = fmt.Sprintf("{{|UserCommandError|}}%s{{[-]}}", str)
+			tag = "UserCommandError"
 		} else {
-			str = fmt.Sprintf("{{|UserCommand|}}%s{{[-]}}", str)
+			caret += ansi.StringWidth(word) + 1
 		}
-		cmdLineParts = append(cmdLineParts, str)
+		words = append(words, "{{|"+tag+"|}}"+console.Literal(word)+"{{[-]}}")
 	}
 
-	// Join parts and wrap in single quotes as a whole visual unit (bash style)
-	cmdLineStr := "'" + strings.Join(cmdLineParts, " ") + "'"
-	caretOffset := len(indent) + 1 + len(version.CommandName) + 1
-	for i := 0; i < e.Index && i < len(e.Args); i++ {
-		caretOffset += len(e.Args[i]) + 1
+	var out strings.Builder
+	fmt.Fprintf(&out, "Error in command line:\n\n%s'%s'\n", indent, strings.Join(words, " "))
+	fmt.Fprintf(&out, "%s{{|UserCommandErrorMarker|}}^{{[-]}}\n\n%s%s\n", strutil.Repeat(" ", caret), indent, e.message())
+	if e.FailingCommand == "" {
+		fmt.Fprintf(&out, "\n%sRun '{{|UserCommand|}}%s --help{{[-]}}' for usage.\n", indent, version.CommandName)
+		return out.String()
 	}
-	pointerLine := strutil.Repeat(" ", caretOffset) + "{{|UserCommandErrorMarker|}}^{{[-]}}"
-
-	// Format Message
-	failingOpt := ""
-	if e.Index < len(e.Args) {
-		failingOpt = e.Args[e.Index]
+	out.WriteString("\nUsage is:\n")
+	for _, line := range strings.Split(GetUsage(e.FailingCommand, true), "\n") {
+		out.WriteString(indent + line + "\n")
 	}
-
-	formattedCmd := fmt.Sprintf("'{{|UserCommand|}}%s{{[-]}}'", e.FailingCommand)
-	formattedOpt := fmt.Sprintf("'{{|UserCommand|}}%s{{[-]}}'", failingOpt)
-
-	replacer := strings.NewReplacer(
-		"%c", formattedCmd,
-		"%o", formattedOpt,
-	)
-	formattedMsg := replacer.Replace(e.Message)
-
-	out := fmt.Sprintf("Error in command line:\n\n%s%s\n%s\n\n%s%s\n", indent, cmdLineStr, pointerLine, indent, formattedMsg)
-
-	if e.FailingCommand != "" {
-		out += "\nUsage is:\n"
-		usageStr := GetUsage(e.FailingCommand, true)
-		lines := strings.Split(usageStr, "\n")
-		for _, line := range lines {
-			out += fmt.Sprintf("%s%s\n", indent, line)
-		}
-	} else {
-		out += fmt.Sprintf("\n%sRun '{{|UserCommand|}}%s --help{{[-]}}' for usage.\n", indent, version.CommandName)
-	}
-
-	return out
+	return out.String()
 }
 
 // CommandGroup represents a parsed group of flags and a command with its arguments
@@ -105,16 +95,6 @@ func (cg CommandGroup) FullSlice() []string {
 	return s
 }
 
-// CommandSlice returns the command and its arguments as a slice
-func (cg CommandGroup) CommandSlice() []string {
-	var s []string
-	if cg.Command != "" {
-		s = append(s, cg.Command)
-	}
-	s = append(s, cg.Args...)
-	return s
-}
-
 // Flatten converts a slice of CommandGroups into a single slice of strings
 func Flatten(groups []CommandGroup) []string {
 	var s []string
@@ -122,6 +102,15 @@ func Flatten(groups []CommandGroup) []string {
 		s = append(s, g.FullSlice()...)
 	}
 	return s
+}
+
+// CommandLine returns cg as it's typed: `ds2 -a "my app"`.
+func (cg CommandGroup) CommandLine() string {
+	words := []string{version.CommandName}
+	for _, word := range cg.FullSlice() {
+		words = append(words, QuoteWord(word))
+	}
+	return strings.Join(words, " ")
 }
 
 // Parse parses the raw command line arguments into groups of command operations
@@ -158,7 +147,7 @@ func Parse(args []string) ([]CommandGroup, error) {
 		arg := expandedArgs[i]
 
 		if !isFlag(arg) {
-			return nil, &ParseError{Args: expandedArgs, Index: i, Message: fmt.Sprintf("invalid option '%s'", arg), FailingCommand: lastCommand}
+			return nil, &ParseError{Args: expandedArgs, Index: i, Message: "Invalid option %o", FailingCommand: lastCommand}
 		}
 
 		if isModifier(arg) {
@@ -185,7 +174,7 @@ func Parse(args []string) ([]CommandGroup, error) {
 			if spec.EqualsPair {
 				name, val, ok := strings.Cut(value, ",")
 				if !ok || strings.Contains(name, "=") {
-					return nil, &ParseError{Args: expandedArgs, Index: i - 1, FailingCommand: cmd, Message: fmt.Sprintf("Command %s requires a variable name and a value, separated by a comma.", cmd)}
+					return nil, &ParseError{Args: expandedArgs, Index: i - 1, FailingCommand: cmd, Message: "Command %c requires a variable name and a value, separated by a comma."}
 				}
 				value = name + "=" + val
 			}

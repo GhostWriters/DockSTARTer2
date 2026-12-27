@@ -3,6 +3,7 @@
 package process
 
 import (
+	"errors"
 	"os"
 	"syscall"
 )
@@ -15,5 +16,5 @@ func Exists(pid int) bool {
 	}
 	// On Unix, FindProcess always succeeds; signal 0 checks existence.
 	err = p.Signal(syscall.Signal(0))
-	return err == nil || err == syscall.EPERM
+	return err == nil || errors.Is(err, syscall.EPERM)
 }

@@ -2,6 +2,7 @@ package compose
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -131,8 +132,7 @@ func (p *consoleEventProcessor) followHealthEvents(ctx context.Context, res dock
 		select {
 		case <-ctx.Done():
 			return
-		case err := <-res.Err:
-			_ = err // the caller reopens the stream
+		case <-res.Err: //nolint:errcheck // the caller reopens the stream
 			return
 		case m, ok := <-res.Messages:
 			if !ok {
@@ -157,6 +157,15 @@ func (p *consoleEventProcessor) followHealthEvents(ctx context.Context, res dock
 	}
 }
 
+// canceled returns a channel that closes when the run is canceled, so that nothing keeps
+// a canceled run waiting for what it would show at its end.
+func (p *consoleEventProcessor) canceled() <-chan struct{} {
+	if p.ctx == nil {
+		return nil
+	}
+	return p.ctx.Done()
+}
+
 // waitForHealth waits, up to healthWaitTimeout from when it is called, for every
 // container still on its first health check to report a result; those still without
 // one then show No Result.
@@ -169,6 +178,7 @@ func (p *consoleEventProcessor) waitForHealth() {
 	}()
 	select {
 	case <-inspected:
+	case <-p.canceled():
 	case <-time.After(time.Until(deadline)):
 	}
 	checking := func() bool {
@@ -184,13 +194,18 @@ func (p *consoleEventProcessor) waitForHealth() {
 		return false
 	}
 	for checking() {
-		if time.Now().After(deadline) {
+		stop := time.Now().After(deadline)
+		select {
+		case <-p.canceled():
+			stop = true
+		case <-time.After(healthWaitPoll):
+		}
+		if stop {
 			p.mtx.Lock()
 			p.healthWaitDone = true
 			p.mtx.Unlock()
 			return
 		}
-		time.Sleep(healthWaitPoll)
 	}
 }
 
@@ -382,7 +397,7 @@ func (p *consoleEventProcessor) unhealthyServices() []string {
 	defer p.mtx.Unlock()
 	var out []string
 	add := func(svc string) {
-		if p.serviceHealth(svc) == healthUnhealthy && !contains(out, svc) {
+		if p.serviceHealth(svc) == healthUnhealthy && !slices.Contains(out, svc) {
 			out = append(out, svc)
 		}
 	}

@@ -3,12 +3,13 @@ package logger
 import (
 	"context"
 	"fmt"
-	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"charm.land/lipgloss/v2"
@@ -16,37 +17,25 @@ import (
 	semstyle "github.com/GhostWriters/semstyle/lg"
 	"github.com/charmbracelet/colorprofile"
 
-	"DockSTARTer2/internal/basicterm"
 	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/paths"
 	"DockSTARTer2/internal/version"
 )
 
-// TUIMode suppresses direct console output (stdout/stderr) when active.
-var TUIMode bool
+// TUIMode keeps log lines off the terminal while the menus own it.
+var TUIMode atomic.Bool
 
-// suppressWriterKey is the context key holding the set of io.Writers to suppress.
-type suppressWriterKey struct{}
+type shownKey struct{}
 
-// WithSuppressWriter returns a context that suppresses log output to the given writer.
-// Multiple calls accumulate — each writer is added to the suppress set.
-// Messages still appear in other destinations (log file, etc.). Fatal messages are always shown.
-func WithSuppressWriter(ctx context.Context, w io.Writer) context.Context {
-	existing, _ := ctx.Value(suppressWriterKey{}).(map[io.Writer]struct{})
-	next := make(map[io.Writer]struct{}, len(existing)+1)
-	for k := range existing {
-		next[k] = struct{}{}
-	}
-	next[w] = struct{}{}
-	return context.WithValue(ctx, suppressWriterKey{}, next)
+// AlreadyShown returns a context for logging what ctx's work has shown in its own way:
+// the lines go to the log file and the log panels, but not where its output goes. A
+// fatal error does.
+func AlreadyShown(ctx context.Context) context.Context {
+	return context.WithValue(ctx, shownKey{}, true)
 }
 
-// isSuppressed reports whether w is in the suppress set on ctx.
-func isSuppressed(ctx context.Context, w io.Writer) bool {
-	set, _ := ctx.Value(suppressWriterKey{}).(map[io.Writer]struct{})
-	_, ok := set[w]
-	return ok
-}
+// isShown reports whether ctx is one of AlreadyShown's.
+func isShown(ctx context.Context) bool { return ctx.Value(shownKey{}) != nil }
 
 // logSubs holds one queue per active subscriber (one per concurrent session's
 // log/console panel). A single shared channel would mean every session's panel
@@ -80,18 +69,11 @@ func (l LogLine) For(lineChars bool) string {
 // This is set by main.go to avoid import cycles.
 var LevelStyleFunc func(tag string, label string) lipgloss.Style
 
-// SubscribeLogLines registers a new subscriber and returns a channel that
-// receives its own copy of every TUI-formatted log line (same format written
-// to TUI writer, with any version without line characters -- see LogLine), this
-// process's own and those other processes send it (ListenForLogs), plus an
-// unsubscribe function the caller must invoke when done (e.g. when its
-// session/panel ends) to stop receiving lines and free the subscription slot.
-// Call once per subscriber lifetime -- not once per line -- and read repeatedly
-// from the returned channel, which unsubscribing closes. Lines wait in the
-// subscriber's own queue (lineQueue) until read, so a burst is never cut short
-// and a slow reader never holds up the others. Each receive is every line
-// queued since the last one, up to maxTakeLines, so a burst arrives as one
-// batch and a reader far behind catches up over several.
+// SubscribeLogLines returns a channel with every log line from now on, this process's and
+// those that others send it (ListenForLogs), as the menus show them, and what ends that
+// and closes the channel. Lines wait in a queue of the subscriber's own, so none are lost
+// and a slow reader doesn't hold up others. Each receive has all of the lines waiting, up
+// to maxTakeLines.
 func SubscribeLogLines() (ch <-chan []LogLine, unsubscribe func()) {
 	q := newLineQueue()
 	c := make(chan []LogLine)
@@ -146,13 +128,13 @@ func publishLogLine(line LogLine) {
 var logFilePath string
 var logDir string
 
-// GetLogFilePath returns the path to the current log file (empty if not yet initialised).
+// GetLogFilePath returns the path to the current log file (empty if not yet initialized).
 func GetLogFilePath() string {
 	return logFilePath
 }
 
 // GetFatalLogFilePath returns the path to the fatal-crash log file (empty if
-// not yet initialised), mirroring the construction in logFatal.
+// not yet initialized).
 func GetFatalLogFilePath() string {
 	if logDir == "" {
 		return ""
@@ -179,6 +161,23 @@ func resolveMsg(msg any) string {
 	}
 }
 
+// formatMsg resolves msg to its text and fills args in, with an error among
+// them written as ErrorText has it. It returns the args if the text has no
+// place for any.
+func formatMsg(msg any, args []any) (string, []any) {
+	text := resolveMsg(msg)
+	if len(args) == 0 || !strings.Contains(text, "%") {
+		return text, args
+	}
+	args = slices.Clone(args)
+	for i, arg := range args {
+		if err, ok := arg.(error); ok {
+			args[i] = ErrorText(err)
+		}
+	}
+	return fmt.Sprintf(text, args...), nil
+}
+
 // Internal helper to split multi-line messages (legacy for auto-timestamp)
 func log(ctx context.Context, level slog.Level, msg any, args ...any) {
 	logAt(ctx, time.Now(), level, msg, args...)
@@ -191,12 +190,7 @@ func logAt(ctx context.Context, t time.Time, level slog.Level, msg any, args ...
 		return
 	}
 
-	msgStr := resolveMsg(msg)
-	if len(args) > 0 && strings.Contains(msgStr, "%") {
-		msgStr = fmt.Sprintf(msgStr, args...)
-		args = nil
-	}
-
+	msgStr, args := formatMsg(msg, args)
 	lines := strings.Split(msgStr, "\n")
 	for i, line := range lines {
 		r := slog.NewRecord(t, level, line, 0)
@@ -320,35 +314,6 @@ func SetColorProfile(profile colorprofile.Profile) {
 	}
 }
 
-// currentConsoleWriter tracks where the console logger is currently writing.
-// Updated by SetConsoleOutput; used by ConsoleWriter() for accurate suppression.
-var currentConsoleWriter io.Writer = os.Stderr
-
-// ConsoleWriter returns the io.Writer currently used by the console handler.
-// Use this with WithSuppressWriter to prevent logSummary from double-printing
-// after the viewport has already dumped its final state to the terminal.
-func ConsoleWriter() io.Writer {
-	return currentConsoleWriter
-}
-
-// SetConsoleOutput redirects the console logger output to the provided writer.
-// It returns a function that restores the original output (os.Stderr).
-// This is useful for capturing logger output in TUI components.
-func SetConsoleOutput(w io.Writer) func() {
-	if consoleLogger == nil {
-		return func() {}
-	}
-
-	currentConsoleWriter = w
-	consoleLogger.SetOutput(w)
-
-	return func() {
-		currentConsoleWriter = os.Stderr
-		// Restore to default stderr
-		consoleLogger.SetOutput(basicterm.Lines{To: os.Stderr})
-	}
-}
-
 // timestampTagName is the semantic tag name for a log line's timestamp,
 // used by buildConsoleStyles and TUIHandler (logger_handlers.go).
 const timestampTagName = "Timestamp"
@@ -384,9 +349,6 @@ func levelTagName(level slog.Level) string {
 // buildConsoleStyles returns level styles using lipgloss colors.
 // Colors are auto-stripped by charmbracelet/log when the output is not a TTY.
 func buildConsoleStyles() *charmlog.Styles {
-	// Ensure base semantic tags are registered before resolving them.
-	console.RegisterBaseTags()
-
 	st := charmlog.DefaultStyles()
 	if LevelStyleFunc != nil {
 		st.Timestamp = LevelStyleFunc("{{|"+timestampTagName+"|}}", "")
@@ -405,18 +367,15 @@ func buildConsoleStyles() *charmlog.Styles {
 }
 
 func NewLogger() *slog.Logger {
-	wStderr := os.Stderr
-
-	// Configure Console Handler using charmbracelet/log.
-	// Color support is auto-detected from the output writer (TTY vs non-TTY).
-	consoleLogger = charmlog.NewWithOptions(wStderr, charmlog.Options{
+	// The profile comes from stderr itself, which the viewport writes to.
+	consoleLogger = charmlog.NewWithOptions(os.Stderr, charmlog.Options{
 		Level:           charmlog.Level(LevelVar.Level()),
 		TimeFormat:      "2006-01-02 15:04:05",
 		ReportTimestamp: true,
 	})
-	consoleLogger.SetOutput(basicterm.Lines{To: wStderr})
+	consoleLogger.SetOutput(console.GlobalViewport)
 	consoleLogger.SetStyles(buildConsoleStyles())
-	consoleHandler := &TagProcessorHandler{base: consoleLogger, mode: "ansi", consoleWriter: wStderr}
+	consoleHandler := &TagProcessorHandler{base: consoleLogger, mode: "ansi"}
 
 	// Configure File Handler (No Color)
 	logDir = paths.GetConfigDir()
@@ -482,36 +441,28 @@ func Error(ctx context.Context, msg any, args ...any) {
 	log(ctx, LevelError, msg, args...)
 }
 
-// Display prints a message without any timestamps or log level metadata.
-// It still redirects to the TUI if a TUI writer is present in the context.
-// This output is NOT written to the log file.
+// Display prints a message without a time and level: to the program box or log panel
+// ctx belongs to, otherwise to the terminal, unless the menus own it. The log file
+// doesn't get it.
 func Display(ctx context.Context, msg any, args ...any) {
-	msgStr := resolveMsg(msg)
-	if len(args) > 0 && strings.Contains(msgStr, "%") {
-		msgStr = fmt.Sprintf(msgStr, args...)
-	}
-
-	lines := strings.Split(msgStr, "\n")
-	for _, line := range lines {
-		// Output to TUI if writer is in context
-		if w, ok := ctx.Value(console.TUIWriterKey).(io.Writer); ok {
-			// Pass raw tags to TUI for component-side registry resolution
+	text, _ := formatMsg(msg, args)
+	w := console.GetTUIWriter(ctx)
+	for line := range strings.SplitSeq(text, "\n") {
+		if w != nil {
 			fmt.Fprintln(console.StyledWriter(w), line)
-		}
-
-		// Output directly to terminal.
-		// Suppress in TUI mode (Bubble Tea owns the terminal).
-		if !TUIMode {
-			rendered := console.Unliteral(console.ToProfile(semstyle.ToANSI(line))) + semstyle.CodeReset
-			if console.GlobalViewport != nil && console.GlobalViewport.IsActive() {
-				console.GlobalViewport.Append(rendered)
-			} else {
-				console.LockTerminal()
-				console.ClearSpinnerLine()
-				fmt.Println(rendered)
-				console.ShowSpinnerFrame()
-				console.UnlockTerminal()
-			}
+		} else if !TUIMode.Load() {
+			console.Println(line + "{{[-]}}")
 		}
 	}
+}
+
+// DisplayTable displays a table: a row of headers, then the cells, row by row.
+func DisplayTable(ctx context.Context, headers, cells []string) {
+	lineChars := console.LineCharactersFor(console.ConnTypeFromContext(ctx))
+	Display(ctx, console.TableLines(headers, cells, lineChars))
+}
+
+// Table logs a table at level: a row of headers, then the cells, row by row.
+func Table(ctx context.Context, level slog.Level, headers, cells []string) {
+	Lines(ctx, level, console.TableLines(headers, cells, true), console.TableLines(headers, cells, false))
 }

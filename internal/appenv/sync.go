@@ -2,79 +2,52 @@ package appenv
 
 import (
 	"context"
-	"fmt"
-	"sort"
+	"maps"
+	"slices"
 
 	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/logger"
 )
 
-// SyncVariables performs a surgical per-variable update of a file.
-// It uses initialVars (state when editor opened) and newVars (current state) to
-// calculate a scoped diff, ensuring only variables in the editor tab are modified.
-// Mirrors the bash approach of calling env_set / env_delete one variable at a time.
-func SyncVariables(ctx context.Context, file string, initialVars, newVars map[string]string) error {
-	// 1. Calculate the diff based on the editor's scope
+// SyncVariables changes file by what changed from before to after, which have the
+// literals of the variables being edited. What it has besides those stays.
+func SyncVariables(ctx context.Context, file string, before, after map[string]string) error {
 	var added, updated, removed []string
-
-	for k, v := range newVars {
-		if initialVal, exists := initialVars[k]; !exists {
-			added = append(added, k)
-		} else if initialVal != v {
-			updated = append(updated, k)
+	for _, name := range slices.Sorted(maps.Keys(after)) {
+		if old, known := before[name]; !known {
+			added = append(added, name)
+		} else if old != after[name] {
+			updated = append(updated, name)
 		}
 	}
-	for k := range initialVars {
-		if _, exists := newVars[k]; !exists {
-			removed = append(removed, k)
-		}
-	}
-
-	// Exit early if nothing to do
-	if len(added) == 0 && len(updated) == 0 && len(removed) == 0 {
-		return nil
-	}
-
-	// 2. Log surgical notices
-	sort.Strings(added)
-	sort.Strings(updated)
-	sort.Strings(removed)
-
-	if len(added) > 0 {
-		logger.Notice(ctx, "Adding variables to "+console.FormatFilePath(file)+":")
-		for _, k := range added {
-			logger.Notice(ctx, "\t{{|Var|}}%s{{[-]}}={{|Highlight|}}%s{{[-]}}", k, newVars[k])
-		}
-	}
-	if len(updated) > 0 {
-		logger.Notice(ctx, "Updating variables in "+console.FormatFilePath(file)+":")
-		for _, k := range updated {
-			logger.Notice(ctx, "\t{{|Var|}}%s{{[-]}}={{|Highlight|}}%s{{[-]}}", k, newVars[k])
-		}
-	}
-	if len(removed) > 0 {
-		logger.Notice(ctx, "Removing variables from "+console.FormatFilePath(file)+":")
-		for _, k := range removed {
-			logger.Notice(ctx, "\t{{|Var|}}%s{{[-]}}", k)
+	for _, name := range slices.Sorted(maps.Keys(before)) {
+		if _, kept := after[name]; !kept {
+			removed = append(removed, name)
 		}
 	}
 
-	// 3. Apply changes one variable at a time (mirrors bash env_delete / env_set_literal)
-	for _, k := range removed {
-		if err := unsetVarInFile(ctx, k, file); err != nil {
-			return fmt.Errorf("failed to remove %s: %w", k, err)
+	list := func(heading string, names []string) {
+		if len(names) == 0 {
+			return
+		}
+		logger.Notice(ctx, heading+" '%s':", console.FormatFilePath(file))
+		for _, name := range names {
+			line := "\t{{|Var|}}" + console.Literal(name) + "{{[-]}}"
+			if literal, kept := after[name]; kept {
+				line += "={{|Highlight|}}" + console.Literal(literal) + "{{[-]}}"
+			}
+			logger.Notice(ctx, "%s", line)
 		}
 	}
-	for _, k := range updated {
-		if err := SetLiteral(ctx, k, newVars[k], file); err != nil {
-			return fmt.Errorf("failed to update %s: %w", k, err)
-		}
-	}
-	for _, k := range added {
-		if err := SetLiteral(ctx, k, newVars[k], file); err != nil {
-			return fmt.Errorf("failed to add %s: %w", k, err)
-		}
-	}
+	list("Adding variables to", added)
+	list("Updating variables in", updated)
+	list("Removing variables from", removed)
 
-	return nil
+	return editLines(ctx, file, func(lines []string) []string {
+		lines = dropVars(lines, removed...)
+		for _, name := range slices.Concat(updated, added) {
+			lines = setLine(lines, name, after[name])
+		}
+		return lines
+	})
 }

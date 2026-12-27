@@ -1,11 +1,12 @@
 package classic
 
 import (
-	"strings"
 	"testing"
 
 	"charm.land/lipgloss/v2"
 	semstyle "github.com/GhostWriters/semstyle/lg"
+
+	"DockSTARTer2/internal/theme"
 )
 
 func TestStripHyperlinks(t *testing.T) {
@@ -63,79 +64,13 @@ func TestStripHyperlinks(t *testing.T) {
 	}
 }
 
-func TestHyperlinkPath(t *testing.T) {
-	const style = "{{[white::]}}"
-
-	out := HyperlinkPath(style, "/etc/dockstarter/docker-compose.yml")
-	if !strings.Contains(out, "file:///etc/dockstarter/docker-compose.yml") {
-		t.Errorf("HyperlinkPath output missing expected file:// URL, got %q", out)
-	}
-	if !strings.Contains(out, "docker-compose.yml") {
-		t.Errorf("HyperlinkPath output missing path as label, got %q", out)
-	}
-	// The label survives stripping the hyperlink wrapper -- it's still
-	// wrapped in the style's own SGR color codes, so check containment
-	// rather than exact equality.
-	if got := StripHyperlinks(out); !strings.Contains(got, "/etc/dockstarter/docker-compose.yml") {
-		t.Errorf("StripHyperlinks(HyperlinkPath(...)) = %q, want it to contain the plain path", got)
-	}
-}
-
-func TestHyperlinkPathEscapesSpecialChars(t *testing.T) {
-	const style = "{{[white::]}}"
-
-	// The URL destination must be percent-encoded, but the visible label
-	// should stay the literal, unescaped path.
-	out := HyperlinkPath(style, "/mnt/my data/file name.txt")
-	if !strings.Contains(out, "file:///mnt/my%20data/file%20name.txt") {
-		t.Errorf("HyperlinkPath did not percent-encode spaces in the URL, got %q", out)
-	}
-	if got := StripHyperlinks(out); !strings.Contains(got, "/mnt/my data/file name.txt") {
-		t.Errorf("label should stay unescaped, got %q", got)
-	}
-}
-
-func TestHyperlinkText(t *testing.T) {
-	const style = "{{[white::]}}"
-
-	out := HyperlinkText(style, "/etc/dockstarter/docker-compose.yml", "compose file")
-	if !strings.Contains(out, "file:///etc/dockstarter/docker-compose.yml") {
-		t.Errorf("HyperlinkText output missing expected file:// URL, got %q", out)
-	}
-	if got := StripHyperlinks(out); !strings.Contains(got, "compose file") {
-		t.Errorf("StripHyperlinks(HyperlinkText(...)) = %q, want it to contain the custom label", got)
-	}
-}
-
-func TestHyperlinkPathMultiSegment(t *testing.T) {
-	// Each path component gets its own independent hyperlink pointing at its
-	// own cumulative path, so e.g. clicking "dockstarter" opens that folder
-	// while clicking "docker-compose.yml" opens that specific file -- built
-	// with HyperlinkText per segment (label = segment name, target =
-	// cumulative path), the composition HyperlinkPath is meant to support.
-	const style = "{{[white::]}}"
-	joined := HyperlinkText(style, "/etc", "etc") + "/" +
-		HyperlinkText(style, "/etc/dockstarter", "dockstarter") + "/" +
-		HyperlinkText(style, "/etc/dockstarter/docker-compose.yml", "docker-compose.yml")
-
-	got := StripHyperlinks(joined)
-	for _, want := range []string{"etc", "dockstarter", "docker-compose.yml"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("StripHyperlinks(joined multi-segment path) = %q, want it to contain %q", got, want)
-		}
-	}
-	if strings.Count(joined, "\x1b]8;;") != 6 { // 1 open + 1 close per segment, 3 segments
-		t.Errorf("expected three independent hyperlink spans, got: %q", joined)
-	}
-}
-
 func TestStyleWithFallbackHonorsHardReset(t *testing.T) {
-	ClearSemanticCache() // earlier tests may have cached Dialog
+	theme.StylesChanged() // earlier tests may have cached Dialog
 	semstyle.RegisterThemeTagRaw("dialog", "black:cyan:")
 	fallback := SemanticRawStyle("Dialog")
 
 	t.Run("unset channel inherits fallback", func(t *testing.T) {
-		ClearSemanticCache()
+		theme.StylesChanged()
 		semstyle.RegisterThemeTagRaw("item", "white::")
 		got := styleWithFallback("Item", fallback)
 		if _, noBG := got.GetBackground().(lipgloss.NoColor); noBG {
@@ -147,7 +82,7 @@ func TestStyleWithFallbackHonorsHardReset(t *testing.T) {
 	})
 
 	t.Run("explicit hard reset stays unset", func(t *testing.T) {
-		ClearSemanticCache()
+		theme.StylesChanged()
 		semstyle.RegisterThemeTagRaw("item", "~:~:")
 		got := styleWithFallback("Item", fallback)
 		if _, noBG := got.GetBackground().(lipgloss.NoColor); !noBG {

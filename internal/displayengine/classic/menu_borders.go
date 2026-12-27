@@ -14,131 +14,110 @@ const aeLabelsWidth = (len(ColAddLabel) + 2) + 1 + (len(ColEnableLabel) + 2)
 // aeColumnLabel renders a column header label, with focus indicators when its
 // column has focus.
 func aeColumnLabel(label string, targetCol, activeCol CheckboxColumn, focused bool, ctx StyleContext, borderStyle lipgloss.Style) string {
-	var content string
-	if focused && activeCol == targetCol {
-		l, r := ">", "<"
-		if ctx.LineCharacters {
-			l, r = "▸", "◂"
-		}
-		content = "{{|TitleFocusIndicator|}}" + l + "{{[-]}}{{|TitleCheckboxFocused|}}" + label + "{{[-]}}{{|TitleFocusIndicator|}}" + r + "{{[-]}}"
-	} else {
-		content = " {{|TitleCheckbox|}}" + label + "{{[-]}} "
+	if !focused || activeCol != targetCol {
+		return RenderThemeText(" {{|TitleCheckbox|}}"+label+"{{[-]}} ", borderStyle)
 	}
-	return RenderThemeText(content, borderStyle)
+	l, r := ">", "<"
+	if ctx.LineCharacters {
+		l, r = "▸", "◂"
+	}
+	return RenderThemeText("{{|TitleFocusIndicator|}}"+l+"{{[-]}}{{|TitleCheckboxFocused|}}"+label+"{{[-]}}{{|TitleFocusIndicator|}}"+r+"{{[-]}}", borderStyle)
 }
 
-// BuildAETopBorder constructs the top border for the app-selection inner list box.
-// Each label is centered over its checkbox. prefixDashes is the number of
-// dashes between the left corner and the first label.
+// aeColumnLabels renders both labels, each centered over its checkbox, with line between
+// them.
+func aeColumnLabels(activeCol CheckboxColumn, focused bool, line string, ctx StyleContext, borderStyle lipgloss.Style) string {
+	return aeColumnLabel(ColAddLabel, ColAdd, activeCol, focused, ctx, borderStyle) +
+		borderStyle.Render(line) +
+		aeColumnLabel(ColEnableLabel, ColEnable, activeCol, focused, ctx, borderStyle)
+}
+
+// BuildAETopBorder returns the top border of App Select's list or of an instance list,
+// with the column labels. prefixDashes is the number of dashes between the left corner and
+// the first label.
 //
-// Row layout:    │ g0 g1 [cb_add 3ch] [aeColumnGap] [cb_enabled 3ch] [aeEnableTrail] [expand 3ch] [1sp] AppName
-// Border layout (Add focused): ╭─▸Add◂─ Enable ────────────────────────╮
+//	│ g0 g1 [add 3] [aeColumnGap] [enable 3] [aeEnableTrail] [expand 3] [1] AppName
+//	╭─▸Add◂─ Enable ────────────────────────╮
 func BuildAETopBorder(totalWidth int, prefixDashes int, focused bool, activeCol CheckboxColumn, ctx StyleContext) string {
-	var border lipgloss.Border
-	if ctx.LineCharacters {
-		if focused {
-			border = ThickRoundedBorder
-		} else {
-			border = lipgloss.RoundedBorder()
-		}
-	} else {
-		if focused {
-			border = RoundedThickAsciiBorder
-		} else {
-			border = RoundedAsciiBorder
-		}
-	}
-	borderStyle := ctx.BorderFlags.Apply(lipgloss.NewStyle()).Foreground(ctx.BorderColor).Background(ctx.Dialog.GetBackground())
-
-	aLabel := aeColumnLabel(ColAddLabel, ColAdd, activeCol, focused, ctx, borderStyle)
-	eLabel := aeColumnLabel(ColEnableLabel, ColEnable, activeCol, focused, ctx, borderStyle)
-
-	// Total fixed = corner(1) + dashes + labels + corner(1)
-	innerWidth := totalWidth - (2 + prefixDashes + aeLabelsWidth)
-	if innerWidth < 0 {
-		innerWidth = 0
-	}
-	// We use light color for everything except the top-right corner to maintain 3D look.
-	return lipgloss.JoinHorizontal(lipgloss.Top,
-		borderStyle.Render(border.TopLeft+strutil.Repeat(border.Top, prefixDashes)),
-		aLabel, borderStyle.Render(border.Top), eLabel,
-		borderStyle.Render(strutil.Repeat(border.Top, innerWidth)+border.TopRight))
+	border := roundedBorder(ctx.LineCharacters, focused)
+	style := ctx.lightEdge()
+	rest := max(totalWidth-(2+prefixDashes+aeLabelsWidth), 0)
+	return style.Render(border.TopLeft+strutil.Repeat(border.Top, prefixDashes)) +
+		aeColumnLabels(activeCol, focused, border.Top, ctx, style) +
+		style.Render(strutil.Repeat(border.Top, rest)+border.TopRight)
 }
 
-// BuildAEBottomBorder constructs the AE-compatible bottom border.
-// When scrollPct >= 0, a scroll-percent label is rendered on the right side.
-// Pass scrollPct < 0 (e.g. -1) to omit the right label.
+// BuildAEBottomBorder returns the bottom border that goes with BuildAETopBorder, with the
+// scroll percent at its right unless scrollPct is negative.
 func BuildAEBottomBorder(totalWidth int, prefixDashes int, focused bool, activeCol CheckboxColumn, scrollPct float64, ctx StyleContext) string {
-	var border lipgloss.Border
-	if ctx.LineCharacters {
-		if focused {
-			border = ThickRoundedBorder
-		} else {
-			border = lipgloss.RoundedBorder()
-		}
-	} else {
-		if focused {
-			border = RoundedThickAsciiBorder
-		} else {
-			border = RoundedAsciiBorder
-		}
+	border := roundedBorder(ctx.LineCharacters, focused)
+	style := ctx.darkEdge()
+	tail := style.Render(border.BottomRight)
+	if scrollPct >= 0 {
+		tail = bottomBorderTail(border, style, focused, scrollPercentLabel(scrollPct), 1, ctx)
 	}
-	// Bottom border consistently uses the "dark" color for 3D depth effect.
-	borderStyle := ctx.Border2Flags.Apply(lipgloss.NewStyle()).Foreground(ctx.Border2Color).Background(ctx.Dialog.GetBackground())
+	rest := max(totalWidth-(1+prefixDashes+aeLabelsWidth)-lipgloss.Width(tail), 0)
+	return style.Render(border.BottomLeft+strutil.Repeat(border.Bottom, prefixDashes)) +
+		aeColumnLabels(activeCol, focused, border.Bottom, ctx, style) +
+		style.Render(strutil.Repeat(border.Bottom, rest)) + tail
+}
 
-	var leftT, rightT string
-	if ctx.LineCharacters {
-		if focused {
-			leftT = "┫"
-			rightT = "┣"
-		} else {
-			leftT = "┤"
-			rightT = "├"
-		}
-	} else {
-		if focused {
-			leftT = "H"
-			rightT = "H"
-		} else {
-			leftT = "|"
-			rightT = "|"
-		}
+// scrollPercentLabel returns how a bottom border shows the scroll position pct, 0 to 1.
+func scrollPercentLabel(pct float64) string {
+	return fmt.Sprintf("%3d%%", int(pct*100))
+}
+
+// bottomBorderTail returns the right end of a bottom border: label between tees, dashes
+// more of the border's line and the corner.
+func bottomBorderTail(border lipgloss.Border, style lipgloss.Style, focused bool, label string, dashes int, ctx StyleContext) string {
+	left, right := borderTees(ctx.LineCharacters, focused)
+	return style.Render(left) + ctx.PositionIndicator.Render(label) +
+		style.Render(right+strutil.Repeat(border.Bottom, dashes)+border.BottomRight)
+}
+
+// BuildPlainBottomBorder returns the bottom border of a box inside a dialog.
+func BuildPlainBottomBorder(totalWidth int, focused bool, ctx StyleContext) string {
+	border := roundedBorder(ctx.LineCharacters, focused)
+	return ctx.darkEdge().Render(border.BottomLeft + strutil.Repeat(border.Bottom, max(totalWidth-2, 0)) + border.BottomRight)
+}
+
+// BuildScrollPercentBottomBorder is BuildPlainBottomBorder with the scroll position
+// scrollPct, 0 to 1, at its right, for a box that has a scrollbar. totalWidth includes the
+// side borders.
+func BuildScrollPercentBottomBorder(totalWidth int, scrollPct float64, focused bool, ctx StyleContext) string {
+	border := roundedBorder(ctx.LineCharacters, focused)
+	style := ctx.darkEdge()
+	label := scrollPercentLabel(scrollPct)
+	// The corners, the tees and the label come first in a narrow box.
+	room := max(totalWidth-lipgloss.Width(label)-4, 0)
+	dashes := min(2, room)
+	return style.Render(border.BottomLeft+strutil.Repeat(border.Bottom, room-dashes)) +
+		bottomBorderTail(border, style, focused, label, dashes, ctx)
+}
+
+// LabeledBottomBorderSpan returns the columns, from the box's left edge, of
+// the left label BuildDualLabelBottomBorderCtx draws with its tees: after the
+// corner and one border character, the label's width plus a tee on each side.
+func LabeledBottomBorderSpan(label string) (x, width int) {
+	return 2, lipgloss.Width(label) + 2
+}
+
+// BuildDualLabelBottomBorderCtx returns the bottom border of a box with a label at its left
+// (such as INS or OVR, see LabeledBottomBorderSpan) and one at its right (such as the scroll
+// percent), each left out when empty. totalWidth includes the side borders.
+func BuildDualLabelBottomBorderCtx(totalWidth int, leftLabel, rightLabel string, focused bool, ctx StyleContext) string {
+	border := ctx.innerBorder(focused)
+	style := ctx.darkEdge()
+
+	head := style.Render(border.BottomLeft + border.Bottom)
+	if leftLabel != "" {
+		left, right := borderTees(ctx.LineCharacters, focused)
+		head += style.Render(left) + ctx.TagKey.Bold(true).Render(leftLabel) + style.Render(right)
 	}
-
-	aLabel := aeColumnLabel(ColAddLabel, ColAdd, activeCol, focused, ctx, borderStyle)
-	eLabel := aeColumnLabel(ColEnableLabel, ColEnable, activeCol, focused, ctx, borderStyle)
-
-	// prefixDashes is the number of dashes between the left corner and the first label.
-	prefix := borderStyle.Render(border.BottomLeft + strutil.Repeat(border.Bottom, prefixDashes))
-	middle := borderStyle.Render(border.Bottom)
-
-	// Total fixed (no right label) = corner(1) + dashes + labels + corner(1)
-	if scrollPct < 0 {
-		tailWidth := totalWidth - (2 + prefixDashes + aeLabelsWidth)
-		if tailWidth < 0 {
-			tailWidth = 0
-		}
-		tail := borderStyle.Render(strutil.Repeat(border.Bottom, tailWidth) + border.BottomRight)
-		return lipgloss.JoinHorizontal(lipgloss.Bottom, prefix, aLabel, middle, eLabel, tail)
+	tail := style.Render(border.BottomRight)
+	if rightLabel != "" {
+		tail = bottomBorderTail(border, style, focused, rightLabel, 1, ctx)
 	}
-
-	// With scroll percent: right side gets leftT + pct + rightT + 1×dash + BottomRight
-	pctLabel := ctx.PositionIndicator.Render(fmt.Sprintf("%3d%%", int(scrollPct*100)))
-	pctW := lipgloss.Width(pctLabel)
-	// right segment width: connector(1) + pct + connector(1) + dash(1) + corner(1)
-	rightSegW := 1 + pctW + 1 + 1 + 1
-	// left fixed: corner(1) + dashes + labels
-	leftFixedW := 1 + prefixDashes + aeLabelsWidth
-	tailW := totalWidth - leftFixedW - rightSegW
-	if tailW < 0 {
-		tailW = 0
-	}
-	tail := borderStyle.Render(strutil.Repeat(border.Bottom, tailW))
-	rightPart := borderStyle.Render(strutil.Repeat(border.Bottom, 1) + border.BottomRight)
-	return lipgloss.JoinHorizontal(lipgloss.Bottom,
-		prefix, aLabel, middle, eLabel,
-		tail,
-		borderStyle.Render(leftT), pctLabel, borderStyle.Render(rightT),
-		rightPart,
-	)
+	rest := max(totalWidth-lipgloss.Width(head)-lipgloss.Width(tail), 0)
+	return head + style.Render(strutil.Repeat(border.Bottom, rest)) + tail
 }

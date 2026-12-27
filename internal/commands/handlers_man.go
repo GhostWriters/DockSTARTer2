@@ -2,7 +2,6 @@ package commands
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"os"
 	"regexp"
@@ -49,13 +48,11 @@ func manProtocol(kittyImages bool) graphics.Protocol {
 
 func HandleMan(ctx context.Context, group *CommandGroup, protocol graphics.Protocol) error {
 	if len(group.Args) == 0 {
-		logger.Error(ctx, "The '{{|UserCommand|}}%s{{[-]}}' command requires an application name.", group.Command)
-		return fmt.Errorf("no application name provided")
+		return logger.Errorf("The '{{|UserCommand|}}%s{{[-]}}' command requires an application name.", group.Command)
 	}
 
 	out, err := appenv.GetAppMarkdown(ctx, group.Args[0])
 	if err != nil {
-		logger.Error(ctx, "%v", err)
 		return err
 	}
 
@@ -68,10 +65,7 @@ func HandleMan(ctx context.Context, group *CommandGroup, protocol graphics.Proto
 	width := 0
 	styleName := glamourstyles.DarkStyle
 	if inTUI {
-		if console.OutputContentWidthFn != nil {
-			width = console.OutputContentWidthFn()
-		}
-		if width <= 0 {
+		if width = console.OutputWidth(ctx); width <= 0 {
 			width = 80
 		}
 	} else {

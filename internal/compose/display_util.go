@@ -2,11 +2,12 @@ package compose
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/GhostWriters/semstyle"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/docker/compose/v5/pkg/api"
 
 	"DockSTARTer2/internal/dockerlayout"
@@ -15,17 +16,14 @@ import (
 
 func styleImage(imgName string) string { return dockerlayout.StyleImageRef(imgName) }
 
-func plural(n int, singular, pluralForm string) string {
-	return dockerlayout.Plural(n, singular, pluralForm)
-}
-
+// fixedSize returns b as a size sizeColW wide.
 func fixedSize(b int64) string {
 	const (
 		kb = 1024
 		mb = 1024 * kb
 		gb = 1024 * mb
 	)
-	var s string
+	s := fmt.Sprintf("%dB", b)
 	switch {
 	case b >= gb:
 		s = fmt.Sprintf("%.0fGB", float64(b)/gb)
@@ -33,13 +31,8 @@ func fixedSize(b int64) string {
 		s = fmt.Sprintf("%.0fMB", float64(b)/mb)
 	case b >= kb:
 		s = fmt.Sprintf("%.1fkB", float64(b)/kb)
-	default:
-		s = fmt.Sprintf("%dB", b)
 	}
-	for len(s) < 8 {
-		s = " " + s
-	}
-	return s
+	return fmt.Sprintf("%*s", sizeColW, s)
 }
 
 // renderProgressBarLayers renders one char per layer, each at its own fill level.
@@ -56,18 +49,14 @@ func renderProgressBarLayers(layerPcts []int, chars []string, colorTag string) s
 	return "[" + colorTag + sb.String() + "{{[-]}}]"
 }
 
-// padOrTrunc measures a tag-string line with ToPlain, converts to ANSI for output,
-// and pads or truncates to exactly termW visible chars.
+// padOrTrunc returns a tag-string line for the terminal, padded or cut to termW columns: a
+// longer one would wrap, and the lines couldn't be redrawn in place.
 func padOrTrunc(line string, termW int) string {
-	plain := semstyle.ToPlain(line)
-	visible := utf8.RuneCountInString(plain)
-	ansi := semstyle.ToANSI(line)
-	if visible <= termW {
-		return ansi + strutil.Repeat(" ", termW-visible)
+	text := semstyle.ToANSI(line)
+	if w := ansi.StringWidth(text); w <= termW {
+		return text + strutil.Repeat(" ", termW-w)
 	}
-	// Truncate: cut plain text, re-render is not possible without re-tagging,
-	// so just return the ANSI and let the terminal clip it.
-	return ansi
+	return ansi.Truncate(text, termW, "") + "\x1b[0m"
 }
 
 // imageBaseName returns the image name portion of a URL for sort purposes.
@@ -141,18 +130,9 @@ func (p *consoleEventProcessor) serviceIDsForImage(imgID string) []string {
 // isKnownServiceName returns true if name appears in any imageServices service list or serviceIDs.
 func (p *consoleEventProcessor) isKnownServiceName(name string) bool {
 	for _, svcs := range p.imageServices {
-		if contains(svcs, name) {
+		if slices.Contains(svcs, name) {
 			return true
 		}
 	}
-	return contains(p.serviceIDs, name)
-}
-
-func contains(s []string, v string) bool {
-	for _, x := range s {
-		if x == v {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(p.serviceIDs, name)
 }

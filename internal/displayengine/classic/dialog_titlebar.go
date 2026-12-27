@@ -22,14 +22,9 @@ type WidgetDef struct {
 	HelpText   string // help tooltip
 	Glyph      string // unicode glyph e.g. "x"
 	GlyphAscii string // ASCII fallback e.g. "X"
-	// IconName is this widget's tag-name prefix (e.g. "Help" for
-	// IconHelpInactive/IconHelpFocused/IconHelpPressed and their Large*
-	// counterparts). Fallback to the generic Icon{Inactive,Focused,Pressed}
-	// tag when the theme doesn't define a widget-specific one is handled by
-	// semstyle itself (see the Icons section of .FALLBACKS.ds2theme,
-	// registered once per process) -- BuildDialogTitleWidgets/
-	// buildLargeTitleBarWidgets just reference "IconHelpInactive" etc.
-	// directly and trust it to resolve.
+	// IconName is the middle of the widget's style names: "Help" for IconHelpInactive,
+	// IconHelpFocused, IconHelpPressed and the large ones. Those a theme leaves out fall
+	// back to the general ones.
 	IconName string
 	// Disabled draws the widget in its Icon<IconName>Disabled style, never
 	// focused or pressed.
@@ -176,16 +171,9 @@ func (t *TitleBarFocus) PressWidget(w WidgetDef, id string) tea.Cmd {
 // ClearPress clears the pressed flash state. Call when WidgetClearPressMsg is received.
 func (t *TitleBarFocus) ClearPress() { t.tbPressed = "" }
 
-// HandleWidgetClearPress checks if msg is a WidgetClearPressMsg for this
-// instance and clears the pressed state if so. Returns true if handled.
-// Guarded on t.tbPressed != "" -- WidgetClearPressMsg carries no reliable
-// per-instance scoping (its id field is the literal string "key" for the
-// keyboard press path, not a hit-region-style prefixed ID), so every
-// MenuModel in a nested chain sees the same message. Without this guard,
-// whichever instance's Update runs first (e.g. an outer dialog wrapping a
-// content-section child that actually owns the press) would swallow it via
-// the early return below, and it would never reach the instance that
-// actually needs it.
+// HandleWidgetClearPress ends the pressed look on a WidgetClearPressMsg, and reports
+// whether it was for this title bar. All of a dialog's nested menus get that message, so
+// one with nothing pressed leaves it to the others.
 func (t *TitleBarFocus) HandleWidgetClearPress(msg tea.Msg) bool {
 	if _, ok := msg.(WidgetClearPressMsg); ok && t.tbPressed != "" {
 		t.ClearPress()
@@ -268,50 +256,12 @@ func (t *TitleBarFocus) HandleTitleBarHit(msg LayerHitMsg, closeCmd tea.Cmd) (ha
 	return false, nil
 }
 
-// minWidthForWidgets returns the minimum content width required so that right-side
-// widgets fit after the title is positioned (accounting for centering).
-// w is the starting content width candidate; the return value is >= w.
-func MinWidthForWidgets(w int, titleText, titleAlign string, widgets string) int {
-	if widgets == "" {
-		return w
-	}
-	widgetWidth := lipgloss.Width(GetPlainText(widgets))
-	if widgetWidth == 0 {
-		return w
-	}
-	// titleSectionLen: leftT + indicator + title + indicator + rightT
-	titleSection := lipgloss.Width(titleText) + 4
-	needed := widgetWidth + 1 // widget + 1 trailing dash minimum
-	for {
-		lp := 0
-		if titleAlign != "left" {
-			lp = (w - titleSection) / 2
-		}
-		if w-titleSection-lp >= needed {
-			break
-		}
-		w++
-	}
-	return w
-}
-
-// BuildInactiveTitleWidgets builds the title widget string using inactive styles only.
-// Automatically selects large or small widget style based on ctx.LargeTitleBars.
-func BuildInactiveTitleWidgets(ctx StyleContext) string {
-	return BuildInactiveTitleWidgetsFor(defaultWidgets, ctx)
-}
-
 // BuildInactiveTitleWidgetsFor builds the title widget string for a specific widget set.
 func BuildInactiveTitleWidgetsFor(widgets []WidgetDef, ctx StyleContext) string {
 	if ctx.LargeTitleBars {
 		return buildLargeTitleBarWidgets(false, "", "", widgets, ctx)
 	}
 	return BuildDialogTitleWidgets(false, "", "", widgets, ctx)
-}
-
-// BuildInactiveLargeTitleWidgets builds the widget string styled for the large titlebar row.
-func BuildInactiveLargeTitleWidgets(ctx StyleContext) string {
-	return buildLargeTitleBarWidgets(false, "", "", defaultWidgets, ctx)
 }
 
 // buildLargeTitleBarWidgets returns the raw theme-tag string for the title bar widgets.
@@ -354,9 +304,7 @@ func BuildDialogTitleWidgets(focused bool, activeWidget, pressedWidget string, w
 	if !ctx.LineCharacters {
 		lineChar = "-"
 	}
-	borderBase := ctx.BorderFlags.Apply(lipgloss.NewStyle()).
-		Foreground(ctx.BorderColor).
-		Background(ctx.Dialog.GetBackground())
+	borderBase := ctx.lightEdge()
 	isPressed := func(id string) bool { return pressedWidget == id }
 	isActive := func(id string) bool { return pressedWidget == id || (focused && activeWidget == id) }
 
@@ -386,11 +334,6 @@ func BuildDialogTitleWidgets(focused bool, activeWidget, pressedWidget string, w
 	}
 	ctx.Dialog = borderBase
 	return RenderThemeTextCtx(iconStr, ctx)
-}
-
-// TitleBarHitRegions returns hit regions for the title bar widgets.
-func (b *BaseDialogModel) TitleBarHitRegions(offsetX, offsetY, contentWidth, baseZ int) []HitRegion {
-	return TitleBarHitRegionsFor(b.ID, offsetX, offsetY, contentWidth+2, b.Layout.LargeTitleBar, b.ActiveWidgets(), baseZ)
 }
 
 // TitleBarHitRegionsFor computes hit regions for a set of title-bar widgets,

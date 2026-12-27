@@ -615,19 +615,10 @@ func (m *HelpDialogModel) ViewString() string {
 		relativeY += h
 	}
 
-	content := combinedText
-	// Per-line maintenance above is sufficient — no outer wrap needed
-
-	// Ensure the title is visible on the black border bar.
-	// Use the original themed Dialog background for the title text area.
 	ctx = displayengine.GetActiveContext()
-	ctx.DialogTitleHelp = displayengine.GetStyles().DialogTitleHelp.
-		Background(displayengine.GetStyles().Dialog.GetBackground()).
-		Foreground(displayengine.GetStyles().DialogTitleHelp.GetForeground())
 	ctx.BorderColor = haloColor
 	ctx.Border2Color = haloColor
 
-	// We pass raw text so it uses the ctx.DialogTitleHelp base style without tag overrides
 	title := "Help"
 	if m.contextInfo.ScreenName != "" {
 		title = "Help: " + m.contextInfo.ScreenName
@@ -635,13 +626,9 @@ func (m *HelpDialogModel) ViewString() string {
 	if m.paged {
 		title += fmt.Sprintf(" [%d/%d]", m.page+1, m.numPages)
 	}
-	// Add the title and outer dialog frame.
-	// We no longer add the halo here; it is now managed by the central compositor
-	// via the HaloProvider interface.
-	// Always use small titlebar — the halo is the help dialog's visual signature
-	// and the large titlebar separator conflicts with the halo border at the edges.
+	// The halo is this dialog's look, and a large title's line would meet it at the edges.
 	ctx.LargeTitleBars = false
-	return displayengine.RenderUniformBlockDialogCtx(title, content, ctx)
+	return displayengine.RenderBlockDialog(title, combinedText, "TitleHelp", ctx)
 }
 
 // View implements tea.Model

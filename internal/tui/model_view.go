@@ -1,11 +1,10 @@
 package tui
 
 import (
+	"cmp"
 	"image"
 	"image/color"
-	"sort"
-	"strings"
-	"sync"
+	"slices"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -14,32 +13,16 @@ import (
 	"DockSTARTer2/internal/displayengine"
 	"DockSTARTer2/internal/logger"
 	"DockSTARTer2/internal/strutil"
+	"DockSTARTer2/internal/theme"
 )
 
-// shadowBoxCache caches the most recently computed shadow box.
-// The shadow depends only on the content dimensions, context settings and the
-// active theme/tint scope — not the content itself — so we key on
-// (width, height, shadowLevel, lineChars, scope). shadowBoxMu guards it:
-// sessions render it, and tint or theme changes clear it, from different
-// goroutines.
-var (
-	shadowBoxMu    sync.Mutex
-	shadowBoxCache shadowBoxEntry
-)
+// shadowBoxes has the shadows that were drawn. One depends on these only, not on what
+// casts it.
+var shadowBoxes = theme.Cache[shadowKey, string]{Limit: 32} // far more than one frame has
 
-type shadowBoxEntry struct {
-	width, height, level int
-	lineChars            bool
-	scope                string
-	result               string
-}
-
-// invalidateShadowCache clears the shadow box cache so it is recomputed on
-// the next render. Call this whenever theme or shadow settings change.
-func invalidateShadowCache() {
-	shadowBoxMu.Lock()
-	defer shadowBoxMu.Unlock()
-	shadowBoxCache = shadowBoxEntry{}
+type shadowKey struct {
+	width, height int
+	styles        displayengine.StylesKey
 }
 
 // ViewStringer is an interface for models that provide string content for compositing
@@ -61,33 +44,54 @@ type TextInputFocuser interface {
 	TextInputFocused() bool
 }
 
-// View implements tea.Model. Checks IsTUIDying (which can block this
-// goroutine forever, see below) before wrapping the actual render in
-// ActivateSessionRenderContext -- must never take that lock and then block
-// forever, or every other concurrent session's rendering deadlocks with it.
-// Uses backdrop + overlay pattern (same as dialogs)
-func (m *AppModel) View() (v tea.View) {
+// frameLayout is where the last View put things on screen.
+type frameLayout struct {
+	contentY      int // the first row under the status bar
+	width, height int
+	topX, topY    int // the top dialog, or the screen when none is open
+}
+
+// activate has what draws or opens something by that place use f. It's a setting of
+// the whole process, and each session has its own.
+func (f frameLayout) activate() {
+	displayengine.SetActiveContentStartY(f.contentY)
+	displayengine.SetActiveScreenSize(f.width, f.height)
+	displayengine.SetActiveDialogOffset(f.topX, f.topY)
+}
+
+// View implements tea.Model.
+func (m *AppModel) View() tea.View {
 	if console.IsTUIDying() {
-		// Silence the renderer by blocking this goroutine forever.
-		// This prevents Bubble Tea from rendering a final "empty" frame
-		// which would hide the cursor after we've already restored it.
+		// The terminal has been restored: a last frame would hide its cursor
+		// again. Not with ActivateSessionRenderContext's lock, which every other
+		// session would then wait for.
 		select {}
 	}
-	ActivateSessionRenderContext(m.connType, m.colorProfile, func() {
-		v = m.viewWithTint()
-	})
+	if m.renderSkipped && m.haveCachedView && !m.suppressRender {
+		return m.cachedView
+	}
+	var v tea.View
+	console.ActivateSessionRenderContext(m.connType, m.colorProfile, func() { v = m.view() })
+	v.AltScreen = true
+	// From the first frame on: the terminal drops clicks until it's asked for them.
+	v.MouseMode = tea.MouseModeCellMotion
 	// Key event types tell held keys from presses (see AppModel.keys).
 	v.KeyboardEnhancements.ReportEventTypes = true
 	v.Content = console.ResolveSessionTints(v.Content, m.connType)
 	if v.Cursor != nil {
 		v.Cursor.Color = console.ResolveSessionColor(v.Cursor.Color, m.connType)
 	}
+	if m.ready && !m.suppressRender {
+		m.cachedView, m.haveCachedView = v, true
+		m.renderPending = false
+	}
 	return v
 }
 
-// viewWithTint is View's actual rendering, run with this session's own
-// connType's tint active (see ActivateTintFor).
-func (m *AppModel) viewWithTint() (v tea.View) {
+// view draws the frame: the status bar and help line, the log panel, the active
+// screen and the open dialogs, each on top of the ones before. It also collects what
+// can be clicked where.
+func (m *AppModel) view() (v tea.View) {
 	defer func() {
 		if r := recover(); r != nil {
 			// Restore terminal immediately
@@ -99,400 +103,185 @@ func (m *AppModel) viewWithTint() (v tea.View) {
 	}()
 
 	if m.suppressRender {
-		// Fill every cell with the screen background color so BubbleTea's diff
-		// renderer is forced to overwrite all stale cells from the previous frame,
-		// even when the background color matches the terminal default.
+		// Blank, in the screen's color, so that every cell changes.
 		row := displayengine.GetStyles().Screen.Render(strutil.Repeat(" ", m.width))
-		content := strutil.Repeat(row+"\n", m.height)
-		v := tea.NewView(content)
-		v.MouseMode = tea.MouseModeCellMotion
-		v.AltScreen = true
-		return v
+		return tea.NewView(strutil.Repeat(row+"\n", m.height))
 	}
-
 	if !m.ready {
-		// Enable mouse tracking immediately so the terminal receives \x1b[?1002h
-		// before the first WindowSizeMsg is processed. Without this, clicks that
-		// arrive during startup (common on Linux/SSH where there is round-trip
-		// latency between renders) are silently dropped by the terminal because
-		// mouse reporting has not been enabled yet.
-		v := tea.NewView("Initializing.")
-		v.MouseMode = tea.MouseModeCellMotion
-		v.AltScreen = true
-		return v
+		return tea.NewView("Initializing.")
 	}
 
-	if m.renderSkipped {
-		// A fast drag/scroll coalesced this frame -- state was already applied
-		// by handleMouseMsg, only the (expensive) recomposition below is
-		// skipped. Returning the previous frame verbatim is safe because
-		// nothing else can have changed since renderSkipped is reset to false
-		// at the top of Update() for every non-motion/wheel message.
-		return m.cachedView
-	}
-	m.renderPending = false
-
-	// Must run before ViewString/GetInputCursor below -- see SyncInputPrompt's
-	// doc comment for why.
-	m.panel.SyncInputPrompt()
-
+	m.panel.SyncInputPrompt() // before it draws, or tells where its cursor is
 	pictureUser, _ := m.activeScreen.(HeaderPictureUser)
-	if pictureUser != nil && m.backdrop != nil {
+	if pictureUser != nil {
 		pictureUser.UseHeaderPictures(m.backdrop.Header)
 	}
 
-	// Use displayengine.Layout helpers for consistent positioning
 	layout := displayengine.GetLayout()
-	// Query the backdrop for the actual rendered chrome height (header + bottom border).
-	// This avoids hardcoding a constant and correctly handles multi-line headers.
-	contentYOffset := layout.ContentStartY(1) // fallback: 1-line header
-	headerH := 1                              // header content height, needed by layout functions
-	if m.backdrop != nil {
-		headerH = m.backdrop.ChromeHeight() - 1
-		contentYOffset = layout.ContentStartY(headerH)
-	}
-	displayengine.SetActiveContentStartY(contentYOffset)
-	displayengine.SetActiveScreenSize(m.width, m.height)
+	shadow := displayengine.ActiveAppearance().Shadow
+	headerH := m.backdrop.ChromeHeight() - 1
+	m.frame = frameLayout{contentY: layout.ContentStartY(headerH), width: m.width, height: m.height}
+	m.frame.activate()
 
-	// Create native compositor for rendering
-	comp := lipgloss.NewCompositor()
+	comp := lipgloss.NewCompositor(m.backdrop.Layers()...)
+	m.hitRegions = append(displayengine.HitRegions{}, m.backdrop.GetHitRegions(0, 0)...)
+
+	panelY := m.height - m.panel.Height()
+	for _, l := range m.panel.Layers() {
+		comp.AddLayers(l.Y(l.GetY() + panelY))
+	}
+	m.hitRegions = append(m.hitRegions, m.panel.GetHitRegions(0, panelY)...)
+
+	// Only the active screen: the ones under it are just the way back.
 	maxZ := displayengine.ZScreen
-
-	// Reset hit regions for this frame
-	m.hitRegions = nil
-
-	// 1. Layer: Backdrop
-	if m.backdrop != nil {
-		comp.AddLayers(m.backdrop.Layers()...)
-		// Collect hit regions from backdrop (header version labels)
-		m.hitRegions = append(m.hitRegions, m.backdrop.GetHitRegions(0, 0)...)
-	}
-
-	// 2. Layer: Log panel
-	logY := m.height - m.panel.Height()
-	if lv, ok := interface{}(m.panel).(LayeredView); ok {
-		for _, l := range lv.Layers() {
-			comp.AddLayers(l.Y(l.GetY() + logY))
+	if content := viewString(m.activeScreen); content != "" {
+		x, y := layout.EdgeIndent, m.frame.contentY
+		if !m.activeScreen.IsMaximized() {
+			w, h := m.getContentArea()
+			x += max((w-displayengine.CellWidth(content))/2, 0)
+			y += max((h-lipgloss.Height(content))/2, 0)
 		}
-	} else if vs, ok := interface{}(m.panel).(ViewStringer); ok {
-		if logContent := vs.ViewString(); logContent != "" {
-			comp.AddLayers(lipgloss.NewLayer(logContent).
-				X(0).Y(logY).Z(displayengine.ZPanel).ID(displayengine.IDPanel))
+		m.frame.topX, m.frame.topY = x, y
+		for _, l := range layersOf(m.activeScreen, content) {
+			l = l.X(l.GetX() + x).Y(l.GetY() + y)
+			maxZ = max(maxZ, l.GetZ())
+			compositorAddShadow(comp, l, displayengine.ZScreen, shadow)
+			comp.AddLayers(l)
 		}
-	}
-	// Collect hit regions from log panel
-	m.hitRegions = append(m.hitRegions, m.panel.GetHitRegions(0, logY)...)
-
-	// Base coordinates for maximized elements (edge indent from left, content start from top)
-	maxX := layout.EdgeIndent
-	maxY := contentYOffset
-
-	// 3. Layer: Active Screen only
-	// The screen stack is navigation history — previous screens must not render through
-	// the active screen's background. Dialogs overlay via the dialog stack below.
-	var allScreens []ScreenModel
-	if m.activeScreen != nil {
-		allScreens = []ScreenModel{m.activeScreen}
-	}
-
-	// Track the active screen's rendered position for hardware cursor routing.
-	lastScreenX, lastScreenY := maxX, maxY
-
-	for i, s := range allScreens {
-		var screenContent string
-		if vs, ok := s.(ViewStringer); ok {
-			screenContent = vs.ViewString()
-		}
-
-		if screenContent != "" {
-			// Calculate centered position for non-maximized screens
-			caW, caH := m.getContentArea()
-			screenW := displayengine.WidthWithoutZones(screenContent)
-			screenH := lipgloss.Height(screenContent)
-
-			screenX := maxX
-			screenY := maxY
-
-			maximized := false
-			if ms, ok := s.(interface{ IsMaximized() bool }); ok {
-				maximized = ms.IsMaximized()
-			}
-
-			if !maximized {
-				// Center if smaller than content area
-				if screenW < caW {
-					screenX = maxX + (caW-screenW)/2
-				}
-				if screenH < caH {
-					screenY = maxY + (caH-screenH)/2
-				}
-			}
-
-			// Base Z for screens: each screen level is 10 units apart within displayengine.ZScreen band
-			screenZBase := displayengine.ZScreen + (i * 10)
-
-			if lv, ok := s.(LayeredView); ok {
-				for _, l := range lv.Layers() {
-					// Translate layer relative to screen position and stack Z
-					l = l.X(l.GetX() + screenX).Y(l.GetY() + screenY).Z(l.GetZ() + screenZBase - displayengine.ZScreen)
-					if l.GetZ() > maxZ {
-						maxZ = l.GetZ()
-					}
-					compositorAddShadow(comp, l, screenZBase, m.config.Appearance.ForConnType(m.connType).Shadow)
-					comp.AddLayers(l)
-				}
-			} else {
-				l := lipgloss.NewLayer(screenContent).X(screenX).Y(screenY).Z(screenZBase)
-				if l.GetZ() > maxZ {
-					maxZ = l.GetZ()
-				}
-				compositorAddShadow(comp, l, screenZBase, m.config.Appearance.ForConnType(m.connType).Shadow)
-				comp.AddLayers(l)
-			}
-
-			// Record this screen's position for HandleContextMenuKey (keyboard
-			// context-menu shortcut), which has no other way to learn where a
-			// non-maximized/centered screen actually landed.
-			displayengine.SetActiveDialogOffset(screenX, screenY)
-
-			// Save screen position for hardware cursor routing below.
-			lastScreenX, lastScreenY = screenX, screenY
-
-			// Collect hit regions from screen with the actual position
-			if hrp, ok := s.(displayengine.HitRegionProvider); ok {
-				m.hitRegions = append(m.hitRegions, hrp.GetHitRegions(screenX, screenY)...)
-			}
+		if s, ok := m.activeScreen.(displayengine.HitRegionProvider); ok {
+			m.hitRegions = append(m.hitRegions, s.GetHitRegions(x, y)...)
 		}
 	}
 
-	// 4. Layer: Modal Dialog Stack
-	allDialogs := append([]tea.Model{}, m.dialogStack...)
-	if m.dialog != nil {
-		allDialogs = append(allDialogs, m.dialog)
-	}
-
-	var dialogAreas []image.Rectangle // pictures draw over all text, so none go under these
-	for i, d := range allDialogs {
-		var content string
-		if vs, ok := d.(ViewStringer); ok {
-			content = vs.ViewString()
-		} else {
-			content = d.View().Content
+	var dialogAreas []image.Rectangle
+	for i, d := range m.openDialogs() {
+		content := viewString(d)
+		if content == "" {
+			continue
 		}
+		var haloColor color.Color
+		if h, ok := d.(HaloProvider); ok && h.HasHalo() {
+			haloColor = h.HaloColor()
+		}
+		mode, areaH := displayengine.DialogAbsoluteCentered, m.backdropHeight()
+		if s, ok := d.(interface{ IsMaximized() bool }); ok && s.IsMaximized() {
+			mode = displayengine.DialogMaximized
+		} else if _, help := d.(*HelpDialogModel); help {
+			areaH = m.height // it covers the log panel too
+		}
+		w, h := displayengine.CellWidth(content), lipgloss.Height(content)
+		x, y := layout.DialogPosition(mode, w, h, m.width, areaH, shadow, haloColor != nil, headerH)
+		m.frame.topX, m.frame.topY = x, y
+		dialogAreas = append(dialogAreas, dialogArea(x, y, w, h))
 
-		if content != "" {
-			maximized := false
-			if md, ok := d.(interface{ IsMaximized() bool }); ok {
-				maximized = md.IsMaximized()
+		_, menu := d.(*displayengine.ContextMenuModel)
+		baseZ := maxZ + displayengine.ZModalBaseOffset + i*displayengine.ZModalStackStep
+		raise := baseZ - displayengine.ZScreen
+		for _, l := range layersOf(d, content) {
+			l = l.X(l.GetX() + x).Y(l.GetY() + y).Z(l.GetZ() + raise)
+			switch {
+			case menu:
+				// Its submenu is a layer above it, with a shadow of its own.
+				compositorAddShadow(comp, l, l.GetZ(), shadow)
+			case haloColor != nil:
+				compositorAddHalo(comp, l, baseZ, haloColor)
+			default:
+				compositorAddShadow(comp, l, baseZ, shadow)
 			}
-
-			fgWidth := displayengine.WidthWithoutZones(content)
-			fgHeight := lipgloss.Height(content)
-
-			mode := displayengine.DialogAbsoluteCentered
-			targetHeight := m.backdropHeight()
-
-			hasHalo := false
-			if hp, ok := d.(HaloProvider); ok {
-				hasHalo = hp.HasHalo()
+			comp.AddLayers(l)
+		}
+		if s, ok := d.(displayengine.HitRegionProvider); ok {
+			regions := s.GetHitRegions(x, y)
+			for j := range regions {
+				regions[j].ZOrder += raise
 			}
-
-			if _, ok := d.(*HelpDialogModel); ok {
-				targetHeight = m.height
-			}
-
-			if maximized {
-				mode = displayengine.DialogMaximized
-				targetHeight = m.backdropHeight()
-			}
-
-			lx, ly := layout.DialogPosition(mode, fgWidth, fgHeight, m.width, targetHeight, m.config.Appearance.ForConnType(m.connType).Shadow, hasHalo, headerH)
-			dialogAreas = append(dialogAreas, dialogArea(lx, ly, fgWidth, fgHeight))
-
-			// Record the topmost dialog's position for HandleContextMenuKey
-			// (keyboard context-menu shortcut) -- a centered dialog (e.g. Main
-			// Menu) has no fixed screen position the way a maximized screen
-			// does, so this is its only way to learn where it actually landed.
-			if i == len(allDialogs)-1 {
-				displayengine.SetActiveDialogOffset(lx, ly)
-			}
-
-			modalZBase := maxZ + displayengine.ZModalBaseOffset + (i * displayengine.ZModalStackStep)
-
-			// A context menu and its submenu each cast a dialog's shadow,
-			// never a halo.
-			_, isContextMenu := d.(*displayengine.ContextMenuModel)
-			shadow := m.config.Appearance.ForConnType(m.connType).Shadow
-
-			if lv, ok := d.(LayeredView); ok {
-				for _, l := range lv.Layers() {
-					// Apply modal offset to ensure it sits above the background content
-					l = l.X(l.GetX() + lx).Y(l.GetY() + ly).Z(l.GetZ() + modalZBase - displayengine.ZScreen)
-					if isContextMenu {
-						compositorAddShadow(comp, l, l.GetZ(), shadow)
-					} else if hasHalo {
-						compositorAddHalo(comp, l, modalZBase, d.(HaloProvider).HaloColor())
-					} else {
-						compositorAddShadow(comp, l, modalZBase, shadow)
-					}
-					comp.AddLayers(l)
-				}
-			} else {
-				l := lipgloss.NewLayer(content).X(lx).Y(ly).Z(modalZBase)
-				if isContextMenu {
-					compositorAddShadow(comp, l, modalZBase, shadow)
-				} else if hasHalo {
-					compositorAddHalo(comp, l, modalZBase, d.(HaloProvider).HaloColor())
-				} else {
-					compositorAddShadow(comp, l, modalZBase, shadow)
-				}
-				comp.AddLayers(l)
-			}
-
-			// Collect hit regions from dialog.
-			// Shift their ZOrder so they track with the visual modal stack.
-			if hrp, ok := d.(displayengine.HitRegionProvider); ok {
-				regions := hrp.GetHitRegions(lx, ly)
-				for j := range regions {
-					regions[j].ZOrder += modalZBase - displayengine.ZScreen
-				}
-				m.hitRegions = append(m.hitRegions, regions...)
-			}
+			m.hitRegions = append(m.hitRegions, regions...)
 		}
 	}
+	m.frame.activate()
 
-	// Sort hit regions ascending by ZOrder so FindHit (reverse iteration) checks highest-Z first.
-	// Use Stable sort to ensure specific regions added later take precedence over generic ones.
-	sort.SliceStable(m.hitRegions, func(i, j int) bool {
-		return m.hitRegions[i].ZOrder < m.hitRegions[j].ZOrder
-	})
+	// FindHit looks from the end. Of two at the same height, the one added last is
+	// the more specific.
+	slices.SortStableFunc(m.hitRegions, func(a, b displayengine.HitRegion) int { return cmp.Compare(a.ZOrder, b.ZOrder) })
 
-	// Render the compositor
 	v = tea.NewView(comp.Render())
-	v.MouseMode = tea.MouseModeCellMotion
-	v.AltScreen = true
-	var pics []tea.Image
-	if m.backdrop != nil {
-		if logo, ok := m.backdrop.HeaderLogo(); ok {
-			pics = append(pics, logo)
-		}
-		if icon, ok := m.backdrop.HeaderIcon(); ok {
-			pics = append(pics, icon)
-		}
+	v.Images = m.pictures(pictureUser, dialogAreas)
+	v.Cursor = m.textCursor(panelY)
+	if typing := m.isTextInputActive(); typing != m.lastTextInputActive {
+		// The browser shows a phone's keyboard by it.
+		m.lastTextInputActive = typing
+		m.sendWeb(map[string]any{"type": "text-input-focus", "active": typing})
 	}
-	if pictureUser != nil {
-		pics = append(pics, pictureUser.HeaderPictures()...)
-	}
-	for _, p := range pics {
-		if !underDialog(p, dialogAreas) {
-			v.Images = append(v.Images, p)
-		}
-	}
-
-	// Hardware cursor: ask the topmost dialog for its input cursor position.
-	// allDialogs is built above; the last entry is the topmost (frontmost) dialog.
-	if len(allDialogs) > 0 {
-		topDialog := allDialogs[len(allDialogs)-1]
-		if cp, ok := topDialog.(InputCursorProvider); ok {
-			rx, ry, shape, show := cp.GetInputCursor()
-			if show {
-				// We need the absolute position of this dialog on screen.
-				// Re-derive lx/ly using the same logic as the dialog render loop above.
-				var content string
-				if vs, ok2 := topDialog.(ViewStringer); ok2 {
-					content = vs.ViewString()
-				} else {
-					content = topDialog.View().Content
-				}
-				if content != "" {
-					maximized := false
-					if md, ok2 := topDialog.(interface{ IsMaximized() bool }); ok2 {
-						maximized = md.IsMaximized()
-					}
-					fgWidth := displayengine.WidthWithoutZones(content)
-					fgHeight := lipgloss.Height(content)
-					mode := displayengine.DialogAbsoluteCentered
-					targetHeight := m.backdropHeight()
-					if _, ok2 := topDialog.(*HelpDialogModel); ok2 {
-						targetHeight = m.height
-					}
-					if maximized {
-						mode = displayengine.DialogMaximized
-						targetHeight = m.backdropHeight()
-					}
-					hasHalo := false
-					if hp, ok := topDialog.(HaloProvider); ok {
-						hasHalo = hp.HasHalo()
-					}
-					lx, ly := layout.DialogPosition(mode, fgWidth, fgHeight, m.width, targetHeight, m.config.Appearance.ForConnType(m.connType).Shadow, hasHalo, headerH)
-					c := tea.NewCursor(lx+rx, ly+ry)
-					c.Shape = shape
-					// Only the bar (ready to type) blinks; block (overwrite)
-					// and underline (uneditable position) stay steady --
-					// mirrors the virtual cursor's insert-blinks/overwrite-
-					// static distinction, which stands in for shape there
-					// since a virtual cursor can't draw a bar at all.
-					c.Blink = shape == tea.CursorBar
-					c.Color = displayengine.TextCursorColor()
-					v.Cursor = c
-				}
-			}
-		}
-	}
-
-	// If no dialog claimed the cursor, ask the active screen (e.g. the env editor).
-	if v.Cursor == nil && m.activeScreen != nil {
-		if cp, ok := m.activeScreen.(InputCursorProvider); ok {
-			rx, ry, shape, show := cp.GetInputCursor()
-			if show {
-				c := tea.NewCursor(lastScreenX+rx, lastScreenY+ry)
-				c.Shape = shape
-				c.Blink = shape == tea.CursorBar
-				c.Color = displayengine.TextCursorColor()
-				v.Cursor = c
-			}
-		}
-	}
-
-	// If no dialog or screen claimed the cursor, ask the log panel (the console).
-	if v.Cursor == nil {
-		if cp, ok := interface{}(m.panel).(InputCursorProvider); ok {
-			rx, ry, shape, show := cp.GetInputCursor()
-			if show {
-				logY := m.height - m.panel.Height()
-				c := tea.NewCursor(rx, logY+ry)
-				c.Shape = shape
-				c.Blink = shape == tea.CursorBar
-				c.Color = displayengine.TextCursorColor()
-				v.Cursor = c
-			}
-		}
-	}
-
-	textInputActive := v.Cursor != nil
-	if textInputActive != m.lastTextInputActive {
-		m.lastTextInputActive = textInputActive
-		SendTextInputFocusMsg(textInputActive)
-	}
-
-	m.cachedView = v
-	m.haveCachedView = true
 	return v
 }
 
-// GetActiveScreen returns the currently active screen
-func (m AppModel) GetActiveScreen() ScreenModel {
-	return m.activeScreen
+// viewString returns what model draws, "" for none.
+func viewString(model tea.Model) string {
+	if model == nil {
+		return ""
+	}
+	if s, ok := model.(ViewStringer); ok {
+		return s.ViewString()
+	}
+	return model.View().Content
 }
 
-// Backdrop returns the shared backdrop model
-func (m *AppModel) Backdrop() *displayengine.BackdropModel {
-	return m.backdrop
+// layersOf returns model's layers, or content, what it draws, as its only one.
+func layersOf(model tea.Model, content string) []*lipgloss.Layer {
+	if l, ok := model.(LayeredView); ok {
+		return l.Layers()
+	}
+	return []*lipgloss.Layer{lipgloss.NewLayer(content).Z(displayengine.ZScreen)}
 }
 
-// GetPanel returns the log panel model
-func (m AppModel) GetPanel() displayengine.PanelModel {
-	return m.panel
+// pictures returns the status bar's pictures, and those of the active screen if it
+// shows them too. They're drawn over all text, so those that are under a dialog are
+// left out.
+func (m *AppModel) pictures(user HeaderPictureUser, dialogs []image.Rectangle) []tea.Image {
+	var pictures []tea.Image
+	if logo, ok := m.backdrop.HeaderLogo(); ok {
+		pictures = append(pictures, logo)
+	}
+	if icon, ok := m.backdrop.HeaderIcon(); ok {
+		pictures = append(pictures, icon)
+	}
+	if user != nil {
+		pictures = append(pictures, user.HeaderPictures()...)
+	}
+	return slices.DeleteFunc(pictures, func(p tea.Image) bool { return underDialog(p, dialogs) })
+}
+
+// textCursor returns the terminal's cursor in the text field that has the focus, nil
+// when none does or it draws its own. panelY is the log panel's first row.
+func (m *AppModel) textCursor(panelY int) *tea.Cursor {
+	find := func(model any, x, y int) *tea.Cursor {
+		p, ok := model.(InputCursorProvider)
+		if !ok {
+			return nil
+		}
+		relX, relY, shape, show := p.GetInputCursor()
+		if !show {
+			return nil
+		}
+		c := tea.NewCursor(x+relX, y+relY)
+		c.Shape = shape
+		// The bar, for typing, blinks. The block, for overwriting, and the
+		// underline, where nothing can be typed, don't.
+		c.Blink = shape == tea.CursorBar
+		c.Color = displayengine.TextCursorColor()
+		return c
+	}
+	if m.dialog != nil {
+		if c := find(m.dialog, m.frame.topX, m.frame.topY); c != nil {
+			return c
+		}
+	} else if c := find(m.activeScreen, m.frame.topX, m.frame.topY); c != nil {
+		return c
+	}
+	if m.dialogOverPanel() {
+		return nil
+	}
+	return find(m.panel, 0, panelY)
 }
 
 // dialogArea returns the cells a dialog at x, y, w by h cells covers,
@@ -515,78 +304,44 @@ func underDialog(p tea.Image, areas []image.Rectangle) bool {
 	return false
 }
 
-// compositorAddShadow adds a drop-shadow layer behind l in the compositor.
-// It fires only when enabled is true and l is a base content layer (l.GetZ() == baseZ).
-// displayengine.DialogShadowWidth/Height from dialog.go are used as the canonical offsets.
-// The shadow box is cached by content dimensions + context settings so it is
-// not recomputed on frames where neither the dialog size nor the theme changed.
+// compositorAddShadow adds a drop-shadow layer behind l, if enabled and l is at baseZ,
+// where a model's own content is.
 func compositorAddShadow(comp *lipgloss.Compositor, l *lipgloss.Layer, baseZ int, enabled bool) {
-	if !enabled || l.GetZ()-baseZ != 0 {
+	if !enabled || l.GetZ() != baseZ {
 		return
 	}
 	content := l.GetContent()
-	w := displayengine.WidthWithoutZones(content)
-	h := lipgloss.Height(content)
+	w, h := displayengine.CellWidth(content), lipgloss.Height(content)
 	if w <= 0 || h <= 0 {
 		return
 	}
-	ctx := displayengine.GetActiveContext()
-	scope := displayengine.StylesScopeKey()
-	want := shadowBoxEntry{width: w, height: h, level: ctx.ShadowLevel, lineChars: ctx.LineCharacters, scope: scope}
-	shadowBoxMu.Lock()
-	cached := shadowBoxCache
-	shadowBoxMu.Unlock()
-	var shadowBox string
-	if cached.width == want.width && cached.height == want.height &&
-		cached.level == want.level && cached.lineChars == want.lineChars && cached.scope == want.scope {
-		shadowBox = cached.result
-	} else {
-		shadowBox = displayengine.GetShadowBoxCtx(content, ctx)
-		want.result = shadowBox
-		shadowBoxMu.Lock()
-		shadowBoxCache = want
-		shadowBoxMu.Unlock()
-	}
-	if shadowBox != "" {
-		comp.AddLayers(lipgloss.NewLayer(shadowBox).
+	box := shadowBoxes.Get(shadowKey{w, h, displayengine.ActiveStylesKey()}, func() string {
+		return displayengine.GetShadowBoxCtx(content, displayengine.GetActiveContext())
+	})
+	if box != "" {
+		comp.AddLayers(lipgloss.NewLayer(box).
 			X(l.GetX() + displayengine.DialogShadowWidth).
 			Y(l.GetY() + displayengine.DialogShadowHeight).
 			Z(l.GetZ() - 1))
 	}
 }
 
-// compositorAddHalo adds a background halo layer behind l in the compositor.
-// Halo is 2 chars wider on each side and 1 line taller on top and bottom.
+// compositorAddHalo adds a border of haloColor behind l, if l is at baseZ, where a
+// model's own content is.
 func compositorAddHalo(comp *lipgloss.Compositor, l *lipgloss.Layer, baseZ int, haloColor color.Color) {
-	if haloColor == nil || l.GetZ()-baseZ != 0 {
+	if l.GetZ() != baseZ {
 		return
 	}
 	content := l.GetContent()
-	w := displayengine.WidthWithoutZones(content)
-	h := lipgloss.Height(content)
+	w, h := displayengine.CellWidth(content), lipgloss.Height(content)
 	if w <= 0 || h <= 0 {
 		return
 	}
-
 	layout := displayengine.GetLayout()
-	haloW := w + layout.HaloWidth
-	haloH := h + layout.HaloHeight
-
-	// Use existing displayengine.GetSolidBoxCtx if possible, otherwise build manual string
-	haloBox := displayengine.GetSolidBoxCtx(haloW, haloH, haloColor)
-	if haloBox != "" {
-		comp.AddLayers(lipgloss.NewLayer(haloBox).
-			X(l.GetX() - (layout.HaloWidth / 2)).
-			Y(l.GetY() - (layout.HaloHeight / 2)).
-			Z(l.GetZ() - 2)) // Below shadow (shadow is at Z-1)
+	if box := displayengine.GetSolidBoxCtx(w+layout.HaloWidth, h+layout.HaloHeight, haloColor); box != "" {
+		comp.AddLayers(lipgloss.NewLayer(box).
+			X(l.GetX() - layout.HaloWidth/2).
+			Y(l.GetY() - layout.HaloHeight/2).
+			Z(l.GetZ() - 2)) // below a shadow
 	}
-}
-
-// TruncateStack returns the first n lines of a stack trace string.
-func TruncateStack(stack string, n int) string {
-	lines := strings.Split(stack, "\n")
-	if len(lines) > n {
-		return strings.Join(lines[:n], "\n") + "\n."
-	}
-	return stack
 }

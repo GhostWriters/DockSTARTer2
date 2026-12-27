@@ -23,6 +23,7 @@ import (
 	"DockSTARTer2/internal/assets"
 	"DockSTARTer2/internal/basicterm"
 	"DockSTARTer2/internal/boot"
+	"DockSTARTer2/internal/commands"
 	"DockSTARTer2/internal/config"
 	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/dockercheck"
@@ -39,51 +40,31 @@ import (
 )
 
 func main() {
-	// Create a background context for the recovery handler
-	ctx := context.Background()
-	defer logger.Recover(ctx)
+	defer logger.Recover(context.Background())
 	exitCode := run()
 	if update.PendingReExec != nil {
-		// Perform re-execution if triggered by the TUI update
-		// This uses the simplest approach: the main thread executes the replacement
-		// after the TUI has cleanly shut down and returned from run().
-		exePath := update.PendingReExec[0]
-		// Args for the new process (excluding the executable name for exec.Command)
-		// update.PendingReExec contains [exePath, arg1, arg2...]
-		var args []string
-		if len(update.PendingReExec) > 1 {
-			args = update.PendingReExec[1:]
-		}
-
-		logger.Debug(context.Background(), "Re-executing: %s %v", exePath, args)
-
-		envv := os.Environ()
-
-		// Try syscall.Exec first (non-Windows)
-		err := syscall.Exec(exePath, update.PendingReExec, envv)
-		if err != nil {
-			// Fallback for Windows or other failures
-			logger.Debug(context.Background(), "syscall.Exec failed: %v. Attempting exec.Command.", err)
-
-			cmd := exec.Command(exePath, args...)
-			cmd.Stdin = os.Stdin
-			cmd.Stdout = os.Stdout
-			cmd.Stderr = os.Stderr
-			cmd.Env = envv
-
-			if err := cmd.Start(); err != nil {
-				fmt.Fprintf(os.Stderr, "Failed to re-execute: %v\n", err)
-			} else {
-				// Wait for the child to correct exit code propagation
-				if state, err := cmd.Process.Wait(); err != nil {
-					fmt.Fprintf(os.Stderr, "Failed to wait for re-execution: %v\n", err)
-				} else {
-					exitCode = state.ExitCode()
-				}
-			}
-		}
+		// An update, or a change of capabilities, starts the program again once
+		// everything has shut down.
+		exitCode = reExec(update.PendingReExec, exitCode)
 	}
 	os.Exit(exitCode)
+}
+
+// reExec replaces this process by args, its path and arguments. Where that can't be done,
+// it runs that and returns its exit code, or exitCode if it doesn't start.
+func reExec(args []string, exitCode int) int {
+	ctx := context.Background()
+	logger.Debug(ctx, "Re-executing: %v", args)
+	err := syscall.Exec(args[0], args, os.Environ())
+	logger.Debug(ctx, "Replacing the process failed: %v. Starting a new one.", err)
+
+	child := exec.Command(args[0], args[1:]...)
+	child.Stdin, child.Stdout, child.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := child.Run(); child.ProcessState == nil {
+		fmt.Fprintf(os.Stderr, "Failed to re-execute: %v\n", err)
+		return exitCode
+	}
+	return child.ProcessState.ExitCode()
 }
 
 func run() (exitCode int) {
@@ -105,16 +86,9 @@ func run() (exitCode int) {
 		return system.RunInternalFixPermissions(os.Args[2:])
 	}
 
-	// Hidden flag, must be given first: skip anything at startup that might
-	// prompt for input (e.g. the one-time setcap offer, which can shell out
-	// to sudo). Used by the systemd unit's ExecStart/ExecStop
-	// (--server-daemon, --server stop) -- both run unattended with no
-	// controlling terminal to answer a prompt. Deliberately left in
-	// os.Args rather than stripped in place: anything downstream that
-	// wants to know "how was this process actually launched" (e.g.
-	// RegisterProc's "other instances running" listing, or a self-update
-	// re-exec preserving the original daemon's args) should still see it.
-	// Only cmd.Parse below needs it hidden, via its own local args slice.
+	// A hidden flag, always first, for the systemd unit: nothing may ask questions at
+	// startup. It stays in os.Args, for the list of running instances and for starting DS2
+	// again after an update; only cmd.Parse gets a copy without it.
 	nonInteractive := len(os.Args) >= 2 && os.Args[1] == "--non-interactive"
 
 	// Handle internal tool commands immediately before any startup work.
@@ -183,12 +157,6 @@ func run() (exitCode int) {
 		logger.Notice(context.Background(), note)
 	}
 
-	// Wire up embedded theme callbacks (breaks theme→assets→logger→theme cycle)
-	// before the first LoadAppConfig() call below -- a fresh-install/DS1
-	// migration needs these to load the chosen theme's suggested defaults.
-	theme.EmbeddedThemeLister = assets.ListThemes
-	theme.EmbeddedThemeReader = assets.GetTheme
-
 	// Fix ownership/permissions of the top-level XDG config dir itself
 	// (non-recursive -- other apps' subfolders in here are none of DS2's
 	// business) before the first LoadAppConfig() call below tries to create
@@ -196,111 +164,36 @@ func run() (exitCode int) {
 	// left behind by an earlier root-run process) blocks that mkdir outright.
 	system.TakeOwnership(context.Background(), xdg.ConfigHome)
 
-	// Apply spinner/line-char config early so spinner works during startup log messages.
-	var earlyConf config.AppConfig
-	{
-		earlyConf = config.LoadAppConfig()
-		earlyConf.Appearance.ApplyToConsole()
-	}
-
-	// Re-tighten permissions on DS2's own config/state/log files every
-	// startup, not just at creation time, so they stay correct regardless
-	// of what created or last touched them.
-	hostKeyPath := earlyConf.Server.HostKey
-	if hostKeyPath == "" {
-		hostKeyPath = filepath.Join(paths.GetStateDir(), "server_host_key")
-	}
-	system.HardenOwnPath(context.Background(), paths.GetStateDir(), 0700)
+	// The settings hold a password, so they're made private before they're read.
 	system.HardenOwnPath(context.Background(), paths.GetConfigDir(), 0700)
 	system.HardenOwnPath(context.Background(), paths.GetConfigFilePath(), 0600)
+
+	// The spinner and line characters apply to the startup's log lines already.
+	earlyConf := config.LoadAppConfig()
+	earlyConf.Appearance.ApplyToConsole()
+
+	// Every startup, whatever has created or last changed them.
+	system.HardenOwnPath(context.Background(), paths.GetStateDir(), 0700)
 	system.HardenOwnPath(context.Background(), logger.GetLogFilePath(), 0600)
 	system.HardenOwnPath(context.Background(), logger.GetFatalLogFilePath(), 0600)
-	system.HardenOwnPath(context.Background(), hostKeyPath, 0600)
+	system.HardenOwnPath(context.Background(), earlyConf.Server.HostKeyPath(), 0600)
 
-	// Start the CLI viewport — a fixed-height scrolling region that all console
-	// output flows through. Only active in TTY CLI mode (not TUI, not piped).
-	stopViewport := console.StartViewport()
-	defer stopViewport()
-	if console.GlobalViewport != nil {
-		logger.SetConsoleOutput(console.ViewportWriter())
-	}
+	// Commands' output goes through a region that keeps the spinner under it.
+	defer console.GlobalViewport.Start()()
 
 	// Create a cancelable context
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	// Use a sync.Once to ensure we only cancel and log once
-	var exitOnce sync.Once
-
-	// Handle signals
-	sigChan := make(chan os.Signal, 1)
-	signal.Notify(sigChan, os.Interrupt)
-	go func() {
-		interruptCount := 0
-		for {
-			sig, ok := <-sigChan
-			if !ok {
-				return
-			}
-			if sig == os.Interrupt {
-				if console.HandleScopedInterrupt() {
-					continue
-				}
-				interruptCount++
-				if interruptCount > 1 {
-					console.RestoreCursor()
-					fmt.Fprintln(os.Stderr, "\nForced exit.")
-					os.Exit(1)
-				}
-				exitOnce.Do(func() {
-					// Stop viewport first so we exit the alternate screen before
-					// any further output, then restore cursor.
-					if console.GlobalViewport != nil {
-						console.GlobalViewport.ForceStop()
-					}
-					console.RestoreCursor()
-					logger.TUIMode = false
-					logger.Error(ctx, "User aborted via CTRL-C")
-					exitCode = 1
-					cancel()
-				})
-			}
-		}
-	}()
+	go handleInterrupts(ctx, cancel)
 
 	// Defer cleanup to ensure it runs even if we return early or panic
-	defer cleanup(ctx)
+	defer cleanup()
 
-	// Activate local's "cli" element tint for the startup steps below (setcap
-	// offer, folder migrations, update/status warnings) -- this scope ends before cmd.Execute is
-	// called; Execute manages its own activation from there, re-checked
-	// fresh per command group (see its doc comment), since a --tint command
-	// targeting "cli" run as one of those groups must not have to wait for a
-	// separate invocation to take effect.
-	// A begin/restore pair rather than one wrapping closure (see
-	// tui.BeginTintFor's doc comment) since this span has early returns
-	// scattered through it (setcap re-exec, fatal template-clone errors)
-	// that a closure would either miss or need restructuring to fit.
-	var restoreTint func()
-	// Releases this scope's activation exactly once -- called explicitly
-	// right before cmd.Execute below (which then owns activation itself),
-	// and deferred here too so an early return before reaching that point
-	// (e.g. the re-exec/fatal-template-clone paths further down) still
-	// restores it. Safe to call twice: restoreTint is nilled out the first
-	// time, since semstyle.BeginTint's own restore func must run at most
-	// once (it releases a mutex Lock()).
-	endCLITintScope := func() {
-		if restoreTint != nil {
-			restoreTint()
-			restoreTint = nil
-		}
-	}
-	defer endCLITintScope()
-	// Activate first, then register: the console logger's
-	// [LEVEL]/timestamp styles are rebuilt fresh on every "ansi" log line
-	// (see TagProcessorHandler.Handle), which only reflects the correct tint
-	// if the key is already the active one by then.
-	restoreTint = tui.BeginTintForElement("local", "cli")
+	// The CLI's tint for the steps below. cmd.Execute activates it for each command
+	// itself, so it ends before that. BeginTint holds a lock: it ends exactly once.
+	endTint := sync.OnceFunc(console.BeginTint("local", "cli"))
+	defer endTint()
 	tui.RegisterConnTypeTints(ctx, "local", config.LoadAppConfig().Appearance.Local.AnsiColors)
 
 	// A setcap command on the command line decides the capability setting
@@ -321,25 +214,17 @@ func run() (exitCode int) {
 	if !setcapCmdPresent {
 		conf := config.LoadAppConfig()
 		asked, enabled, applied := system.AutoSetcapStartup(ctx, conf.System.SetcapAsked, conf.System.AutoSetcap, interactive)
-		if asked != conf.System.SetcapAsked || enabled != conf.System.AutoSetcap {
-			conf.System.SetcapAsked = asked
-			conf.System.AutoSetcap = enabled
-			if err := config.SaveAppConfig(conf); err != nil {
-				logger.Warn(ctx, "Failed to save auto_setcap setting: %v", err)
-			}
+		if asked {
+			config.SaveSetcapAnswer(ctx, enabled)
 		}
-		// File capabilities only bind at exec time -- re-exec with the
-		// original command line (nothing has been consumed yet; cmd.Parse
-		// hasn't run) so this invocation actually benefits from the grant
-		// just applied, instead of finishing this run without it and
-		// telling the user their command needs to be run again.
+		// Capabilities only take effect for a program started after they're
+		// granted. No command has run yet, so all of them can start over.
 		if applied {
-			exePath, err := os.Executable()
-			if err != nil {
-				logger.Warn(ctx, "Cannot re-exec to pick up the new capabilities: %v", err)
-			} else if err := update.ReExec(ctx, exePath, os.Args[1:]); err == nil {
+			err := update.ReExec(ctx, sessionlocks.ResolvedExePath(), os.Args[1:])
+			if err == nil {
 				return 0
 			}
+			logger.Warn(ctx, "Cannot restart to pick up the new capabilities: %v", err)
 		}
 	}
 
@@ -348,42 +233,21 @@ func run() (exitCode int) {
 	// (.config/dockstarter2/user/themes) -- only when the new location
 	// doesn't exist yet, so this never overwrites themes a user has already
 	// placed at the new path.
-	if _, err := os.Stat(paths.GetThemesDir()); os.IsNotExist(err) {
-		legacyThemesDir := paths.GetLegacyThemesDir()
-		if _, err := os.Stat(legacyThemesDir); err == nil {
-			userDir := filepath.Dir(paths.GetThemesDir())
-			if err := os.MkdirAll(userDir, 0700); err != nil {
-				logger.FatalWithStack(ctx, []string{
-					"Failed to create folder.",
-					"Failing command: {{|FailingCommand|}}mkdir -p \"%s\"{{[-]}}",
-				}, userDir)
-			}
-			logger.Notice(ctx, "Moving user themes from '"+console.FormatFolderPath(legacyThemesDir)+"' to '"+console.FormatUserFolderPath(paths.GetThemesDir(), paths.GetThemesDir())+"'.")
-			if err := system.MoveFolder(ctx, legacyThemesDir, paths.GetThemesDir()); err != nil {
-				logger.Warn(ctx, "Failed to move themes folder to its new location: %v", err)
-			}
+	themesDir := paths.GetThemesDir()
+	legacyThemesDir := paths.GetLegacyThemesDir()
+	if !system.IsFolder(themesDir) && system.IsFolder(legacyThemesDir) {
+		system.MakeFolder(ctx, filepath.Dir(themesDir), 0700)
+		logger.Notice(ctx, "Moving user themes from '"+console.FormatFolderPath(legacyThemesDir)+"' to '"+console.FormatUserFolderPath(themesDir, themesDir)+"'.")
+		if err := system.MoveFolder(ctx, legacyThemesDir, themesDir); err != nil {
+			logger.Warn(ctx, "Failed to move themes folder to its new location: %v", err)
 		}
 	}
 
 	migrateUserAppsDir(ctx)
 
-	// Ensure user themes directory exists
-	themesDir := paths.GetThemesDir()
-	if _, err := os.Stat(themesDir); os.IsNotExist(err) {
-		logger.Info(ctx, "Creating folder '"+console.FormatUserFolderPath(paths.GetThemesDir(), themesDir)+"'.")
-		if err := os.MkdirAll(themesDir, 0700); err != nil {
-			logger.FatalWithStack(ctx, []string{
-				"Failed to create folder.",
-				"Failing command: {{|FailingCommand|}}mkdir -p \"%s\"{{[-]}}",
-			}, themesDir)
-		}
-	}
-	// Fix ownership/permissions regardless of which path got us here (fresh
-	// mkdir above, or the migration above it) -- a folder moved via the
-	// sudo-mv fallback keeps its old ownership (mv doesn't chown), and
-	// --theme-extract/--theme-extract-all later write into this folder
-	// directly with no sudo fallback of their own, so it must already be
-	// owned by the current user by the time they run.
+	// A folder that sudo has moved still has its old owner, and extracting a theme into it
+	// doesn't use sudo.
+	system.MakeFolder(ctx, themesDir, 0700)
 	system.SetPermissions(ctx, themesDir)
 
 	// Keep the user themes folder's .TEMPLATE.ds2theme reference copy in
@@ -392,7 +256,7 @@ func run() (exitCode int) {
 	// so theme.List skips it in --theme-list/the Appearance menu (see
 	// internal/theme/list.go) unless it's somehow the active selection.
 	if embeddedTemplate, err := assets.GetTheme(".TEMPLATE"); err == nil {
-		templatePath := filepath.Join(themesDir, ".TEMPLATE.ds2theme")
+		templatePath := filepath.Join(themesDir, ".TEMPLATE"+theme.Ext)
 		existing, readErr := os.ReadFile(templatePath)
 		if readErr != nil || !bytes.Equal(existing, embeddedTemplate) {
 			if err := os.WriteFile(templatePath, embeddedTemplate, 0600); err != nil {
@@ -403,28 +267,10 @@ func run() (exitCode int) {
 		}
 	}
 
-	// Ensure the user app templates directory exists.
 	userAppsDir := paths.GetUserAppsDir()
-	if _, err := os.Stat(userAppsDir); os.IsNotExist(err) {
-		logger.Info(ctx, "Creating folder '"+console.FormatFolderPath(userAppsDir)+"'.")
-		if err := os.MkdirAll(userAppsDir, 0700); err != nil {
-			logger.FatalWithStack(ctx, []string{
-				"Failed to create folder.",
-				"Failing command: {{|FailingCommand|}}mkdir -p \"%s\"{{[-]}}",
-			}, userAppsDir)
-		}
-	}
+	system.MakeFolder(ctx, userAppsDir, 0700)
 	system.SetPermissions(ctx, userAppsDir)
 	appenv.SyncUserAppTemplateReference(ctx)
-
-	// Ensure lock subdirectories exist (created lazily but do it here too
-	// so they are present from first startup regardless of code path).
-	procsDir := filepath.Join(paths.GetLocksDir(), "procs")
-	versionsDir := filepath.Join(paths.GetLocksDir(), "versions")
-	sessionsDir := filepath.Join(paths.GetLocksDir(), "sessions")
-	_ = os.MkdirAll(procsDir, 0700)
-	_ = os.MkdirAll(versionsDir, 0700)
-	_ = os.MkdirAll(sessionsDir, 0700)
 
 	// Register this process so other instances can see it in startup warnings.
 	exePath := sessionlocks.ResolvedExePath()
@@ -437,15 +283,16 @@ func run() (exitCode int) {
 
 	stopStartupSpinner := console.StartSpinner()
 
-	// Ensure templates are cloned
+	// Most commands need the templates.
 	if err := update.EnsureTemplates(ctx); err != nil {
-		// Only fatal if we are NOT running a status/help command that doesn't need templates
-		// But practically, most commands need templates.
 		stopStartupSpinner()
-		logger.FatalWithStack(ctx, "Failed to clone {{|ApplicationName|}}DockSTARTer-Templates{{[-]}} repo.")
+		if ctx.Err() != nil {
+			return 1
+		}
+		logger.FatalWithStack(ctx, "Failed to clone {{|ApplicationName|}}DockSTARTer-Templates{{[-]}} repo: %v", err)
 	}
 
-	_ = update.CheckCurrentStatus(ctx)
+	update.CheckCurrentStatus(ctx)
 	// Check for application and template updates
 	update.CheckUpdates(ctx)
 	// Warn if an SSH server or active session is running
@@ -479,18 +326,17 @@ func run() (exitCode int) {
 	if nonInteractive {
 		parseArgs = parseArgs[1:]
 	}
-	groups, err := cmd.Parse(parseArgs)
+	groups, err := commands.Parse(parseArgs)
 	if err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Error(ctx, "%v", err)
 		exitCode = 1
 	} else {
-		// End this scope's tint activation before Execute takes over its
-		// own (see endCLITintScope's comment) -- otherwise Execute's first
-		// BeginTintFor call would deadlock on the mutex this scope still
-		// holds.
-		endCLITintScope()
+		endTint()
 		// Hand off execution to the cmd package
 		exitCode = cmd.Execute(ctx, groups)
+	}
+	if ctx.Err() != nil && exitCode == 0 {
+		exitCode = 1
 	}
 
 	if exitCode != 0 {
@@ -501,7 +347,31 @@ func run() (exitCode int) {
 	return exitCode
 }
 
-func cleanup(_ context.Context) {
+// handleInterrupts cancels the program's work at Ctrl+C, and ends it at a second one.
+// What's asking a question or running a command may take the first ones for itself.
+func handleInterrupts(ctx context.Context, cancel context.CancelFunc) {
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, os.Interrupt)
+	aborted := false
+	for range signals {
+		if console.HandleScopedInterrupt() {
+			continue
+		}
+		if aborted {
+			console.RestoreCursor()
+			fmt.Fprintln(os.Stderr, "\nForced exit.")
+			os.Exit(1)
+		}
+		aborted = true
+		console.GlobalViewport.Deactivate()
+		console.RestoreCursor()
+		logger.TUIMode.Store(false)
+		logger.Error(ctx, "User aborted via CTRL-C")
+		cancel()
+	}
+}
+
+func cleanup() {
 	console.RestoreCursor()
 	logger.Cleanup()
 }

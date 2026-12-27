@@ -47,22 +47,8 @@ func NextHeaderFocus(f HeaderFocus, step int) HeaderFocus {
 	return FirstHeaderFocus()
 }
 
-// WebDisplaySettingsEnabled gates Web Display Settings, for web sessions,
-// which goes in the Options menu, and so the System Menu, when on. Off for
-// now: sip (the web terminal library) has no channel for the server to push
-// a live appearance change into an already-open session, so Apply in that
-// dialog can no longer reach the browser. The dialog/message plumbing
-// (WebDisplayDialog, ShowWebDisplaySettingsMsg) is left in place rather than
-// removed, in case a future sip release adds one.
-const WebDisplaySettingsEnabled = false
-
 // RefreshHeaderMsg signals the header to re-read flags and other dynamic data
 type RefreshHeaderMsg struct{}
-
-// Zone IDs
-const (
-	ZoneTmplVersion = "header_tmpl_ver"
-)
 
 // HeaderModel represents the header bar at the top of the TUI
 type HeaderModel struct {
@@ -203,14 +189,8 @@ func (m *HeaderModel) Init() tea.Cmd {
 	return nil
 }
 
-// HeaderUpdateHook handles header interaction messages (clicks, wheel, focus
-// cycling) and dispatches app-level actions in response (e.g. opening the
-// flags dialog, triggering an app/template update). HeaderModel itself
-// only owns rendering/hit-region/focus-state; the reaction to a hit is an
-// app-navigation concern that classic can't own directly, so BackdropModel.Update
-// delegates to this injectable hook. internal/tui's registerCallbacks() sets
-// it to the real implementation at startup; defaults to a no-op passthrough
-// so classic still builds/runs standalone (e.g. under future unit tests).
+// HeaderUpdateHook handles the status bar's messages: clicks, the wheel, and keys. What
+// they open belongs to the session, so internal/tui sets it.
 var HeaderUpdateHook func(h *HeaderModel, msg tea.Msg) (tea.Model, tea.Cmd) = func(h *HeaderModel, msg tea.Msg) (tea.Model, tea.Cmd) {
 	return h, nil
 }
@@ -326,10 +306,10 @@ func (m *HeaderModel) ViewString() string {
 	center := m.renderCenter()
 	appVer, tmplVer := m.renderVersions()
 
-	leftW := WidthWithoutZones(left)
-	centerW := WidthWithoutZones(center)
-	appW := WidthWithoutZones(appVer)
-	tmplW := WidthWithoutZones(tmplVer)
+	leftW := CellWidth(left)
+	centerW := CellWidth(center)
+	appW := CellWidth(appVer)
+	tmplW := CellWidth(tmplVer)
 
 	// Branding (center) ideal position
 	centerX := centerX(m.width, centerW)
@@ -346,7 +326,7 @@ func (m *HeaderModel) ViewString() string {
 		m.dividerOn = SettingsDividerShown
 		left = m.renderLeftWith(m.dividerOn)
 		fullLine := left + strutil.Repeat(" ", centerX-leftW) + center + strutil.Repeat(" ", m.width-(centerX+centerW)-rightW) + appVer + tmplVer
-		return MaintainBackground(fullLine, styles.HeaderBG)
+		return MaintainBackground(fullLine, styles.StatusBar)
 	}
 
 	// 2. Wrapped, both sides: the flags under the hostname, from their open
@@ -355,7 +335,7 @@ func (m *HeaderModel) ViewString() string {
 	m.layout = headerWrapped
 	flagsX := m.flagsUnderX()
 	hostPart, flagsPart := m.renderLeftParts(false)
-	hostPartW, flagsPartW := WidthWithoutZones(hostPart), WidthWithoutZones(flagsPart)
+	hostPartW, flagsPartW := CellWidth(hostPart), CellWidth(flagsPart)
 	if least <= headerWrapped && hostPartW+1 <= centerX && centerX+centerW+1+appW <= m.width && flagsX+flagsPartW+1+tmplW <= m.width {
 		m.lowerBlank = []int{flagsX}
 		m.dividerOn = SettingsDividerShown
@@ -363,10 +343,10 @@ func (m *HeaderModel) ViewString() string {
 		center, centerX, centerW = m.growTitle(centerW, [][2]int{{hostPartW, m.width - appW}, {flagsX + flagsPartW, m.width - tmplW}})
 		line1 := host + strutil.Repeat(" ", centerX-hostPartW) + center + strutil.Repeat(" ", m.width-(centerX+centerW)-appW) + appVer
 		line2 := m.iconLower(true) + flags + m.titleGap(flagsX+flagsPartW, m.width-flagsX-flagsPartW-tmplW, 1) + tmplVer
-		return MaintainBackground(line1, styles.HeaderBG) + "\n" + MaintainBackground(line2, styles.HeaderBG)
+		return MaintainBackground(line1, styles.StatusBar) + "\n" + MaintainBackground(line2, styles.StatusBar)
 	}
 
-	// 3. Titled: the title alone, centred, over the two wrapped lines.
+	// 3. Titled: the title alone, centered, over the two wrapped lines.
 	// The divider runs down from the title's line where the title leaves
 	// its column free. The icon takes all three rows where the title leaves
 	// it room on the first, which makes the left side wider.
@@ -374,7 +354,7 @@ func (m *HeaderModel) ViewString() string {
 	m.largeIconFits = centerX >= LargeIconWidth+2+2
 	flagsX = m.flagsUnderX()
 	hostPart, flagsPart = m.renderLeftParts(false)
-	hostPartW, flagsPartW = WidthWithoutZones(hostPart), WidthWithoutZones(flagsPart)
+	hostPartW, flagsPartW = CellWidth(hostPart), CellWidth(flagsPart)
 	if hostPartW+1+appW <= m.width && flagsX+flagsPartW+1+tmplW <= m.width {
 		m.lowerBlank = []int{flagsX}
 		m.dividerOn = SettingsDividerShown
@@ -383,9 +363,9 @@ func (m *HeaderModel) ViewString() string {
 		line1 := m.dividerGap(centerX) + center + strutil.Repeat(" ", max(m.width-centerX-centerW, 0))
 		line2 := host + m.titleGap(hostPartW, m.width-hostPartW-appW, 1) + appVer
 		line3 := m.iconLower(true) + flags + m.titleGap(flagsX+flagsPartW, m.width-flagsX-flagsPartW-tmplW, 2) + tmplVer
-		return MaintainBackground(line1, styles.HeaderBG) + "\n" +
-			MaintainBackground(line2, styles.HeaderBG) + "\n" +
-			MaintainBackground(line3, styles.HeaderBG)
+		return MaintainBackground(line1, styles.StatusBar) + "\n" +
+			MaintainBackground(line2, styles.StatusBar) + "\n" +
+			MaintainBackground(line3, styles.StatusBar)
 	}
 
 	// 4. Stacked: the title, the hostname, the flags under it, the app
@@ -403,10 +383,10 @@ func (m *HeaderModel) ViewString() string {
 	}
 	lines[0] = strutil.Repeat(" ", centerX) + lines[0]
 	for i, line := range lines {
-		if w := WidthWithoutZones(line); w < m.width {
+		if w := CellWidth(line); w < m.width {
 			line += strutil.Repeat(" ", m.width-w)
 		}
-		lines[i] = MaintainBackground(line, styles.HeaderBG)
+		lines[i] = MaintainBackground(line, styles.StatusBar)
 	}
 	return strings.Join(lines, "\n")
 }
@@ -446,7 +426,7 @@ func (m *HeaderModel) growTitle(w int, rows [][2]int) (center string, x, width i
 		}
 	}
 	center = m.renderCenter()
-	width = WidthWithoutZones(center)
+	width = CellWidth(center)
 	x = centerX(m.width, width)
 	titleSlot := lipgloss.Width(bracketGlyphsOpen())
 	m.logo.x = x + titleSlot
@@ -464,11 +444,10 @@ func (m HeaderModel) titleGap(from, n, row int) string {
 		return strutil.Repeat(" ", max(n, 0))
 	}
 	l, r := m.titleMarkers(row)
-	styles := GetStyles()
 	return strutil.Repeat(" ", lx-from) +
-		MaintainBackground(RenderThemeText(l, styles.HeaderBG), styles.HeaderBG) +
-		MaintainBackground(RenderThemeText(logoLinkBlank(rx-lx-slot), styles.HeaderBG), styles.HeaderBG) +
-		MaintainBackground(RenderThemeText(r, styles.HeaderBG), styles.HeaderBG) +
+		barText(l) +
+		barText(logoLinkBlank(rx-lx-slot)) +
+		barText(r) +
 		strutil.Repeat(" ", from+n-rx-slot)
 }
 
@@ -709,11 +688,22 @@ func SettingsDividerChars(lineCharacters, focused bool) (divider, tee string) {
 	}
 }
 
-// SettingsDividerX returns the divider's column in the header, or -1 when it
-// can't reach the bottom border: on the stacked layout, or with a version
-// row under it.
-func (m *HeaderModel) SettingsDividerX() int {
-	m.ViewString()
+// barText renders text on the status bar's background.
+func barText(text string) string {
+	style := GetStyles().StatusBar
+	return MaintainBackground(RenderThemeText(text, style), style)
+}
+
+// dividerView draws the divider, which has the color of the bar's frame.
+func (m HeaderModel) dividerView() string {
+	styles := GetStyles()
+	line, _ := SettingsDividerChars(styles.LineCharacters, m.focus != HeaderFocusNone)
+	return styles.StatusBarBorder.Background(styles.StatusBar.GetBackground()).Render(line)
+}
+
+// dividerX returns the divider's column in the bar as last drawn, or -1 if it has none
+// that reaches the bottom.
+func (m *HeaderModel) dividerX() int {
 	if !m.dividerOn {
 		return -1
 	}
@@ -741,16 +731,14 @@ func (m *HeaderModel) dividerGap(n int) string {
 	if n <= area {
 		return strutil.Repeat(" ", n)
 	}
-	styles := GetStyles()
 	icon := strutil.Repeat(" ", area)
 	if m.iconTop() == 0 && m.leftRow() > 0 {
 		l, r := m.iconMarkers(0)
-		icon = MaintainBackground(RenderThemeText(l+m.iconBody(0)+r, styles.HeaderBG), styles.HeaderBG)
+		icon = barText(l + m.iconBody(0) + r)
 	}
 	div := strutil.Repeat(" ", dividerColW())
 	if m.dividerOn {
-		div, _ = SettingsDividerChars(styles.LineCharacters, m.focus != HeaderFocusNone)
-		div = StatusBarBorderStyle().Background(styles.HeaderBG.GetBackground()).Render(div)
+		div = m.dividerView()
 	}
 	return icon + div + strutil.Repeat(" ", n-area-dividerColW())
 }
@@ -778,18 +766,16 @@ func (m HeaderModel) iconMarkers(row int) (l, r string) {
 // blanks, then the divider when divider and it's drawn, else a blank in its
 // column when it has one.
 func (m HeaderModel) iconLower(divider bool) string {
-	styles := GetStyles()
 	area := strutil.Repeat(" ", m.iconAreaW())
 	if row := m.leftRow() - m.iconTop() + 1; row < m.iconRows() {
 		l, r := m.iconMarkers(row)
 		area = l + m.iconBody(row) + r
 	}
-	out := MaintainBackground(RenderThemeText(area, styles.HeaderBG), styles.HeaderBG)
+	out := barText(area)
 	if divider && m.dividerOn {
-		div, _ := SettingsDividerChars(styles.LineCharacters, m.focus != HeaderFocusNone)
-		return out + StatusBarBorderStyle().Background(styles.HeaderBG.GetBackground()).Render(div)
+		return out + m.dividerView()
 	}
-	return out + MaintainBackground(strutil.Repeat(" ", dividerColW()), styles.HeaderBG)
+	return out + MaintainBackground(strutil.Repeat(" ", dividerColW()), GetStyles().StatusBar)
 }
 
 // renderLeft returns the left part with a space in the divider's column.
@@ -843,12 +829,11 @@ func (m HeaderModel) renderLeftParts(divider bool) (host, flags string) {
 	icon = iconL + icon + iconR
 	var iconPart string
 	if divider {
-		div, _ := SettingsDividerChars(styles.LineCharacters, m.focus != HeaderFocusNone)
-		iconPart = MaintainBackground(RenderThemeText(icon, styles.HeaderBG), styles.HeaderBG) +
-			StatusBarBorderStyle().Background(styles.HeaderBG.GetBackground()).Render(div) +
-			MaintainBackground(RenderThemeText(hostL, styles.HeaderBG), styles.HeaderBG)
+		iconPart = barText(icon) +
+			m.dividerView() +
+			barText(hostL)
 	} else {
-		iconPart = MaintainBackground(RenderThemeText(icon+strutil.Repeat(" ", dividerColW())+hostL, styles.HeaderBG), styles.HeaderBG)
+		iconPart = MaintainBackground(RenderThemeText(icon+strutil.Repeat(" ", dividerColW())+hostL, styles.StatusBar), styles.StatusBar)
 	}
 
 	// 2. Hostname and the column after it
@@ -895,8 +880,8 @@ func (m HeaderModel) renderLeftParts(divider bool) (host, flags string) {
 	flagsText += "{{[-]}}" + spinR
 
 	// Translate theme tags and render with lipgloss, using header background as default
-	return iconPart + MaintainBackground(RenderThemeText(hostText, styles.HeaderBG), styles.HeaderBG),
-		MaintainBackground(RenderThemeText(flagsText, styles.HeaderBG), styles.HeaderBG)
+	return iconPart + barText(hostText),
+		barText(flagsText)
 }
 
 // logoLinkBlank is n columns of a row of the logo's blank, linking to the
@@ -906,7 +891,6 @@ func logoLinkBlank(n int) string {
 }
 
 func (m HeaderModel) renderCenter() string {
-	styles := GetStyles()
 	// The title is always a hyperlink to the project site, regardless of ConnType --
 	// unlike Web Display Settings (moved to the hostname), this has no DS2-internal
 	// action of its own to focus/highlight, so it's just styled+linked text.
@@ -923,7 +907,7 @@ func (m HeaderModel) renderCenter() string {
 	// else its menu brackets while it has focus.
 	slotL, slotR := m.titleMarkers(0)
 	centerText = slotL + centerText + slotR
-	return MaintainBackground(RenderThemeText(centerText, styles.HeaderBG), styles.HeaderBG)
+	return barText(centerText)
 }
 
 // renderVersions returns app version and template version as separate strings
@@ -1013,11 +997,12 @@ func (m HeaderModel) renderVersions() (appText, tmplText string) {
 		}
 		text += outerClose
 
-		return MaintainBackground(RenderThemeText(text, styles.HeaderBG), styles.HeaderBG)
+		return barText(text)
 	}
 
-	appText = renderVersionBlock(HeaderFocusApp, appVer, "A", update.AppUpdateAvailable, update.AppUpdateCheckError, update.RestartPending, m.focus == HeaderFocusApp, true)
-	tmplText = renderVersionBlock(HeaderFocusTmpl, tmplVer, "T", update.TmplUpdateAvailable, update.TmplUpdateCheckError, false, m.focus == HeaderFocusTmpl, false)
+	app, tmpl := update.App(), update.Templates()
+	appText = renderVersionBlock(HeaderFocusApp, appVer, "A", app.Available, app.Failed, update.PendingRestart() != "", m.focus == HeaderFocusApp, true)
+	tmplText = renderVersionBlock(HeaderFocusTmpl, tmplVer, "T", tmpl.Available, tmpl.Failed, false, m.focus == HeaderFocusTmpl, false)
 
 	return appText, tmplText
 }
@@ -1041,10 +1026,10 @@ func (m *HeaderModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 	center := m.renderCenter()
 	appVer, tmplVer := m.renderVersions()
 
-	leftW := WidthWithoutZones(left)
-	centerW := WidthWithoutZones(center)
-	appW := WidthWithoutZones(appVer)
-	tmplW := WidthWithoutZones(tmplVer)
+	leftW := CellWidth(left)
+	centerW := CellWidth(center)
+	appW := CellWidth(appVer)
+	tmplW := CellWidth(tmplVer)
 
 	iconW := m.hostnameX()
 	areaW := m.iconAreaW()
@@ -1069,7 +1054,7 @@ func (m *HeaderModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 			PageTitle:  "Status",
 			PageText:   "Opens the Options menu from any screen.",
 			ItemTitle:  "System Menu",
-			ItemText:   "Click or press Enter to open the Options menu; from a screen it opened, click to go back out. Right-click to go straight to one of its screens; items that can't be used right now are greyed out.",
+			ItemText:   "Click or press Enter to open the Options menu; from a screen it opened, click to go back out. Right-click to go straight to one of its screens; items that can't be used right now are grayed out.",
 		},
 	})
 
@@ -1131,7 +1116,7 @@ func (m *HeaderModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 	})
 
 	appItemText := "Click or press Enter to check for and apply app updates."
-	if update.RestartPending {
+	if update.PendingRestart() != "" {
 		appItemText = "Click or press Enter to restart with the updated binary."
 	}
 	appHelp := &HelpContext{

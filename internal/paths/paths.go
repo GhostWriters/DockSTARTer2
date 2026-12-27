@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -215,7 +216,8 @@ func InvalidateTemplatesVersionCache() {
 	versionCacheMu.Unlock()
 }
 
-// GetTemplatesVersion retrieves the current version of the DockSTARTer-Templates repository.
+// GetTemplatesVersion returns the version of the templates in use: their tag,
+// or "<branch> commit <hash>" without one.
 func GetTemplatesVersion() string {
 	versionCacheMu.RLock()
 	if time.Since(lastTmplCheck) < 60*time.Second {
@@ -225,89 +227,67 @@ func GetTemplatesVersion() string {
 	}
 	versionCacheMu.RUnlock()
 
-	templatesDir := GetTemplatesDir()
-
-	// Open repository
-	r, err := git.PlainOpen(templatesDir)
+	repo, err := git.PlainOpen(GetTemplatesDir())
 	if err != nil {
 		return "Unknown Version"
 	}
-
-	// Get HEAD
-	head, err := r.Head()
+	head, err := repo.Head()
 	if err != nil {
 		return "Unknown Version"
 	}
-
-	// Get Tag (if any)
-	// Iterate valid tags and check if any point to HEAD
-	tags, err := r.Tags()
-	foundTag := ""
-	if err == nil {
-		_ = tags.ForEach(func(ref *plumbing.Reference) error {
-			if ref.Hash() == head.Hash() {
-				// Found a tag for this commit. Use strict short name (e.g. v1.0.0)
-				foundTag = ref.Name().Short()
-				return fmt.Errorf("found") // Stop iteration
-			}
-			return nil
-		})
-	}
-
-	var result string
-	if foundTag != "" {
-		result = foundTag
-	} else {
-		// 3. Fallback to format: "BranchName commit shortHash"
-		branchName := "HEAD"
+	result := NewestTagAt(TagCommits(repo), head.Hash())
+	if result == "" {
+		branch := "HEAD"
 		if head.Name().IsBranch() {
-			branchName = head.Name().Short()
+			branch = head.Name().Short()
 		}
-
-		// Short hash
-		hash := head.Hash().String()
-		if len(hash) > 7 {
-			hash = hash[:7]
-		}
-		result = fmt.Sprintf("%s commit %s", branchName, hash)
+		result = fmt.Sprintf("%s commit %s", branch, head.Hash().String()[:7])
 	}
 
 	versionCacheMu.Lock()
 	lastTmplVer = result
 	lastTmplCheck = time.Now()
 	versionCacheMu.Unlock()
-
 	return result
 }
 
-// GetAppTemplateTimestamps returns the most recent commit time (in local
-// time) touching anything under an app's templates folder
-// (.apps/<baseAppName>/ -- compose.yml, override snippets, icons,
-// .migrate files, var files), and separately the most recent commit time
-// touching just one specific var file within it -- varFileSuffix follows
-// AppInstanceFile's convention ("*" is replaced with the base app name,
-// e.g. ".env" or ".env.app.*"). Scoping to one file (not "any var file in
-// the folder") matters for a multi-service app: a change to the file
-// backing the global .env's section (".env") shouldn't make an unrelated
-// ".env.app.<app>-database" tab's "Vars updated" look stale-but-actually-
-// changed, or vice versa. Either return value is the zero Time if the
-// templates dir isn't a git checkout, has no matching history, baseAppName
-// has no template folder, or varFileSuffix is "" (no specific file to scope
-// to -- e.g. no default file was found for this tab at all).
+// TagCommits returns the commit each of repo's tags points at, by tag name.
+func TagCommits(repo *git.Repository) map[string]plumbing.Hash {
+	commits := make(map[string]plumbing.Hash)
+	tags, err := repo.Tags()
+	if err != nil {
+		return commits
+	}
+	_ = tags.ForEach(func(ref *plumbing.Reference) error {
+		hash := ref.Hash()
+		if annotated, err := repo.TagObject(hash); err == nil {
+			hash = annotated.Target
+		}
+		commits[ref.Name().Short()] = hash
+		return nil
+	})
+	return commits
+}
+
+// NewestTagAt returns the newest of tags (see TagCommits) that points at
+// commit, "" when none does.
+func NewestTagAt(tags map[string]plumbing.Hash, commit plumbing.Hash) string {
+	newest := ""
+	for name, hash := range tags {
+		if hash == commit && (newest == "" || version.Compare(name, newest) > 0) {
+			newest = name
+		}
+	}
+	return newest
+}
+
+// GetAppTemplateTimestamps returns the time of the last commit that changed something in
+// an app's template folder, and of the last that changed one of its files: varFileSuffix,
+// as AppInstanceFile takes it (".env.app.*"). Zero for what isn't there, or without a git
+// checkout.
 //
-// This deliberately avoids go-git's Log(PathFilter:...): that computes a
-// full tree diff/patch per commit, which is documented as extremely slow on
-// real-sized histories (go-git#137 -- ~30s for one file on a ~3000-commit
-// repo; confirmed here too, timed out past 2 minutes on this repo's 3090
-// commits). Shelling out to `git` or linking libgit2/gitoxide via cgo would
-// both fix the speed but reintroduce an external dependency DS2 doesn't
-// otherwise have (it clones via go-git's pure-Go PlainClone, no git binary
-// needed). Instead, walk first-parent history ourselves comparing tree
-// object hashes directly -- a directory tree's hash already changes if
-// anything under it changed, so this needs one cheap hash comparison per
-// commit instead of a full diff, and first-parent-only matches this repo's
-// GitHub-merge-commit shape (each PR's merge commit's tree already reflects
-// whatever that PR changed, compared against mainline before the merge).
+// It follows the first parents, comparing the folder's and the file's hashes. go-git's Log
+// with a PathFilter makes a diff of every commit, which takes minutes.
 func GetAppTemplateTimestamps(baseAppName, varFileSuffix string) (templateUpdated, varsUpdated time.Time) {
 	r, err := git.PlainOpen(GetTemplatesDir())
 	if err != nil {
@@ -495,20 +475,8 @@ func GetTimestampsDir() string {
 	return filepath.Join(GetStateDir(), constants.TimestampsDirName)
 }
 
-// GetLocalLockPath returns the path to the local-side operation lock file.
-// Written by the local TUI/CLI while a destructive operation is in progress.
-func GetLocalLockPath() string {
-	return filepath.Join(GetLocksDir(), "local.lock")
-}
-
-// GetRemoteLockPath returns the path to the remote-side operation lock file.
-// Written by the SSH/web server session while a destructive operation is in progress.
-func GetRemoteLockPath() string {
-	return filepath.Join(GetLocksDir(), "remote.lock")
-}
-
-// GetActiveThemeFile returns the path to the currently-active theme file in the state directory.
-// EnsureThemeExtracted writes it; Load reads it only when a user or file theme's source is gone.
+// GetActiveThemeFile returns the path to the copy of the theme used last, which takes
+// the place of one that can't be read any more (see theme.Load).
 func GetActiveThemeFile() string {
 	return filepath.Join(GetStateDir(), "theme.ds2theme")
 }
@@ -516,15 +484,6 @@ func GetActiveThemeFile() string {
 // GetInstanceDir returns the absolute path to the folder for a specific app instance.
 func GetInstanceDir(appName string) string {
 	return filepath.Join(GetInstancesDir(), appName)
-}
-
-// GetExecDirectory returns the directory of the currently running executable.
-func GetExecDirectory() string {
-	exe, err := os.Executable()
-	if err != nil {
-		return "."
-	}
-	return filepath.Dir(exe)
 }
 
 // ResetNeeds deletes the timestamps directory, mirroring reset_needs.sh.
@@ -536,29 +495,49 @@ func ResetNeeds() error {
 	return nil
 }
 
-// GetBashScriptFolder attempts to find the installation directory of the legacy Bash version of DockSTARTer.
-// It mimics the logic in main.sh by finding the 'ds' command and following symlinks to its source.
-func GetBashScriptFolder() string {
-	// 1. Try to find the 'ds' command in the system path
-	dsPath, err := exec.LookPath("ds")
-	if err == nil {
-		// Resolve all symlinks to find the canonical path (equivalent to the while loop in main.sh)
-		if realPath, err := filepath.EvalSymlinks(dsPath); err == nil {
-			return filepath.Dir(realPath)
+// legacyFolders returns where DockSTARTer (DS1) can be: the folder of its script, which
+// the "ds" command is a link to, then the usual places. Not all of them exist, and
+// ~/.docker also is where the Docker client has its settings.
+func legacyFolders() []string {
+	var folders []string
+	if ds, err := exec.LookPath("ds"); err == nil {
+		if file, err := filepath.EvalSymlinks(ds); err == nil && filepath.Base(file) == legacyScript {
+			folders = append(folders, filepath.Dir(file))
 		}
 	}
+	if home, err := os.UserHomeDir(); err == nil {
+		folders = append(folders, filepath.Join(home, ".dockstarter"), filepath.Join(home, ".docker"))
+	}
+	return folders
+}
 
-	// 2. Fallback to default locations (~/.docker then ~/.dockstarter)
-	home, err := os.UserHomeDir()
-	if err == nil {
-		for _, name := range []string{".dockstarter", ".docker"} {
-			legacyPath := filepath.Join(home, name)
-			if info, err := os.Stat(legacyPath); err == nil && info.IsDir() {
-				return legacyPath
+// legacyScript is the name of DockSTARTer's (DS1) script in its folder.
+const legacyScript = "main.sh"
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// IsLegacyInstalled reports whether DockSTARTer (DS1) is installed.
+func IsLegacyInstalled() bool {
+	return slices.ContainsFunc(legacyFolders(), func(folder string) bool {
+		return exists(filepath.Join(folder, legacyScript))
+	})
+}
+
+// GetBashScriptFolder returns the folder that DockSTARTer (DS1) is installed in. Without
+// its script, that's one that still has a compose folder, which stays when it's
+// uninstalled, or else one that's there. It's "" without any.
+func GetBashScriptFolder() string {
+	folders := legacyFolders()
+	for _, content := range []string{legacyScript, "compose", "."} {
+		for _, folder := range folders {
+			if exists(filepath.Join(folder, content)) {
+				return folder
 			}
 		}
 	}
-
 	return ""
 }
 

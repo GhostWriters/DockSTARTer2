@@ -9,62 +9,33 @@ import (
 	"github.com/charmbracelet/colorprofile"
 )
 
-// TintKeyForConnType returns the semstyle tint registration key for connType
-// ("local", "ssh", or "web") -- kept separate per connType so local/SSH/web
-// sessions never clobber each other's tint. Canonical definition; internal/tui
-// re-exports this (and ActivateTintFor/ActivateSessionRenderContext below)
-// under the same names for its own callers, since those predate this package
-// having a use for them.
-func TintKeyForConnType(connType string) string {
-	return "ds2-tint-" + connType
+// TintKey returns the key that the palette of one of connType's elements ("menu",
+// "programbox" or "cli", see config.AnsiColors) is registered with in semstyle.
+func TintKey(connType, element string) string {
+	return elementTintKey("ds2-tint-"+connType, element)
 }
 
-// TintKeyForConnTypeElement returns the semstyle tint registration key for
-// one connType's element ("menu" -- also what TintKeyForConnType alone
-// returns, since menu is a connType's implicit/default element -- or
-// "programbox"/"cli"). Kept distinct per element so e.g. a session's menu
-// chrome and its ProgramBox output can carry independent tints.
-func TintKeyForConnTypeElement(connType, element string) string {
-	if element == "" || element == "menu" {
-		return TintKeyForConnType(connType)
+// elementTintKey returns the key of an element's palette, given that of the menus'.
+func elementTintKey(menuKey, element string) string {
+	if element == "menu" {
+		return menuKey
 	}
-	return TintKeyForConnType(connType) + "-" + element
+	return menuKey + "-" + element
 }
 
-// ActivateTintForElement makes element's tint (see TintKeyForConnTypeElement)
-// active for the duration of fn, derived from whichever connType's key is
-// already active (set by the enclosing session's own
-// ActivateSessionRenderContext/ActivateTintFor) -- so a caller rendering one
-// specific element (e.g. a ProgramBox) doesn't need to know or thread
-// through its own connType, only which element it is.
-//
-// Deliberately uses semstyle.SetActiveTint/ActiveTintKey directly, NOT
-// semstyle.RunWithTint -- this is meant to be called from inside an
-// AppModel.Update/View call, which ActivateSessionRenderContext/
-// ActivateTintFor has already wrapped in RunWithTint's own lock on the same
-// goroutine (see model_update.go/model_view.go). RunWithTint's lock is a
-// plain, non-reentrant sync.Mutex, so calling it again here would deadlock
-// permanently on its own Lock() -- a goroutine blocked on itself, with no
-// way to interrupt it. Safe without that lock precisely because it's
-// always nested inside a call already holding it -- no other well-behaved
-// caller (every other caller goes through RunWithTint/BeginTint) can be
-// concurrently mutating the active tint while this goroutine holds that
-// lock.
+// ActivateTintForElement runs fn with the palette of an element other than the menus
+// that are being rendered. The caller is rendering them, see ActivateTintKey.
 func ActivateTintForElement(element string, fn func()) {
 	key := semstyle.ActiveTintKey()
-	if key != "" && element != "" && element != "menu" {
-		key += "-" + element
+	if key != "" {
+		key = elementTintKey(key, element)
 	}
-	prev := semstyle.ActiveTintKey()
-	semstyle.SetActiveTint(key)
-	defer semstyle.SetActiveTint(prev)
-	fn()
+	ActivateTintKey(key, fn)
 }
 
-// ActivateTintKey makes key the active tint for the duration of fn -- for
-// rendering one region (e.g. a preview) with a palette registered under its
-// own key. Like ActivateTintForElement, it sets the tint directly and must
-// run inside the caller's already-held render scope.
+// ActivateTintKey runs fn with the palette registered with key. It's for code that
+// renders a session's menus, which holds semstyle's render lock already:
+// semstyle.RunWithTint would wait for that forever.
 func ActivateTintKey(key string, fn func()) {
 	prev := semstyle.ActiveTintKey()
 	semstyle.SetActiveTint(key)
@@ -72,16 +43,25 @@ func ActivateTintKey(key string, fn func()) {
 	fn()
 }
 
-// connThemePrefixes maps a connType to the semstyle theme namespace its own
-// theme is registered under; a connType with no entry renders with the
-// unprefixed (local) theme.
+// ActivateTheme runs fn with the theme that's loaded for the tags with the given prefix,
+// and the palette registered with tintKey. Like ActivateTintKey it's for code that renders
+// a session's menus.
+func ActivateTheme(prefix, tintKey string, fn func()) {
+	prev := semstyle.ActiveThemePrefix()
+	semstyle.SetActiveThemePrefix(prefix)
+	defer semstyle.SetActiveThemePrefix(prev)
+	ActivateTintKey(tintKey, fn)
+}
+
+// connThemePrefixes has the prefix of the tags that a connection type's own theme is
+// loaded for. One without an entry has Local's, which has none.
 var (
 	connThemePrefixesMu sync.RWMutex
 	connThemePrefixes   = map[string]string{}
 )
 
-// SetThemePrefixForConnType records the semstyle theme namespace connType's
-// theme is registered under ("" for the unprefixed theme).
+// SetThemePrefixForConnType has connType's sessions use the theme that's loaded for the
+// tags with the given prefix, "" for Local's.
 func SetThemePrefixForConnType(connType, prefix string) {
 	connThemePrefixesMu.Lock()
 	defer connThemePrefixesMu.Unlock()
@@ -92,67 +72,57 @@ func SetThemePrefixForConnType(connType, prefix string) {
 	connThemePrefixes[connType] = prefix
 }
 
-// ThemePrefixForConnType returns the semstyle theme namespace connType
-// renders with ("" for the unprefixed theme).
+// ThemePrefixForConnType returns the prefix set with SetThemePrefixForConnType.
 func ThemePrefixForConnType(connType string) string {
 	connThemePrefixesMu.RLock()
 	defer connThemePrefixesMu.RUnlock()
 	return connThemePrefixes[connType]
 }
 
-// ActivateTintFor makes connType's registered tint and theme namespace, and
-// connType itself (see ActiveConnType), the active ones for the duration of fn, then restores whatever was active
-// before -- see semstyle.RunWithRenderScope's own doc comment for the
-// locking/serialization this relies on.
-func ActivateTintFor(connType string, fn func()) {
-	semstyle.RunWithRenderScope(TintKeyForConnType(connType), ThemePrefixForConnType(connType), func() {
-		defer SetActiveConnType(connType)()
+// BeginTint has everything rendered with connType's theme and the palette of one of its
+// elements, until end is called. That holds semstyle's render lock, which each frame of
+// every session takes, so none may run in the meantime.
+func BeginTint(connType, element string) (end func()) {
+	endScope := semstyle.BeginRenderScope(TintKey(connType, element), ThemePrefixForConnType(connType))
+	endConnType := SetActiveConnType(connType)
+	return func() {
+		endConnType()
+		endScope()
+	}
+}
+
+// ActivateSessionRenderContext runs fn with the theme, palette and color profile of a
+// connType session. Other sessions can't render until it returns, so it has to be
+// quick.
+//
+// The text it renders has placeholders for the palette's colors, which
+// ResolveSessionTints fills in for each frame, so what a session keeps of it stays right
+// when the palette changes.
+func ActivateSessionRenderContext(connType string, profile colorprofile.Profile, fn func()) {
+	semstyle.RunWithProfile(profile, func() {
+		defer BeginTint(connType, "menu")()
+		deferTints(1)
+		defer deferTints(-1)
 		fn()
 	})
 }
 
-// ActivateSessionRenderContext nests ActivateTintFor(connType, ...) inside
-// semstyle.RunWithProfile(profile, ...) for the duration of fn, so it renders
-// with both connType's tint and profile -- one call instead of nesting both
-// wrappers at every call site. fn should be quick (build/format a bounded
-// batch of already-known output) -- semstyle.RunWithProfile's lock is meant
-// to serialize short render passes against other sessions' own short render
-// passes, not to hold a session's tint for the duration of unrelated slow
-// work (a Docker API call, a subprocess, etc.).
-//
-// Tints are deferred while fn runs (see semstyle.SetDeferTints): everything
-// a session renders carries tint placeholders, which ResolveSessionTints
-// fills in once per frame, so text a session keeps never goes stale when a
-// tint changes.
-func ActivateSessionRenderContext(connType string, profile colorprofile.Profile, fn func()) {
-	semstyle.RunWithProfile(profile, func() {
-		ActivateTintFor(connType, func() {
-			prev := semstyle.DeferTints()
-			semstyle.SetDeferTints(true)
-			defer semstyle.SetDeferTints(prev)
-			fn()
-		})
-	})
-}
-
-// ResolveSessionTints fills in the tint placeholders in a finished frame
-// rendered by a connType session (see ActivateSessionRenderContext) with
-// each tint's current colors.
+// ResolveSessionTints returns a frame of a connType session with its palettes' colors
+// filled in.
 func ResolveSessionTints(frame, connType string) string {
-	return semstyle.ResolveTints(frame, TintKeyForConnType(connType))
+	return semstyle.ResolveTints(frame, TintKey(connType, "menu"))
 }
 
-// ResolveSessionColor is ResolveSessionTints for a single color outside the
-// frame's text, such as the hardware cursor's.
+// ResolveSessionColor is ResolveSessionTints for a color on its own, such as the
+// cursor's.
 func ResolveSessionColor(c color.Color, connType string) color.Color {
-	return semstyle.ResolveColorWithDefault(c, TintKeyForConnType(connType))
+	return semstyle.ResolveColorWithDefault(c, TintKey(connType, "menu"))
 }
 
-// ResolveTerminalTints fills in the tint placeholders in text written
-// straight to this process's own terminal, with the local CLI tint for any
-// placeholder rendered without a key.
+// ResolveTerminalTints is ResolveSessionTints for text that goes straight to this
+// process's terminal.
 func ResolveTerminalTints(s string) string {
-	return semstyle.ResolveTints(s, TintKeyForConnTypeElement("local", "cli"))
+	return semstyle.ResolveTints(s, TintKey("local", "cli"))
 }
 
 // sessionRenderKey is the context key for WithSessionRenderContext.
@@ -163,14 +133,8 @@ type sessionRenderInfo struct {
 	profile  colorprofile.Profile
 }
 
-// WithSessionRenderContext attaches the connType/profile of the session that
-// owns ctx's TUI writer (see WithTUIWriter), so a package that builds colored
-// output for that writer from outside the session's own Update/View render
-// pass (e.g. a report formatted once and written directly, rather than
-// streamed as raw tags for the TUI to render later) can render it correctly
-// scoped -- see RenderWithSessionContext -- instead of reading semstyle's
-// process-global profile/tint unscoped, racing against every other
-// concurrently rendering session.
+// WithSessionRenderContext attaches the connection type and color profile of the
+// session that shows what ctx's work writes, for RenderWithSessionContext.
 func WithSessionRenderContext(ctx context.Context, connType string, profile colorprofile.Profile) context.Context {
 	return context.WithValue(ctx, sessionRenderKey{}, sessionRenderInfo{connType: connType, profile: profile})
 }
@@ -178,16 +142,14 @@ func WithSessionRenderContext(ctx context.Context, connType string, profile colo
 // connTypeKey is the context key for WithConnType.
 type connTypeKey struct{}
 
-// WithConnType attaches the connType of the session that owns ctx, so work
-// running off the session's own render pass (a ProgramBox task, say) can
-// read that session's per-connType settings.
+// WithConnType attaches the connection type of the session that ctx's work was started
+// in.
 func WithConnType(ctx context.Context, connType string) context.Context {
 	return context.WithValue(ctx, connTypeKey{}, connType)
 }
 
-// ConnTypeFromContext returns the connType attached to ctx by WithConnType
-// or WithSessionRenderContext, or "local" if ctx carries neither (a bare CLI
-// invocation).
+// ConnTypeFromContext returns the connection type attached to ctx, "local" for a
+// command run from the shell.
 func ConnTypeFromContext(ctx context.Context) string {
 	if info, ok := ctx.Value(sessionRenderKey{}).(sessionRenderInfo); ok && info.connType != "" {
 		return info.connType
@@ -198,11 +160,9 @@ func ConnTypeFromContext(ctx context.Context) string {
 	return "local"
 }
 
-// RenderWithSessionContext runs fn with ctx's attached session render
-// context active (see WithSessionRenderContext), or runs fn unscoped if ctx
-// carries none -- e.g. a bare CLI invocation, already pinned for its whole
-// duration via BeginTintFor, has no need to attach one. fn should be quick,
-// same caveat as ActivateSessionRenderContext.
+// RenderWithSessionContext runs fn, which builds text in colors, as the session that
+// ctx's work was started in renders (see ActivateSessionRenderContext). For a command
+// run from the shell, BeginTint has done that already.
 func RenderWithSessionContext(ctx context.Context, fn func()) {
 	info, ok := ctx.Value(sessionRenderKey{}).(sessionRenderInfo)
 	if !ok {

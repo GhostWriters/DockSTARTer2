@@ -21,13 +21,12 @@ func TestEnterFallbackInSectionDialogs(t *testing.T) {
 		t.Error("Enter in Global Flags didn't press Cancel with no changes")
 	}
 
-	p := newPromptDialogModel("Refresh Rate", "Enter it", false, func(string, bool) tea.Msg { return nil },
-		console.PromptValue{Initial: "60", Saved: "60"})
+	p := newPromptDialog("Refresh Rate", "Enter it", false, console.PromptValue{Initial: "60", Saved: "60"})
 	p.SetSize(80, 30)
 	p.SetFocused(true)
 	_ = p.ViewString()
 	p.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if !p.outer.ButtonProcessing("btn-cancel") {
+	if !p.ButtonProcessing("btn-cancel") {
 		t.Error("Enter in an unchanged prompt didn't press Cancel")
 	}
 }

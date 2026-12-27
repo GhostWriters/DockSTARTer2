@@ -225,7 +225,6 @@ func NewFlagsToggleDialog(flags *console.SessionFlags) *FlagsToggleDialog {
 	})
 	outer.ConfigureWidgets(displayengine.ResetIconPressing(outer, displayengine.IDResetButton, d.reset), displayengine.WidgetHelp, displayengine.WidgetClose)
 	outer.SetDisabledEnterFallback("btn-cancel")
-	outer.SetEscAction(CloseDialog())
 	outer.AddContentSection(displayengine.NewPlainTextSection("global_flags_subtitle", "Toggle this session's flags. They aren't saved, and reset when this session ends."))
 	outer.AddContentSection(levels)
 	outer.AddContentSection(list)

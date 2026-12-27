@@ -39,17 +39,10 @@ func (m *MenuModel) SetProcessingBtnDeferred(zoneID string, action tea.Cmd) tea.
 	return cmd
 }
 
-// AbsorbMessage lets a MenuModel observe its own deferred-action messages
-// (both button-row clicks and list-item Action clicks) without participating
-// in general Update() dispatch, so callers routing other message types
-// elsewhere cannot accidentally skip spinner/action bookkeeping. Returns nil
-// if msg is not a deferred action targeted at this instance. Call this
-// unconditionally at the very top of a multi-menu screen's Update(), before
-// any early-return branches, for every *MenuModel the screen holds (not just
-// the button-owning one) — any menu with items that set Action (e.g. a
-// dropdown-opening item) schedules a MenuDeferredActionMsg scoped to its own
-// instanceID one tick after the click, and nothing else routes that message
-// back to it once it's no longer reachable via a hit-region dispatch case.
+// AbsorbMessage takes the messages with which this menu's pressed button's or item's
+// action starts, and returns nil for others. A screen with several menus calls it for each
+// of them at the top of its Update: such a message comes a moment after the click, when
+// the focus may be elsewhere.
 func (m *MenuModel) AbsorbMessage(msg tea.Msg) tea.Cmd {
 	if cmd, ok := m.btnRow.Update(msg); ok {
 		return cmd

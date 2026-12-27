@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -29,7 +30,8 @@ func testPicker(checked, saved int) RadioPicker {
 // choice while another is checked, as its context menu does.
 func TestRadioPickerDialogMarksSaved(t *testing.T) {
 	view := func(saved int) string {
-		show, ok := testPicker(1, saved).Show()().(displayengine.ShowDialogMsg)
+		open := testPicker(1, saved).Show()().(displayengine.DoMsg)()
+		show, ok := open().(displayengine.ShowDialogMsg)
 		if !ok {
 			t.Fatal("Show gave no dialog")
 		}
@@ -42,15 +44,38 @@ func TestRadioPickerDialogMarksSaved(t *testing.T) {
 	}
 }
 
-// TestCheckedPick checks Done sends the checked choice's pick, and nothing
-// with none checked.
-func TestCheckedPick(t *testing.T) {
-	c := testPicker(2, 0).Choices()
-	if pick := checkedPick(c.Items, c.Picks); pick == nil || pick() != (pickedLevel{2}) {
-		t.Error("Done doesn't send the checked choice's pick")
-	}
-	c.Items[2].Checked = false
-	if checkedPick(c.Items, c.Picks) != nil {
-		t.Error("Done sends a pick with nothing checked")
+// TestRadioPickerDone checks Done closes the dialog and sends the checked choice's
+// pick to the screen, and Enter with nothing changed only closes it.
+func TestRadioPickerDone(t *testing.T) {
+	for _, tt := range []struct {
+		keys []tea.KeyPressMsg
+		want []tea.Msg
+	}{
+		{[]tea.KeyPressMsg{{Code: tea.KeyDown}, {Code: tea.KeyDown}, {Code: tea.KeySpace, Text: " "}, {Code: tea.KeyEnter}}, []tea.Msg{pickedLevel{2}}},
+		{[]tea.KeyPressMsg{{Code: tea.KeyEnter}}, nil},
+	} {
+		m, screen := iconModel(t)
+		for _, msg := range cmdMsgs(testPicker(0, 0).Show()) {
+			pumpAll(t, m, msg)
+		}
+		if _, ok := m.dialog.(*displayengine.MenuModel); !ok {
+			t.Fatalf("dialog %T; want the picker", m.dialog)
+		}
+		screen.got = nil
+		for _, key := range tt.keys {
+			pumpAll(t, m, key)
+		}
+		if m.dialog != nil {
+			t.Errorf("%v: dialog %T; want it closed", tt.keys, m.dialog)
+		}
+		var picks []tea.Msg
+		for _, msg := range screen.got {
+			if _, ok := msg.(pickedLevel); ok {
+				picks = append(picks, msg)
+			}
+		}
+		if !slices.Equal(picks, tt.want) {
+			t.Errorf("%v: sent %v; want %v", tt.keys, picks, tt.want)
+		}
 	}
 }

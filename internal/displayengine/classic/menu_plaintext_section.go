@@ -1,14 +1,8 @@
 package classic
 
-// NewPlainTextSection builds a borderless, non-focusable Content section that
-// renders a single line of theme-styled text with no box around it -- e.g. a
-// dialog's subtitle, expressed as its own content section (the "plain text"
-// Content kind) rather than special-cased subtitle layout/render logic.
-// text is wrapped in the {{|Subtitle|}} theme tag, matching the styling the
-// plain-list subtitle rendering already uses (menu_render.go's viewSubMenu
-// and non-sectioned ViewString tail). text may be "" for a section whose
-// content is set later via SetPlainText (e.g. ProgramBoxModel's
-// SetProgramBoxHeaderMsg) -- it renders as zero space until then.
+// NewPlainTextSection returns a section with a line of text as subtitles are drawn,
+// without a border or focus. An empty text, for one that's set later (SetPlainText), takes
+// no rows.
 func NewPlainTextSection(id, text string) *MenuModel {
 	m := NewMenuModel(id, "", "", nil)
 	m.isPlainTextKind = true

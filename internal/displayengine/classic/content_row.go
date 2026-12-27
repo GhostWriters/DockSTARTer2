@@ -7,15 +7,8 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// ContentRow groups Content items to be laid out horizontally as one row.
-// It implements Content itself, so row-splitting logic never needs to
-// special-case "is this a row or a single section" anywhere in
-// calculateSectionLayout/viewWithSections/hit-regions/updateSections -- a row
-// is just another content kind whose SetSize/ViewString/GetHitRegions fan out
-// to its children. Width is split evenly across children (no weighting yet);
-// height is the max of the children's natural heights, and every child is
-// stretched to that height. Mixing a variable-height child into a row is
-// unsupported -- IsVariableHeight always reports false.
+// ContentRow puts Content items side by side as one unit. They share the width equally,
+// and are all as high as the highest of them. None can have a variable height.
 type ContentRow struct {
 	items    []Content
 	widths   []int // last-computed per-item widths, from the most recent SetSize
@@ -44,20 +37,6 @@ func (r *ContentRow) SubFocusIndex() int {
 		return 0
 	}
 	return r.subFocus
-}
-
-// HelpText delegates to whichever child currently holds row-internal focus,
-// mirroring MenuModel.HelpText so a ContentRow of sinput sections (e.g. Font
-// Size / Refresh Rate side by side) still surfaces the focused child's help.
-func (r *ContentRow) HelpText() string {
-	idx := r.SubFocusIndex()
-	if idx < 0 || idx >= len(r.items) {
-		return ""
-	}
-	if h, ok := r.items[idx].(interface{ HelpText() string }); ok {
-		return h.HelpText()
-	}
-	return ""
 }
 
 // SetSubFocusIndex sets which child holds row-internal focus. Called by
@@ -213,6 +192,9 @@ func (r *ContentRow) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if len(r.items) == 0 {
 		return r, nil
 	}
+	if forEverySection(msg) {
+		return r, updateAll(r.items, msg)
+	}
 	focusCmd := resolveSubFocusHit(r.items, &r.subFocus, msg, r.SetSubFocused)
 	if r.subFocus < 0 || r.subFocus >= len(r.items) {
 		r.subFocus = 0
@@ -260,6 +242,13 @@ func (r *ContentRow) SetLockedByOthers(locked bool) {
 	}
 }
 
+// SetCommandLocked propagates to every child.
+func (r *ContentRow) SetCommandLocked(locked bool) {
+	for _, item := range r.items {
+		item.SetCommandLocked(locked)
+	}
+}
+
 // IsVariableHeight always returns false -- mixing a variable-height child
 // into a row is unsupported/undefined (not needed by any current use case).
 func (r *ContentRow) IsVariableHeight() bool { return false }
@@ -277,10 +266,6 @@ func (r *ContentRow) ID() string {
 	}
 	return "row-" + strings.Join(ids, "-")
 }
-
-// ScrollID returns "" -- a row has no single scrollbar of its own; each
-// child manages its own if it has one.
-func (r *ContentRow) ScrollID() string { return "" }
 
 // MatchesID reports whether msgID belongs to any child of this row.
 func (r *ContentRow) MatchesID(msgID string) bool {

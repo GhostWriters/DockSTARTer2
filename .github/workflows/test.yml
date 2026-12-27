@@ -3,15 +3,11 @@ name: Test
 
 "on":
   push:
-    branches:
-      - main
-      - WorkingCLI
+    branches: [main]
     paths-ignore:
       - 'docs/**'
   pull_request:
-    branches:
-      - main
-      - WorkingCLI
+    branches: [main]
     paths-ignore:
       - 'docs/**'
 

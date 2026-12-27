@@ -3,6 +3,8 @@ package screens
 import (
 	"context"
 	"fmt"
+	"math"
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
@@ -72,7 +74,7 @@ func (m *TabbedVarsEditorModel) ViewString() string {
 			middleContentWidth = 1
 		}
 		widgets := m.paneLayoutWidgets()
-		title := m.renderTabs(m.tabStripAvailWidth())
+		title := m.renderTabs()
 		body = displayengine.RenderBorderedBoxCtx(
 			title,
 			body,
@@ -84,7 +86,7 @@ func (m *TabbedVarsEditorModel) ViewString() string {
 			ctx.SubmenuTitleAlign,
 			"RAW", // m.renderTabs() is already fully rendered per-segment
 			ctx,
-			displayengine.TitleBarState{Show: len(widgets) > 0, Widgets: widgets},
+			displayengine.TitleBarState{Show: len(widgets) > 0, Widgets: widgets, Focused: m.paneTitleFocused, ActiveWidget: m.paneActiveWidget},
 		)
 
 		// Global INS/OVR for the currently focused pane, once on the tab-list
@@ -110,8 +112,8 @@ func (m *TabbedVarsEditorModel) ViewString() string {
 	// One shared heading above all panes instead of each pane repeating its
 	// own (redundant when, as usual, every tab belongs to the same app).
 	parts := []string{}
-	if subtitle := m.renderSubtitleForTab(&m.tabs[m.activeTab], m.fullContentWidth, m.subtitleHeight); subtitle != "" {
-		parts = append(parts, strings.TrimRight(subtitle, "\n"))
+	if heading := m.renderHeading(&m.tabs[m.activeTab], m.fullContentWidth); heading != "" {
+		parts = append(parts, heading)
 	}
 	parts = append(parts, strings.TrimRight(body, "\n"), strings.TrimRight(buttons, "\n"))
 	innerContent := lipgloss.JoinVertical(lipgloss.Left, parts...)
@@ -144,24 +146,9 @@ func (m *TabbedVarsEditorModel) ViewString() string {
 	)
 }
 
-// gutterFill renders the split gutter's content: the normal blank strip, or
-// (while an active drag or keyboard resize mode is in progress) a line with
-// an arrow at each end, styled with the ResizeLine tag (falls back to
-// ItemFocused's reverse-video block in themes that don't set it), so
-// "actively resizing" reads differently from the idle divider. Unicode
-// double-arrows
-// (↔/↕) were considered and dropped: both are East-Asian-Width "Ambiguous",
-// so a terminal can legitimately render them as 1 or 2 columns, which would
-// misalign the gutter's exact column math. Instead this reuses the small-
-// triangle glyphs (▸/◂/▾, Geometric Shapes block -- unambiguous width)
-// already used elsewhere for expand/focus indicators (dialog_border_box.go,
-// dialog_render.go), gated behind ctx.LineCharacters like every other
-// Unicode/ASCII glyph pair in this codebase, with a plain-ASCII fallback.
-// vertical is true for the side-by-side layout's column gutter (length =
-// its height in rows -- only 1 column wide, so the line runs top-to-bottom
-// with a ▴/▲ or ▾/▼-style cap at each end); false for the stacked layout's
-// row gutter (length = its width in columns, line runs left-to-right with
-// ◂/▸ caps).
+// gutterFill renders the strip between two panes, length long: blank, or while it's being
+// moved a line with an arrow at each end, as the ResizeLine style. vertical is for panes
+// side by side. The arrows are triangles, as ↔ and ↕ take two columns in some terminals.
 func (m *TabbedVarsEditorModel) gutterFill(ctx displayengine.StyleContext, vertical bool, length, gutterIdx int) string {
 	active := (m.gutterDrag.Dragging && m.gutterDrag.GutterIndex == gutterIdx) ||
 		(m.resizingGutter && m.activeGutter == gutterIdx)
@@ -218,15 +205,9 @@ func endCappedLine(length int, start, end, fill string) []string {
 	return line
 }
 
-// renderPane renders one tab's tab-row/title + bordered editor box, at pane
-// idx's own paneContentWidth x paneEditorHeight (see SetSize). The bottom
-// border carries the scroll % (right) always, and INS/OVR (left) only in
-// Maximized mode -- when tiled, INS/OVR is global and shown once on the
-// middle "tab list" box's own bottom border instead (see ViewString), since
-// only one pane is ever actually being typed into. The shared subtitle
-// heading is rendered in ViewString, not here. In split mode there's no
-// multi-tab strip within a pane -- just this pane's own title segment;
-// clicking the OTHER pane's background switches which tab is active.
+// renderPane renders a tab's title and text in a box of the size SetSize gave the pane
+// idx. Its bottom border shows how far it's scrolled, and INS or OVR while it's maximized;
+// with several panes that's on the box around them.
 func (m *TabbedVarsEditorModel) renderPane(idx int, focused bool) string {
 	tab := m.tabs[idx]
 	editor := tab.editor
@@ -240,16 +221,8 @@ func (m *TabbedVarsEditorModel) renderPane(idx int, focused bool) string {
 	} else {
 		editor.SetCursorRowStyles(nil)
 	}
-	// Sync this render-local copy's focus to what's actually being
-	// rendered, rather than trusting m.tabs[idx].editor's own focus flag --
-	// several focus-transition sites (Save/Refresh/Cancel/Exit buttons,
-	// title-widget clicks) move the screen's own focus to envFocusButtons
-	// without also calling editor.Blur(), which the native/hardware cursor
-	// path tolerates (GetInputCursor checks the screen-level focus state
-	// directly) but the virtual cursor doesn't -- it only renders based on
-	// this Model's own internal focus, so a stale true here would show a
-	// cursor in every open pane regardless of which one, if any, is
-	// actually focused.
+	// The buttons can have the focus without the editor knowing, and it would draw its
+	// cursor.
 	if focused {
 		editor.Focus()
 	} else {
@@ -275,7 +248,7 @@ func (m *TabbedVarsEditorModel) renderPane(idx int, focused bool) string {
 		widgets = []displayengine.WidgetDef{closeWidget()}
 	}
 	paneTBS := displayengine.TitleBarState{Show: len(widgets) > 0, Widgets: widgets}
-	if focused && m.paneTitleFocused {
+	if focused && m.paneTitleFocused && !m.splitMode {
 		paneTBS.Focused = true
 		paneTBS.ActiveWidget = m.paneActiveWidget
 	}
@@ -286,23 +259,13 @@ func (m *TabbedVarsEditorModel) renderPane(idx int, focused bool) string {
 		if focused {
 			styleTag = "TitleSubMenuFocused"
 		}
-		// RenderBorderedBoxCtx's "RAW" title path *grows* the box to fit a
-		// title (plus room for paneTBS's widgets alongside it) wider than
-		// the width it was given, rather than truncating -- with several
-		// narrow tiled panes, a long filename like
-		// ".env.app.immich___postgres" can easily exceed its own pane's
-		// share, ballooning that pane's top border wider than its bottom
-		// border (rebuilt separately, below, at the un-grown width) and
-		// wider than SetSize allocated. MaxRawTitleWidth computes the exact
-		// budget directly (same math RenderBorderedBoxCtx uses internally
-		// to decide whether it needs to grow), so truncating to it here
-		// guarantees growth never triggers.
+		// The box would grow to fit a long file name.
 		target := m.paneContentWidth[slot] - 2
 		maxTitle := displayengine.MaxRawTitleWidth(target, true, ctx.SubmenuTitleAlign, widgets, ctx)
 		title := displayengine.TruncateRight(tab.spec.Title, maxTitle)
 		tabRow = displayengine.RenderTitleSegmentCtx(title, focused, focused, true, styleTag, ctx)
 	} else {
-		tabRow = m.renderTabs(m.tabStripAvailWidth())
+		tabRow = m.renderTabs()
 	}
 
 	innerBox := displayengine.RenderBorderedBoxCtx(
@@ -347,89 +310,20 @@ func (m *TabbedVarsEditorModel) renderPane(idx int, focused bool) string {
 	return strings.TrimRight(innerBox, "\n")
 }
 
-func (m *TabbedVarsEditorModel) View() tea.View {
-	v := tea.View{Content: m.ViewString()}
-
-	if m.focus == envFocusEditor && len(m.tabs) > 0 {
-		c := m.tabs[m.activeTab].editor.Cursor()
-		if c != nil {
-			layout := displayengine.GetLayout()
-			c.X += m.lastOffsetX + layout.NestedLeftOffset()
-			c.Y += m.lastOffsetY + layout.NestedTopOffset() + m.largeTitleOverhead + m.subtitleHeight
-			v.Cursor = c
-		}
-	}
-
-	return v
-}
+func (m *TabbedVarsEditorModel) View() tea.View { return tea.NewView(m.ViewString()) }
 
 func (m *TabbedVarsEditorModel) getButtonSpecs() []displayengine.ButtonSpec {
-	zoneByName := map[string]string{
-		"Save":    displayengine.IDSaveButton,
-		"Refresh": displayengine.IDRefreshButton,
-		"Cancel":  displayengine.IDBackButton,
-		"Exit":    displayengine.IDExitButton,
-	}
-	helpByName := map[string]string{
-		"Save":    "Save all changes in all tabs to the environment file.",
-		"Refresh": "Reformat and re-stage all tabs (same as pressing F5).",
-		"Cancel":  "Close (prompts to discard first if unsaved changes exist).",
-		"Exit":    "Discard all changes and exit the application.",
-	}
-	var specs []displayengine.ButtonSpec
-	for i, btn := range m.buttons {
-		zoneID := zoneByName[btn]
-		specs = append(specs, displayengine.ButtonSpec{
-			Text:     envButtonLabel(btn),
-			Active:   m.btnRow.ActiveFor(zoneID, m.focus == envFocusButtons && m.btnIdx == i),
-			ZoneID:   zoneID,
-			Help:     helpByName[btn],
-			Disabled: m.btnRow.IsDisabled(zoneID),
-		})
-	}
-	return specs
+	return m.btnRow.Specs(m.focus == envFocusButtons, m.btnIdx)
 }
 
 func (m *TabbedVarsEditorModel) renderButtons(width int) string {
-	specs := m.btnRow.ApplySpinner(m.getButtonSpecs())
-	return displayengine.RenderCenteredButtonsExplicit(width, m.buttonHeight == displayengine.DialogButtonHeight, displayengine.GetActiveContext(), specs...)
+	return displayengine.RenderCenteredButtonsExplicit(width, m.buttonHeight == displayengine.DialogButtonHeight, displayengine.GetActiveContext(), m.getButtonSpecs()...)
 }
 
-// renderTabs renders the shared tab strip's currently-visible window (per
-// tabStripFit, at availWidth) -- an arrow segment prepended/appended when
-// tabStripFit reports more tabs scrolled out of view on that side.
-func (m *TabbedVarsEditorModel) renderTabs(availWidth int) string {
-	ctx := displayengine.GetActiveContext()
-	editorFocused := m.focus == envFocusEditor
-	fit := m.tabStripFit(availWidth)
-
-	leftArrow, rightArrow := "<", ">"
-	if ctx.LineCharacters {
-		leftArrow, rightArrow = "◂", "▸"
-	}
-
-	var tabSegments []string
-	if fit.showLeftArrow {
-		tabSegments = append(tabSegments, leftArrow)
-	}
-	for i := fit.first; i <= fit.last; i++ {
-		tab := m.tabs[i]
-		title := tab.spec.Title
-		isActive := i == m.activeTab
-		styleTag := "TitleSubMenu"
-		if isActive {
-			styleTag = "TitleSubMenuFocused"
-		}
-		// Pass editorFocused as borderFocused so the tab bar border dims when
-		// buttons have focus, but always mark the active tab as contentFocused
-		// so it remains visually distinguished regardless of which panel is active.
-		seg := displayengine.RenderTitleSegmentCtx(title, editorFocused, isActive, true, styleTag, ctx)
-		tabSegments = append(tabSegments, seg)
-	}
-	if fit.showRightArrow {
-		tabSegments = append(tabSegments, rightArrow)
-	}
-	return strings.Join(tabSegments, "")
+// renderTabs draws the strip of tabs as the title of the box that has it.
+func (m *TabbedVarsEditorModel) renderTabs() string {
+	_, avail := m.tabStripPlace()
+	return m.tabStrip().Render(avail, m.focus == envFocusEditor, displayengine.GetActiveContext())
 }
 
 func (m *TabbedVarsEditorModel) ShortHelp() []key.Binding {
@@ -456,10 +350,7 @@ func (m *TabbedVarsEditorModel) FullHelp() [][]key.Binding {
 		key.NewBinding(key.WithKeys("space"), key.WithHelp("space", "type again (after esc)")),
 	}
 	if len(m.tabs) > 1 {
-		editorActions = append(editorActions, displayengine.Keys.EnvNextTab, displayengine.Keys.EnvPrevTab)
-	}
-	if len(m.tabs) >= 2 {
-		editorActions = append(editorActions, displayengine.Keys.EnvCycleLayout)
+		editorActions = append(editorActions, displayengine.Keys.EnvNextTab, displayengine.Keys.EnvPrevTab, displayengine.Keys.EnvCycleLayout)
 		if m.splitMode {
 			editorActions = append(editorActions, displayengine.Keys.EnvResizeSplit)
 		}
@@ -498,10 +389,7 @@ func (m *TabbedVarsEditorModel) HelpText() string {
 	if !ok || !meta.IsVariable {
 		return ""
 	}
-	varName := meta.Text
-	if idx := strings.Index(varName, "="); idx > 0 {
-		varName = strings.TrimSpace(varName[:idx])
-	}
+	varName := tab.editor.CurrentVariableName()
 	// meta.toml takes precedence — allows semantic styles and app-specific overrides.
 	if vm, ok := tab.appMeta.GetVarMeta(varName, tab.spec.App); ok && vm.HelpLine != "" {
 		return vm.HelpLine
@@ -516,45 +404,33 @@ func (m *TabbedVarsEditorModel) HelpText() string {
 // column (side by side) or 1 row (stacked).
 const splitGutter = 1
 
-// distributePaneSizes splits budget into len(shares) panes proportional to
-// shares (each 0-1, ~summing to 1.0), each at least floor, with a
-// gutter-sized gap between adjacent panes already accounted for. Returns nil
-// if budget can't fit len(shares) panes at floor -- the caller's signal to
-// collapse to Maximized rendering, same as the original 2-pane code's single
-// `budget >= 2*floor` check.
+// distributePaneSizes splits budget, less a gutter between each two, into a size for each
+// of shares, which add up to 1. None is under floor; it returns nil if that doesn't fit.
 func distributePaneSizes(budget int, shares []float64, floor, gutter int) []int {
 	n := len(shares)
-	if n == 0 {
-		return nil
-	}
-	effective := budget - (n-1)*gutter
-	if effective < n*floor {
+	room := budget - (n-1)*gutter
+	if n == 0 || room < n*floor {
 		return nil
 	}
 	sizes := make([]int, n)
-	total := 0
-	for i, s := range shares {
-		sizes[i] = int(float64(effective) * s)
-		if sizes[i] < floor {
-			sizes[i] = floor
-		}
-		total += sizes[i]
+	left := room
+	for i, share := range shares {
+		sizes[i] = max(int(math.Round(float64(room)*share)), floor)
+		left -= sizes[i]
 	}
-	// Give/take the rounding remainder from whichever pane is currently
-	// largest, so it absorbs float truncation without going below floor.
-	if diff := effective - total; diff != 0 {
-		largest := 0
-		for i := 1; i < n; i++ {
-			if sizes[i] > sizes[largest] {
-				largest = i
-			}
-		}
-		sizes[largest] += diff
-		if sizes[largest] < floor {
-			sizes[largest] = floor
-		}
+	// The largest one gets what's left over, and gives what the others took too much.
+	for ; left != 0; left -= sign(left) {
+		sizes[slices.Index(sizes, slices.Max(sizes))] += sign(left)
 	}
 	return sizes
+}
+
+// sign returns 1 for a positive n, and -1 for a negative one.
+func sign(n int) int {
+	if n < 0 {
+		return -1
+	}
+	return 1
 }
 
 // offsetsFromBoxSizes returns each pane's cumulative offset from pane 0,
@@ -570,205 +446,102 @@ func offsetsFromBoxSizes(boxSizes []int, gutter int) []int {
 	return offs
 }
 
+// SetSize lays the page out in width x height. The panes are tiled if the open tabs fit
+// that way; else the active one has all the room, until there's more again.
 func (m *TabbedVarsEditorModel) SetSize(width, height int) {
-	m.width = width
-	m.height = height
-
-	// width and height are the already-computed content area dimensions passed by AppModel.
-	// Use them directly as dialog bounds, just like MenuModel does.
-	// fullContentWidth is shared by both panes when split -- only
-	// side-by-side reduces contentWidth, the per-pane width, below it.
+	m.width, m.height = width, height
 	layout := displayengine.GetLayout()
-	m.fullContentWidth = m.width - layout.BorderWidth() - layout.ContentMarginWidth()
-	if m.fullContentWidth < 1 {
-		m.fullContentWidth = 1
-	}
+	ctx := displayengine.GetActiveContext()
+	m.fullContentWidth = max(width-layout.BorderWidth()-layout.ContentMarginWidth(), 1)
 
-	// Geometry arrays are sized to the *open* tab count, indexed by
-	// position within openTabIndices() ("pane slot"), not raw tab index --
-	// see paneSlotFor. Exactly one open tab falls straight into the
-	// existing !splitMode (Maximized-style) rendering path below with no
-	// extra logic needed, satisfying "one open pane never gets a middle
-	// box" -- wantTiled is already gated on openN, not total tab count.
-	openN := m.openCount()
-	if len(m.paneContentWidth) != openN {
-		m.paneContentWidth = make([]int, openN)
-		m.paneEditorHeight = make([]int, openN)
-	}
-	if len(m.sideBySideShares) != openN {
+	open := m.openCount()
+	if len(m.sideBySideShares) != open {
 		m.resetSharesToEqual()
 	}
+	m.paneContentWidth = make([]int, open)
+	m.paneEditorHeight = make([]int, open)
+	m.paneOffsetXs = make([]int, open)
+	m.paneOffsetYs = make([]int, open)
 
-	wantTiled := openN >= 2 && m.layoutMode != envLayoutMaximized
+	// What's shared by all panes comes off the height first.
+	m.buttonHeight = displayengine.ButtonRowHeight(m.fullContentWidth, 0, m.getButtonSpecs()...)
+	m.subtitleHeight = 0
+	if len(m.tabs) > 0 {
+		m.subtitleHeight = len(m.headingLines(&m.tabs[m.activeTab], m.fullContentWidth))
+	}
+	room := height - layout.BorderHeight() - m.buttonHeight - m.subtitleHeight
+	m.largeTitleOverhead = 0
+	if large, _ := displayengine.DecideLargeTitleBar(ctx.LargeTitleBars, room-layout.BorderHeight(), 3); large {
+		m.largeTitleOverhead = displayengine.LargeTitleBarOverhead
+		room -= m.largeTitleOverhead
+	}
+
+	// Tiled panes are in a box of their own, which has the tabs as its title.
 	m.splitMode = false
-	for i := range m.paneContentWidth {
-		m.paneContentWidth[i] = m.fullContentWidth
-	}
-	m.paneOffsetXs = make([]int, openN)
-	m.paneOffsetYs = make([]int, openN)
-
-	// When tiled, the panes render inside a second, middle border -- the
-	// "tab list" box, titled with the shared tab strip -- nested between
-	// the outer dialog border and each individual pane's own border. Its
-	// own left/right border columns and top/bottom border rows (the title
-	// row doubling as the top one) come out of what's left for the panes.
-	// Reserved provisionally whenever tiling is wanted at all, mirroring
-	// how buttonHeight/subtitleHeight below are already committed before
-	// the stacked floor check runs -- if stacked ends up collapsing to
-	// Maximized anyway, m.tiledTabStripHeight/m.splitMode (below) still
-	// zero out for that render, just via a very slightly conservative
-	// paneBudget/paneRegionWidth.
-	provisionalTabStrip := 0
-	tiledRowOverhead := 0
-	paneRegionWidth := m.fullContentWidth
-	if wantTiled {
-		provisionalTabStrip = 1
-		tiledRowOverhead = layout.BorderHeight()
-		paneRegionWidth = m.fullContentWidth - layout.BorderWidth()
-		if paneRegionWidth < 1 {
-			paneRegionWidth = 1
-		}
-	}
-	for i := range m.paneContentWidth {
-		m.paneContentWidth[i] = paneRegionWidth
-	}
-
-	// Stacked's height fit is checked later, once subtitleHeight/buttonHeight/
-	// largeTitleOverhead are known. Auto-collapses to maximized rendering
-	// without touching m.layoutMode, so it springs back once there's room.
-	if wantTiled && m.layoutMode == envLayoutSideBySide {
-		if sizes := distributePaneSizes(paneRegionWidth, m.sideBySideShares, minPaneContentWidth, splitGutter); sizes != nil {
-			m.splitMode = true
-			m.paneContentWidth = sizes
-			m.paneOffsetXs = offsetsFromBoxSizes(sizes, splitGutter)
-		}
-	}
-
-	specs := m.getButtonSpecs()
-	// Determine button height based on width availability (bordered=3, flat=1)
-	m.buttonHeight = displayengine.ButtonRowHeight(m.fullContentWidth, 0, specs...)
-
-	// One shared heading above all panes (see ViewString), at the active
-	// tab's content and the full dialog width.
-	m.subtitleHeight = calcSubtitleHeightForTab(&m.tabs[m.activeTab], m.fullContentWidth)
-
-	ctx := displayengine.GetActiveContext()
-	titleBudget := m.height - layout.BorderHeight() - m.buttonHeight - m.subtitleHeight - layout.BorderHeight()
-	useLarge, _ := displayengine.DecideLargeTitleBar(ctx.LargeTitleBars, titleBudget, 3)
-	largeTitleOverhead := 0
-	if useLarge {
-		largeTitleOverhead = displayengine.LargeTitleBarOverhead
-	}
-	m.largeTitleOverhead = largeTitleOverhead
-
-	// Height available to all panes combined -- button row, large titlebar,
-	// the shared subtitle, and (provisionally) the tab-list box's own
-	// top+bottom border rows are all consumed once, not per-pane.
-	paneBudget := m.height - layout.BorderHeight() - largeTitleOverhead - m.buttonHeight - m.subtitleHeight - tiledRowOverhead
-
-	if wantTiled && m.layoutMode == envLayoutStacked {
-		minPerPane := minPaneEditorHeight + layout.BorderHeight()
-		if sizes := distributePaneSizes(paneBudget, m.stackedShares, minPerPane, splitGutter); sizes != nil {
-			m.splitMode = true
-			m.paneOffsetYs = offsetsFromBoxSizes(sizes, splitGutter)
-			for i, boxSize := range sizes {
-				m.paneEditorHeight[i] = boxSize - layout.BorderHeight()
+	tiledWidth, tiledHeight := m.fullContentWidth-layout.BorderWidth(), room-layout.BorderHeight()
+	if open >= 2 {
+		switch m.layoutMode {
+		case envLayoutSideBySide:
+			if widths := distributePaneSizes(tiledWidth, m.sideBySideShares, minPaneContentWidth, splitGutter); widths != nil {
+				m.splitMode = true
+				m.paneContentWidth = widths
+				m.paneOffsetXs = offsetsFromBoxSizes(widths, splitGutter)
+				for i := range m.paneEditorHeight {
+					m.paneEditorHeight[i] = tiledHeight - layout.BorderHeight()
+				}
 			}
-		}
-	}
-	if !m.splitMode || m.layoutMode != envLayoutStacked {
-		// Maximized or side-by-side: one pane's worth of height, using the
-		// full budget (side-by-side shares height across all panes).
-		h := paneBudget - layout.BorderHeight()
-		for i := range m.paneEditorHeight {
-			m.paneEditorHeight[i] = h
-		}
-	}
-	for i := range m.paneEditorHeight {
-		if m.paneEditorHeight[i] < 1 {
-			m.paneEditorHeight[i] = 1
+		case envLayoutStacked:
+			if heights := distributePaneSizes(tiledHeight, m.stackedShares, m.pairFloor(), splitGutter); heights != nil {
+				m.splitMode = true
+				m.paneOffsetYs = offsetsFromBoxSizes(heights, splitGutter)
+				for i := range heights {
+					m.paneContentWidth[i] = tiledWidth
+					m.paneEditorHeight[i] = heights[i] - layout.BorderHeight()
+				}
+			}
 		}
 	}
 	m.tiledTabStripHeight = 0
 	if m.splitMode {
-		m.tiledTabStripHeight = provisionalTabStrip
-	}
-	if len(m.paneEditorHeight) > 0 && m.paneEditorHeight[0] < 3 && m.buttonHeight == 3 && !m.splitMode {
-		// All entries are equal here (not split -- single-pane/Maximized-
-		// style height applied uniformly above), so slot 0 stands in for
-		// whichever tab is actually active.
-		// Fallback: force buttons flat to save 2 lines if editor would be too small
-		m.buttonHeight = 1
-		overhead := layout.BorderHeight() + largeTitleOverhead + 1 + m.subtitleHeight + layout.BorderHeight()
-		h := m.height - overhead
-		if h < 1 {
-			h = 1
+		m.tiledTabStripHeight = 1
+	} else {
+		if room-layout.BorderHeight() < 3 && m.buttonHeight == displayengine.DialogButtonHeight {
+			// Buttons without borders leave the text two more rows.
+			m.buttonHeight = 1
+			room += displayengine.DialogButtonHeight - 1
 		}
 		for i := range m.paneEditorHeight {
-			m.paneEditorHeight[i] = h
+			m.paneContentWidth[i] = m.fullContentWidth
+			m.paneEditorHeight[i] = room - layout.BorderHeight()
 		}
-	}
-
-	m.activePaneOffsetX, m.activePaneOffsetY = m.paneOffsetFor(m.activeTab)
-	if m.splitMode {
-		// paneOffsetFor only returns each pane's offset relative to its
-		// sibling panes (pane 0 sits at 0,0) -- it has no notion of the
-		// middle "tab list" box's own border/title row wrapping all of
-		// them. Every click/cursor formula elsewhere combines
-		// activePaneOffsetX/Y with layout.NestedLeftOffset()/
-		// NestedTopOffset(), a fixed constant sized for exactly two
-		// border layers (dialog -> pane), which is correct in Maximized
-		// mode but is missing the middle box's own left border column
-		// and top border/title row when tiled -- add them here, once,
-		// rather than patching every one of those call sites.
-		layout := displayengine.GetLayout()
-		m.activePaneOffsetX += layout.BorderWidth() / 2
-		m.activePaneOffsetY += m.tiledTabStripHeight
-	}
-	if !m.splitMode {
-		// No gutter to resize once collapsed (window shrunk below the
-		// split floor) -- exit both resize states so they don't get stuck
-		// active with nothing visible to act on.
 		m.resizingGutter = false
 		m.gutterDrag.StopDrag()
 	}
-	if m.activeGutter > openN-2 {
+	for i := range m.paneEditorHeight {
+		m.paneEditorHeight[i] = max(m.paneEditorHeight[i], 1)
+	}
+	if m.activeGutter > open-2 {
 		m.activeGutter = 0
 	}
 
-	for slot, i := range m.openTabIndices() {
-		// Editor content width accounts for inner box borders.
-		editorWidth := m.paneContentWidth[slot] - layout.BorderWidth()
-		if editorWidth < 10 {
-			editorWidth = 10
+	for i := range m.tabs {
+		slot, isOpen := m.paneSlotFor(i)
+		if !isOpen && m.splitMode {
+			continue
 		}
-		m.tabs[i].editor.SetWidth(editorWidth)
+		m.tabs[i].editor.SetWidth(max(m.paneContentWidth[slot]-layout.BorderWidth(), 10))
 		m.tabs[i].editor.SetHeight(m.paneEditorHeight[slot])
 	}
 
-	m.scrollTabIntoView()
-}
-
-// effectiveTiledBudget returns the total space actually available to panes
-// along the active layout's split axis, after subtracting every gutter --
-// the same "effective" value distributePaneSizes computes internally, kept
-// here too so drag/nudge can convert between absolute pixel deltas and
-// shares without re-running SetSize's full layout first.
-func (m *TabbedVarsEditorModel) effectiveTiledBudget() int {
-	gutters := (len(m.tabs) - 1) * splitGutter
-	if m.layoutMode == envLayoutStacked {
-		layout := displayengine.GetLayout()
-		paneBudget := m.height - layout.BorderHeight() - m.largeTitleOverhead - m.buttonHeight - m.subtitleHeight - m.tiledTabStripHeight
-		return paneBudget - gutters
-	}
-	return m.fullContentWidth - gutters
+	_, avail := m.tabStripPlace()
+	m.tabStrip().ScrollIntoView(avail, ctx)
 }
 
 // pairBoxSizes returns the current absolute box sizes (content+border) of
 // the two panes adjacent to gutter boundary g, along the active layout's
 // split axis.
 func (m *TabbedVarsEditorModel) pairBoxSizes(g int) (a, b int) {
-	if g < 0 || g+1 >= len(m.tabs) {
+	if g < 0 || g+1 >= len(m.paneContentWidth) {
 		return 0, 0
 	}
 	if m.layoutMode == envLayoutStacked {
@@ -796,36 +569,23 @@ func (m *TabbedVarsEditorModel) applyPairSizes(g, newSizeA int) {
 	if g < 0 || g+1 >= len(shares) {
 		return
 	}
-	effective := m.effectiveTiledBudget()
-	if effective < 1 {
+	sizeA, sizeB := m.pairBoxSizes(g)
+	combined, floor := sizeA+sizeB, m.pairFloor()
+	if combined < 2*floor {
 		return
 	}
-	sizeA, sizeB := m.pairBoxSizes(g)
-	combined := sizeA + sizeB
-	floor := m.pairFloor()
-	if newSizeA < floor {
-		newSizeA = floor
-	} else if newSizeA > combined-floor {
-		newSizeA = combined - floor
-	}
+	newSizeA = min(max(newSizeA, floor), combined-floor)
 	pairShare := shares[g] + shares[g+1]
-	shareA := pairShare * float64(newSizeA) / float64(combined)
-	shares[g] = shareA
-	shares[g+1] = pairShare - shareA
+	shares[g] = pairShare * float64(newSizeA) / float64(combined)
+	shares[g+1] = pairShare - shares[g]
 	m.SetSize(m.width, m.height)
 }
 
-// applyGutterDrag updates gutter boundary g's adjacent panes from the
-// current absolute mouse position during an active drag (mouse is msg.X for
-// side-by-side, msg.Y for stacked), then re-lays-out via SetSize.
+// applyGutterDrag moves the dragged gutter to mouse, its column, or its row when stacked.
 func (m *TabbedVarsEditorModel) applyGutterDrag(mouse int) {
-	if !m.gutterDrag.Dragging {
-		return
+	if d := m.gutterDrag; d.Dragging {
+		m.applyPairSizes(d.GutterIndex, d.startSize+mouse-d.startMouse)
 	}
-	effective := m.effectiveTiledBudget()
-	startSizeA := int(m.gutterDrag.StartShareA * float64(effective))
-	delta := mouse - m.gutterDrag.StartMouse
-	m.applyPairSizes(m.gutterDrag.GutterIndex, startSizeA+delta)
 }
 
 // nudgeActiveGutter adjusts m.activeGutter's boundary by a fixed step (2
@@ -838,245 +598,133 @@ func (m *TabbedVarsEditorModel) nudgeActiveGutter(dir int) {
 	m.applyPairSizes(m.activeGutter, sizeA+dir*stepUnits)
 }
 
-// calcSubtitleHeightForTab returns the number of subtitle lines for one tab
-// at the given width. Global tabs: 1 line (file path). App tabs: 1 line (app
-// name) + wrapped description lines.
-//
-// TODO(refactor): this predicts renderSubtitleForTab's word-wrap ahead of
-// render time only because the tabbed vars editor is hand-rolled rather than
-// built on the Content/ContentColumn section system, which auto-measures via
-// SectionHeight. Rebuilding this screen on that system (subtitle as its own
-// Content section) would let this go away entirely.
-func calcSubtitleHeightForTab(tab *envTab, width int) int {
+// headingLines returns the lines of the heading above the panes, for tab.
+func (m *TabbedVarsEditorModel) headingLines(tab *envTab, width int) []string {
 	if width < 4 {
-		return 0
+		return nil
 	}
+	params := MenuHeadingParams{AppName: tab.niceName, AppDescription: tab.description}
 	if tab.niceName == "" {
-		// Global tab: just the file path, 1 line
-		return 1
-	}
-	// App tab: "Application: AppName" (1 line) + word-wrapped description.
-	// Must measure the same plain text renderSubtitleForTab actually wraps
-	// (theme markup stripped) -- counting raw markup as text overestimates
-	// word lengths, wrapping to more lines than are actually rendered.
-	h := 1
-	if tab.description != "" {
-		valueW := width - headingLabelW
-		if valueW < 10 {
-			valueW = 10
+		params.FilePath = tab.envFilePath
+		if params.FilePath == "" {
+			params.FilePath = " " // keeps the line while the file is being read
 		}
-		h += subtitleWrapLines(displayengine.GetPlainText(tab.description), valueW)
+	} else {
+		m.setAppTags(&params, tab)
 	}
-	return h
+	return strings.Split(FormatMenuHeading(params, width), "\n")
 }
 
-// subtitleWrapLines returns how many lines the text occupies when word-wrapped to maxWidth.
-func subtitleWrapLines(text string, maxWidth int) int {
-	if maxWidth <= 0 || text == "" {
-		return 0
+// setAppTags sets what params say about tab's app. It's from the text, not the file, so
+// that a line that's been changed counts.
+func (m *TabbedVarsEditorModel) setAppTags(params *MenuHeadingParams, tab *envTab) {
+	if tab.spec.App == "" {
+		return
 	}
-	words := strings.Fields(text)
-	lines, lineLen := 1, 0
-	for _, w := range words {
-		wl := len(w)
-		if lineLen == 0 {
-			lineLen = wl
-		} else if lineLen+1+wl > maxWidth {
-			lines++
-			lineLen = wl
-		} else {
-			lineLen += 1 + wl
-		}
-	}
-	return lines
+	state := m.enabledStateForApp(strings.ToUpper(tab.spec.App))
+	params.AppIsUserDefined = state == "absent"
+	params.AppIsDisabled = state == "disabled"
+	params.AppIsUserTemplate = appenv.IsUserTemplate(tab.spec.App)
+	params.AppIsDeprecated = appenv.IsAppDeprecated(context.Background(), appenv.AppNameToBaseAppName(tab.spec.App))
 }
 
-// renderSubtitleForTab renders the heading subtitle for one tab, padded to
-// width. height == 0 means no subtitle to render (see calcSubtitleHeightForTab).
-// Delegates the actual heading content (labels, tags, word-wrap) to
-// FormatMenuHeading, the same helper the F1 help panel uses, so a tag like
-// (User Template) only needs adding in one place, not duplicated per screen.
-func (m *TabbedVarsEditorModel) renderSubtitleForTab(tab *envTab, width, height int) string {
-	if height == 0 {
-		return ""
-	}
-	dCtx := displayengine.GetActiveContext()
-	bgStyle := dCtx.Dialog
-
-	renderLine := func(raw string) string {
-		processed := theme.ToANSI(raw, "")
-		w := lipgloss.Width(processed)
-		padded := processed + strutil.Repeat(" ", width-w)
-		return displayengine.MaintainBackground(bgStyle.Render(padded), bgStyle)
-	}
-
-	params := MenuHeadingParams{
-		AppName:        tab.niceName,
-		AppDescription: tab.description,
-		FilePath:       tab.envFilePath, // only shown by FormatMenuHeading when AppName == "" (global tab)
-	}
-	if tab.niceName != "" {
-		if tab.spec.App != "" {
-			ctx := context.Background()
-			appUpper := strings.ToUpper(tab.spec.App)
-			// Read state from the live editor buffer (same source as
-			// checkEnabledChanged), not disk, so the tags reflect an
-			// unsaved __ENABLED add/edit/delete immediately after a refresh.
-			// "absent" (no __ENABLED key) means User Defined, matching
-			// IsAppUserDefinedFromLines; only "disabled" means Disabled.
-			state := m.enabledStateForApp(appUpper)
-			params.AppIsUserDefined = state == "absent"
-			params.AppIsUserTemplate = appenv.IsUserTemplate(tab.spec.App)
-			params.AppIsDeprecated = appenv.IsAppDeprecated(ctx, appenv.AppNameToBaseAppName(tab.spec.App))
-			params.AppIsDisabled = state == "disabled"
-		}
-		params.FilePath = "" // app tabs show "Application:", not "File:"
-	}
-
-	var lines []string
-	for _, l := range strings.Split(FormatMenuHeading(params, width), "\n") {
-		lines = append(lines, renderLine(l))
+// renderHeading draws the heading above the panes, width wide.
+func (m *TabbedVarsEditorModel) renderHeading(tab *envTab, width int) string {
+	style := displayengine.GetActiveContext().Dialog
+	lines := m.headingLines(tab, width)
+	for i, line := range lines {
+		line = theme.ToANSI(line, "")
+		line += strutil.Repeat(" ", width-lipgloss.Width(line))
+		lines[i] = displayengine.MaintainBackground(style.Render(line), style)
 	}
 	return strings.Join(lines, "\n")
 }
 
-// HelpContext implements displayengine.HelpContextProvider.
-// Returns heading-style info about the variable under the cursor shown at the top of the help dialog.
-// contentWidth is the available display width (used to word-wrap descriptions).
+// gutterLegend explains the gutter's markers in the help.
+const gutterLegend = "| " +
+	"{{|MarkerAdded|}}+{{[-]}} Added | " +
+	"{{|MarkerDeleted|}}-{{[-]}} Deleted | " +
+	"{{|MarkerModified|}}~{{[-]}} Changed | " +
+	"{{|MarkerModified|}}M{{[-]}} Moved | " +
+	"{{|MarkerInvalid|}}!{{[-]}} Invalid |"
+
+// HelpContext returns what the help says about the variable with the cursor, or about the
+// tab's app when the cursor isn't on one, wrapped to contentWidth.
 func (m *TabbedVarsEditorModel) HelpContext(contentWidth int) displayengine.HelpContext {
 	if m.focus != envFocusEditor || len(m.tabs) == 0 {
 		return displayengine.HelpContext{}
 	}
-
-	tab := m.tabs[m.activeTab]
-	legend := "| " +
-		"{{|MarkerAdded|}}+{{[-]}} Added | " +
-		"{{|MarkerDeleted|}}-{{[-]}} Deleted | " +
-		"{{|MarkerModified|}}~{{[-]}} Changed | " +
-		"{{|MarkerModified|}}M{{[-]}} Moved | " +
-		"{{|MarkerInvalid|}}!{{[-]}} Invalid |"
-
-	meta, ok := tab.editor.CurrentLineMeta()
-	if !ok || !meta.IsVariable {
-		hctx := displayengine.HelpContext{
-			ScreenName: m.title,
-			Legend:     legend,
-		}
-		if tab.spec.App != "" {
-			base := appenv.AppNameToBaseAppName(tab.spec.App)
-			var parts []string
-			if tab.description != "" {
-				parts = append(parts, tab.description)
-			}
-			if tab.appMeta != nil && tab.appMeta.App.Website != "" {
-				parts = append(parts, "Website: {{|URL|}}"+tab.appMeta.App.Website+"{{[-]}}")
-			}
-			if appenv.IsAppDeprecated(context.Background(), base) {
-				parts = append(parts, "{{|TitleError|}}⚠ This app is deprecated.{{[-]}}")
-			}
-			if len(parts) > 0 {
-				hctx.ItemTitle = tab.niceName
-				hctx.ItemText = strings.Join(parts, "\n\n")
-			}
-			if tab.spec.App != "" {
-				doc, err := appenv.GetAppMarkdown(context.Background(), tab.spec.App)
-				if err == nil {
-					hctx.DocMarkdown = doc
-					hctx.DocAppName = tab.niceName
-				}
-			}
-			return hctx
-		}
-		return hctx
+	tab := &m.tabs[m.activeTab]
+	if name := tab.editor.CurrentVariableName(); name != "" {
+		return *m.getVariableHelpContext(name, tab, contentWidth)
 	}
 
-	varName := meta.Text
-	if idx := strings.Index(varName, "="); idx > 0 {
-		varName = strings.TrimSpace(varName[:idx])
+	help := displayengine.HelpContext{ScreenName: m.title, Legend: gutterLegend}
+	if tab.spec.App == "" {
+		return help
 	}
-	if varName == "" {
-		return displayengine.HelpContext{
-			ScreenName: m.title,
-			Legend:     legend,
-		}
+	var parts []string
+	if tab.description != "" {
+		parts = append(parts, tab.description)
 	}
-
-	return *m.getVariableHelpContext(varName, &tab, contentWidth)
+	if tab.appMeta != nil && tab.appMeta.App.Website != "" {
+		parts = append(parts, "Website: {{|URL|}}"+tab.appMeta.App.Website+"{{[-]}}")
+	}
+	if appenv.IsAppDeprecated(context.Background(), appenv.AppNameToBaseAppName(tab.spec.App)) {
+		parts = append(parts, "{{|TitleError|}}⚠ This app is deprecated.{{[-]}}")
+	}
+	if len(parts) > 0 {
+		help.ItemTitle = tab.niceName
+		help.ItemText = strings.Join(parts, "\n\n")
+	}
+	addAppDoc(&help, tab)
+	return help
 }
 
-// getVariableHelpContext builds a help context for a specific variable in a tab.
+// getVariableHelpContext returns what the help says about a variable in tab.
 func (m *TabbedVarsEditorModel) getVariableHelpContext(varName string, tab *envTab, contentWidth int) *displayengine.HelpContext {
-	ctx := context.Background()
-	legend := "| " +
-		"{{|MarkerAdded|}}+{{[-]}} Added | " +
-		"{{|MarkerDeleted|}}-{{[-]}} Deleted | " +
-		"{{|MarkerModified|}}~{{[-]}} Changed | " +
-		"{{|MarkerModified|}}M{{[-]}} Moved | " +
-		"{{|MarkerInvalid|}}!{{[-]}} Invalid |"
-
-	meta, ok := tab.editor.GetVariableMeta(varName)
-
-	currentValue := tab.editor.GetVariableValue(varName)
-	originalValue := tab.editor.GetVariableInitialValue(varName)
-	// VarIsUserDefined: for app vars the IsUserDefined flag covers the var level;
-	// for global vars it means the var itself is user-defined (not in defaults).
-	varIsUserDefined := false
-	if ok && meta.IsVariable {
-		varIsUserDefined = meta.IsUserDefined && tab.niceName == ""
-	}
-
-	// Read state from the live editor buffer, same as renderSubtitleForTab:
-	// "absent" (no __ENABLED key) means User Defined, matching
-	// IsAppUserDefinedFromLines; only "disabled" means Disabled.
-	appEnabledState := ""
-	if tab.spec.App != "" {
-		appEnabledState = m.enabledStateForApp(strings.ToUpper(tab.spec.App))
-	}
-
+	meta, _ := tab.editor.GetVariableMeta(varName)
 	params := MenuHeadingParams{
-		AppName:           tab.niceName,
-		AppDescription:    tab.description,
-		AppIsUserDefined:  (ok && meta.IsUserDefined && tab.niceName != "") || appEnabledState == "absent",
-		AppIsUserTemplate: tab.spec.App != "" && appenv.IsUserTemplate(tab.spec.App),
-		AppIsDeprecated:   tab.spec.App != "" && appenv.IsAppDeprecated(ctx, appenv.AppNameToBaseAppName(tab.spec.App)),
-		AppIsDisabled:     appEnabledState == "disabled",
-		FilePath:          tab.envFilePath,
-		VarName:           varName,
-		VarIsUserDefined:  varIsUserDefined,
-		OriginalValue:     originalValue,
-		CurrentValue:      currentValue,
+		AppName:        tab.niceName,
+		AppDescription: tab.description,
+		FilePath:       tab.envFilePath,
+		VarName:        varName,
+		OriginalValue:  tab.editor.GetVariableInitialValue(varName),
+		CurrentValue:   tab.editor.GetVariableValue(varName),
 	}
+	m.setAppTags(&params, tab)
+	params.VarIsUserDefined = meta.IsUserDefined && !params.AppIsUserDefined
 
-	itemText := FormatMenuHeading(params, contentWidth)
-
+	text := FormatMenuHeading(params, contentWidth)
 	if desc := appenv.GetVarHelpText(varName); desc != "" {
-		itemText += "\n\n" + desc
+		text += "\n\n" + desc
 	} else if vm, ok := tab.appMeta.GetVarMeta(varName, tab.spec.App); ok && vm.HelpText != "" {
-		itemText += "\n\n" + vm.HelpText
+		text += "\n\n" + vm.HelpText
 	}
 
-	h := displayengine.HelpContext{
+	title := varName
+	if tab.niceName != "" {
+		title = tab.niceName + ":" + varName
+	}
+	help := &displayengine.HelpContext{
 		ScreenName: m.title,
-		Legend:     legend,
-		ItemTitle: "Variable: " + func() string {
-			if tab.niceName != "" {
-				return tab.niceName + ":" + varName
-			}
-			return varName
-		}(),
-		ItemText: itemText,
+		Legend:     gutterLegend,
+		ItemTitle:  "Variable: " + title,
+		ItemText:   text,
 	}
-
-	if tab.spec.App != "" {
-		ctx := context.Background()
-		if !appenv.IsAppUserDefined(ctx, tab.spec.App, tab.composeEnvPath) {
-			doc, err := appenv.GetAppMarkdown(ctx, tab.spec.App)
-			if err == nil {
-				h.DocMarkdown = doc
-				h.DocAppName = tab.niceName
-			}
-		}
+	if !params.AppIsUserDefined {
+		addAppDoc(help, tab)
 	}
+	return help
+}
 
-	return &h
+// addAppDoc adds the page of tab's app to help, if it has one.
+func addAppDoc(help *displayengine.HelpContext, tab *envTab) {
+	if tab.spec.App == "" {
+		return
+	}
+	if doc, err := appenv.GetAppMarkdown(context.Background(), tab.spec.App); err == nil {
+		help.DocMarkdown = doc
+		help.DocAppName = tab.niceName
+	}
 }

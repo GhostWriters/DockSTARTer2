@@ -11,14 +11,11 @@ func (m *MenuModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 	return m.withHooks(m.hitRegions(offsetX, offsetY))
 }
 
-// withHooks gives the menu's own rows and buttons among regions their Spin,
-// so a context menu or help opened from either spins it (see
-// HitRegion.Spin), and marks the cursor row Focused: F1 and the context
-// menu key act on it, the buttons' focus aside. An App Select checkbox
-// spins in its own column, and is the one Focused while that column is
-// active. Rows get their help as F1 gives it, and any other region still
-// without help the menu's page help (see HitRegion.HelpFunc). Sections'
-// regions carry their own.
+// withHooks completes the menu's regions. Its rows and buttons get their Spin, for the
+// context menu or help opened from them (see HitRegion.Spin), and rows their help. The
+// cursor's row, in App Select the active column of it, is marked Focused: F1 and the menu
+// key act on that, whether the buttons have the focus or not. Other regions without help
+// get the page's. Sections' regions have their own.
 func (m *MenuModel) withHooks(regions []HitRegion) []HitRegion {
 	buttons := map[string]int{}
 	for i, b := range m.buttons {
@@ -287,16 +284,8 @@ func (m *MenuModel) hitRegions(offsetX, offsetY int) []HitRegion {
 			}
 
 			var label string
-			var help *HelpContext
 			if itemIndex >= 0 && itemIndex < len(m.items) {
-				item := m.items[itemIndex]
-				label = GetPlainText(item.Tag)
-				help = &HelpContext{
-					ScreenName: m.title,
-					PageTitle:  "Menu Item",
-					ItemTitle:  GetPlainText(item.Tag),
-					ItemText:   item.Desc,
-				}
+				label = GetPlainText(m.items[itemIndex].Tag)
 			}
 
 			regions = append(regions, HitRegion{
@@ -307,193 +296,54 @@ func (m *MenuModel) hitRegions(offsetX, offsetY int) []HitRegion {
 				Height:     r.Height,
 				ZOrder:     baseZ + 10,
 				Label:      label,
-				Help:       help,
 				RightClick: true, // the row's menu
 			})
 		}
 	} else if m.FlowColumns >= 2 {
-		// Column mode: items fill columns top-to-bottom, matching renderColumnContent exactly.
-		ctx := GetActiveContext()
-		numCols := m.FlowColumns
-		colGap := 2
-		// +1 for the 1-char left padding from lineStyle.Padding(0,1)
-		lineContentX := listX + 1
-
-		// Collect non-separator item indices.
-		var itemIndices []int
-		for i, item := range m.items {
-			if !item.IsSeparator {
-				itemIndices = append(itemIndices, i)
+		// As renderColumnContent draws them, within its left margin.
+		grid := m.flowGrid(m.FlowColumns)
+		startRow, endRow := flowVisibleRows(grid.rows, m.MaxFlowRows, m.ViewStartY)
+		x := offsetX + listX + 1
+		for i, idx := range grid.items {
+			col, row := i/grid.rows, i%grid.rows
+			if i > 0 && row == 0 {
+				x += grid.colWidths[col-1] + flowColumnGap
 			}
-		}
-		n := len(itemIndices)
-		rows := (n + numCols - 1) / numCols
-
-		// Measure plain-text width of each item (no-selection, matches renderColumnContent).
-		itemWidths := make([]int, n)
-		for ni, ii := range itemIndices {
-			item := m.items[ii]
-			cbWidth := 0
-			if item.IsRadioButton || item.IsCheckbox {
-				glyph := radioOffAscii + " "
-				if ctx.LineCharacters {
-					glyph = radioOff + " "
-				}
-				cbWidth = lipgloss.Width(glyph) + boxSlotsWidth(ctx)
-			}
-			itemWidths[ni] = cbWidth + lipgloss.Width(GetPlainText(item.Tag))
-		}
-
-		// Find widest item per column (matches renderColumnContent).
-		colWidths := make([]int, numCols)
-		for col := 0; col < numCols; col++ {
-			for row := 0; row < rows; row++ {
-				ni := col*rows + row
-				if ni >= n {
-					break
-				}
-				if itemWidths[ni] > colWidths[col] {
-					colWidths[col] = itemWidths[ni]
-				}
-			}
-		}
-
-		// Compute X offset for the start of each column.
-		colOffsets := make([]int, numCols)
-		x := 0
-		for col := 0; col < numCols; col++ {
-			colOffsets[col] = x
-			x += colWidths[col] + colGap
-		}
-
-		// Clip to the same scrolled window renderColumnContent draws --
-		// otherwise a scrolled column-mode menu hit-tests rows that aren't
-		// on screen and mispositions the ones that are.
-		startRow, endRow := columnModeVisibleRows(rows, m.MaxFlowRows, m.ViewStartY)
-
-		// Emit hit regions using (col, row) → (x, y) mapping.
-		for ni, ii := range itemIndices {
-			col := ni / rows
-			row := ni % rows
 			if row < startRow || row >= endRow {
 				continue
 			}
 			regions = append(regions, HitRegion{
-				ID:         GetMenuItemID(m.id, ii),
+				ID:         GetMenuItemID(m.id, idx),
 				RightClick: true, // the row's menu
-				X:          offsetX + lineContentX + colOffsets[col],
-				Y:          offsetY + listY + (row - startRow),
-				Width:      itemWidths[ni],
+				X:          x,
+				Y:          offsetY + listY + row - startRow,
+				Width:      grid.widths[i],
 				Height:     1,
 				ZOrder:     baseZ + 10,
-				Label:      GetPlainText(m.items[ii].Tag),
-				Help: &HelpContext{
-					ScreenName: m.title,
-					PageTitle:  "Menu Item",
-					ItemTitle:  GetPlainText(m.items[ii].Tag),
-					ItemText:   m.items[ii].Desc,
-				},
+				Label:      GetPlainText(m.items[idx].Tag),
 			})
 		}
 	} else {
-		// Flow mode: items are arranged horizontally across multiple lines.
-		// Uses flowMaxWidth (computed above) to match renderFlowContent wrapping exactly.
-		ctx := GetActiveContext()
-		itemSpacing := FlowItemSpacing
-		// lineContentX: items start 1 char past listX because renderFlowContent applies
-		// lineStyle.Padding(0, 1) which adds a 1-char left margin.
-		lineContentX := listX + 1
-
-		flowLine := 0
-		currentLineWidth := 0
-
-		// Matches renderFlowContent's itemGutter: a lock-gutter column (when
-		// showLockGutter) plus activityGutterWidth spaces, which render adds
-		// unconditionally regardless of showLockGutter -- so this must too.
-		lockMarkerWidth := m.StatusGutterWidth()
-
-		type flowRegion struct {
-			line   int
-			region HitRegion
-		}
-		var flowRegions []flowRegion
-
-		for i, item := range m.items {
-			if item.IsSeparator {
+		// As renderFlowContent draws them, within its left margin. A cell's gutter
+		// comes before its opening bracket, which takes a column of the gap, so its
+		// text starts past the gutter from where the cell does.
+		gutter := m.StatusGutterWidth()
+		cells, rows := m.flowCells(flowMaxWidth)
+		startRow, endRow := flowVisibleRows(rows, m.MaxFlowRows, m.ViewStartY)
+		for _, c := range cells {
+			if c.row < startRow || c.row >= endRow {
 				continue
 			}
-
-			// Compute visual width of this item
-			cbWidth := 0
-			if item.IsRadioButton || item.IsCheckbox {
-				var glyph string
-				if ctx.LineCharacters {
-					if item.IsRadioButton {
-						glyph = radioOff + " "
-					} else {
-						glyph = checkOff + " "
-					}
-				} else {
-					// ASCII glyphs also get a trailing space (matching renderFlowContent's
-					// `renderCheckbox(...) + neutralStyle.Render(" ")` which adds the space).
-					if item.IsRadioButton {
-						glyph = radioOffAscii + " "
-					} else {
-						glyph = checkOffAscii + " "
-					}
-				}
-				cbWidth = lipgloss.Width(glyph)
-			}
-
-			itemWidth := lockMarkerWidth + m.flowMarkWidth() + cbWidth + lipgloss.Width(GetPlainText(item.Tag))
-			if !item.IsCheckbox && !item.IsRadioButton && item.Desc != "" {
-				itemWidth += 1 + lipgloss.Width(GetPlainText(item.Desc))
-			}
-
-			// Determine item's position within the current line
-			var itemX int
-			if currentLineWidth > 0 && currentLineWidth+itemSpacing+itemWidth > flowMaxWidth {
-				flowLine++
-				itemX = 0
-				currentLineWidth = itemWidth
-			} else {
-				if currentLineWidth > 0 {
-					itemX = currentLineWidth + itemSpacing
-					currentLineWidth += itemSpacing + itemWidth
-				} else {
-					itemX = 0
-					currentLineWidth = itemWidth
-				}
-			}
-
-			flowRegions = append(flowRegions, flowRegion{line: flowLine, region: HitRegion{
-				ID:         GetMenuItemID(m.id, i),
+			regions = append(regions, HitRegion{
+				ID:         GetMenuItemID(m.id, c.idx),
 				RightClick: true, // the row's menu
-				// The gutter sits before the cell's opening bracket slot, so
-				// the cell's text starts past both.
-				X:      offsetX + lineContentX + itemX + lockMarkerWidth,
-				Y:      offsetY + listY,
-				Width:  itemWidth - lockMarkerWidth,
-				Height: 1,
-				ZOrder: baseZ + 10,
-				Label:  GetPlainText(item.Tag),
-				Help: &HelpContext{
-					ScreenName: m.title,
-					PageTitle:  "Menu Item",
-					ItemTitle:  GetPlainText(item.Tag),
-					ItemText:   item.Desc,
-				},
-			}})
-		}
-
-		// Only the rows renderFlowContent draws, at their scrolled positions.
-		startRow, endRow := columnModeVisibleRows(flowLine+1, m.MaxFlowRows, m.ViewStartY)
-		for _, fr := range flowRegions {
-			if fr.line < startRow || fr.line >= endRow {
-				continue
-			}
-			fr.region.Y += fr.line - startRow
-			regions = append(regions, fr.region)
+				X:          offsetX + listX + 1 + c.x + gutter,
+				Y:          offsetY + listY + c.row - startRow,
+				Width:      c.width - gutter,
+				Height:     1,
+				ZOrder:     baseZ + 10,
+				Label:      GetPlainText(m.items[c.idx].Tag),
+			})
 		}
 	}
 
@@ -544,7 +394,7 @@ func (m *MenuModel) hitRegions(offsetX, offsetY int) []HitRegion {
 		contentWidth := m.GetInnerContentWidth()
 		if !m.subMenuMode {
 			// Matches innerBoxWidth in ViewString: outer border + margin
-			buttonX += layout.LeftOffset()
+			buttonX += layout.ContentInset()
 			contentWidth -= layout.ContentMarginWidth() // Subtract margin padding
 		}
 

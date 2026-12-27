@@ -4,14 +4,7 @@ import (
 	"charm.land/bubbles/v2/key"
 )
 
-// KeyMap defines all key bindings for the TUI.
-// Groups:
-//   - Navigation:   Up, Down (list), Left, Right (buttons)
-//   - Focus:        Tab, ShiftTab (screen-level element cycling)
-//   - Action:       Enter (select/confirm), Esc (back/exit)
-//   - Confirm:      Yes, No
-//   - Scroll:       PageUp, PageDown (viewport)
-//   - Utility:      Help, ForceQuit
+// KeyMap has the menus' keys.
 type KeyMap struct {
 	// List navigation
 	Up   key.Binding

@@ -1,208 +1,139 @@
+// Package exec runs commands with sudo.
 package exec
 
 import (
-	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
-	"os"
 	"os/exec"
+	"runtime"
+	"slices"
 	"strings"
+	"time"
 
 	"DockSTARTer2/internal/console"
-	"DockSTARTer2/internal/logger"
 )
 
-// RunAndLog mirrors the Bash RunAndLog function: executes a command,
-// captures output, prefixes each line, and logs appropriately.
-//
-// runningNoticeType/outputNoticeType/errorNoticeType are notice types
-// ("notice", "info", "error", "warn", etc.; outputNoticeType can include a
-// prefix like "git:info") -- pass "" to skip logging that part.
-func RunAndLog(ctx context.Context, runningNoticeType, outputNoticeType, errorNoticeType, errorMessage, command string, args ...string) error {
-	cmdText := command
-	if len(args) > 0 {
-		cmdText = fmt.Sprintf("%s %s", command, strings.Join(args, " "))
-	}
-
-	// Log the running command if runningNoticeType is set
-	if runningNoticeType != "" {
-		logByType(ctx, runningNoticeType, "Running: {{|RunningCommand|}}%s{{[-]}}", cmdText)
-	}
-
-	// Prepare the command (handling sudo password prompting if needed)
-	cmd, err := prepareCommand(ctx, command, args)
+// Sudo runs a command with sudo, which may ask for a password (see
+// sudoCommand). If the command fails, the error is what it printed to stderr.
+func Sudo(ctx context.Context, command string, args ...string) error {
+	cmd, asks, err := sudoCommand(ctx, command, args...)
 	if err != nil {
-		if errorNoticeType != "" {
-			logByType(ctx, errorNoticeType, "Failed to prepare command: %v", err)
+		return err
+	}
+	if asks {
+		console.PauseSpinner()
+		defer console.ResumeSpinner()
+	}
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		if msg := strings.TrimSpace(stderr.String()); msg != "" {
+			return errors.New(msg)
 		}
 		return err
 	}
-	var outputBuf bytes.Buffer
-
-	// If outputNoticeType is set, capture output to process it.
-	// Otherwise, stream directly to stdout/stderr.
-	if outputNoticeType != "" {
-		cmd.Stdout = &outputBuf
-		cmd.Stderr = &outputBuf
-	} else {
-		if w := console.GetTUIWriter(ctx); w != nil {
-			cmd.Stdout = w
-			cmd.Stderr = w
-		} else {
-			cmd.Stdout = os.Stdout
-			cmd.Stderr = os.Stderr
-		}
-	}
-
-	err = cmd.Run()
-
-	// Process output if we have any and outputNoticeType is set
-	if outputNoticeType != "" && outputBuf.Len() > 0 {
-		// Parse prefix and notice type (e.g., "docker:notice" -> prefix="docker:", type="notice")
-		prefix := ""
-		parsedNoticeType := outputNoticeType
-		if strings.Contains(outputNoticeType, ":") {
-			parts := strings.SplitN(outputNoticeType, ":", 2)
-			prefix = parts[0] + ":"
-			parsedNoticeType = parts[1]
-		}
-
-		// Prefix each line and log
-		scanner := bufio.NewScanner(&outputBuf)
-		for scanner.Scan() {
-			line := scanner.Text()
-			if line != "" { // Skip empty lines
-				if prefix != "" {
-					prefixedLine := fmt.Sprintf("\t{{|RunningCommand|}}%s{{[-]}} %s", prefix, console.Literal(line))
-					logByType(ctx, parsedNoticeType, prefixedLine)
-				} else {
-					logByType(ctx, parsedNoticeType, console.Literal(line))
-				}
-			}
-		}
-	}
-
-	// Handle error
-	if err != nil {
-		if errorNoticeType != "" && errorMessage != "" {
-			// Log error message and failing command
-			logByType(ctx, errorNoticeType, errorMessage)
-			logByType(ctx, errorNoticeType, "Failing command: {{|FailingCommand|}}%s{{[-]}}", cmdText)
-		}
-		return fmt.Errorf("command failed: %w", err)
-	}
-
 	return nil
 }
 
-// logByType logs a message with the appropriate logger function based on type
-func logByType(ctx context.Context, noticeType string, format string, args ...any) {
-	switch strings.ToLower(noticeType) {
-	case "notice":
-		logger.Notice(ctx, format, args...)
-	case "info":
-		logger.Info(ctx, format, args...)
-	case "warn", "warning":
-		logger.Warn(ctx, format, args...)
-	case "error":
-		logger.Error(ctx, format, args...)
-	case "debug":
-		logger.Debug(ctx, format, args...)
-	default:
-		logger.Notice(ctx, format, args...)
+// passwordOptions have sudo read the password from its input, without writing a
+// prompt of its own to stderr.
+var passwordOptions = []string{"-S", "-p", ""}
+
+// NeedsPassword reports whether sudo wants a password, not counting one it may
+// still remember.
+func NeedsPassword(ctx context.Context) (bool, error) {
+	if runtime.GOOS == "windows" {
+		return true, nil // there's no sudo like it
 	}
+	err := WithoutPassword(ctx, "true").Run()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return true, nil
+	}
+	return false, err
 }
 
-// RunCommand executes a command without logging. Use this for simple command execution.
-func RunCommand(ctx context.Context, command string, args ...string) error {
-	cmd, err := prepareCommand(ctx, command, args)
-	if err != nil {
-		return err
+// CheckPassword returns an error unless sudo takes password, whatever it still
+// remembers of an earlier one.
+func CheckPassword(ctx context.Context, password string) error {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	err := WithPassword(ctx, password, "-v").Run()
+	var exit *exec.ExitError
+	switch {
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case errors.As(err, &exit):
+		return errors.New("sudo: authentication failed")
 	}
-	if w := console.GetTUIWriter(ctx); w != nil {
-		cmd.Stdout = w
-		cmd.Stderr = w
-	}
-	return cmd.Run()
+	return err
 }
 
-// RunCommandOutput executes a command and returns its output.
-func RunCommandOutput(ctx context.Context, command string, args ...string) (string, error) {
-	cmd, err := prepareCommand(ctx, command, args)
-	if err != nil {
-		return "", err
-	}
-	output, err := cmd.CombinedOutput()
-	return string(output), err
+// WithPassword returns args as a command to run with sudo, which gets password for
+// it, whatever it still remembers of an earlier one. It has no terminal to ask in,
+// or to take over from the menus. Options for sudo itself go before the command.
+func WithPassword(ctx context.Context, password string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "sudo", slices.Concat([]string{"-k"}, passwordOptions, args)...)
+	cmd.Stdin = strings.NewReader(password + "\n")
+	detach(cmd)
+	return cmd
 }
 
-// prepareCommand handles command instantiation, intercepting sudo calls to use the helper.
-func prepareCommand(ctx context.Context, command string, args []string) (*exec.Cmd, error) {
-	if command != "sudo" {
-		return exec.CommandContext(ctx, command, args...), nil
-	}
-
-	if len(args) == 0 {
-		return nil, fmt.Errorf("sudo called without arguments")
-	}
-
-	return SudoCommand(ctx, args[0], args[1:]...)
+// WithoutPassword is WithPassword for when sudo needs none (see NeedsPassword). It
+// fails if it does.
+func WithoutPassword(ctx context.Context, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "sudo", slices.Concat([]string{"-k", "-n"}, args)...)
+	detach(cmd)
+	return cmd
 }
 
-// SudoCommand prepares an exec.Cmd that runs the given command with elevated privileges using sudo.
-// It checks if sudo requires a password, prompts the user via TUI/CLI if necessary,
-// and securely passes the password to sudo via standard input.
-func SudoCommand(ctx context.Context, command string, args ...string) (*exec.Cmd, error) {
+// sudoCommand prepares an exec.Cmd that runs the given command with elevated privileges using sudo.
+// It checks if sudo requires a password, prompts the user in a TUI dialog if there is one,
+// and securely passes the password to sudo via standard input. asks reports that
+// sudo will ask for it itself, in the terminal.
+func sudoCommand(ctx context.Context, command string, args ...string) (cmd *exec.Cmd, asks bool, err error) {
+	run := func(options ...string) *exec.Cmd {
+		return exec.CommandContext(ctx, "sudo", slices.Concat(options, []string{command}, args)...)
+	}
+
 	// Always pre-check with "sudo -n true" (non-interactive: succeeds only if
 	// a cached credential covers this, never prompts) before ever considering
 	// a real sudo invocation. If that fails, a password is genuinely needed:
 	// prompt via TUI if one is available, let sudo prompt natively on a real
 	// terminal, or fail fast rather than risk blocking on a password prompt
 	// nobody can answer (e.g. an unattended --server-daemon run).
-	checkCmd := exec.CommandContext(ctx, "sudo", "-n", "true")
-	if err := checkCmd.Run(); err != nil {
-		hasTerminal := console.IsTTY() && console.IsStdoutTTY() && console.IsStdinTTY()
-		if console.TUIPrompt == nil && !hasTerminal {
-			return nil, fmt.Errorf("sudo requires a password and no prompt is available (unattended context)")
+	if exec.CommandContext(ctx, "sudo", "-n", "true").Run() == nil {
+		return run(), false, nil
+	}
+	if console.TUIPrompt == nil {
+		if !console.IsTTY() || !console.IsStdoutTTY() || !console.IsStdinTTY() {
+			return nil, false, errors.New("sudo requires a password and no prompt is available (unattended context)")
 		}
-		if console.TUIPrompt == nil {
-			// Real terminal, no TUI dialog wiring -- let sudo prompt natively.
-			sudoArgs := append([]string{command}, args...)
-			return exec.CommandContext(ctx, "sudo", sudoArgs...), nil
-		}
-
-		// Password required — prompt via TUI dialog with retry on wrong password.
-		fullCmd := command
-		if len(args) > 0 {
-			fullCmd += " " + strings.Join(args, " ")
-		}
-		const maxAttempts = 3
-		for attempt := 0; attempt < maxAttempts; attempt++ {
-			title := "{{|TitleQuestion|}}Sudo Password Required{{[-]}}"
-			if attempt > 0 {
-				title = "{{|TitleError|}}Incorrect Password — Try Again{{[-]}}"
-			}
-			password, err := console.TextPrompt(ctx, func(context.Context, any, ...any) {}, title, fullCmd, true, console.PromptValue{})
-			if err != nil {
-				return nil, fmt.Errorf("sudo prompt cancelled: %w", err)
-			}
-			// Validate the password before building the real command.
-			validateCmd := exec.CommandContext(ctx, "sudo", "-S", "-v")
-			validateCmd.Stdin = strings.NewReader(password + "\n")
-			var discard bytes.Buffer
-			validateCmd.Stderr = &discard
-			if validateCmd.Run() == nil {
-				sudoArgs := append([]string{"-S", command}, args...)
-				cmd := exec.CommandContext(ctx, "sudo", sudoArgs...)
-				cmd.Stdin = strings.NewReader(password + "\n")
-				return cmd, nil
-			}
-		}
-		return nil, fmt.Errorf("sudo: authentication failed after %d attempts", maxAttempts)
+		return run(), true, nil
 	}
 
-	// No password required (cached credential covers it) — safe to run natively.
-	sudoArgs := append([]string{command}, args...)
-	return exec.CommandContext(ctx, "sudo", sudoArgs...), nil
+	fullCmd := strings.Join(append([]string{command}, args...), " ")
+	const maxAttempts = 3
+	for attempt := range maxAttempts {
+		title := "{{|TitleQuestion|}}Sudo Password Required{{[-]}}"
+		if attempt > 0 {
+			title = "{{|TitleError|}}Incorrect Password — Try Again{{[-]}}"
+		}
+		password, err := console.TextPrompt(ctx, func(context.Context, any, ...any) {}, title, console.Literal(fullCmd), true, console.PromptValue{})
+		if err != nil {
+			return nil, false, fmt.Errorf("sudo prompt canceled: %w", err)
+		}
+		// Validate the password before building the real command. sudo then
+		// remembers it for the next one.
+		validateCmd := exec.CommandContext(ctx, "sudo", append(slices.Clone(passwordOptions), "-v")...)
+		validateCmd.Stdin = strings.NewReader(password + "\n")
+		if validateCmd.Run() == nil {
+			cmd := run(passwordOptions...)
+			cmd.Stdin = strings.NewReader(password + "\n")
+			return cmd, false, nil
+		}
+	}
+	return nil, false, fmt.Errorf("sudo: authentication failed after %d attempts", maxAttempts)
 }

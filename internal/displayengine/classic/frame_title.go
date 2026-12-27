@@ -52,7 +52,7 @@ func (m *MenuModel) frameTitleLayout(contentWidth int, ctx StyleContext) (x, ava
 	widgets = append(m.titleIconDefs(), ft.Widgets()...)
 	controls := 0
 	for i, p := range m.titleControlPieces(ctx, false) {
-		controls += WidthWithoutZones(p)
+		controls += CellWidth(p)
 		if i > 0 {
 			controls++ // the border line between controls
 		}
@@ -64,7 +64,7 @@ func (m *MenuModel) frameTitleLayout(contentWidth int, ctx StyleContext) (x, ava
 	avail = max(MaxRawTitleWidth(max(contentWidth, 1), false, align, widgets, ctx)-controls, 1)
 	x = 1
 	if align != "left" {
-		x += max((contentWidth-WidthWithoutZones(ft.Render(avail, false, ctx)))/2, 0)
+		x += max((contentWidth-CellWidth(ft.Render(avail, false, ctx)))/2, 0)
 	}
 	return x, avail, widgets
 }
@@ -125,7 +125,7 @@ func (m *MenuModel) titleIconsStamp() string {
 // end of the top border: the title icons, then the rest with IDs under
 // restID.
 func (m *MenuModel) titleWidgetRegions(restID string, offsetX, offsetY, dialogWidth int, widgets []WidgetDef, baseZ int, ctx StyleContext) []HitRegion {
-	width := WidthWithoutZones(BuildDialogTitleWidgets(false, "", "", widgets, ctx))
+	width := CellWidth(BuildDialogTitleWidgets(false, "", "", widgets, ctx))
 	if width == 0 {
 		return nil
 	}

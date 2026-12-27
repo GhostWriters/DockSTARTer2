@@ -23,7 +23,7 @@ func (m PanelModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 	title := m.Title()
 
 	panelTitleStyle := SemanticRawStyle("PanelTitle")
-	titleWidth := WidthWithoutZones(RenderThemeText(title, panelTitleStyle))
+	titleWidth := CellWidth(RenderThemeText(title, panelTitleStyle))
 	titleLayout := ComputeTitleBarLayout(titleWidth, m.width, ctx.PanelTitleAlign)
 	titleStart := titleLayout.Start
 	titleEnd := titleLayout.End

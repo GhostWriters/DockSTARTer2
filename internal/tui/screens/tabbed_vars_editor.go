@@ -12,7 +12,6 @@ import (
 	"DockSTARTer2/internal/displayengine"
 	"DockSTARTer2/internal/tui"
 	"DockSTARTer2/internal/tui/components/enveditor"
-	"DockSTARTer2/internal/version"
 )
 
 type envFocusArea int
@@ -45,46 +44,45 @@ const (
 // double-click-to-maximize, matching enveditor's own multi-click timing.
 const doubleClickWindow = 400 * time.Millisecond
 
-// GutterDragState tracks a mouse drag on the split gutter between the two
-// panes. Modeled on displayengine/classic's ScrollbarDragState, but without
-// its PendingDragY/LastDragY/DragPending throttle fields -- that gate is a
-// known bug class (see project_scrollbar_drag_cmd_throttle in memory:
-// already caused a step-through-playback bug once for list scrollbars) and
-// a fresh drag implementation shouldn't reintroduce it. Every motion event
-// applies its resulting ratio directly.
-type GutterDragState struct {
-	Dragging    bool
-	GutterIndex int     // which of the N-1 gutter boundaries is being dragged
-	StartMouse  int     // absolute mouse X (side-by-side) or Y (stacked) when drag started
-	StartShareA float64 // share of the pane left/above the dragged gutter, when drag started
-	StartShareB float64 // share of the pane right/below the dragged gutter, when drag started
+// clickPair recognizes the second of two clicks on the same thing.
+type clickPair struct {
+	idx  int
+	time time.Time
 }
 
-// StartDrag records the starting mouse position and the two adjacent panes'
-// shares for a new drag on the given gutter boundary.
-func (g *GutterDragState) StartDrag(gutterIndex, mouse int, shareA, shareB float64) {
-	g.Dragging = true
-	g.GutterIndex = gutterIndex
-	g.StartMouse = mouse
-	g.StartShareA = shareA
-	g.StartShareB = shareB
+// isDouble notes a click on the thing numbered idx, and reports whether it's the second
+// one within doubleClickWindow. A third one starts a new pair.
+func (c *clickPair) isDouble(idx int) bool {
+	now := time.Now()
+	if !c.time.IsZero() && c.idx == idx && now.Sub(c.time) <= doubleClickWindow {
+		*c = clickPair{}
+		return true
+	}
+	*c = clickPair{idx: idx, time: now}
+	return false
+}
+
+// gutterDrag is a mouse drag of the gutter between two panes.
+type gutterDrag struct {
+	Dragging    bool
+	GutterIndex int
+	startMouse  int // the mouse's column, or its row when stacked, where the drag started
+	startSize   int // the size then of the pane before the gutter
+}
+
+// StartDrag starts dragging gutter from mouse, the pane before it having size.
+func (g *gutterDrag) StartDrag(gutter, mouse, size int) {
+	*g = gutterDrag{Dragging: true, GutterIndex: gutter, startMouse: mouse, startSize: size}
 }
 
 // StopDrag ends the drag.
-func (g *GutterDragState) StopDrag() {
-	g.Dragging = false
-}
+func (g *gutterDrag) StopDrag() { g.Dragging = false }
 
 // envSetLayoutMsg is dispatched by the Maximize/Side-by-side/Stacked title
 // bar widgets to change layoutMode.
 type envSetLayoutMsg struct {
 	mode envLayoutMode
 }
-
-// headingLabelW is the fixed label column width, matching bash menu_heading.sh's
-// LabelWidth which is the max across ALL possible labels: "Original Value: " = 16.
-// Using the maximum keeps values aligned at the same column across all screens.
-const headingLabelW = menuLabelW
 
 type EnvTabSpec struct {
 	Title    string
@@ -140,13 +138,12 @@ func buildAppEditorSpecs(appName string) []EnvTabSpec {
 }
 
 type envTab struct {
-	spec            EnvTabSpec
-	editor          enveditor.Model
-	initialVars     map[string]string // Captured when loaded, used for scoped syncing on save
-	defaultFilePath string            // Cached for Refresh
-	defaultLines    []string          // Template lines cached in memory (avoids re-reading on F5)
-	composeEnvPath  string            // Path to the main .env file (for metadata lookups on F5)
-	readOnlyVars    []string          // Cached for Refresh
+	spec           EnvTabSpec
+	editor         enveditor.Model
+	initialVars    map[string]string // Captured when loaded, used for scoped syncing on save
+	defaultLines   []string          // Template lines cached in memory (avoids re-reading on F5)
+	composeEnvPath string            // Path to the main .env file (for metadata lookups on F5)
+	readOnlyVars   []string          // Cached for Refresh
 	// Cached heading display info (populated during loadEnv)
 	envFilePath      string          // Actual .env file being edited
 	niceName         string          // App nicename (empty for global tabs)
@@ -193,8 +190,7 @@ type TabbedVarsEditorModel struct {
 
 	focus envFocusArea
 
-	// Action buttons
-	buttons            []string
+	buttons            []displayengine.ButtonDef
 	btnIdx             int
 	buttonHeight       int
 	subtitleHeight     int
@@ -219,46 +215,21 @@ type TabbedVarsEditorModel struct {
 	layoutMode envLayoutMode
 	splitMode  bool
 
-	// sideBySideShares/stackedShares hold each pane's share (0.0-1.0,
-	// summing to 1.0) of the split budget -- width for side-by-side, height
-	// for stacked -- one entry per tab, tracked separately per layout so
-	// resizing one doesn't bleed into the other's proportions when
-	// EnvCycleLayout switches between them. Resized/reset to 1/N each
-	// whenever the tab count changes (not persisted -- always reset to
-	// equal shares when the editor opens). SetSize clamps every pane to a
-	// floor of minPaneContentWidth/minPaneEditorHeight before using these,
-	// so a drag or keyboard nudge can never push a pane below its floor.
+	// sideBySideShares and stackedShares have each pane's share of the width or height,
+	// adding up to 1. All are equal when the editor opens, and when the number of tabs
+	// changes. SetSize keeps each pane at its least size.
 	sideBySideShares []float64
 	stackedShares    []float64
 
-	// resizingGutter is keyboard resize mode (Ctrl+S/Alt+S toggles it);
-	// gutterDrag is the mouse-drag equivalent. Both feed into
-	// sideBySideShares/stackedShares and both are read by ViewString to
-	// show the arrow-tipped resize line on the active gutter instead of a
-	// normal blank one. activeGutter is which of the N-1 boundaries
-	// keyboard resize mode is currently adjusting -- Tab/Shift+Tab cycles
-	// it layout-agnostically, or Ctrl/Alt/Ctrl+Alt+Left/Right (side-by-side)
-	// /Up/Down (stacked) cycles it in the same direction the plain arrows
-	// already nudge size in; reset to 0 whenever resizingGutter turns on.
+	// resizingGutter is whether the arrow keys move a gutter, activeGutter (see
+	// resizeKey). gutterDrag is the mouse doing that.
 	resizingGutter bool
 	activeGutter   int
-	gutterDrag     GutterDragState
+	gutterDrag     gutterDrag
 
-	// paneOffsetXs/Ys hold each pane's top-left offset relative to pane 0's,
-	// recomputed by SetSize alongside paneContentWidth/paneEditorHeight.
-	// activePaneOffsetX/Y is paneOffsetFor(m.activeTab), PLUS -- when tiled
-	// -- the middle "tab list" box's own left border column and top
-	// border/title row (paneOffsetFor only knows about offsets between
-	// sibling panes, not that outer wrapping box), so it's folded into
-	// lastOffsetX/Y by GetHitRegions and every click/cursor formula that
-	// combines it with layout.NestedLeftOffset()/NestedTopOffset() (a
-	// constant sized for exactly two border layers: dialog -> pane) lands
-	// on the right cell in both Maximized and tiled mode. See SetSize's
-	// assignment for the exact computation.
-	paneOffsetXs      []int
-	paneOffsetYs      []int
-	activePaneOffsetX int
-	activePaneOffsetY int
+	// paneOffsetXs/Ys hold where each visible pane is, from the first one.
+	paneOffsetXs []int
+	paneOffsetYs []int
 
 	// tiledTabStripHeight is 1 when tiled (m.splitMode) -- the shared tab
 	// strip renders as its own row above all panes in that mode (each pane
@@ -268,9 +239,7 @@ type TabbedVarsEditorModel struct {
 	// largeTitleOverhead + subtitleHeight -- see paneBoxTop.
 	tiledTabStripHeight int
 
-	// dialogOffsetX/Y is the dialog's raw screen origin (unshifted by any
-	// pane offset), for raw mouse events (drag clicks, wheel) that carry
-	// absolute coordinates but no hit-region ID. See paneBoxAt/editorRelCoords.
+	// dialogOffsetX/Y is where the page is on the screen.
 	dialogOffsetX int
 	dialogOffsetY int
 
@@ -280,32 +249,18 @@ type TabbedVarsEditorModel struct {
 	paneTitleFocused bool
 	paneActiveWidget string
 
-	// lastBorderClickIdx/Time and lastTabClickIdx/Time each track
-	// double-click-to-maximize for their own target kind -- a pane's own
-	// border (Update's "tabbed_vars.pane-" border-click branch) and a tab
-	// strip entry ("tabbed_vars.tab-") respectively -- kept separate so a
-	// border double-click and a tab-strip double-click on the same tab
-	// index in quick succession don't cross-pair as one. -1 when no click
-	// of that kind is pending pairing. Separate from enveditor's own
-	// multi-click tracking (word/value/line select), which only applies
-	// inside a pane's content area.
-	lastBorderClickIdx  int
-	lastBorderClickTime time.Time
-	lastTabClickIdx     int
-	lastTabClickTime    time.Time
+	// A double-click on a tab, or on a pane's border, maximizes it.
+	tabClick    clickPair
+	borderClick clickPair
 
-	// tabScrollOffset is which m.tabs index the shared tab strip's visible
-	// window currently starts from -- see tabStripFit/scrollTabIntoView.
-	tabScrollOffset int
+	// strip draws the tabs; see tabStrip.
+	strip displayengine.TabStrip
 
 	// Callbacks
 	onClose tea.Cmd
 
-	// Last hit region offsets for coordinate translation
-	lastOffsetX int
-	lastOffsetY int
-
 	lockedByOthers bool
+	loadFailed     bool // the files couldn't be read, so nothing is saved
 	connType       string
 
 	// Title bar focus state
@@ -321,21 +276,6 @@ type TabbedVarsEditorModel struct {
 	spinTab, spinLine int
 
 	btnRow *displayengine.ButtonRow
-}
-
-// envButtonLabels overrides the displayed text for a button whose internal
-// name (used as the lookup key everywhere else -- zone IDs, help text,
-// buttonIndex) stays "Cancel". "Close" reads clearer than "Back": in the
-// Full Setup wizard this same action is a stack pop that reveals the next
-// wizard step rather than a previous screen, so "Back" describes the code's
-// navigation mechanism but not what the user sees happen.
-var envButtonLabels = map[string]string{"Cancel": "Close"}
-
-func envButtonLabel(name string) string {
-	if label, ok := envButtonLabels[name]; ok {
-		return label
-	}
-	return name
 }
 
 // ClearProcessingState clears any in-flight button spinner. Called by
@@ -377,10 +317,6 @@ func (m *TabbedVarsEditorModel) currentSpinnerIndicators() (left, right string) 
 
 type envAddVarMsg struct {
 	key string
-}
-
-type envAddVarTemplateMsg struct {
-	prefix string
 }
 
 // envAddStockVarsMsg adds stock variables with their defaults (Add
@@ -482,37 +418,30 @@ func NewTabbedVarsEditorScreen(onClose tea.Cmd, title string, specs []EnvTabSpec
 		tabs = append(tabs, envTab{spec: spec, editor: editor, open: true})
 	}
 
-	buttons := []string{"Save", "Refresh", "Cancel", "Exit"}
-	if !showBack {
-		buttons = []string{"Save", "Refresh", "Exit"}
-	}
-
 	m := &TabbedVarsEditorModel{
-		tabs:               tabs,
-		activeTab:          0,
-		title:              title,
-		buttons:            buttons,
-		btnIdx:             0,
-		focus:              envFocusEditor,
-		onClose:            onClose,
-		connType:           connType,
-		lastBorderClickIdx: -1,
-		lastTabClickIdx:    -1,
+		tabs:     tabs,
+		title:    title,
+		focus:    envFocusEditor,
+		onClose:  onClose,
+		connType: connType,
+		strip:    displayengine.TabStrip{ID: "tabbed_vars"},
+	}
+	for _, spec := range specs {
+		m.strip.Labels = append(m.strip.Labels, spec.Title)
 	}
 	m.resetSharesToEqual()
-	zoneByName := map[string]string{
-		"Save":   displayengine.IDSaveButton,
-		"Cancel": displayengine.IDBackButton,
-		"Exit":   displayengine.IDExitButton,
+	m.buttons = []displayengine.ButtonDef{
+		{Label: "Save", ZoneID: displayengine.IDSaveButton, Help: "Save all changes in all tabs to the environment file.",
+			Disabled: func() bool { return m.loadFailed || !m.hasChanges() }},
+		{Label: "Refresh", ZoneID: displayengine.IDRefreshButton, Help: "Reformat and re-stage all tabs (same as pressing F5)."},
 	}
-	defs := make([]displayengine.ButtonDef, len(buttons))
-	for i, btn := range buttons {
-		defs[i] = displayengine.ButtonDef{Label: envButtonLabel(btn), ZoneID: zoneByName[btn]}
-		if btn == "Save" {
-			defs[i].Disabled = func() bool { return !m.hasChanges() } // nothing to save
-		}
+	if showBack {
+		m.buttons = append(m.buttons, displayengine.ButtonDef{Label: "Close", ZoneID: displayengine.IDBackButton,
+			Help: "Close (prompts to discard first if unsaved changes exist)."})
 	}
-	m.btnRow = displayengine.NewButtonRow(defs)
+	m.buttons = append(m.buttons, displayengine.ButtonDef{Label: "Exit", ZoneID: displayengine.IDExitButton,
+		Help: "Exit the application (prompts first, and warns about unsaved changes)."})
+	m.btnRow = displayengine.NewButtonRow(m.buttons)
 	// Maximize/Side-by-side/Stacked live on the pane's own (submenu-style)
 	// border, not here -- see renderPane/paneLayoutWidgets. The main dialog
 	// title bar only ever gets the standard Refresh/Help/Close set.
@@ -563,15 +492,9 @@ func maximizeWidget() displayengine.WidgetDef {
 	return envLayoutWidget(displayengine.IDTitleWidgetMaximize, "Maximize", "Show only this tab, full size.", "□", "+", "Maximize", envLayoutMaximized)
 }
 
-// closeWidget builds the per-pane Close icon shown when tiled with 2+ tabs
-// open -- hides that specific pane (see envTab.open); its own edits stay
-// intact for reopening via the shared tab strip, Ctrl+Left/Right + Space,
-// or Ctrl+Q. Reuses IDTitleWidgetClose (the outer dialog's own close
-// button ID) the same way maximizeWidget reuses IDTitleWidgetMaximize --
-// Update recovers which pane from the "tabbed_vars.paneN." ID prefix.
-// Action is nil: closing needs the pane's own tab index, which envSetLayoutMsg's
-// shape doesn't carry, so Update's widget-click handler applies it directly
-// instead of dispatching a message.
+// closeWidget returns the icon that closes a pane while there are several. Its edits stay,
+// and the tab strip opens it again. Update handles the click, as the pane's number is only
+// in the region's ID.
 func closeWidget() displayengine.WidgetDef {
 	return displayengine.WidgetDef{
 		ID:         displayengine.IDTitleWidgetClose,
@@ -593,8 +516,8 @@ func (m *TabbedVarsEditorModel) paneLayoutWidgets() []displayengine.WidgetDef {
 	if len(m.tabs) < 2 {
 		return nil
 	}
-	sideBySide := envLayoutWidget(displayengine.IDTitleWidgetSideBySide, "Side by side", "Show both open tabs side by side.", "▥", "|", "SideBySide", envLayoutSideBySide)
-	stacked := envLayoutWidget(displayengine.IDTitleWidgetStacked, "Stacked", "Show both open tabs stacked vertically.", "▤", "-", "Stacked", envLayoutStacked)
+	sideBySide := envLayoutWidget(displayengine.IDTitleWidgetSideBySide, "Side by side", "Show the open tabs side by side.", "▥", "|", "SideBySide", envLayoutSideBySide)
+	stacked := envLayoutWidget(displayengine.IDTitleWidgetStacked, "Stacked", "Show the open tabs stacked vertically.", "▤", "-", "Stacked", envLayoutStacked)
 	switch m.layoutMode {
 	case envLayoutMaximized:
 		return []displayengine.WidgetDef{sideBySide, stacked}
@@ -627,153 +550,17 @@ func (m *TabbedVarsEditorModel) paneBoxLeft(offsetX int) int {
 	return left
 }
 
-// tabStripAvailWidth returns the width available to the shared tab strip --
-// the middle "tab list" box's own content width when tiled, or the single
-// active pane's content width in Maximized mode. The single source every
-// caller (renderTabs, GetHitRegions' tab-region block, scrollTabIntoView)
-// uses, so they can never compute a different width from one another.
-func (m *TabbedVarsEditorModel) tabStripAvailWidth() int {
-	layout := displayengine.GetLayout()
+// tabStrip returns the strip of tabs, which marks the active one.
+func (m *TabbedVarsEditorModel) tabStrip() *displayengine.TabStrip {
+	m.strip.Active = m.activeTab
+	return &m.strip
+}
+
+// tabStripPlace returns where the strip starts from the left border of the box that has it
+// as its title, and the width it may use: the box around the panes, or the only pane.
+func (m *TabbedVarsEditorModel) tabStripPlace() (x, avail int) {
 	ctx := displayengine.GetActiveContext()
-	widgets := m.paneLayoutWidgets()
-	if m.splitMode {
-		middleContentWidth := m.fullContentWidth - layout.BorderWidth()
-		if middleContentWidth < 1 {
-			middleContentWidth = 1
-		}
-		return displayengine.MaxRawTitleWidth(middleContentWidth, false, ctx.SubmenuTitleAlign, widgets, ctx)
-	}
-	if len(m.paneContentWidth) == 0 {
-		return m.fullContentWidth
-	}
-	slot, _ := m.paneSlotFor(m.activeTab) // uniform array when !splitMode -- see SetSize
-	target := m.paneContentWidth[slot] - 2
-	if target < 1 {
-		target = 1
-	}
-	return displayengine.MaxRawTitleWidth(target, false, ctx.SubmenuTitleAlign, widgets, ctx)
-}
-
-// tabStripLayout describes which tabs are currently visible in the shared
-// tab strip and where. Computed once by tabStripFit, consumed identically
-// by renderTabs and GetHitRegions' tab-region block so what's drawn and
-// what's clickable never drift apart.
-type tabStripLayout struct {
-	first, last                   int // inclusive range of m.tabs indices currently shown
-	showLeftArrow, showRightArrow bool
-	tabX                          []int // each visible tab's X offset from the strip's own start (past any left arrow), one per index in [first, last]
-	arrowWidth                    int   // column width of one arrow glyph
-}
-
-// tabStripFit computes the widest whole-tab window that fits in availWidth
-// while still containing m.tabScrollOffset -- expanding both forward AND
-// backward from that anchor as far as space allows, so growing availWidth
-// (e.g. maximizing the terminal) always pulls more tabs into view around
-// wherever we're currently scrolled/focused, rather than only growing
-// forward or requiring a full reset to see the extra room. m.tabScrollOffset
-// itself is normalized to the resulting window's left edge, so the next
-// fit (or arrow click) continues from there. Never a partially-cut-off
-// title at either edge.
-func (m *TabbedVarsEditorModel) tabStripFit(availWidth int) tabStripLayout {
-	const arrowWidth = 1
-	n := len(m.tabs)
-	if n == 0 {
-		return tabStripLayout{arrowWidth: arrowWidth}
-	}
-	ctx := displayengine.GetActiveContext()
-	widths := make([]int, n)
-	for i, tab := range m.tabs {
-		widths[i] = displayengine.WidthOfTitleSegment(tab.spec.Title, true, ctx)
-	}
-
-	anchor := m.tabScrollOffset
-	if anchor < 0 {
-		anchor = 0
-	}
-	if anchor >= n {
-		anchor = n - 1
-	}
-
-	// rangeWidth is the strip's total rendered width for showing exactly
-	// [lo, hi], including whichever arrows that range still needs.
-	rangeWidth := func(lo, hi int) int {
-		w := 0
-		for i := lo; i <= hi; i++ {
-			w += widths[i]
-		}
-		if lo > 0 {
-			w += arrowWidth
-		}
-		if hi < n-1 {
-			w += arrowWidth
-		}
-		return w
-	}
-
-	lo, hi := anchor, anchor
-	for {
-		progress := false
-		if hi+1 < n && rangeWidth(lo, hi+1) <= availWidth {
-			hi++
-			progress = true
-		}
-		if lo-1 >= 0 && rangeWidth(lo-1, hi) <= availWidth {
-			lo--
-			progress = true
-		}
-		if !progress {
-			break
-		}
-	}
-	m.tabScrollOffset = lo
-
-	showLeft := lo > 0
-	x := 0
-	if showLeft {
-		x = arrowWidth
-	}
-	tabX := make([]int, 0, hi-lo+1)
-	for i := lo; i <= hi; i++ {
-		tabX = append(tabX, x)
-		x += widths[i]
-	}
-
-	return tabStripLayout{
-		first:          lo,
-		last:           hi,
-		showLeftArrow:  showLeft,
-		showRightArrow: hi < n-1,
-		tabX:           tabX,
-		arrowWidth:     arrowWidth,
-	}
-}
-
-// scrollTabIntoView adjusts m.tabScrollOffset minimally (not necessarily to
-// 0) so m.activeTab falls within the tab strip's currently visible window,
-// at the strip's current available width. Called once at the end of
-// SetSize, which already re-runs after every activeTab-changing action in
-// this codebase, rather than repeating a call at each of those sites.
-func (m *TabbedVarsEditorModel) scrollTabIntoView() {
-	if len(m.tabs) == 0 {
-		return
-	}
-	layout := m.tabStripFit(m.tabStripAvailWidth())
-	if m.activeTab < layout.first {
-		m.tabScrollOffset = m.activeTab
-		return
-	}
-	if m.activeTab > layout.last {
-		// Shift right one tab at a time until activeTab is the new last --
-		// tabStripFit's own greedy width-fit (not a fixed tab count) decides
-		// how many additional tabs that pulls into view on the left side.
-		for m.tabScrollOffset < m.activeTab {
-			m.tabScrollOffset++
-			layout = m.tabStripFit(m.tabStripAvailWidth())
-			if m.activeTab <= layout.last {
-				break
-			}
-		}
-	}
+	return m.tabStrip().TitlePlacement(m.fullContentWidth-displayengine.GetLayout().BorderWidth(), ctx.SubmenuTitleAlign, m.paneLayoutWidgets(), ctx)
 }
 
 // paneOffsetFor returns pane idx's top-left offset relative to pane 0 --
@@ -883,23 +670,25 @@ func (m *TabbedVarsEditorModel) paneBoxAt(x, y int) (idx int, ok bool) {
 	return m.activeTab, false
 }
 
-// editorRelCoords translates absolute screen coordinates into pane idx's
-// editor-relative coordinates -- works immediately after switching which
-// pane is active, without waiting for the next GetHitRegions call to
-// refresh lastOffsetX/Y.
+// editorOrigin returns where on the screen tab idx's text starts.
+func (m *TabbedVarsEditorModel) editorOrigin(idx int) (x, y int) {
+	x, y = m.paneOffsetFor(idx)
+	return m.paneBoxLeft(m.dialogOffsetX) + x + 1, m.paneBoxTop(m.dialogOffsetY) + y + 1
+}
+
+// editorRelCoords returns the screen's x and y from where tab idx's text starts.
 func (m *TabbedVarsEditorModel) editorRelCoords(idx, x, y int) (relX, relY int) {
-	layout := displayengine.GetLayout()
-	offX, offY := m.paneOffsetFor(idx)
-	if m.splitMode {
-		// paneOffsetFor is relative to sibling panes only -- add the middle
-		// "tab list" box's own left border column and top border/title row,
-		// same as SetSize does for m.activePaneOffsetX/Y (see its comment).
-		offX += layout.BorderWidth() / 2
-		offY += m.tiledTabStripHeight
-	}
-	relX = x - (m.dialogOffsetX + offX + layout.NestedLeftOffset())
-	relY = y - (m.dialogOffsetY + offY + layout.NestedTopOffset() + m.largeTitleOverhead + m.subtitleHeight)
-	return
+	left, top := m.editorOrigin(idx)
+	return x - left, y - top
+}
+
+// overText reports whether the screen's x and y are in tab idx's text or on its
+// scrollbar, and not on its pane's border.
+func (m *TabbedVarsEditorModel) overText(idx, x, y int) bool {
+	x, y = m.editorRelCoords(idx, x, y)
+	slot, _ := m.paneSlotFor(idx)
+	width := m.paneContentWidth[slot] - displayengine.GetLayout().BorderWidth()
+	return y >= 0 && y < m.paneEditorHeight[slot] && x >= 0 && (x < width || m.onPaneScrollbar(idx, x, width))
 }
 
 // onPaneScrollbar reports whether editor-relative column relX is pane idx's
@@ -913,18 +702,6 @@ func (m *TabbedVarsEditorModel) onPaneScrollbar(idx, relX, editorW int) bool {
 	return ed.Height() >= 2 && ed.TotalDisplayLines() > ed.Height()
 }
 
-// focusPane switches the active tab to idx (if different), blurring the old
-// editor and focusing/resizing for the new one -- the shared core of every
-// "click/wheel landed on the other pane" handler.
-func (m *TabbedVarsEditorModel) focusPane(idx int) {
-	if idx == m.activeTab {
-		return
-	}
-	m.tabs[m.activeTab].editor.Blur()
-	m.activeTab = idx
-	m.SetSize(m.width, m.height)
-}
-
 // closePane hides tab idx (its editor buffer, cursor, and any unsaved edits
 // stay intact -- see envTab.open) -- the shared core of the per-pane Close
 // widget click and EnvClosePane (Ctrl+Q). A no-op if idx is already closed
@@ -932,9 +709,9 @@ func (m *TabbedVarsEditorModel) focusPane(idx int) {
 // stays safe to call regardless). If idx was active, moves focus to the
 // next open tab (wrapping), matching Ctrl+Right's own wrap-free linear
 // order as closely as a "skip closed tabs" search can.
-func (m *TabbedVarsEditorModel) closePane(idx int) tea.Cmd {
+func (m *TabbedVarsEditorModel) closePane(idx int) {
 	if idx < 0 || idx >= len(m.tabs) || !m.tabs[idx].open || m.openCount() <= 1 {
-		return nil
+		return
 	}
 	m.tabs[idx].open = false
 	if idx == m.activeTab {
@@ -952,7 +729,6 @@ func (m *TabbedVarsEditorModel) closePane(idx int) tea.Cmd {
 	}
 	m.resetSharesToEqual()
 	m.SetSize(m.width, m.height)
-	return nil
 }
 
 // CyclePaneTitleFocus implements displayengine.PaneTitleBarFocusable --
@@ -1001,32 +777,7 @@ func (m *TabbedVarsEditorModel) cyclePaneWidget(dir int) {
 	}
 }
 
-// activatePaneWidget dispatches the action for whichever pane widget is
-// currently focused -- Maximize goes to this specific pane's tab (matching
-// the mouse click handler), Side-by-side/Stacked switch layoutMode.
-func (m *TabbedVarsEditorModel) activatePaneWidget() tea.Cmd {
-	id := m.paneActiveWidget
-	m.paneTitleFocused = false
-	m.tabs[m.activeTab].editor.Focus()
-	switch id {
-	case displayengine.IDTitleWidgetMaximize:
-		m.layoutMode = envLayoutMaximized
-		m.SetSize(m.width, m.height)
-	case displayengine.IDTitleWidgetSideBySide:
-		m.layoutMode = envLayoutSideBySide
-		m.SetSize(m.width, m.height)
-	case displayengine.IDTitleWidgetStacked:
-		m.layoutMode = envLayoutStacked
-		m.SetSize(m.width, m.height)
-	}
-	return nil
-}
-
-func (m *TabbedVarsEditorModel) Init() tea.Cmd {
-	m.loading = true
-	m.titleSpinner.Start()
-	return m.loadEnv
-}
+func (m *TabbedVarsEditorModel) Init() tea.Cmd { return m.load() }
 
 // EscapeAction implements tui.EscapeActioner: prompts for unsaved changes if needed.
 func (m *TabbedVarsEditorModel) EscapeAction() tea.Cmd {
@@ -1118,15 +869,6 @@ func (m *TabbedVarsEditorModel) checkEnabledChanged(tabIdx int) tea.Cmd {
 	return func() tea.Msg { return envRefreshMsg{preservePendingDeletes: true} }
 }
 
-func (m *TabbedVarsEditorModel) buttonIndex(name string) int {
-	for i, btn := range m.buttons {
-		if btn == name {
-			return i
-		}
-	}
-	return 0
-}
-
 func (m *TabbedVarsEditorModel) Title() string {
 	return m.title
 }
@@ -1166,20 +908,13 @@ func (m *TabbedVarsEditorModel) MenuName() string {
 func (m *TabbedVarsEditorModel) IsDestructive() bool { return true }
 func (m *TabbedVarsEditorModel) IsLoading() bool     { return m.loading }
 
-func (m *TabbedVarsEditorModel) HasDialog() bool {
-	return false
-}
-
 // TextInputFocused implements tui.TextInputFocuser: the editor draws its own
 // cursor, so GetInputCursor shows none.
 func (m *TabbedVarsEditorModel) TextInputFocused() bool {
 	if m.focus != envFocusEditor || m.editorIdle || len(m.tabs) == 0 {
 		return false
 	}
-	// A Ctrl+Left/Right-selected-but-still-closed tab (tiled mode only --
-	// Maximized always shows whichever tab is active) has no rendered pane
-	// to edit until Space opens it.
-	return !m.splitMode || m.tabs[m.activeTab].open
+	return m.paneShown()
 }
 
 // GetInputCursor implements tui.InputCursorProvider: the hardware cursor
@@ -1195,13 +930,8 @@ func (m *TabbedVarsEditorModel) GetInputCursor() (relX, relY int, shape tea.Curs
 	if c == nil {
 		return 0, 0, tea.CursorBar, false
 	}
-	// Editor content starts at:
-	//   outer_border(1) + ContentSideMargin(1) + inner_border(1) = 3 cols
-	//   outer_border(1) + inner_border/tab_row(1) = 2 rows
-	// plus subtitle rows stacked above the inner border.
-	layout := displayengine.GetLayout()
-	relX = 1 + layout.ContentSideMargin + 1 + c.X + m.activePaneOffsetX
-	relY = 2 + m.largeTitleOverhead + m.subtitleHeight + c.Y + m.activePaneOffsetY
+	x, y := m.editorOrigin(m.activeTab)
+	relX, relY = x-m.dialogOffsetX+c.X, y-m.dialogOffsetY+c.Y
 	switch {
 	case !editor.IsEditableAtCursor():
 		shape = tea.CursorUnderline
@@ -1237,7 +967,7 @@ func (m *TabbedVarsEditorModel) hasChanges() bool {
 		if tab.editor.HasMovedLines() {
 			return true
 		}
-		currentVars, _ := appenv.ListVarsLiteralsData(tab.editor.GetContent())
+		currentVars := appenv.ListLiterals(tab.editor.GetContent())
 		if len(currentVars) != len(tab.initialVars) {
 			return true
 		}
@@ -1261,39 +991,6 @@ func (m *TabbedVarsEditorModel) promptUnsavedChanges(onConfirm tea.Cmd) tea.Cmd 
 					return nil
 				}
 				return onConfirm
-			},
-		}
-	}
-}
-
-// confirmExitAction returns a Cmd that exits DockSTARTer, combining the two prompts into one.
-// If there are unsaved changes: "Discard changes and exit?" — one prompt, exits on yes.
-// If no unsaved changes: "Exit DockSTARTer?" — standard exit prompt.
-func (m *TabbedVarsEditorModel) confirmExitAction() tea.Cmd {
-	hasChanges := m.hasChanges()
-	return func() tea.Msg {
-		if hasChanges {
-			return tui.ShowConfirmDialogMsg{
-				Title:      "Exit " + version.ApplicationName,
-				Question:   "You have unsaved changes. Discard changes and exit " + version.ApplicationName + "?",
-				DefaultYes: false,
-				OnResult: func(confirmed bool) tea.Cmd {
-					if !confirmed {
-						return nil
-					}
-					return tea.Quit
-				},
-			}
-		}
-		return tui.ShowConfirmDialogMsg{
-			Title:      "Exit " + version.ApplicationName,
-			Question:   "Do you want to exit " + version.ApplicationName + "?",
-			DefaultYes: true,
-			OnResult: func(confirmed bool) tea.Cmd {
-				if !confirmed {
-					return nil
-				}
-				return tea.Quit
 			},
 		}
 	}

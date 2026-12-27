@@ -2,63 +2,33 @@ package console
 
 import (
 	"os"
+	"sync"
 
 	"github.com/GhostWriters/semstyle"
 	"github.com/charmbracelet/colorprofile"
+	"golang.org/x/term"
 )
 
-var (
-	isTTYGlobal bool
-
-	// TUIMode indicates whether we're running in TUI mode (always render colors)
-	TUIMode bool
-)
-
-// AlignToRefreshRate rounds spinnerMs to the nearest multiple of refreshMs,
-// so the spinner's tick interval stays in sync with the screen's repaint
-// cadence while remaining as close as possible to the configured speed.
-// Exact multiples are left unchanged. Returns spinnerMs unmodified if
-// refreshMs is not positive.
+// AlignToRefreshRate returns the multiple of refreshMs nearest to spinnerMs, so the
+// spinner moves in step with the screen's repaints. A refreshMs of 0 leaves it as is.
 func AlignToRefreshRate(spinnerMs, refreshMs int) int {
 	if refreshMs <= 0 {
 		return spinnerMs
 	}
-	aligned := ((spinnerMs + refreshMs/2) / refreshMs) * refreshMs
-	if aligned <= 0 {
-		aligned = refreshMs
-	}
-	return aligned
+	return max((spinnerMs+refreshMs/2)/refreshMs, 1) * refreshMs
 }
 
 func init() {
-	if stat, err := os.Stderr.Stat(); err == nil {
-		isTTYGlobal = (stat.Mode() & os.ModeCharDevice) != 0
-	}
-
-	// semstyle auto-detects the color profile at its own init (respecting
-	// NO_COLOR, TTY status, etc.), but ToANSI renders unconditionally unless
-	// a RenderPolicy is set -- without this, tags would still emit raw
-	// escape-sequence garbage when output is redirected to a file or the
-	// terminal can't handle color. IsTUIEnabled is exempted since bubbletea
-	// manages its own output stream/profile independent of stdout/stderr.
+	// No escape sequences in redirected output or for a terminal without colors. The
+	// menus have their own output and profile.
 	semstyle.RenderPolicy = func() bool {
 		return IsTUIEnabled() || GetPreferredProfile() > colorprofile.Ascii
 	}
 
-	// semstyle's FormatFilePath/FormatFolderPath/etc. (the app-agnostic path-segmenting
-	// logic, moved there since it has nothing DS2-specific in it) consult this hook to
-	// decide whether including a file:// URL is safe -- only DS2 knows about its own
-	// SSH/web server and same-machine detection, so that gating logic (blocksHyperlink)
-	// stays local and is wired in here rather than moving too.
-	semstyle.HyperlinkEligibleFunc = func() bool {
-		return !blocksHyperlink()
-	}
+	// For links to files.
+	semstyle.HyperlinkEligibleFunc = func() bool { return fileLinkBlocks.Load() == 0 }
 
-	// Reads the rendering connType's recorded mode (see SetConnTypeDisplay),
-	// not config.LoadAppConfig(): this hook fires once per hyperlink tag
-	// rendered, including tags emitted from inside LoadAppConfig()'s own
-	// no-config-file bootstrap path, so a live config read would recursively
-	// re-enter it.
+	// The recorded setting, not the config file's: loading that can render links too.
 	semstyle.HyperlinkModeFunc = func() semstyle.HyperlinkMode {
 		switch HyperlinksMode() {
 		case "off":
@@ -71,46 +41,23 @@ func init() {
 	}
 }
 
-// GetPreferredProfile returns the detected or forced color profile.
-// Re-exported from the styling engine (semstyle owns the profile state).
+// GetPreferredProfile returns the colors this process's own terminal can show.
 func GetPreferredProfile() colorprofile.Profile {
 	return semstyle.GetPreferredProfile()
 }
 
-// SetPreferredProfile explicitly sets the color profile (useful for testing).
+// SetPreferredProfile sets the colors this process's own terminal can show.
 func SetPreferredProfile(p colorprofile.Profile) {
 	semstyle.SetPreferredProfile(p)
 }
 
-// IsTTY reports whether stderr is a real terminal.
-func IsTTY() bool {
-	return isTTYGlobal
-}
+// IsTTY reports whether stderr, where log lines and the spinner go, is a terminal.
+var IsTTY = sync.OnceValue(func() bool { return term.IsTerminal(int(os.Stderr.Fd())) })
 
-// IsStdoutTTY reports whether stdout is a real terminal. Distinct from IsTTY (stderr):
-// stdout can be redirected (e.g. `cmd > file`) while stderr stays a TTY, so output
-// destined for stdout must check this rather than IsTTY.
-func IsStdoutTTY() bool {
-	if stat, err := os.Stdout.Stat(); err == nil {
-		return (stat.Mode() & os.ModeCharDevice) != 0
-	}
-	return false
-}
+// IsStdoutTTY reports whether stdout is a terminal. It can be redirected (`cmd > file`)
+// while stderr isn't.
+func IsStdoutTTY() bool { return term.IsTerminal(int(os.Stdout.Fd())) }
 
-// IsStdinTTY reports whether stdin is a real terminal. Interactive prompts
-// that read a reply must check this: stdin can be redirected (e.g.
-// `cmd < file`, cron, CI) while both output streams remain TTYs.
-func IsStdinTTY() bool {
-	if stat, err := os.Stdin.Stat(); err == nil {
-		return (stat.Mode() & os.ModeCharDevice) != 0
-	}
-	return false
-}
-
-// SetTTY allows forcing the TTY status.
-// Returns the previous value so it can be restored.
-func SetTTY(isTTY bool) bool {
-	old := isTTYGlobal
-	isTTYGlobal = isTTY
-	return old
-}
+// IsStdinTTY reports whether stdin is a terminal, so a question can be answered: it
+// isn't for `cmd < file`, cron or CI.
+func IsStdinTTY() bool { return term.IsTerminal(int(os.Stdin.Fd())) }

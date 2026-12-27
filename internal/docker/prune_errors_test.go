@@ -41,3 +41,19 @@ func TestWrapWordsKeepsSpaces(t *testing.T) {
 		}
 	}
 }
+
+func TestPruneBuildCache(t *testing.T) {
+	r := PruneReport{CachesDeleted: 2}
+	if r.empty() || r.err() != nil {
+		t.Error("a report with only build cache counts as empty or failed")
+	}
+	lines, _ := buildPruneLines(r, nil, false, false, 160)
+	if got := tableText(lines); !strings.Contains(got, "docker system prune: 2 cache entries\n") || !strings.Contains(got, "build cache:") {
+		t.Errorf("display =\n%s", got)
+	}
+	r = PruneReport{CacheError: errors.New("boom")}
+	lines, errs := buildPruneLines(r, nil, false, false, 160)
+	if got := tableText(lines); !strings.Contains(got, "boom") || !slices.Equal(errs, []string{"build cache: boom"}) {
+		t.Errorf("errors %q, display =\n%s", errs, got)
+	}
+}

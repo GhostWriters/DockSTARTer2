@@ -6,6 +6,7 @@ import (
 	"archive/tar"
 	"compress/gzip"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,8 +15,6 @@ import (
 	"runtime"
 	"strings"
 	"syscall"
-
-	selfupdate "github.com/creativeprojects/go-selfupdate"
 
 	"DockSTARTer2/internal/config"
 	"DockSTARTer2/internal/console"
@@ -27,312 +26,108 @@ import (
 	"DockSTARTer2/internal/version"
 )
 
-// latestChannelTag returns the most recent tag for the given channel.
-func latestChannelTag(channel, repoSlug string) (string, error) {
-	tags, err := channelTagsDescending(channel, repoSlug)
-	if err != nil || len(tags) == 0 {
-		return "", err
-	}
-	return tags[0], nil
-}
-
-// getUpdater returns a configured selfupdate.Updater for the given channel.
-func getUpdater(_ context.Context, channel string) (*selfupdate.Updater, error) {
-	cfg := selfupdate.Config{}
-	// Only allow prereleases if the user is on a prerelease/dev channel
-	if !strings.EqualFold(channel, "stable") {
-		cfg.Prerelease = true
-	} else {
-		cfg.Prerelease = false
-	}
-	return selfupdate.NewUpdater(cfg)
-}
-
-// SelfUpdate handles updating the application binary using GitHub Releases.
-// requestedVersion is a version/tag/channel name, optionally prefixed with
-// "<owner>[/<repo>]@" to install from a fork instead of the canonical
-// DockSTARTer2 repo (see ParseRepoAndRef).
-func SelfUpdate(ctx context.Context, force bool, yes bool, requestedVersion string, restArgs []string) error {
-	// Get current executable path for logging later
-	// We do this early because self-update acts on the running binary (renaming it),
-	// so os.Executable() might return .ds2.old if called after the update.
-	exePath, err := os.Executable()
+// SelfUpdate replaces the program with the version that spec stands for (see
+// findVersion), once the user agrees or yes is set, then restarts it with restArgs.
+// force applies the version in use again.
+func SelfUpdate(ctx context.Context, force, yes bool, spec string, restArgs []string) error {
+	repoSlug, wanted, target, err := findVersion(ctx, spec)
 	if err != nil {
-		// Fallback if we can't get it, though unlikely
-		exePath = "unknown"
+		return err
 	}
-
-	requestedSpec := requestedVersion
-	repoSlug, requestedVersion := ParseRepoAndRef(requestedSpec, appRepoName)
-
-	// A fully bare call (nothing typed at all) means "check whatever repo
-	// this binary actually came from" -- version.SourceRepo, baked in at
-	// build time (see .goreleaser.yaml), is ground truth for that: unlike a
-	// persisted "last explicitly requested repo" record, it can't go stale
-	// from a binary swapped in by any means other than this function (a
-	// manual download, a distro package, a local build), since it reflects
-	// whatever binary is actually running right now. Any explicit ref (even
-	// a bare version/channel with no "owner@" prefix) is a deliberate
-	// instruction and always means the official repo.
-	if requestedSpec == "" && version.SourceRepo != "" && version.SourceRepo != defaultAppRepo {
-		repoSlug = version.SourceRepo
-	}
-
-	slug := defaultAppRepo
-	if repoSlug != "" {
-		slug = repoSlug
-	}
-	repo := selfupdate.ParseSlug(slug)
-
-	currentChannel := GetCurrentChannel()
-	switchingChannels := requestedVersion != "" && !strings.EqualFold(requestedVersion, currentChannel) && !strings.EqualFold(requestedVersion, "main")
-	if requestedVersion == "" {
-		requestedVersion = currentChannel
-	}
-
-	// Map "main" to "stable" channel
-	if strings.EqualFold(requestedVersion, "main") {
-		requestedVersion = "stable"
-		switchingChannels = !strings.EqualFold(currentChannel, "stable")
-	}
-
-	// Quick check using git ls-remote to see if tags for this channel exist.
-	// This avoids hitting the GitHub releases API unnecessarily.
-	if !strings.HasPrefix(requestedVersion, "v") {
-		tag, err := latestChannelTag(requestedVersion, slug)
-		if err != nil {
-			logger.Debug(ctx, "Git tag check failed: %v (will fall back to API)", err)
-			tag = requestedVersion // treat as non-empty so we fall through to the API
-		}
-		if err == nil && tag == "" {
-			if switchingChannels {
-				logger.Error(ctx, "{{|ApplicationName|}}%s{{[-]}} channel '%s' does not exist.", version.ApplicationName, AppBranchLinkForRepo(requestedVersion, slug))
-				return fmt.Errorf("channel '%s' does not exist", requestedVersion)
-			}
-			// No tags at all for this channel — it's genuinely gone.
-			logger.Warn(ctx, []string{
-				fmt.Sprintf("{{|ApplicationName|}}%s{{[-]}} channel '%s' appears to no longer exist.", version.ApplicationName, AppBranchLinkForRepo(requestedVersion, slug)),
-				fmt.Sprintf("{{|ApplicationName|}}%s{{[-]}} is currently on version '%s'.", version.ApplicationName, AppVersionLink(version.Version)),
-				fmt.Sprintf("Run '{{|UserCommand|}}%s -u main{{[-]}}' to update to the latest stable release.", version.CommandName),
-			})
-			return nil
-		}
-	}
-
-	var (
-		latest *selfupdate.Release
-		found  bool
-	)
-
-	// Detect latest version first
-	updater, err := getUpdater(ctx, requestedVersion)
-	if err != nil {
-		return fmt.Errorf("failed to create updater: %w", err)
-	}
-
-	if strings.HasPrefix(requestedVersion, "v") {
-		// Specific version requested
-		latest, found, err = updater.DetectVersion(ctx, repo, requestedVersion)
-	} else {
-		// Find the latest tag for this specific channel, then detect that
-		// version, trying older tags if the newest one has no published
-		// release yet (the release workflow pushes the tag before
-		// goreleaser finishes building, so there's a window where the
-		// newest tag 404s) -- same fallback checkAppUpdate uses.
-		tags, tagErr := channelTagsDescending(requestedVersion, slug)
-		if tagErr != nil {
-			logger.Debug(ctx, "Channel tag lookup failed: %v (falling back to DetectLatest)", tagErr)
-			latest, found, err = updater.DetectLatest(ctx, repo)
-		} else if len(tags) == 0 {
-			found = false
-		} else {
-			attempts := len(tags)
-			if attempts > maxChannelTagFallbacks {
-				attempts = maxChannelTagFallbacks
-			}
-			for _, tag := range tags[:attempts] {
-				// Skip the real API call (DetectVersion) entirely for tags
-				// that don't even have this platform's asset published yet.
-				if !assetExistsForTag(ctx, tag, slug) {
-					continue
-				}
-				latest, found, err = updater.DetectVersion(ctx, repo, tag)
-				if err == nil && found {
-					break
-				}
-			}
-		}
-	}
-
-	if err != nil {
-		return fmt.Errorf("failed to detect latest version: %w", err)
-	}
-	if !found {
-		if switchingChannels {
-			logger.Error(ctx, "{{|ApplicationName|}}%s{{[-]}} channel '%s' does not exist.", version.ApplicationName, AppBranchLinkForRepo(requestedVersion, slug))
-			return fmt.Errorf("channel '%s' does not exist", requestedVersion)
-		}
-		// None of the attempted tags had a published release.
-		logger.Notice(ctx, "{{|ApplicationName|}}%s{{[-]}} is already up to date on channel '%s'.", version.ApplicationName, AppBranchLinkForRepo(requestedVersion, slug))
-		if requestedVersion != version.Version {
-			logger.Notice(ctx, "Current version is '%s'.", AppVersionLink(version.Version))
-		}
+	if target == "" {
+		warnNoChannel(ctx, wanted, repoSlug)
 		return nil
 	}
 
-	remoteVersion := latest.Version()
-	currentVersion := version.Version
-
-	// Ensure versions start with 'v' for consistent display
-	if !strings.HasPrefix(remoteVersion, "v") {
-		remoteVersion = "v" + remoteVersion
-	}
-	if !strings.HasPrefix(currentVersion, "v") {
-		currentVersion = "v" + currentVersion
-	}
-
-	question := ""
-	initiationNotice := ""
-	noNotice := fmt.Sprintf("{{|ApplicationName|}}%s{{[-]}} will not be updated.", version.ApplicationName)
-
-	// Wrap logger.Notice to match console.Printer
-	noticePrinter := func(ctx context.Context, msg any, args ...any) {
-		logger.Notice(ctx, msg, args...)
-	}
-
-	if compareVersions(currentVersion, remoteVersion) == 0 {
-		logger.Notice(ctx, "{{|ApplicationName|}}%s{{[-]}} is already up to date on channel '%s'.", version.ApplicationName, AppBranchLinkForRepo(requestedVersion, slug))
-		if requestedVersion != currentVersion {
-			logger.Notice(ctx, "Current version is '%s'.", AppVersionLink(currentVersion))
+	from, to := AppVersionLink(version.Version), AppVersionLinkForRepo(target, repoSlug)
+	question := fmt.Sprintf("Would you like to update {{|ApplicationName|}}%s{{[-]}} from '%s' to '%s' now?", version.ApplicationName, from, to)
+	notice := fmt.Sprintf("Updating {{|ApplicationName|}}%s{{[-]}} from '%s' to '%s'", version.ApplicationName, from, to)
+	if version.Compare(version.Version, target) == 0 && strings.EqualFold(repoSlug, sourceRepo()) {
+		logger.Notice(ctx, "{{|ApplicationName|}}%s{{[-]}} is already up to date on channel '%s'.", version.ApplicationName, AppBranchLinkForRepo(channelOf(target), repoSlug))
+		if wanted != version.Version {
+			logger.Notice(ctx, "Current version is '%s'.", from)
 		}
-
-		if force {
-			question = fmt.Sprintf("Would you like to forcefully re-apply {{|ApplicationName|}}%s{{[-]}} update '%s'?", version.ApplicationName, AppVersionLink(currentVersion))
-			initiationNotice = fmt.Sprintf("Forcefully re-applying {{|ApplicationName|}}%s{{[-]}} update '%s'", version.ApplicationName, AppVersionLinkForRepo(remoteVersion, slug))
-		} else {
+		if !force {
 			return nil
 		}
-	} else {
-		question = fmt.Sprintf("Would you like to update {{|ApplicationName|}}%s{{[-]}} from '%s' to '%s' now?", version.ApplicationName, AppVersionLink(currentVersion), AppVersionLinkForRepo(remoteVersion, slug))
-		initiationNotice = fmt.Sprintf("Updating {{|ApplicationName|}}%s{{[-]}} from '%s' to '%s'", version.ApplicationName, AppVersionLink(currentVersion), AppVersionLinkForRepo(remoteVersion, slug))
+		question = fmt.Sprintf("Would you like to forcefully re-apply {{|ApplicationName|}}%s{{[-]}} update '%s'?", version.ApplicationName, from)
+		notice = fmt.Sprintf("Forcefully re-applying {{|ApplicationName|}}%s{{[-]}} update '%s'", version.ApplicationName, to)
 	}
-
-	// Prompt user
-	answer, err := console.QuestionPrompt(ctx, noticePrinter, "Update", question, "Y", yes)
+	answer, err := console.QuestionPrompt(ctx, logger.Notice, "Update", question, "Y", yes)
 	if err != nil {
 		return err
 	}
 	if !answer {
-		logger.Notice(ctx, noNotice)
+		logger.Notice(ctx, "{{|ApplicationName|}}%s{{[-]}} will not be updated.", version.ApplicationName)
 		return nil
 	}
 
-	// Execution
-	logger.Notice(ctx, initiationNotice)
-
-	err = installUpdate(ctx, latest.AssetURL)
-	if err != nil {
-		return fmt.Errorf("failed to install update: %w", err)
+	logger.Notice(ctx, notice)
+	exe := sessionlocks.ResolvedExePath()
+	if err := installUpdate(ctx, exe, archiveURL(target, repoSlug)); err != nil {
+		return err
 	}
+	logger.Notice(ctx, "Updated {{|ApplicationName|}}%s{{[-]}} to '%s'", version.ApplicationName, to)
+	logger.Info(ctx, "Application location is '%s'.", console.FormatFilePath(exe))
 
-	logger.Notice(ctx, "Updated {{|ApplicationName|}}%s{{[-]}} to '%s'", version.ApplicationName, AppVersionLinkForRepo(remoteVersion, slug))
-
-	if exePath != "unknown" {
-		logger.Info(ctx, "Application location is '"+console.FormatFilePath(exePath)+"'.")
-	}
-
-	// Reset all needs markers
 	system.SetPermissions(ctx, paths.GetTimestampsDir())
 	_ = paths.ResetNeeds()
+	restoreCapabilities(ctx)
 
-	// Offer/re-apply the file-capability grant to the just-replaced binary
-	// here rather than waiting for the re-exec'd process's own startup check
-	// -- installUpdate strips the grant (attached to the binary file) when
-	// auto_setcap is enabled, so doing it now means the re-exec below
-	// already has it.
-	//
-	// Ask the one-time offer here too if unanswered: the user just answered
-	// "update?" so this is known interactive, a better moment than a later
-	// unrelated startup. Gated on being answerable (TUI-connected client or
-	// real terminal) so an unattended run (cron, daemon restart) never asks
-	// a question nobody can see and silently burns the offer on "no".
-	if runtime.GOOS == "linux" {
-		conf := config.LoadAppConfig()
-		promptable := console.TUIConfirm != nil || (console.IsTTY() && console.IsStdoutTTY() && console.IsStdinTTY())
-		switch {
-		case !conf.System.SetcapAsked && promptable:
-			asked, enabled, _, err := system.RunSetcapCommand(ctx)
-			if err != nil {
-				logger.Warn(ctx, "Failed to offer file capabilities: %v", err)
-			}
-			if asked != conf.System.SetcapAsked || enabled != conf.System.AutoSetcap {
-				conf.System.SetcapAsked = asked
-				conf.System.AutoSetcap = enabled
-				if err := config.SaveAppConfig(conf); err != nil {
-					logger.Warn(ctx, "Failed to save auto_setcap setting: %v", err)
-				}
-			}
-		case conf.System.AutoSetcap:
-			if _, err := system.EnableSetcap(ctx); err != nil {
-				logger.Warn(ctx, "Failed to re-apply file capabilities after update: %v", err)
-			}
-		}
+	// Other running instances restart into the new binary once they see this, so
+	// it has to be complete by now.
+	if err := sessionlocks.Sessions.WriteInstalledVersion(exe, target); err != nil {
+		logger.Warn(ctx, "Could not write installed version record: %v", err)
 	}
 
-	// Record the installed version so other running instances detect the
-	// update -- deliberately after the setcap step above, not before: any
-	// watcher (including a daemon-level one with no connected session)
-	// treats this as the "safe to restart into" signal, so it must not fire
-	// until the binary is actually fully ready.
-	if exePath != "unknown" {
-		if err := sessionlocks.Sessions.WriteInstalledVersion(exePath, remoteVersion); err != nil {
-			logger.Warn(ctx, "Could not write installed version record: %v", err)
-		}
-	}
-
-	// Re-execution logic
-	// If no args passed, default to -e flag
 	if len(restArgs) == 0 {
-		return ReExec(ctx, exePath, []string{"-e"})
+		restArgs = []string{"-e"}
 	}
-	return ReExec(ctx, exePath, restArgs)
+	return ReExec(ctx, exe, restArgs)
 }
 
-// ReExec prepares the application for re-execution with the given arguments.
-// It stores the command in PendingReExec and shuts down the TUI.
-// The actual exec is performed by the main thread after return.
-func ReExec(ctx context.Context, exePath string, args []string) error {
-	if exePath == "unknown" {
-		return fmt.Errorf("cannot re-exec: unknown executable path")
+// restoreCapabilities grants the new binary the capabilities that auto_setcap
+// keeps on it: replacing the file dropped them. While the user has never been
+// asked about them, and is there to answer, it asks.
+func restoreCapabilities(ctx context.Context) {
+	if runtime.GOOS != "linux" {
+		return
 	}
-
-	// Construct command line for logging
-	fullCmd := exePath
-	if len(args) > 0 {
-		fullCmd += " " + strings.Join(args, " ")
+	conf := config.LoadAppConfig()
+	if conf.System.AutoSetcap {
+		if _, err := system.EnableSetcap(ctx); err != nil {
+			logger.Warn(ctx, "Failed to re-apply file capabilities after update: %v", err)
+		}
+		return
 	}
+	if conf.System.SetcapAsked || console.TUIConfirm == nil && (!console.IsTTY() || !console.IsStdoutTTY() || !console.IsStdinTTY()) {
+		return
+	}
+	asked, enabled, _, err := system.RunSetcapCommand(ctx)
+	if err != nil {
+		logger.Warn(ctx, "Failed to offer file capabilities: %v", err)
+	}
+	if asked {
+		config.SaveSetcapAnswer(ctx, enabled)
+	}
+}
 
+// ReExec shuts down the menus, or the server, for main to replace this process
+// with exe, run with args.
+func ReExec(ctx context.Context, exe string, args []string) error {
+	if exe == "" {
+		return errors.New("can't restart: the path of the running program is unknown")
+	}
 	logger.Notice(ctx, "Restarting {{|ApplicationName|}}%s{{[-]}}", version.ApplicationName)
-	logger.Notice(ctx, "Running: {{|RunningCommand|}}exec %s{{[-]}}", fullCmd)
+	logger.Notice(ctx, "Running: {{|RunningCommand|}}exec %s{{[-]}}", console.Literal(strings.Join(append([]string{exe}, args...), " ")))
 
-	// Store for main thread execution
-	PendingReExec = append([]string{exePath}, args...)
-
-	// Cleanly shut down TUI if active before re-execution
+	PendingReExec = append([]string{exe}, args...)
 	if console.TUIShutdown != nil {
 		console.TUIShutdown()
-	}
-
-	// If running inside a daemon, disconnect active sessions first so they don't
-	// block server shutdown, then cancel the server context so StartSSHServer
-	// returns and main() can pick up PendingReExec to exec the new binary.
-	if console.ServerDisconnect != nil {
-		console.ServerDisconnect()
 	}
 	if console.DaemonShutdown != nil {
 		console.DaemonShutdown()
 	}
-
 	return nil
 }
 
@@ -344,37 +139,40 @@ const updateSpaceMargin = 16 << 20
 // (.goreleaser.yaml's builds.binary), whatever the running one is called.
 const archiveBinaryName = "ds2"
 
-// installUpdate downloads the binary from the given URL and replaces the
-// running one with it, whatever its name. The new binary is written in full
-// beside the old one, on the same filesystem, then renamed over it in one
-// step, so an update that fails partway -- no space left, a dropped download
-// -- leaves the working binary as it was.
-func installUpdate(ctx context.Context, assetURL string) error {
-	exe, err := os.Executable()
-	if err != nil {
-		return fmt.Errorf("failed to get executable path: %w", err)
+// installUpdate replaces the program at exe, whatever its name, with the one in
+// the release archive at url. The new one is written in full beside the old one,
+// on the same filesystem, then renamed over it in one step, so an update that
+// fails partway -- no space left, a dropped download -- leaves the working
+// program as it was.
+func installUpdate(ctx context.Context, exe, url string) error {
+	if exe == "" {
+		return errors.New("the path of the running program is unknown")
 	}
 	exeDir, exeName := filepath.Dir(exe), filepath.Base(exe)
 
-	if !strings.HasSuffix(assetURL, ".tar.gz") && !strings.HasSuffix(assetURL, ".tgz") {
-		return fmt.Errorf("unsupported format: %s", assetURL)
+	logger.Info(ctx, "Downloading update from {{|URL|}}%s{{[-]}}", url)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return err
 	}
-	logger.Info(ctx, "Downloading update from {{|URL|}}%s{{[-]}}", assetURL)
-	resp, err := http.Get(assetURL)
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return fmt.Errorf("failed to download: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("failed to download '%s': %s", url, resp.Status)
+	}
 	gw, err := gzip.NewReader(resp.Body)
 	if err != nil {
 		return fmt.Errorf("failed to create gzip reader: %w", err)
 	}
-	defer gw.Close()
+	defer func() { _ = gw.Close() }()
 	tr := tar.NewReader(gw)
 	var size int64
 	for {
 		header, err := tr.Next()
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			return fmt.Errorf("executable not found in archive")
 		}
 		if err != nil {
@@ -407,7 +205,7 @@ func installUpdate(ctx context.Context, assetURL string) error {
 		}
 		// Staged, but only root may replace the binary (e.g. a root-owned
 		// binary in a sticky folder); same filesystem, so still one step.
-		if err := sudoRun(ctx, "mv", staged.Name(), exe); err != nil {
+		if err := dsexec.Sudo(ctx, "mv", staged.Name(), exe); err != nil {
 			return fmt.Errorf("sudo update failed: %w", err)
 		}
 		restoreOwnerMode(ctx, exe)
@@ -433,17 +231,13 @@ func installUpdate(ctx context.Context, assetURL string) error {
 		return err
 	}
 	stagedPath := filepath.Join(exeDir, "."+exeName+".update")
-	if err := sudoRun(ctx, "cp", tmpFile.Name(), stagedPath); err != nil {
-		if rmCmd, rmErr := dsexec.SudoCommand(ctx, "rm", "-f", stagedPath); rmErr == nil {
-			_ = rmCmd.Run()
-		}
+	if err := dsexec.Sudo(ctx, "cp", tmpFile.Name(), stagedPath); err != nil {
+		_ = dsexec.Sudo(ctx, "rm", "-f", stagedPath)
 		return fmt.Errorf("sudo update failed staging '%s': %w", stagedPath, err)
 	}
 	// Same filesystem, so this replaces the binary in one step.
-	if err := sudoRun(ctx, "mv", stagedPath, exe); err != nil {
-		if rmCmd, rmErr := dsexec.SudoCommand(ctx, "rm", "-f", stagedPath); rmErr == nil {
-			_ = rmCmd.Run()
-		}
+	if err := dsexec.Sudo(ctx, "mv", stagedPath, exe); err != nil {
+		_ = dsexec.Sudo(ctx, "rm", "-f", stagedPath)
 		return fmt.Errorf("sudo update failed: %w", err)
 	}
 	restoreOwnerMode(ctx, exe)
@@ -509,17 +303,4 @@ func checkSpace(dir string, size int64) error {
 // formatBytes returns n in MiB, e.g. "42.0 MiB".
 func formatBytes(n uint64) string {
 	return fmt.Sprintf("%.1f MiB", float64(n)/(1<<20))
-}
-
-// sudoRun runs name with args under sudo; a failure's error includes the
-// command's output.
-func sudoRun(ctx context.Context, name string, args ...string) error {
-	cmd, err := dsexec.SudoCommand(ctx, name, args...)
-	if err != nil {
-		return err
-	}
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("%s: %w", strings.TrimSpace(string(out)), err)
-	}
-	return nil
 }

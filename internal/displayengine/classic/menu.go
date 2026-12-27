@@ -2,6 +2,7 @@ package classic
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -10,8 +11,8 @@ import (
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/atotto/clipboard"
 
+	"DockSTARTer2/internal/clip"
 	"DockSTARTer2/internal/tui/components/sinput"
 )
 
@@ -22,7 +23,6 @@ type MenuItem struct {
 	Tag         string  // Display name (first letter used as shortcut)
 	Desc        string  // Description text
 	Help        string  // Help line text shown when item is selected
-	Shortcut    rune    // Keyboard shortcut (usually first letter of Tag)
 	Action      tea.Cmd // Command to execute when selected (Enter)
 	SpaceAction tea.Cmd // Command to execute when Space is pressed
 	// Choices, on a row opening a picker, gives the picker's choices, shown
@@ -51,17 +51,16 @@ type MenuItem struct {
 	IsCategory bool
 
 	// Grouped list support (app selection with instances)
-	IsGroupHeader     bool   // App name header row; checkbox shows group-enabled state (read-only)
-	IsSubItem         bool   // Indented instance row under a group header
-	IsAddInstance     bool   // "[+] Add instance…" action row
-	IsEditing         bool   // Inline text-input row for new instance name entry
-	IsNew             bool   // Newly added this session (not yet saved; used to allow rename)
-	Changed           bool   // Has an unapplied change: drawn between changed markers, which take the spaces around its label or value
-	SpaceOnly         bool   // A row editing its own value (a list or prompt): its Action runs on Space or a click, never Enter, which goes to the buttons
-	IsReferenced      bool   // Has env vars / compose reference but no __ENABLED; locked from rename
-	WasAdded          bool   // Whether this item was added (present in .env) when the screen loaded (for gutter diff)
-	ShowEnabledGutter bool   // Whether to show the Enabled (E/D) gutter column
-	BaseApp           string // Base app name this row belongs to (sub-items / add-instance / editing)
+	IsGroupHeader bool   // App name header row; checkbox shows group-enabled state (read-only)
+	IsSubItem     bool   // Indented instance row under a group header
+	IsAddInstance bool   // "[+] Add instance…" action row
+	IsEditing     bool   // Inline text-input row for new instance name entry
+	IsNew         bool   // Newly added this session (not yet saved; used to allow rename)
+	Changed       bool   // Has an unapplied change: drawn between changed markers, which take the spaces around its label or value
+	SpaceOnly     bool   // A row editing its own value (a list or prompt): its Action runs on Space or a click, never Enter, which goes to the buttons
+	IsReferenced  bool   // Has env vars / compose reference but no __ENABLED; locked from rename
+	WasAdded      bool   // Whether this item was added (present in .env) when the screen loaded (for gutter diff)
+	BaseApp       string // Base app name this row belongs to (sub-items / add-instance / editing)
 
 	// Metadata
 	IsUserDefined bool              // Whether this is a user-defined app (for coloring)
@@ -109,7 +108,6 @@ type MenuModel struct {
 	instanceID     string // Globally unique per-instance ID for spinner tick and deferred action messages
 	title          string // Menu title
 	subtitle       string // Optional subtitle/description shown on-screen
-	helpPageTitle  string // Optional title for the description box in the help dialog
 	helpPageText   string // Optional description shown only in the help dialog (overrides subtitle)
 	helpLegend     string // Optional legend shown in help dialog with title "Legend" (overrides helpPageText)
 	helpItemPrefix string // Optional prefix for item titles in help dialog, e.g. "App", "Option", "Theme"
@@ -151,16 +149,9 @@ type MenuModel struct {
 	maximized   bool // Whether to maximize the dialog to fill available space
 	showButtons bool // Whether to show any buttons (default true)
 
-	// sectionLineBackgrounds is set by viewWithSections (0-based line index
-	// within the joined content -> that section's own background) for any
-	// content section implementing SectionBackgrounder, and consumed by the
-	// very next renderBorderWithTitle call, which passes it to
-	// renderBorderedBoxCtxImpl so a section styled against a different
-	// background than the dialog (e.g. ProgramBox's console viewport) keeps
-	// it through RenderBorderedBoxCtx's per-line reprocessing instead of
-	// every line uniformly getting ctx.ContentBackground. nil otherwise
-	// (the overwhelmingly common case), leaving that per-line behavior
-	// unchanged.
+	// sectionLineBackgrounds has the background of each content line that isn't in the
+	// dialog's (SectionBackgrounder), by its index. viewWithSections sets it for the
+	// renderBorderWithTitle call that follows.
 	sectionLineBackgrounds map[int]lipgloss.Style
 
 	// ownBackground, when set (via SetSectionOwnBackground), makes this
@@ -168,28 +159,15 @@ type MenuModel struct {
 	// content section -- see sectionLineBackgrounds above.
 	ownBackground *lipgloss.Style
 
-	// suppressChildProcessingMark disables updateSection's "mark my own
-	// first button processing when a content section's item starts an
-	// in-flight action" mirroring (see updateSection's doc comment). Default
-	// off, matching the existing behavior everywhere it was already relied
-	// on (a simple single-list dialog where an item click IS conceptually
-	// "press Select") -- opt in for a multi-section dialog with its own
-	// unrelated, real buttons (e.g. Appearance Settings' Apply/Reset/Back/
-	// Exit), where an unrelated nested item's action has no business
-	// visually activating them.
+	// suppressChildProcessingMark leaves the first button alone when a section's item
+	// starts an action. Without it the button is drawn as pressed, which fits a dialog
+	// with one list, where a click on an item is the same as Select.
 	suppressChildProcessingMark bool
 
-	// Key override actions
-	escAction   tea.Cmd
-	enterAction tea.Cmd
-	spaceAction tea.Cmd
-
-	// Checkbox mode (for app selection)
-	checkboxMode bool
-	groupedMode  bool // Grouped hierarchical mode (app selection with instances)
-	flowMode     bool // Whether to layout items horizontally instead of vertically
-	FlowColumns  int  // When > 1, render as N balanced vertical columns
-	MaxFlowRows  int  // When > 0, cap visible rows (enables scrolling in flow/column mode)
+	groupedMode bool // Grouped hierarchical mode (app selection with instances)
+	flowMode    bool // Whether to layout items horizontally instead of vertically
+	FlowColumns int  // When > 1, render as N balanced vertical columns
+	MaxFlowRows int  // When > 0, cap visible rows (enables scrolling in flow/column mode)
 
 	// Dialog positioning
 	isDialog bool // True when used as a modal dialog — raises hit-region Z priority above screen regions
@@ -204,7 +182,6 @@ type MenuModel struct {
 	Interceptor     func(tea.Msg, *MenuModel) (tea.Cmd, bool) // Optional custom message handler
 	ContentRenderer func(contentWidth int) string             // Optional: replaces list content in viewSubMenu
 	textInput       bool                                      // A text input section (see NewSinputSection): typed keys go to it
-	onSubFocused    func() tea.Cmd                            // Optional: called when section gains sub-focus
 
 	// wantsAllMessages opts this section into updateSections' catch-all
 	// fallback (see WantsAllMessages) -- unlike WantsHorizontalKeys, this is
@@ -258,14 +235,8 @@ type MenuModel struct {
 	// only via SetNonFocusable.
 	nonFocusable bool
 
-	// isPlainTextKind marks this MenuModel as the "plain text" Content kind
-	// (set only via NewPlainTextSection) -- a borderless, non-focusable
-	// single line of theme-styled text instead of a list, used e.g. for a
-	// dialog's subtitle expressed as its own content section. Kept separate
-	// from plainText being non-empty so a plain-text section constructed
-	// with "" (a subtitle set later, e.g. ProgramBoxModel's
-	// SetProgramBoxHeaderMsg) still renders as zero-height/borderless
-	// instead of falling through to viewSubMenu's bordered list rendering.
+	// isPlainTextKind marks a line of text (NewPlainTextSection). It's apart from
+	// plainText as that can be set later: empty, it takes no rows.
 	isPlainTextKind bool
 	// plainText holds the plain-text kind's current line of text.
 	plainText string
@@ -288,11 +259,6 @@ type MenuModel struct {
 	// Set via SetBottomBorderRightLabel.
 	bottomBorderRightLabel string
 
-	// borderStyle overrides the corner/edge shape of this section's outer
-	// bordered box independent of dialogType. Zero value (BorderStyleAuto)
-	// means "let dialogType decide" (DialogTypeConfirm implies angled,
-	// everything else is square) -- the pre-existing behavior. Set via
-	// SetBorderStyle.
 	borderStyle BorderStyle
 
 	// Memoization for expensive rendering
@@ -317,18 +283,15 @@ type MenuModel struct {
 	// footerBottomY is the row of the footer's bottom edge in the last
 	// drawing.
 	footerBottomY int
-	// lastStyleGen, lastScope, and lastViewportHeight complete
-	// renderVariableHeightList's memo key (see recordListMemo).
-	lastStyleGen       uint64
-	lastScope          string
+	// lastStyles and lastViewportHeight complete renderVariableHeightList's
+	// memo key (see recordListMemo).
+	lastStyles         StylesKey
 	lastViewportHeight int
 
 	// rowCache holds list rows' renderings by content (see
-	// renderVariableHeightList), valid while rowCacheStamp matches; off
-	// when rowCacheOff (see SetRowCache).
+	// renderVariableHeightList), valid while rowCacheStamp matches.
 	rowCache      map[string]cachedRow
 	rowCacheStamp string
-	rowCacheOff   bool
 
 	// minTagWidth is the narrowest the label column gets (see
 	// SetMinTagWidth).
@@ -396,7 +359,6 @@ type MenuModel struct {
 	lastWidth       int
 	lastHeight      int
 	lastIndex       int
-	lastFilter      string
 	lastActive      bool
 	lastListActive  bool
 	lastLineChars   bool
@@ -421,10 +383,7 @@ type MenuModel struct {
 	renderVersion       int // Incremented on item changes to invalidate list cache and top-level view cache
 	showLockGutter      bool
 	noLeftMargin        bool
-	tabEntersButtons    bool // Tab/Shift-Tab wrap into the button row at the end of the section cycle; off by default (Left/Right always reach buttons regardless)
-	statusGutterWidth   int
 	activityGutterWidth int
-	itemPaddingWidth    int    // Optional padding after getters
 	changeMarks         bool   // keep changed marker columns (see SetChangeMarks)
 	menuName            string // Name used for --menu or -M to return to this screen
 	connType            string // "local", "ssh", or "web"
@@ -525,19 +484,14 @@ type PaneTitleBarFocusable interface {
 	CyclePaneTitleFocus() bool
 }
 
-// FocusTitleBar overrides the embedded TitleBarFocus method to also clear
-// button-row focus (so a button doesn't stay visually "active" while the
-// title bar is also focused) and invalidate the render cache — callers may
-// invoke this from outside MenuModel.Update() (e.g. the global Ctrl+T
-// handler), which doesn't go through Update()'s own cache invalidation.
+// FocusTitleBar gives the title bar the focus. The list or button that had it gets
+// it back once the title bar loses it.
 func (m *MenuModel) FocusTitleBar() {
 	m.TitleBarFocus.FocusTitleBar()
-	m.focusedItem = FocusList
 	m.InvalidateCache()
 }
 
-// BlurTitleBar overrides the embedded TitleBarFocus method to also
-// invalidate the render cache for the same reason as FocusTitleBar.
+// BlurTitleBar takes the focus from the title bar.
 func (m *MenuModel) BlurTitleBar() {
 	m.TitleBarFocus.BlurTitleBar()
 	m.InvalidateCache()
@@ -583,7 +537,6 @@ func (m *MenuModel) SetLockedByOthers(locked bool) {
 }
 
 // ScrollDoneMsg is sent after a wheel scroll is processed to clear the scrollPending flag.
-// Exported so wrapper screens (e.g. DisplayOptionsScreen) can forward it to inner menus.
 type ScrollDoneMsg struct{ ID string }
 
 // scrollDoneCmd returns a zero-delay Cmd that emits ScrollDoneMsg for the given menu ID.
@@ -593,13 +546,6 @@ func scrollDoneCmd(id string) tea.Cmd {
 
 // ScrollPending reports whether a scroll event is currently queued but not yet rendered.
 func (m *MenuModel) ScrollPending() bool { return m.Scroll.Pending }
-
-// MarkScrollPending sets the scrollPending flag and returns a Cmd that will clear it
-// after the next render cycle. Call this in interceptors after processing a wheel event.
-func (m *MenuModel) MarkScrollPending() tea.Cmd {
-	m.Scroll.Pending = true
-	return scrollDoneCmd(m.id)
-}
 
 // IsDragging reports whether the menu is currently processing a
 // drag: a scrollbar thumb, or an input section's text selection. AppModel
@@ -649,14 +595,7 @@ type FocusItem int
 
 const (
 	FocusList FocusItem = iota
-	FocusSelectBtn
-	FocusBackBtn
-	FocusExitBtn
-	// FocusBtn is a generic "one of the buttons[] slice has focus" alias.
-	// The specific button is identified by focusedBtnIndex.
-	// It is intentionally equal to FocusSelectBtn so that code that checks
-	// focusedItem == FocusSelectBtn continues to detect button focus correctly.
-	FocusBtn = FocusSelectBtn
+	FocusBtn            // the button of focusedBtnIndex
 )
 
 // CheckboxColumn represents which column (Add, Enable, Expand, or Name) has focus in a row
@@ -716,13 +655,6 @@ func checkedChoice(items []MenuItem) (int, bool) {
 
 // NewMenuModel creates a new menu model
 func NewMenuModel(id, title, subtitle string, items []MenuItem) *MenuModel {
-	// Set default shortcuts from first letter of Tag
-	for i := range items {
-		if items[i].Shortcut == 0 && len(items[i].Tag) > 0 {
-			items[i].Shortcut = []rune(items[i].Tag)[0]
-		}
-	}
-
 	// A new menu opens at the top, or a pick-one list on its checked item.
 	// Going back to a dialog keeps its cursor, as the dialog itself is kept.
 	cursor := 0
@@ -745,21 +677,7 @@ func NewMenuModel(id, title, subtitle string, items []MenuItem) *MenuModel {
 	// glyph accounting here; see calculateLayout for the authoritative width).
 	initialWidth := maxTagLen + 2 + maxDescLen + 2
 
-	// Create bubbles list
-
-	// Size based on actual number of items for dynamic sizing
-	delegate := menuItemDelegate{menuID: id, maxTagLen: maxTagLen, focused: true}
-
-	// Calculate height
-	itemHeight := delegate.Height()
-	spacing := delegate.Spacing()
-	totalItemHeight := len(items) * itemHeight
-	if len(items) > 1 && spacing > 0 {
-		totalItemHeight += (len(items) - 1) * spacing
-	}
-	initialHeight := totalItemHeight
-
-	l := list.New(listItems, delegate, initialWidth, initialHeight)
+	l := list.New(listItems, rowDelegate{}, initialWidth, len(items))
 	// Don't set l.Title - we render title in border instead
 	l.SetShowTitle(false) // Disable list's built-in title rendering
 	l.SetShowStatusBar(false)
@@ -795,7 +713,6 @@ func NewMenuModel(id, title, subtitle string, items []MenuItem) *MenuModel {
 		Scroll:              Scrollbar{ID: id},
 		showLockGutter:      true,
 		activityGutterWidth: 0,
-		itemPaddingWidth:    1, // Default 1 char padding after marker gutter
 		processingItemIdx:   -1,
 		processingColumn:    ColName,
 		btnRow:              NewButtonRow(nil),
@@ -819,12 +736,6 @@ func (m *MenuModel) SetChangeMarks(on bool) {
 // SetChangeMarks); a list with a saved radio row always does.
 func (m *MenuModel) marksChanges() bool { return m.changeMarks }
 
-// SetItemPaddingWidth sets the optional padding width after the gutters.
-func (m *MenuModel) SetItemPaddingWidth(width int) {
-	m.itemPaddingWidth = width
-	m.renderVersion++
-}
-
 // SetShowLockGutter enables or disables the lock indicator gutter.
 func (m *MenuModel) SetShowLockGutter(show bool) {
 	m.showLockGutter = show
@@ -843,15 +754,6 @@ func (m *MenuModel) SetSuppressChildProcessingMark(suppress bool) {
 func (m *MenuModel) SetNoLeftMargin(v bool) {
 	m.noLeftMargin = v
 	m.renderVersion++
-}
-
-// SetTabEntersButtons controls whether Tab/Shift-Tab wrap into the button row
-// at the end of the content-section cycle. Off by default: Enter already
-// activates the dual-focused button from any section, and Left/Right always
-// reach every button regardless of this setting, so most dialogs don't need
-// Tab as a third path there.
-func (m *MenuModel) SetTabEntersButtons(v bool) {
-	m.tabEntersButtons = v
 }
 
 // Title returns the menu title
@@ -875,9 +777,6 @@ func (m *MenuModel) SetTitle(title string) { m.title = title }
 
 // SetHelpPageText sets a description shown only in the help dialog, overriding the subtitle there.
 func (m *MenuModel) SetHelpPageText(text string) { m.helpPageText = text }
-
-// SetHelpPageTitle sets a title for the description box shown in the help dialog.
-func (m *MenuModel) SetHelpPageTitle(title string) { m.helpPageTitle = title }
 
 // SetHelpLegend sets a legend shown in the help dialog with the title "Legend".
 // When set, it takes precedence over helpPageText for both F1 and context-menu Help.
@@ -920,21 +819,9 @@ func (m *MenuModel) ID() string { return m.id }
 // height. Part of the Content interface.
 func (m *MenuModel) IsVariableHeight() bool { return m.variableHeight }
 
-// ScrollID returns the ID of this menu's own scrollbar, for ScrollDoneMsg
-// routing. Part of the Content interface.
-func (m *MenuModel) ScrollID() string { return m.Scroll.ID }
-
-// RowOffsetForIndex returns the rendered row position of the item at idx
-// within m.items -- NOT the same as idx itself whenever a variable-height
-// row appears before it. Two things can make a row taller than 1: a normal
-// item's description word-wrapping to multiple lines (variable-height
-// lists), and an expanded instance group's synthetic top/bottom border rows
-// (see renderSubListSequence), which have no entry in m.items at all.
-//
-// Reads lastItemHeights/lastItemMappings, the exact per-row heights the
-// last real render pass computed, rather than re-deriving wrap widths
-// independently -- that formula depends on several width/gutter/tag-length
-// values only the render pass assembles.
+// RowOffsetForIndex returns the row that the item idx is drawn in, counted from the list's
+// top. Wrapped descriptions and the borders around an app's instances make that differ
+// from idx. It uses the heights of the last rendering.
 func (m *MenuModel) RowOffsetForIndex(idx int) int {
 	if idx < 0 {
 		idx = 0
@@ -1107,18 +994,6 @@ func (m *MenuModel) IsProcessing() bool {
 // SetDialogType sets the visual style/type of the menu dialog
 func (m *MenuModel) SetDialogType(t DialogType) { m.dialogType = t }
 
-// SetBottomBorderLabel injects label into this section's bottom border line
-// (e.g. an INS/OVR indicator). Pass "" to clear it. Invalidates the render
-// cache so a changing label (e.g. toggling INS/OVR while typing) is picked
-// up immediately.
-func (m *MenuModel) SetBottomBorderLabel(label string) {
-	if m.bottomBorderLabel == label {
-		return
-	}
-	m.bottomBorderLabel = label
-	m.InvalidateCache()
-}
-
 // SetBottomBorderRightLabel shows label at the right end of the section's
 // bottom border (e.g. why an input's text isn't accepted); "" clears it.
 // It may carry its own styling.
@@ -1133,9 +1008,7 @@ func (m *MenuModel) SetBottomBorderRightLabel(label string) {
 // BottomBorderLabel returns the label set by SetBottomBorderLabel.
 func (m *MenuModel) BottomBorderLabel() string { return m.bottomBorderLabel }
 
-// SetBorderStyle overrides the corner/edge shape of this section's outer
-// bordered box independent of dialogType. Use BorderStyleAuto to revert to
-// the default (DialogTypeConfirm implies angled, everything else square).
+// SetBorderStyle sets the kind of border.
 func (m *MenuModel) SetBorderStyle(style BorderStyle) {
 	m.borderStyle = style
 }
@@ -1175,25 +1048,12 @@ func (m *MenuModel) GetFocusedBtnIndex() int {
 // SetButtons replaces the button row with an arbitrary slice of ButtonDef entries.
 // Pass an empty slice to show no buttons.
 func (m *MenuModel) SetButtons(btns []ButtonDef) {
-	m.buttons = btns
+	m.buttons = slices.Clone(btns)
 	m.focusedBtnIndex = 0
-	m.btnRow.SetButtons(btns)
-	if len(btns) > 0 {
-		m.showButtons = true
-	} else {
-		m.showButtons = false
-	}
+	m.btnRow.SetButtons(m.buttons)
+	m.showButtons = len(btns) > 0
+	m.lockExitButton()
 	m.InvalidateCache()
-}
-
-// GetButtonHeight returns the current button row height (1 = flat, 3 = bordered).
-func (m *MenuModel) GetButtonHeight() int {
-	return m.Layout.ButtonHeight
-}
-
-// HasLargeTitleBar reports whether the current layout uses a large title bar.
-func (m *MenuModel) HasLargeTitleBar() bool {
-	return m.Layout.LargeTitleBar
 }
 
 // View implements tea.Model and ScreenModel
@@ -1214,7 +1074,6 @@ func (m *MenuModel) SetFocused(f bool) {
 		}
 		m.btnRow.Clear()
 	}
-	m.updateDelegate()
 	m.InvalidateCache()
 }
 
@@ -1239,18 +1098,27 @@ func (m *MenuModel) SectionBackground() (lipgloss.Style, bool) {
 	return *m.ownBackground, true
 }
 
-// SetCommandLocked locks or unlocks all relevant items for a running panel command:
-// the Exit button marker and all destructive menu items.
+// SetCommandLocked marks the Exit button and what leads to changes as locked while a
+// console command runs, here and in the sections.
 func (m *MenuModel) SetCommandLocked(locked bool) {
+	if m.commandLock != locked {
+		m.commandLock = locked
+		m.applyItemLocks()
+		m.lockExitButton()
+		m.InvalidateCache()
+	}
+	for _, sub := range m.contentSections {
+		sub.SetCommandLocked(locked)
+	}
+}
+
+// lockExitButton marks the Exit button as locked while a console command runs.
+func (m *MenuModel) lockExitButton() {
 	for i, btn := range m.buttons {
-		if btn.ZoneID == "btn-exit" {
-			m.buttons[i].Locked = locked
-			m.InvalidateCache()
-			break
+		if btn.ZoneID == IDExitButton {
+			m.buttons[i].Locked = m.commandLock
 		}
 	}
-	m.commandLock = locked
-	m.applyItemLocks()
 }
 
 // SetShowButtons sets whether to show the button row at all
@@ -1260,13 +1128,8 @@ func (m *MenuModel) SetShowButtons(show bool) {
 }
 
 // IsMaximized returns whether the menu is maximized
-func (m MenuModel) IsMaximized() bool {
+func (m *MenuModel) IsMaximized() bool {
 	return m.maximized
-}
-
-// HasDialog returns whether the menu has an active dialog overlay
-func (m MenuModel) HasDialog() bool {
-	return false // Menus don't have nested dialogs
 }
 
 // SetSubMenuMode enables a compact mode for menus inside other screens/containers
@@ -1298,17 +1161,7 @@ func (m *MenuModel) SetSubFocused(focused bool) tea.Cmd {
 		m.inputIdle = false
 	}
 	m.focusedSub = focused
-	var cmd tea.Cmd
-	if focused && m.onSubFocused != nil {
-		cmd = m.onSubFocused()
-	}
-	m.updateDelegate()
-	return cmd
-}
-
-// SetOnSubFocused registers a callback invoked when this section gains sub-focus.
-func (m *MenuModel) SetOnSubFocused(fn func() tea.Cmd) {
-	m.onSubFocused = fn
+	return nil
 }
 
 // IsActive returns whether this menu actually has focus (accounting for subMenuMode)
@@ -1334,83 +1187,15 @@ func (m *MenuModel) IsListActive() bool {
 	return m.IsActive() || m.listFocusOverride
 }
 
-// updateDelegate refreshes the list delegate with the current focus state
-// calculateMaxTagLengthForHeaders returns the max tag width among IsGroupHeader items only.
-func calculateMaxTagLengthForHeaders(items []MenuItem) int {
-	maxLen := 0
-	for _, item := range items {
-		if !item.IsGroupHeader {
-			continue
-		}
-		w := lipgloss.Width(GetPlainText(item.Tag))
-		if w > maxLen {
-			maxLen = w
-		}
-	}
-	return maxLen
-}
-
-func (m *MenuModel) updateDelegate() {
-	focused := m.IsActive()
-	if m.groupedMode {
-		maxTagLen := calculateMaxTagLengthForHeaders(m.items)
-		m.list.SetDelegate(groupedItemDelegate{
-			maxTagLen:           maxTagLen,
-			focused:             focused,
-			activeCol:           m.activeColumn,
-			showLockGutter:      m.showLockGutter,
-			activityGutterWidth: m.activityGutterWidth,
-		})
-	} else if m.checkboxMode {
-		maxTagLen := calculateMaxTagLength(m.items)
-		m.list.SetDelegate(checkboxItemDelegate{
-			menuID:              m.id,
-			maxTagLen:           maxTagLen,
-			focused:             focused,
-			flowMode:            m.flowMode,
-			showLockGutter:      m.showLockGutter,
-			activityGutterWidth: m.activityGutterWidth,
-			paddingWidth:        m.itemPaddingWidth,
-		})
-	} else {
-		maxTagLen := calculateMaxTagLength(m.items)
-		m.list.SetDelegate(menuItemDelegate{
-			menuID:              m.id,
-			maxTagLen:           maxTagLen,
-			focused:             focused,
-			flowMode:            m.flowMode,
-			showLockGutter:      m.showLockGutter,
-			activityGutterWidth: m.activityGutterWidth,
-			paddingWidth:        m.itemPaddingWidth,
-		})
-	}
-}
-
-// SetCheckboxMode enables checkbox rendering for app selection
-func (m *MenuModel) SetCheckboxMode(enabled bool) {
-	m.checkboxMode = enabled
-	m.updateDelegate()
-}
-
 // SetGroupedMode enables the hierarchical grouped delegate for the app-selection screen.
 // This renders IsGroupHeader, IsSubItem, IsAddInstance, and IsEditing items correctly.
 func (m *MenuModel) SetGroupedMode(enabled bool) {
 	m.groupedMode = enabled
-	m.updateDelegate()
-}
-
-// SetItem updates a single menu item in-place without replacing the whole list.
-// Useful for live updates (e.g. refreshing the inline editing row on each keypress).
-// SetStatusGutterWidth sets the number of columns to reserve for the status gutter on the left.
-func (m *MenuModel) SetStatusGutterWidth(width int) {
-	m.statusGutterWidth = width
-	m.updateDelegate()
 }
 
 // SetActivityGutterWidth sets the number of columns to reserve for activity markers (typically 1 or 2).
 func (m *MenuModel) SetActivityGutterWidth(width int) {
 	m.activityGutterWidth = width
-	m.updateDelegate()
 }
 
 // StatusGutterWidth returns the currently configured gutter width for this menu.
@@ -1691,18 +1476,18 @@ func (m *MenuModel) titleControlRegions(offsetX, offsetY, zOrder int) []HitRegio
 	}
 	total := sep * (len(pieces) - 1)
 	for _, p := range pieces {
-		total += WidthWithoutZones(p)
+		total += CellWidth(p)
 	}
 	widgets := 0
 	if m.frameTitle != nil {
-		widgets = WidthWithoutZones(BuildDialogTitleWidgets(false, "", "", append(m.titleIconDefs(), m.frameTitle.Widgets()...), ctx))
+		widgets = CellWidth(BuildDialogTitleWidgets(false, "", "", append(m.titleIconDefs(), m.frameTitle.Widgets()...), ctx))
 	} else if icons := m.ownTitleIcons(); len(icons) > 0 {
-		widgets = WidthWithoutZones(BuildDialogTitleWidgets(false, "", "", icons, ctx))
+		widgets = CellWidth(BuildDialogTitleWidgets(false, "", "", icons, ctx))
 	} else if m.title != "" && (!m.subMenuMode || m.submenuWidgets) {
 		if m.Layout.LargeTitleBar {
 			widgets = lipgloss.Width(RenderThemeTextCtx(buildLargeTitleBarWidgets(false, "", "", m.ActiveWidgets(), ctx), ctx))
 		} else {
-			widgets = WidthWithoutZones(BuildDialogTitleWidgets(false, "", "", m.ActiveWidgets(), ctx))
+			widgets = CellWidth(BuildDialogTitleWidgets(false, "", "", m.ActiveWidgets(), ctx))
 		}
 	}
 	if widgets > 0 && sep > 0 && len(pieces) > 0 {
@@ -1712,7 +1497,7 @@ func (m *MenuModel) titleControlRegions(offsetX, offsetY, zOrder int) []HitRegio
 	x := right - widgets - total
 	regions := make([]HitRegion, 0, len(pieces))
 	for i, p := range pieces {
-		w := WidthWithoutZones(p)
+		w := CellWidth(p)
 		regions = append(regions, HitRegion{
 			ID: m.TitleControlID(i), X: x, Y: TitleBarWidgetY(offsetY, m.Layout.LargeTitleBar),
 			Width: w, Height: 1, ZOrder: zOrder, Label: m.titleControls[i].Help,
@@ -1730,8 +1515,6 @@ func (m *MenuModel) SetSavedRadio(index int) {
 	m.changeMarks = true
 }
 
-// savedRadioTag returns the saved radio row's tag when another row is
-// checked, else "".
 // rowChanged reports whether item shows a changed marker: in a marking list
 // (see SetChangeMarks), a changed row or the saved radio row while another is
 // checked. savedTag is savedRadioTag's result.
@@ -1739,20 +1522,14 @@ func (m *MenuModel) rowChanged(item MenuItem, savedTag string) bool {
 	return m.marksChanges() && (item.Changed || (savedTag != "" && item.IsRadioButton && item.Tag == savedTag))
 }
 
+// savedRadioTag returns the saved radio row's tag when another row is
+// checked, else "".
 func (m *MenuModel) savedRadioTag() string {
 	saved := m.savedRadio - 1
 	if saved < 0 || saved >= len(m.items) || m.items[saved].Checked {
 		return ""
 	}
 	return m.items[saved].Tag
-}
-
-// SetRowCache turns the list's row cache on (the default) or off. The
-// list reuses each row's rendering, by its content, across frames and item
-// changes: moving focus, or a filtered list's items coming and going, only
-// renders rows not already drawn.
-func (m *MenuModel) SetRowCache(enabled bool) {
-	m.rowCacheOff = !enabled
 }
 
 // SetMinTagWidth keeps the label column at least width wide, so it stays
@@ -1774,6 +1551,7 @@ func (m *MenuModel) SetCheckboxColumn(v bool) {
 	}
 }
 
+// SetItem replaces the row at index.
 func (m *MenuModel) SetItem(index int, item MenuItem) {
 	if index < 0 || index >= len(m.items) {
 		return
@@ -1797,11 +1575,6 @@ func (m *MenuModel) SetUpdateInterceptor(interceptor func(tea.Msg, *MenuModel) (
 // Index returns the current cursor index
 func (m *MenuModel) Index() int {
 	return m.cursor
-}
-
-// FocusedItem returns the currently focused UI element
-func (m *MenuModel) FocusedItem() FocusItem {
-	return m.focusedItem
 }
 
 // SelectTag moves the cursor to the row tagged tag, in this menu or in one
@@ -1874,24 +1647,6 @@ func (m *MenuModel) SetItems(items []MenuItem) {
 
 	m.renderVersion++
 	m.InvalidateCache()
-
-	// Update delegate with new max tag length and focus
-	m.updateDelegate()
-}
-
-// SetEscAction sets a custom action for the Escape key
-func (m *MenuModel) SetEscAction(action tea.Cmd) {
-	m.escAction = action
-}
-
-// SetEnterAction sets a custom action for the Enter key
-func (m *MenuModel) SetEnterAction(action tea.Cmd) {
-	m.enterAction = action
-}
-
-// SetSpaceAction sets a custom action for the Space key
-func (m *MenuModel) SetSpaceAction(action tea.Cmd) {
-	m.spaceAction = action
 }
 
 // ActiveColumn returns the currently focused checkbox column (Add or Enable)
@@ -1912,39 +1667,6 @@ func (m *MenuModel) SelectedItem() MenuItem {
 func (m *MenuModel) SetActiveColumn(col CheckboxColumn) {
 	m.activeColumn = col
 	m.renderVersion++
-	m.updateDelegate()
-}
-
-// ToggleSelectedItem toggles the selected state of the current item (for checkbox mode)
-func (m *MenuModel) ToggleSelectedItem() {
-	idx := m.list.Index()
-	if idx >= 0 && idx < len(m.items) && m.items[idx].Selectable {
-		if m.items[idx].IsCheckbox || m.items[idx].IsRadioButton {
-			if m.groupedMode && m.activeColumn == ColEnable {
-				m.items[idx].Enabled = !m.items[idx].Enabled
-				if m.items[idx].Enabled {
-					m.items[idx].Checked = true // Auto-add if user enables
-					m.items[idx].ShowEnabledGutter = true
-				}
-			} else {
-				m.items[idx].Checked = !m.items[idx].Checked
-				m.items[idx].Selected = m.items[idx].Checked
-				if m.items[idx].Checked {
-					m.items[idx].Enabled = true
-					m.items[idx].ShowEnabledGutter = true
-				} else {
-					m.items[idx].Enabled = false
-					m.items[idx].ShowEnabledGutter = false
-				}
-			}
-		} else {
-			m.items[idx].Selected = !m.items[idx].Selected
-		}
-		// Update the list item too
-		m.list.SetItem(idx, m.items[idx])
-		m.renderVersion++
-		m.InvalidateCache()
-	}
 }
 
 // helpContextForIdx builds a HelpContext for the item at the given index.
@@ -1973,20 +1695,15 @@ func (m *MenuModel) helpContextForIdx(idx int) HelpContext {
 		itemTitle = m.helpItemPrefix + ": " + itemTitle
 	}
 
-	pageTitle := m.helpPageTitle
 	pageText := m.helpPageText
 	if pageText == "" {
 		pageText = m.shownSubtitle()
 	}
 	if m.helpLegend != "" {
-		pageText = ""                   // legend takes precedence; suppress the description
-		if pageTitle == "Description" { // Fallback cleanup if previously relied on
-			pageTitle = ""
-		}
+		pageText = "" // the legend takes its place
 	}
 	h := HelpContext{
 		ScreenName: m.title,
-		PageTitle:  pageTitle,
 		PageText:   pageText,
 		Legend:     m.helpLegend,
 		ItemTitle:  itemTitle,
@@ -2000,14 +1717,8 @@ func (m *MenuModel) helpContextForIdx(idx int) HelpContext {
 	return h
 }
 
-// focusedSectionMenu resolves the innermost *MenuModel actually holding the
-// user's focus: for an outer container built with no items of its own (e.g.
-// NewMenuModel(id, title, "", nil) wrapping content sections, the pattern
-// used by Config Menu/Main Menu/Options Menu/etc.), m.list.Index() and
-// m.cursor are meaningless -- the real focused item lives inside whichever
-// content section currently has focus. Recurses through ContentRow/
-// ContentColumn and ContentWrapper layers to find the actual *MenuModel. Returns m itself when it has real items
-// (the plain-list case) or no focusable section was found.
+// focusedSectionMenu returns the menu that has the focus: m, or the one inside its
+// sections if m has no items of its own.
 func (m *MenuModel) focusedSectionMenu() *MenuModel {
 	if len(m.items) > 0 || len(m.contentSections) == 0 {
 		return m
@@ -2044,9 +1755,8 @@ func (m *MenuModel) HelpContext(contentWidth int) HelpContext {
 	return target.helpContextForIdx(target.list.Index())
 }
 
-// HandleContextMenuKey implements the ContextMenuKeyHandler interface.
-// Called by AppModel when Keys.ContextMenu is pressed and no dialog is open.
-func (m *MenuModel) HandleContextMenuKey() (tea.Model, tea.Cmd, bool) {
+// HandleContextMenuKey opens the context menu of the row with the focus.
+func (m *MenuModel) HandleContextMenuKey() (cmd tea.Cmd, handled bool) {
 	target := m.focusedSectionMenu()
 
 	// m's actual screen position varies: a maximized screen is always at
@@ -2068,8 +1778,7 @@ func (m *MenuModel) HandleContextMenuKey() (tea.Model, tea.Cmd, bool) {
 			}
 		}
 	}
-	cmd := target.ShowContextMenu(idx, x, y)
-	return m, cmd, true
+	return target.ShowContextMenu(idx, x, y), true
 }
 
 // activateMenuItem returns the context menu item doing what a click on row
@@ -2245,8 +1954,7 @@ func (m *MenuModel) contextMenuItems(idx int) []ContextMenuItem {
 			Label: "Copy Item Title",
 			Help:  "Copy the item's title (tag) to clipboard.",
 			Action: func() tea.Msg {
-				_ = clipboard.WriteAll(t)
-				return CloseDialogMsg{}
+				return CloseDialogMsg{Result: clip.Copy(t), ForwardToParent: true}
 			},
 		})
 	}
@@ -2256,8 +1964,7 @@ func (m *MenuModel) contextMenuItems(idx int) []ContextMenuItem {
 			Label: "Copy Item Description",
 			Help:  "Copy the item's description to clipboard.",
 			Action: func() tea.Msg {
-				_ = clipboard.WriteAll(d)
-				return CloseDialogMsg{}
+				return CloseDialogMsg{Result: clip.Copy(d), ForwardToParent: true}
 			},
 		})
 	}

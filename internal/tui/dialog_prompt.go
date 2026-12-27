@@ -2,29 +2,22 @@ package tui
 
 import (
 	"slices"
-	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 
 	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/displayengine"
 	"DockSTARTer2/internal/tui/components/sinput"
 )
 
-// promptDialogModel represents a single-line text/password input dialog.
-// Built as an outer container displayengine.MenuModel (title, buttons) with the question
-// as a plain-text section and the input as a sinput section, matching the
-// pattern used by Main Menu/Config Menu/.../Global Flags/Confirm dialog.
+// promptDialogModel asks for a line of text or a password, a menu with the
+// question as its text and an input box. It closes with a promptResultMsg.
 type promptDialogModel struct {
-	outer           *displayengine.MenuModel
-	questionSection *displayengine.MenuModel
-	inputSection    *displayengine.MenuModel
-	input           *sinput.Model
-	result          string
-	confirmed       bool
-	onResult        func(string, bool) tea.Msg
+	*displayengine.MenuModel
+	question     string
+	inputSection *displayengine.MenuModel
+	input        *sinput.Model
 	// saved is the setting's saved value, shown on the box's bottom border
 	// (see savedLabel); "" for none.
 	saved string
@@ -35,74 +28,45 @@ type promptResultMsg struct {
 	confirmed bool
 }
 
-func newPromptDialogModel(title, question string, sensitive bool, onResult func(string, bool) tea.Msg, value console.PromptValue) *promptDialogModel {
+func newPromptDialog(title, question string, sensitive bool, value console.PromptValue) *promptDialogModel {
 	initial := value.Initial
-	m := &promptDialogModel{onResult: onResult}
-	if !sensitive {
+	m := &promptDialogModel{question: question}
+	if sensitive {
+		m.inputSection, m.input = displayengine.NewPasswordSinputSection("prompt_dialog_input", "Password", initial)
+	} else {
+		m.inputSection, m.input = displayengine.NewSinputSection("prompt_dialog_input", "", initial)
 		m.saved = value.Saved
 	}
+	m.inputSection.SetInsOvrLabel(true)
 
-	var inputSection *displayengine.MenuModel
-	var inp *sinput.Model
-	if sensitive {
-		inputSection, inp = displayengine.NewPasswordSinputSection("prompt_dialog_input", "Password", initial)
-	} else {
-		inputSection, inp = displayengine.NewSinputSection("prompt_dialog_input", "", initial)
-	}
-	m.inputSection = inputSection
-	m.input = inp
-
-	inputSection.SetInsOvrLabel(true)
-
-	outer := displayengine.NewMenuModel("prompt_dialog", title, "", nil)
-	outer.SetMaximized(false)
-	outer.SetIsDialog(true)
-	outer.SetDialogType(displayengine.DialogTypeConfirm)
-	outer.SetShowButtons(true)
 	buttons := []displayengine.ButtonDef{
-		{Label: "OK", ZoneID: "btn-select", Action: func() tea.Msg {
-			m.result = (*inp).Value()
-			m.confirmed = true
-			return m.onResult(m.result, true)
-		}, Help: "Confirm.",
+		{Label: "OK", ZoneID: "btn-select", Action: displayengine.Do(func() tea.Cmd {
+			return closeWith(promptResultMsg{result: m.input.Value(), confirmed: true})
+		}), Help: "Confirm.",
 			// A prefilled value left as it is changes nothing; an empty
 			// prompt's answer can be empty.
-			Disabled: func() bool { return initial != "" && (*inp).Value() == initial }},
-		{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg {
-			return m.onResult("", false)
-		}, Help: "Cancel."},
+			Disabled: func() bool { return initial != "" && m.input.Value() == initial }},
+		{Label: "Cancel", ZoneID: "btn-cancel", Action: closeWith(promptResultMsg{}), Help: "Cancel."},
 	}
 	if m.saved != "" {
 		// Reset, its title icon and Alt+R put the saved value back.
 		buttons = slices.Insert(buttons, 1, displayengine.ButtonDef{
-			Label: "Reset", ZoneID: displayengine.IDResetButton, Action: m.reset,
-			Disabled: func() bool { return (*inp).Value() == m.saved }, Help: "Put the saved value back.",
+			Label: "Reset", ZoneID: displayengine.IDResetButton, Action: displayengine.Do(m.reset),
+			Disabled: func() bool { return m.input.Value() == m.saved }, Help: "Put the saved value back.",
 		})
-		outer.ConfigureWidgets(displayengine.ResetIconPressing(outer, displayengine.IDResetButton, m.reset), displayengine.WidgetHelp, displayengine.WidgetClose)
 	}
-	outer.SetButtons(buttons)
-	outer.SetDisabledEnterFallback("btn-cancel")
-
-	questionSection := displayengine.NewPlainTextSection("prompt_dialog_question", question)
-	questionSection.SetPlainTextStyle("", 1)
-	outer.AddContentSection(questionSection)
-	m.questionSection = questionSection
-	outer.AddContentSection(inputSection)
+	m.MenuModel = newQuestionDialog("prompt_dialog", title, question, buttons, 0)
+	m.SetDisabledEnterFallback("btn-cancel")
+	if m.saved != "" {
+		m.ConfigureWidgets(displayengine.ResetIconPressing(m.MenuModel, displayengine.IDResetButton, displayengine.Do(m.reset)), displayengine.WidgetHelp, displayengine.WidgetClose)
+	}
+	m.AddContentSection(m.inputSection) // takes the focus
 	if sensitive {
 		disclaimer := displayengine.NewPlainTextSection("prompt_dialog_disclaimer", "(password will not be logged)")
 		disclaimer.SetPlainTextStyle("{{|Highlight|}}", 0)
-		outer.AddContentSection(disclaimer)
+		m.AddContentSection(disclaimer)
 	}
-
-	m.outer = outer
 	return m
-}
-
-// newPromptDialog creates a new text input dialog
-func newPromptDialog(title, question string, sensitive bool, value console.PromptValue) *promptDialogModel {
-	return newPromptDialogModel(title, question, sensitive, func(res string, confirmed bool) tea.Msg {
-		return displayengine.CloseDialogMsg{Result: promptResultMsg{result: res, confirmed: confirmed}}
-	}, value)
 }
 
 // savedLabel returns the box's bottom border label for the saved value:
@@ -114,7 +78,7 @@ func (m *promptDialogModel) savedLabel() string {
 	}
 	ctx := displayengine.GetActiveContext()
 	text := ctx.TagKey.Bold(true).Render("Saved: " + m.saved)
-	if (*m.input).Value() == m.saved {
+	if m.input.Value() == m.saved {
 		return " " + text + " "
 	}
 	l, r := displayengine.RenderChangedMarkers(ctx)
@@ -122,176 +86,82 @@ func (m *promptDialogModel) savedLabel() string {
 }
 
 // Init implements tea.Model
-func (m *promptDialogModel) Init() tea.Cmd {
-	return tea.Batch(m.outer.Init(), sinput.Blink)
-}
-
-// promptResetMsg puts the saved value back in the box (see reset).
-type promptResetMsg struct{}
+func (m *promptDialogModel) Init() tea.Cmd { return sinput.Blink }
 
 // reset puts the saved value back in the box.
-func (m *promptDialogModel) reset() tea.Msg { return promptResetMsg{} }
+func (m *promptDialogModel) reset() tea.Cmd {
+	m.input.SetValue(m.saved)
+	m.input.CursorEnd()
+	m.inputSection.InvalidateCache()
+	m.ClearProcessingState()
+	return nil
+}
 
 // Update implements tea.Model
 func (m *promptDialogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	switch msg := msg.(type) {
-	case promptResetMsg:
-		(*m.input).SetValue(m.saved)
-		(*m.input).CursorEnd()
-		m.inputSection.InvalidateCache()
-		m.outer.ClearProcessingState()
-		return m, nil
-	case tea.KeyPressMsg:
-		if m.saved != "" && (key.Matches(msg, displayengine.Keys.ResetSection) || key.Matches(msg, displayengine.Keys.ResetAll)) {
-			return m, m.outer.SetProcessingBtnDeferred(displayengine.IDResetButton, m.reset)
-		}
+	if msg, ok := msg.(tea.KeyPressMsg); ok && m.saved != "" &&
+		(key.Matches(msg, displayengine.Keys.ResetSection) || key.Matches(msg, displayengine.Keys.ResetAll)) {
+		return m, m.SetProcessingBtnDeferred(displayengine.IDResetButton, displayengine.Do(m.reset))
 	}
-	newOuter, cmd := m.outer.Update(msg)
-	if outer, ok := newOuter.(*displayengine.MenuModel); ok {
-		m.outer = outer
-	}
+	_, cmd := m.MenuModel.Update(msg)
 	return m, cmd
-}
-
-// View implements tea.Model
-func (m *promptDialogModel) View() tea.View {
-	return m.outer.View()
 }
 
 // ViewString implements ViewStringer for overlay compositing
 func (m *promptDialogModel) ViewString() string {
 	m.inputSection.SetBottomBorderRightLabel(m.savedLabel())
-	return m.outer.ViewString()
+	return m.MenuModel.ViewString()
 }
 
-// SetSize implements sizing. The sinput section has no narrower natural
-// width than whatever it's given (SectionNaturalWidth always returns
-// maxWidth for it), so unlike plain-text-only dialogs this one needs an
-// explicit floor -- matching the fixed-width convention used by other small
-// non-maximized dialogs (e.g. FlagsToggleDialog, WebDisplayDialog). The
-// question section can still grow the dialog past that floor (up to
-// whatever room is actually available) when its content -- e.g. a shell
-// command on the sudo-password prompt -- needs more room than 60 columns to
-// avoid an awkward word-wrap; the input box grows to match automatically
-// since SetSize hands every section the same content width.
+// SetSize implements sizing. The input box takes any width it gets, so the dialog
+// has one of its own, 60, or more when the question needs it, such as one with a
+// command line in it.
 func (m *promptDialogModel) SetSize(width, height int) {
-	dialogWidth := 60
-	if m.questionSection != nil {
-		layout := displayengine.GetLayout()
-		maxAvailable := width - layout.BorderWidth() - layout.ContentMarginWidth()
-		if maxAvailable < 1 {
-			maxAvailable = 1
-		}
-		// SectionNaturalWidth measures in content-width scale (excluding
-		// border/margin); convert back to outer-width scale to compare
-		// against dialogWidth, matching calculateSectionLayout's own
-		// natural-width-to-outer-width conversion.
-		natural := m.questionSection.SectionNaturalWidth(maxAvailable)
-		outerNatural := natural + layout.BorderWidth() + layout.ContentMarginWidth()
-		if outerNatural > dialogWidth {
-			dialogWidth = outerNatural
-		}
-	}
-	if dialogWidth > width {
-		dialogWidth = width
-	}
-	m.outer.SetSize(dialogWidth, height)
+	layout := displayengine.GetLayout()
+	border := layout.BorderWidth() + layout.ContentMarginWidth()
+	// SectionNaturalWidth goes by the text's width, without border and margin.
+	needed := m.GetContentSections()[0].SectionNaturalWidth(max(width-border, 1)) + border
+	m.MenuModel.SetSize(min(max(needed, 60), width), height)
 }
 
-// IsMaximized lets the AppModel know its size state
-func (m *promptDialogModel) IsMaximized() bool {
-	return m.outer.IsMaximized()
-}
-
-// SetFocused propagates focus state. ApplySectionFocus must be called after
-// SetFocused (see its doc comment) -- without it, the input section never
-// receives sub-focus (SetSubFocused), so it doesn't accept keystrokes even
-// though the dialog itself is focused.
+// SetFocused propagates focus state, to the sections too: the input box only takes
+// keys with it.
 func (m *promptDialogModel) SetFocused(f bool) {
-	m.outer.SetFocused(f)
-	m.outer.ApplySectionFocus()
+	m.MenuModel.SetFocused(f)
+	m.ApplySectionFocus()
 }
 
-// Layers implements LayeredView for compositing
-func (m *promptDialogModel) Layers() []*lipgloss.Layer {
-	return m.outer.Layers()
-}
-
-// GetHitRegions implements displayengine.HitRegionProvider for mouse hit testing
-func (m *promptDialogModel) GetHitRegions(offsetX, offsetY int) []displayengine.HitRegion {
-	return m.outer.GetHitRegions(offsetX, offsetY)
-}
-
-// IsDragging contributes to the dragger interface for mouse motion forwarding
-func (m *promptDialogModel) IsDragging() bool {
-	return m.outer.IsDragging()
-}
-
-// HelpText returns help info
-func (m *promptDialogModel) HelpText() string {
-	return m.outer.HelpText()
-}
-
-// AdvanceSpinners advances any active button spinner.
-func (m *promptDialogModel) AdvanceSpinners(now time.Time) bool {
-	return m.outer.AdvanceSpinners(now)
+// HelpContext implements displayengine.HelpContextProvider: what the dialog asks,
+// whatever has the focus in it.
+func (m *promptDialogModel) HelpContext(int) displayengine.HelpContext {
+	return displayengine.HelpContext{ScreenName: m.Title(), PageText: m.question}
 }
 
 // GetInputCursor returns the cursor position (relative to dialog top-left),
 // cursor shape, and whether the cursor should be shown.
 // Implements InputCursorProvider for AppModel.View().
 func (m *promptDialogModel) GetInputCursor() (relX, relY int, shape tea.CursorShape, ok bool) {
-	sections := m.outer.GetContentSections()
-	inputIdx := -1
-	for i, sec := range sections {
-		if sec == m.inputSection {
-			inputIdx = i
-			break
-		}
-	}
-	if inputIdx < 0 || m.outer.GetFocusedSection() != inputIdx {
+	sections := m.GetContentSections()
+	inputIdx := slices.Index(sections, displayengine.Content(m.inputSection))
+	if m.GetFocusedSection() != inputIdx {
 		return 0, 0, tea.CursorBar, false
 	}
 
 	layout := displayengine.GetLayout()
-	largeTitleOffset := 0
-	if m.outer.Layout.LargeTitleBar {
-		largeTitleOffset = displayengine.LargeTitleBarOverhead
+	relY = layout.SingleBorder()
+	if m.Layout.LargeTitleBar {
+		relY += displayengine.LargeTitleBarOverhead
 	}
-
-	contentWidth := m.outer.Width() - layout.BorderWidth() - layout.ContentMarginWidth()
-	relY = layout.SingleBorder() + largeTitleOffset
-	for i := 0; i < inputIdx; i++ {
-		relY += sections[i].SectionHeight(contentWidth)
+	contentWidth := m.Width() - layout.BorderWidth() - layout.ContentMarginWidth()
+	for _, above := range sections[:inputIdx] {
+		relY += above.SectionHeight(contentWidth)
 	}
 	relY += layout.SingleBorder()
 
-	relX = layout.SingleBorder() + layout.SingleMargin() + m.inputSection.InputCursorX() // inside the dialog's border and margin
-	if (*m.input).IsOverwrite() {
+	relX = layout.SingleBorder() + layout.ContentSideMargin + m.inputSection.InputCursorX() // inside the dialog's border and margin
+	shape = tea.CursorBar
+	if m.input.IsOverwrite() {
 		shape = tea.CursorBlock
-	} else {
-		shape = tea.CursorBar
 	}
 	return relX, relY, shape, true
 }
-
-// ShowPromptDialog displays a prompt dialog and returns the text and confirmed bool.
-func ShowPromptDialog(title, question string, sensitive bool, value console.PromptValue) (string, bool) {
-	helpText := "Type to input | Tab to switch | Enter to confirm | Esc to cancel"
-	dialog := newPromptDialog(title, question, sensitive, value)
-
-	header := displayengine.NewHeaderModel()
-	header.SetWidth(80)
-	headerH := header.Height()
-
-	finalDialog, err := RunDialogWithBackdrop(dialog, helpText, displayengine.GetPositionCenter(headerH))
-	if err != nil {
-		return "", false
-	}
-
-	return finalDialog.result, finalDialog.confirmed
-}
-
-// ClearProcessingState stops the spinner of the item a context menu or help
-// opened from, once they close.
-func (m *promptDialogModel) ClearProcessingState() { m.outer.ClearProcessingState() }

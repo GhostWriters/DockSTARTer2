@@ -74,7 +74,7 @@ func (h *TUIHandler) Handle(ctx context.Context, r slog.Record) error {
 		publishLogLine(tuiLogLine(r))
 	} else {
 		if w, ok := ctx.Value(console.TUIWriterKey).(io.Writer); ok {
-			if !isSuppressed(ctx, w) {
+			if !isShown(ctx) {
 				fmt.Fprintln(console.StyledWriter(w), tuiTimeLevel(r)+recordMessage(r, console.LineCharactersFor(console.ConnTypeFromContext(ctx))))
 			}
 		}
@@ -133,9 +133,8 @@ func (h *FanoutHandler) WithGroup(name string) slog.Handler {
 
 // TagProcessorHandler processes custom tags and ANSI codes before passing to the base handler
 type TagProcessorHandler struct {
-	base          slog.Handler
-	mode          string    // "ansi", "strip", or "tui"
-	consoleWriter io.Writer // set for "ansi" handlers; used to match suppressWriterKey
+	base slog.Handler
+	mode string // "ansi" for the terminal or "strip" for the log file
 }
 
 func (h *TagProcessorHandler) Enabled(ctx context.Context, level slog.Level) bool {
@@ -146,16 +145,11 @@ func (h *TagProcessorHandler) Handle(ctx context.Context, r slog.Record) error {
 	// Suppress console output in TUI mode or file-only context (ansi mode is for console)
 	// EXCEPT for LevelFatal, which must always be visible.
 	if h.mode == "ansi" && r.Level < LevelFatal {
-		if TUIMode {
+		if TUIMode.Load() {
 			return nil
 		}
-		// Suppress console when this command has a TUI writer (running inside a program box).
-		// Do NOT suppress globally when IsTUIEnabled() — console panel commands have no TUI
-		// writer on their context and rely on stdout reaching the panel's pipe scanner.
-		if ctx.Value(console.TUIWriterKey) != nil {
-			return nil
-		}
-		if isSuppressed(ctx, h.consoleWriter) || isSuppressed(ctx, currentConsoleWriter) {
+		// A program box's or console command's lines go to its own writer (TUIHandler).
+		if ctx.Value(console.TUIWriterKey) != nil || isShown(ctx) {
 			return nil
 		}
 	}
@@ -188,17 +182,8 @@ func (h *TagProcessorHandler) Handle(ctx context.Context, r slog.Record) error {
 		// Hold termMu across rebuild+clear+write+show so the spinner
 		// goroutine cannot interleave between these steps.
 		console.LockTerminal()
-		// consoleLogger's own [LEVEL]/timestamp styles (see
-		// buildConsoleStyles) are baked lipgloss.Style values, not
-		// re-resolved on their own the way msg is (fresh on every call,
-		// above) -- rebuild them right before this render so they always
-		// reflect whatever tint is active *now*, not whatever was active
-		// whenever they last happened to be (re)built. Cheap enough (~7
-		// styles) to do unconditionally per line rather than track every
-		// place the tint can change and remember to invalidate. Done under
-		// termMu, same reason as the rest of this block: an interleaved
-		// SetStyles from a concurrent "ansi" log call must never land
-		// between this rebuild and h.base.Handle actually using it.
+		// The levels' and times' styles are made with the theme and tint of the moment.
+		// Still under termMu, so that no other line comes between.
 		if consoleLogger != nil {
 			consoleLogger.SetStyles(buildConsoleStyles())
 		}
@@ -212,9 +197,9 @@ func (h *TagProcessorHandler) Handle(ctx context.Context, r slog.Record) error {
 }
 
 func (h *TagProcessorHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
-	return &TagProcessorHandler{base: h.base.WithAttrs(attrs), mode: h.mode, consoleWriter: h.consoleWriter}
+	return &TagProcessorHandler{base: h.base.WithAttrs(attrs), mode: h.mode}
 }
 
 func (h *TagProcessorHandler) WithGroup(name string) slog.Handler {
-	return &TagProcessorHandler{base: h.base.WithGroup(name), mode: h.mode, consoleWriter: h.consoleWriter}
+	return &TagProcessorHandler{base: h.base.WithGroup(name), mode: h.mode}
 }

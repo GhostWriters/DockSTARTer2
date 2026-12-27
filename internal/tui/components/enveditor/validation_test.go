@@ -10,7 +10,7 @@ import (
 // tabbed_vars_editor wires up a multi-service instance tab (e.g.
 // ".env.app.immich-database", fileApp "immich-database") -- see
 // tabbed_vars_editor_data.go's validationType/validationApp computation
-// and tabbed_vars_editor_update.go's EnvLoadDoneMsg handler -- to check
+// and its showLoaded -- to check
 // that ordinary built-in KEY=VALUE lines for such a tab don't get flagged
 // as invalid.
 func TestHasValidationErrors_MultiServiceInstanceTab(t *testing.T) {

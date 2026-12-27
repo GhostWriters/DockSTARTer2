@@ -237,6 +237,7 @@ func (p *consoleEventProcessor) waitVersionLinks() {
 	}()
 	select {
 	case <-done:
+	case <-p.canceled():
 	case <-time.After(versionCheckTimeout + digestLookupTimeout):
 	}
 }

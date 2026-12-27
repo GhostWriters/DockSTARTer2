@@ -1,10 +1,4 @@
 ---
 extends: default
 rules:
-  comments:
-    min-spaces-from-content: 1
-  empty-lines:
-    max: 0
   line-length: disable
-  truthy:
-    check-keys: false

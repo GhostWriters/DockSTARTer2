@@ -1,14 +1,9 @@
 package classic
 
 import (
-	"bufio"
 	"context"
-	"fmt"
 	"io"
 	"os"
-	"os/exec"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -23,34 +18,31 @@ import (
 	"DockSTARTer2/internal/version"
 )
 
-// preloadPanelLog reads the last 200 lines of the log file.
+// preloadPanelLog reads the last lines of the log file.
 func preloadPanelLog() tea.Msg {
-	path := logger.GetLogFilePath()
-	if path == "" {
-		return nil
-	}
-	f, err := os.Open(path)
+	const maxLines, maxBytes = 200, 256 * 1024
+	f, err := os.Open(logger.GetLogFilePath())
 	if err != nil {
 		return nil
 	}
 	defer f.Close()
-
-	var all []string
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		all = append(all, sc.Text())
-	}
-
-	const maxLines = 200
-	if len(all) > maxLines {
-		all = all[len(all)-maxLines:]
-	}
-	if len(all) == 0 {
+	size, err := f.Seek(0, io.SeekEnd)
+	if err != nil {
 		return nil
 	}
-	lines := make([]logger.LogLine, len(all))
-	for i, text := range all {
-		lines[i] = logger.LogLine{Text: text}
+	start := max(size-maxBytes, 0)
+	data, err := io.ReadAll(io.NewSectionReader(f, start, size-start))
+	if err != nil || len(data) == 0 {
+		return nil
+	}
+	rows := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	if start > 0 {
+		rows = rows[1:] // it starts in the middle of a line
+	}
+	rows = rows[max(len(rows)-maxLines, 0):]
+	lines := make([]logger.LogLine, len(rows))
+	for i, text := range rows {
+		lines[i] = logger.LogLine{Text: strings.TrimSuffix(text, "\r")}
 	}
 	return PanelLinesMsg{Lines: lines, Plain: true}
 }
@@ -70,62 +62,15 @@ func waitForPanelLines(ch <-chan []logger.LogLine) tea.Cmd {
 
 // ─── Command execution ────────────────────────────────────────────────────────
 
-// runShellCmd runs cmdStr as a shell command, streaming output to w.
-// If stdinContent is provided, it is piped to the command's stdin.
-//
-// On Unix, cmdStr is parsed and expanded ourselves (see parseShellArgs) and
-// exec'd directly -- never handed to sh -c, so there's no shell expansion
-// step left for a blocked word to hide behind. Windows keeps the simpler
-// cmd /c form (Windows is test-only for this project, not a hardening
-// priority).
-func runShellCmd(ctx context.Context, cmdStr string, w io.Writer, stdinContent string) error {
-	if runtime.GOOS == "windows" {
-		shellCmd := exec.CommandContext(ctx, "cmd", "/c", cmdStr)
-		shellCmd.Stdout = w
-		shellCmd.Stderr = w
-		if stdinContent != "" {
-			shellCmd.Stdin = strings.NewReader(stdinContent + "\n")
-		}
-		return shellCmd.Run()
-	}
-
-	argv, err := parseShellArgs(cmdStr)
-	if err != nil {
-		return err
-	}
-	if bad := findBlockedArgvWord(argv); bad != "" {
-		return fmt.Errorf("'%s' is not on the console's allowed command list", bad)
-	}
-	if bad := findSensitivePathArg(argv); bad != "" {
-		return fmt.Errorf("'%s' refers to a file the console won't touch", styleBlockedPathArg(bad))
-	}
-
-	shellCmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-	shellCmd.Stdout = w
-	shellCmd.Stderr = w
-	if stdinContent != "" {
-		shellCmd.Stdin = strings.NewReader(stdinContent + "\n")
-	}
-	return shellCmd.Run()
-}
-
-// readConsoleBatch returns everything the command has queued since the last
-// read as a ConsoleOutputMsg, or ConsoleDoneMsg once its output has ended.
-func readConsoleBatch(out *linebatch.Writer, cancel context.CancelFunc) tea.Cmd {
-	return readConsoleBatchWithFlag(out, cancel, false, false)
-}
-
-// readConsoleBatchWithFlag is like readConsoleBatch but carries post-execution
-// flags so AppModel can trigger config reload and/or app list refresh.
-func readConsoleBatchWithFlag(out *linebatch.Writer, cancel context.CancelFunc, configChanged, appsChanged bool) tea.Cmd {
-	if out == nil || cancel == nil {
-		return nil
-	}
+// readConsoleOutput returns what the running command has written since the last
+// time, or ConsoleDoneMsg once it has ended.
+func (m *PanelModel) readConsoleOutput() tea.Cmd {
+	out := m.consoleOut
+	done := ConsoleDoneMsg{ConfigChanged: m.consoleConfigChanged, AppsChanged: m.consoleAppsChanged}
 	return func() tea.Msg {
-		items, done, err := out.Next()
-		if done {
-			cancel()
-			return ConsoleDoneMsg{Err: err, ConfigChanged: configChanged, AppsChanged: appsChanged}
+		items, ended, _ := out.Next()
+		if ended {
+			return done
 		}
 		return ConsoleOutputMsg{Items: items}
 	}
@@ -134,7 +79,6 @@ func readConsoleBatchWithFlag(out *linebatch.Writer, cancel context.CancelFunc, 
 // replaceOutput replaces the command's live output with lines, keeping the
 // lines shown before its first live output.
 func (m *PanelModel) replaceOutput(lines []string) {
-	SetActiveOutputWidth(m.Sv.Width())
 	m.lastLineTime = time.Now()
 	if !m.Expanded {
 		m.panelChanged = true
@@ -146,432 +90,104 @@ func (m *PanelModel) replaceOutput(lines []string) {
 	m.Sv.ReplaceTailLines(m.replaceHeaderCount, lines, panelRenderFn())
 }
 
-// isDS2Prefix reports whether tok is a recognized ds2 command prefix —
-// the detected binary name (e.g. "dockstarter2"), "ds2", or "ds". Used only
-// to optionally strip a redundant leading token from plain (non "!"/"!!")
-// input for convenience (people type or paste it out of habit) -- it no
-// longer decides shell vs. ds2 routing, which is now the "!"/"!!" prefix's
-// job (see submitConsoleCommand).
+// isDS2Prefix reports whether tok is a name DS2 is run by: its program's
+// (e.g. "dockstarter2"), "ds2", or "ds".
 func isDS2Prefix(tok string) bool {
 	lower := strings.ToLower(tok)
 	cmdName := strings.ToLower(version.CommandName)
 	return lower == cmdName || lower == "ds2" || lower == "ds"
 }
 
-// allowedShellWords are the only basenames "!"/"!!" shell commands may
-// execute as argv[0]. This is default-deny by design: an unlisted binary --
-// a shell we didn't think to name, a future interpreter, a renamed/symlinked
-// executable -- is rejected automatically instead of requiring a blacklist
-// entry to catch it after the fact. Deliberately excluded despite being
-// common utilities, because their own flags can hand off to arbitrary
-// further commands: find (-exec), tar (--checkpoint-action/--to-command),
-// rsync (-e), xargs, env, nice, timeout, watch, general-purpose interpreters
-// (awk/perl/python/ruby/lua/tclsh), pagers/editors that can shell out
-// (less/more/man/vi/vim/nano), remote/arbitrary-command channels
-// (ssh/telnet/ftp/socat/nc), git (-c core.pager=/-c diff.external= run an
-// arbitrary shell command via CLI config override), docker/docker-compose
-// (docker run/exec with a host bind mount is root-equivalent code execution
-// regardless of sudo -- ds2's own docker-management commands cover this
-// panel's actual docker needs instead), ip (netns exec runs an arbitrary
-// command in a network namespace), and systemctl (combined with the
-// file-write commands below, lets a unit file with an arbitrary ExecStart=
-// be planted and started -- the ExecStart command is never checked against
-// this whitelist either). "sudo" and any ds2 command-name spelling are
-// handled separately in findBlockedShellWord/findBlockedArgvWord with their
-// own guidance messages, not via this list.
-func allowedShellWords() map[string]struct{} {
-	words := []string{
-		"ls", "cat", "head", "tail", "grep", "wc", "du", "df", "ps", "free",
-		"uptime", "uname", "hostname", "whoami", "id", "date", "stat", "file",
-		"which", "pwd", "top",
-		"ping", "curl", "wget", "ss", "dig", "nslookup", "traceroute",
-		"cp", "mv", "mkdir", "rmdir", "rm", "touch", "chmod", "chown", "ln",
-		"echo",
-	}
-	m := make(map[string]struct{}, len(words))
-	for _, w := range words {
-		m[w] = struct{}{}
-	}
-	return m
-}
+// panelTask is what a line typed in the Command box runs. Its output goes to out;
+// it logs and asks through ctx.
+type panelTask func(ctx context.Context, out io.Writer) error
 
-// firstField returns cmd's first whitespace-split token, or ok=false if
-// cmd has none.
-func firstField(cmd string) (tok string, ok bool) {
-	fields := strings.Fields(cmd)
-	if len(fields) == 0 {
-		return "", false
-	}
-	return fields[0], true
-}
-
-// findBlockedShellWord reports whether cmd's first word is disallowed as a
-// "!"/"!!" shell command, returning that word or "" if it's fine. "sudo"
-// and any ds2 command-name spelling are always rejected (with their own
-// guidance messages at the call site) regardless of session trust -- that's
-// about routing through the right mechanism ("!!" for sudo, dispatchDS2Command
-// for ds2 commands), not privilege. The allowedShellWords whitelist itself
-// only applies when console.RequiresRemoteSudoGate() is true: it exists to
-// limit what's reachable through DS2's own multi-tenant SSH/web server,
-// where a session's DS2 auth doesn't prove real OS access. A local session
-// or a real external SSH shell running the TUI directly already has an
-// unrestricted shell available outside DS2, so the whitelist adds no
-// security value there -- only friction -- and is skipped. Only the first
-// word matters: parseShellArgs rejects chaining/pipes outright, so there's
-// no way for a second command to reach position 0 by any other route, and a
-// disallowed word appearing later is just a harmless argument (e.g. "grep
-// sudo /var/log/auth.log" never executes sudo).
-//
-// This is a cheap early rejection on the raw, pre-expansion text only --
-// findBlockedArgvWord (run on parseShellArgs's expanded output) is the
-// authoritative check, since raw text alone can't see what a glob or
-// variable expands to.
-func findBlockedShellWord(cmd string) string {
-	tok, ok := firstField(cmd)
-	if !ok {
-		return ""
-	}
-	lower := strings.ToLower(tok)
-	if lower == "sudo" || isDS2Prefix(tok) {
-		return tok
-	}
-	if !console.RequiresRemoteSudoGate() {
-		return ""
-	}
-	if _, allowed := allowedShellWords()[lower]; !allowed {
-		return tok
-	}
-	return ""
-}
-
-// findBlockedArgvWord is findBlockedShellWord's counterpart for an already
-// parsed and expanded argv (see parseShellArgs): checks only argv[0] --
-// the one word that's actually executed -- via filepath.Base, so a
-// wildcard that expands to e.g. "/usr/bin/sudo" is still caught, not just
-// a bare literal word.
-func findBlockedArgvWord(argv []string) string {
-	if len(argv) == 0 {
-		return ""
-	}
-	base := filepath.Base(argv[0])
-	lower := strings.ToLower(base)
-	if lower == "sudo" || isDS2Prefix(base) {
-		return argv[0]
-	}
-	if !console.RequiresRemoteSudoGate() {
-		return ""
-	}
-	if _, allowed := allowedShellWords()[lower]; !allowed {
-		return argv[0]
-	}
-	return ""
-}
-
-// verifySudo invalidates any cached sudo credential (sudo -k) so a stale
-// timestamp can't silently satisfy this check, then prompts for and
-// verifies a fresh sudo password (sudo -S -v). Returns console.ErrUserAborted
-// if the user cancels the prompt, or another error if authentication fails.
-func (m *PanelModel) verifySudo(reason string) error {
-	_ = exec.Command("sudo", "-k").Run()
-
-	var pass string
+// submitCommand runs line, typed in the Command box: "!" in front makes it a shell
+// command, "!!" one to run with sudo, and without either it's a DS2 command. What it
+// writes shows in the panel, which takes no other command meanwhile. It goes on if
+// the session ends.
+func (m *PanelModel) submitCommand(line string) tea.Cmd {
+	m.consoleConfigChanged, m.consoleAppsChanged = false, false
+	var task panelTask
 	var err error
-	if prompt := m.PromptFunc(); prompt != nil {
-		pass, err = prompt("Sudo Password", reason, true, console.PromptValue{})
+	if command, ok := strings.CutPrefix(line, "!!"); ok {
+		task, err = m.shellTask(strings.TrimSpace(command), true)
+	} else if command, ok := strings.CutPrefix(line, "!"); ok {
+		task, err = m.shellTask(strings.TrimSpace(command), false)
 	} else {
-		pass, err = PromptTextHook("Sudo Password", reason, true)
+		task, err = m.ds2Task(line)
 	}
 	if err != nil {
-		return err
+		task = func(context.Context, io.Writer) error { return err }
 	}
 
-	primeCmd := exec.Command("sudo", "-S", "-v")
-	primeCmd.Stdin = strings.NewReader(pass + "\n")
-	if err := primeCmd.Run(); err != nil {
-		return fmt.Errorf("sudo: authentication failed")
+	name := "Console command"
+	if m.PanelMode == "system" {
+		name = "System Console command"
 	}
-	return nil
+	// The command's lines and live output share one queue, so live output never
+	// overtakes the lines written before it.
+	out := linebatch.New()
+	width := m.outputWidth
+	ctx := console.WithPanelWriter(m.inSession(context.Background()), out)
+	ctx = console.WithReplaceOutputFunc(ctx, out.Replace)
+	ctx = console.WithOutputWidth(ctx, func() int { return int(width.Load()) })
+
+	m.running = true
+	m.consoleOut = out
+	m.replaceHeaderCount = -1
+	m.titleSpinner.Start()
+	go func() {
+		defer logger.Recover(ctx)
+		defer out.Close()
+		logger.Notice(ctx, name+": '{{|UserCommand|}}%s{{[-]}}'", console.Literal(line))
+		_ = logger.Report(ctx, task(ctx, out))
+	}()
+	return m.readConsoleOutput()
 }
 
-// submitConsoleCommand parses and runs cmdStr. A leading "!!" runs the rest
-// as a shell command under sudo; a leading "!" runs it as a plain shell
-// command (crush-style); anything else is always a ds2 command -- there is
-// no more "starts with -" guessing, since "!"/"!!" now fully own the
-// shell-vs-ds2 distinction.
-func (m *PanelModel) submitConsoleCommand(cmdStr string) tea.Cmd {
-	trimmed := strings.TrimSpace(cmdStr)
-	if trimmed == "" {
-		return nil
-	}
-
-	switch {
-	case strings.HasPrefix(trimmed, "!!"):
-		return m.dispatchShellCommand(cmdStr, strings.TrimSpace(trimmed[2:]), true)
-	case strings.HasPrefix(trimmed, "!"):
-		return m.dispatchShellCommand(cmdStr, strings.TrimSpace(trimmed[1:]), false)
-	default:
-		return m.dispatchDS2Command(cmdStr, trimmed)
-	}
-}
-
-// dispatchDS2Command strips an optional leading ds2/ds/<binary name> token
-// (kept purely for convenience -- people type or paste it out of habit; it's
-// never required) and routes the rest through commands.Parse/Execute,
-// applying the same ConsoleBlocked/RequiresSudo/ConsoleSafe checks as
-// before "!"/"!!" existed.
-func (m *PanelModel) dispatchDS2Command(cmdStr, trimmed string) tea.Cmd {
-	tokens, err := commands.SplitLine(trimmed)
+// ds2Task returns the task that runs a DS2 command line, its command name in front or
+// not.
+func (m *PanelModel) ds2Task(line string) (panelTask, error) {
+	args, err := commands.SplitLine(line)
 	if err != nil {
-		logger.Error(context.Background(), "Error in command line '{{|UserCommand|}}%s{{[-]}}': %v.", console.Literal(trimmed), err)
-		return func() tea.Msg { return ConsoleDoneMsg{} }
+		return nil, logger.Errorf("Error in command line '{{|UserCommand|}}%s{{[-]}}': %s.", console.Literal(line), logger.ErrorText(err))
 	}
-	args := tokens
-	if len(tokens) > 0 && isDS2Prefix(tokens[0]) {
-		args = tokens[1:]
+	if len(args) > 0 && isDS2Prefix(args[0]) {
+		args = args[1:]
 	}
-
 	groups, err := commands.Parse(args)
 	if err != nil {
-		logger.Error(context.Background(), "%s", err.Error())
-		return func() tea.Msg { return ConsoleDoneMsg{} }
+		return nil, err
 	}
 
-	// In restricted console mode, enforce ConsoleSafe flag from the command registry.
-	// This blocks privileged commands like --config-panel, --server, etc. —
-	// preventing a remote user from self-upgrading their access.
-	if m.PanelMode == "console" {
-		for _, g := range groups {
-			if !commands.IsConsoleSafe(g.Command) {
-				logger.Error(context.Background(),
-					"Command '{{|UserCommand|}}%s{{[-]}}' is not permitted in Console mode.", g.Command)
-				return func() tea.Msg { return ConsoleDoneMsg{} }
-			}
-		}
-	}
-
-	// Blocked in EVERY console mode, System Console included, regardless
-	// of sudo -- see Def.ConsoleBlocked's doc comment.
-	requiresSudo := false
+	needsSudo := false
 	for _, g := range groups {
-		if commands.IsConsoleBlocked(g.Command) {
-			logger.Error(context.Background(),
-				"Command '{{|UserCommand|}}%s{{[-]}}' cannot be run from the console.", g.Command)
-			return func() tea.Msg { return ConsoleDoneMsg{} }
-		}
-		if commands.IsRequiresSudo(g.Command) {
-			requiresSudo = true
-		}
-	}
-
-	// A handful of ConsoleSafe commands (e.g. --config-folder) still need
-	// a fresh sudo re-verification when remote -- ConsoleSafe permits
-	// them in the restricted Console mode too, not just System Console,
-	// so this check isn't limited to m.PanelMode == "system" the way the
-	// shell-command gates are.
-	if requiresSudo && console.RequiresRemoteSudoGate() {
-		run := func() tea.Cmd { return m.runDS2Groups(cmdStr, groups) }
-		return func() tea.Msg {
-			if err := m.verifySudo("Confirm sudo access to run:\n  {{|UserCommand|}}" + console.Literal(cmdStr) + "{{[-]}}"); err != nil {
-				if err == console.ErrUserAborted {
-					return ConsoleDoneMsg{}
-				}
-				return ConsoleDoneMsg{Err: err}
-			}
-			cmd := run()
-			if cmd == nil {
-				return nil
-			}
-			return cmd()
-		}
-	}
-
-	return m.runDS2Groups(cmdStr, groups)
-}
-
-// dispatchShellCommand runs rawCmd (already stripped of its "!"/"!!"
-// prefix) as a shell command, under sudo if sudo is true. Shell access is
-// System Console only -- blocked entirely in restricted Console mode.
-// Blocked in both modes if rawCmd contains "sudo", "ds", "ds2", or the
-// detected binary name as a standalone word anywhere in the line (even
-// split across shell chaining like "true && sudo ls"): "!!" is the only
-// sanctioned way to escalate, and ds2 commands belong on the ds2-native
-// path (dispatchDS2Command), not re-invoked as a subprocess.
-func (m *PanelModel) dispatchShellCommand(cmdStr, rawCmd string, sudo bool) tea.Cmd {
-	if m.PanelMode != "system" {
-		logger.Error(context.Background(), "Shell commands ('!'/'!!') are only allowed in System Console. Switch to 'System Console' for shell access.")
-		return func() tea.Msg { return ConsoleDoneMsg{} }
-	}
-	if rawCmd == "" {
-		return nil
-	}
-	if bad := findBlockedShellWord(rawCmd); bad != "" {
 		switch {
-		case strings.EqualFold(bad, "sudo"):
-			logger.Error(context.Background(), "'{{|UserCommand|}}sudo{{[-]}}' isn't allowed in '!' commands — use '!!' to run a command with sudo.")
-		case isDS2Prefix(bad):
-			logger.Error(context.Background(), "'{{|UserCommand|}}%s{{[-]}}' isn't allowed in '!'/'!!' commands — ds2 commands don't need a shell prefix.", bad)
-		default:
-			logger.Error(context.Background(), "'{{|UserCommand|}}%s{{[-]}}' is not on the console's allowed command list.", bad)
+		case m.PanelMode == "console" && !commands.IsConsoleSafe(g.Command):
+			// Such as --config-panel and --server, which would let a remote
+			// user give themselves more access.
+			return nil, logger.Errorf("Command '{{|UserCommand|}}%s{{[-]}}' is not permitted in Console mode.", g.Command)
+		case commands.IsConsoleBlocked(g.Command):
+			return nil, logger.Errorf("Command '{{|UserCommand|}}%s{{[-]}}' cannot be run from the console.", g.Command)
 		}
-		return func() tea.Msg { return ConsoleDoneMsg{} }
+		needsSudo = needsSudo || commands.IsRequiresSudo(g.Command)
 	}
+	m.consoleConfigChanged = commands.GroupsNeedConfigReload(groups)
+	m.consoleAppsChanged = commands.GroupsNeedAppsRefresh(groups)
 
-	if sudo {
-		return m.runSudoShellCommand(cmdStr, rawCmd)
-	}
-	return m.runShellConsoleCommand(cmdStr, rawCmd)
-}
-
-// runDS2Groups executes already-parsed, already sudo/block-checked ds2
-// command groups, streaming output through the panel writer and its output queue.
-func (m *PanelModel) runDS2Groups(cmdStr string, groups []commands.CommandGroup) tea.Cmd {
-	// The edit-lock check happens per-group inside commands.Execute (matching
-	// CLI behavior exactly), not here -- a pre-check across all groups
-	// upfront would abort the entire command line at the first locked group,
-	// silently skipping (and never logging) any earlier group that could
-	// have run successfully, e.g. "ds2 --list-enabled -yp" should still run
-	// --list-enabled even if -p is currently locked.
-	configChanged := commands.GroupsNeedConfigReload(groups)
-	appsChanged := commands.GroupsNeedAppsRefresh(groups)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	m.ConsoleCancel = cancel
-	m.replaceHeaderCount = -1
-	// The command's lines and live output share one queue, so live output
-	// never overtakes the lines written before it.
-	out := linebatch.New()
-	cmdCtx := console.WithPanelWriter(ctx, out)
-	cmdCtx = console.WithSessionFlags(cmdCtx, m.sessionFlags)
-	cmdCtx = console.WithReplaceOutputFunc(cmdCtx, out.Replace)
-	if fn := m.ConfirmFunc(); fn != nil {
-		cmdCtx = console.WithConfirmFunc(cmdCtx, fn)
-	}
-	if fn := m.PromptFunc(); fn != nil {
-		cmdCtx = console.WithPromptFunc(cmdCtx, fn)
-	}
-	if fn := m.SendFunc(); fn != nil {
-		cmdCtx = console.WithSendFunc(cmdCtx, fn)
-	}
-
-	go func() {
-		// Log the command header into the queue first
-		if m.PanelMode == "system" {
-			logger.Notice(cmdCtx, "System Console command: '{{|UserCommand|}}%s{{[-]}}'", console.Literal(cmdStr))
-		} else {
-			logger.Notice(cmdCtx, "Console command: '{{|UserCommand|}}%s{{[-]}}'", console.Literal(cmdStr))
-		}
-
-		commands.Execute(cmdCtx, groups, m.clientIP, m.connType, m.sessionKey, m.graphicsSupported)
-		out.Close()
-	}()
-
-	m.consoleOut = out
-	m.consoleConfigChanged = configChanged
-	m.consoleAppsChanged = appsChanged
-	m.titleSpinner.Start()
-	lockCmd := m.lockSession("console.command", true)
-	return tea.Batch(lockCmd, readConsoleBatchWithFlag(out, cancel, configChanged, appsChanged))
-}
-
-// runShellConsoleCommand runs rawCmd (already validated by
-// dispatchShellCommand: System Console only, no sudo/ds/ds2 words) as a
-// plain shell command.
-func (m *PanelModel) runShellConsoleCommand(cmdStr, rawCmd string) tea.Cmd {
-	ctx, cancel := context.WithCancel(context.Background())
-	m.ConsoleCancel = cancel
-	m.titleSpinner.Start()
-
-	// Remote System Console: every shell command requires a fresh sudo
-	// re-verification first -- a second DS2 user (different pubkey/password)
-	// could otherwise ride an earlier remote session's already-enabled
-	// System Console toggle without ever proving they have sudo rights on
-	// this machine. ds2-native commands (dispatchDS2Command) are never
-	// gated this way -- only real shell access needs it. Local sessions are
-	// exempt: DS2's own connType can't be spoofed to "local" over the
-	// network (see stripDS2TrustEnv), so this only ever gates real remote
-	// access.
-	if console.RequiresRemoteSudoGate() {
-		return func() tea.Msg {
-			if err := m.verifySudo("Confirm sudo access to run:\n  {{|UserCommand|}}" + console.Literal(rawCmd) + "{{[-]}}"); err != nil {
-				if err == console.ErrUserAborted {
-					return ConsoleDoneMsg{}
-				}
-				return ConsoleDoneMsg{Err: err}
+	clientIP, connType, sessionKey, graphics := m.clientIP, m.connType, m.sessionKey, m.graphicsSupported
+	return func(ctx context.Context, _ io.Writer) error {
+		if needsSudo && connType != "local" {
+			if err := verifySudo(ctx, line); err != nil {
+				return err
 			}
-
-			out := linebatch.New()
-			cmdCtx := console.WithPanelWriter(ctx, out)
-			go func() {
-				logger.Notice(cmdCtx, "System Console command: '{{|UserCommand|}}%s{{[-]}}'", console.Literal(cmdStr))
-				err := runShellCmd(ctx, rawCmd, out, "")
-				out.CloseWithError(err)
-			}()
-
-			return ConsoleOutputReadyMsg{Output: out, Cancel: cancel}
 		}
-	}
-
-	out := linebatch.New()
-	cmdCtx := console.WithPanelWriter(ctx, out)
-	go func() {
-		logger.Notice(cmdCtx, "System Console command: '{{|UserCommand|}}%s{{[-]}}'", console.Literal(cmdStr))
-		err := runShellCmd(ctx, rawCmd, out, "")
-		out.CloseWithError(err)
-	}()
-
-	m.consoleOut = out
-	lockCmd := m.lockSession("console.command", true)
-	return tea.Batch(lockCmd, readConsoleBatch(out, cancel))
-}
-
-// runSudoShellCommand runs rawCmd (already validated by
-// dispatchShellCommand: System Console only, no sudo/ds/ds2 words) under
-// sudo. Always prompts for the password rather than trusting a "sudo -n
-// true" cache-check: that check can succeed (no password needed) even when
-// the real "-S" run moments later still requires one, since sudo's cache
-// can go stale between the two checks. Re-entering an already-valid
-// password via -S is harmless, so always asking is simpler and reliably
-// correct.
-func (m *PanelModel) runSudoShellCommand(cmdStr, rawCmd string) tea.Cmd {
-	ctx, cancel := context.WithCancel(context.Background())
-	m.ConsoleCancel = cancel
-	m.titleSpinner.Start()
-
-	// Returned as a bare closure, not wrapped in tea.Batch: every other
-	// working path here either returns a bare closure or batches two
-	// genuinely distinct commands. Wrapping a single closure in tea.Batch
-	// leaves the console panel's read side never re-polling after the
-	// first line, stalling the command permanently.
-	return func() tea.Msg {
-		question := "Password required to run:\n  {{|UserCommand|}}sudo " + rawCmd + "{{[-]}}"
-		var pass string
-		var err error
-		if prompt := m.PromptFunc(); prompt != nil {
-			pass, err = prompt("Sudo Password", question, true, console.PromptValue{})
-		} else {
-			pass, err = PromptTextHook("Sudo Password", question, true)
-		}
-		if err != nil {
-			if err == console.ErrUserAborted {
-				return ConsoleDoneMsg{}
-			}
-			return ConsoleDoneMsg{Err: err}
-		}
-
-		out := linebatch.New()
-		cmdCtx := console.WithPanelWriter(ctx, out)
-		go func() {
-			// Log the command header into the queue first
-			logger.Notice(cmdCtx, "System Console command: '{{|UserCommand|}}%s{{[-]}}'", console.Literal(cmdStr))
-			// sudo prints its own "Sorry, try again"/exit reason as part of
-			// its output on a bad password, so no special-case error
-			// relabeling is needed here.
-			err := runSudoWithPassword(ctx, rawCmd, pass, out)
-			out.CloseWithError(err)
-		}()
-
-		return ConsoleOutputReadyMsg{Output: out, Cancel: cancel}
-	}
+		// It takes the edit lock for each group that needs it, as the command
+		// line does: the groups before one that can't have it still run.
+		commands.Execute(ctx, groups, clientIP, connType, sessionKey, graphics)
+		return nil
+	}, nil
 }
 
 // ─── Update ───────────────────────────────────────────────────────────────────
@@ -584,9 +200,6 @@ func (m PanelModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.updateInput(msg)
 		}
 		return m, nil
-
-	case ConsoleLockMsg:
-		return m, m.lockSession(msg.ID, msg.Locked)
 
 	case ConfigChangedMsg:
 		m.PanelMode = EffectivePanelMode(msg.Config, m.connType)
@@ -608,12 +221,10 @@ func (m PanelModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			rows = append(rows, strings.Split(line.For(lineChars), "\n")...)
 		}
 		m.Sv.AppendLines(rows, msg.Plain, panelRenderFn())
+		if msg.Plain {
+			return m, nil // the log file's; Init waits for what comes next
+		}
 		return m, waitForPanelLines(m.logSub)
-
-	case ConsoleOutputReadyMsg:
-		m.consoleOut = msg.Output
-		m.ConsoleCancel = msg.Cancel
-		return m, readConsoleBatch(msg.Output, msg.Cancel)
 
 	case ConsoleOutputMsg:
 		for _, it := range msg.Items {
@@ -631,31 +242,16 @@ func (m PanelModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.consoleOut == nil {
 			return m, nil
 		}
-		return m, readConsoleBatchWithFlag(m.consoleOut, m.ConsoleCancel, m.consoleConfigChanged, m.consoleAppsChanged)
-
-	case ReplaceOutputMsg:
-		m.replaceOutput(msg.Lines)
-		return m, nil
+		cmd := m.readConsoleOutput()
+		return m, cmd
 
 	case ConsoleDoneMsg:
+		m.running = false
 		m.consoleOut = nil
-		m.ConsoleCancel = nil
 		m.replaceHeaderCount = -1
 		m.Sv.CommandRunning = false
 		m.Sv.ClearSpinner()
-		if msg.Err != nil {
-			logger.Error(context.Background(), "%s", msg.Err.Error())
-		}
-		unlockCmd := m.lockSession("console.command", false)
-		// Ready for the next command -- unless the panel was switched to a
-		// mode without an input box, or closed, while this one ran.
-		if !m.SessionActive() && m.HasInputBox() && m.Expanded {
-			m.InputFocused = true
-			m.inputIdle = false
-			cmd := m.Input.Focus()
-			return m, tea.Batch(unlockCmd, cmd, sinput.Blink)
-		}
-		return m, unlockCmd
+		return m, nil
 
 	case TogglePanelMsg:
 		m.Expanded = !m.Expanded
@@ -702,18 +298,6 @@ func (m PanelModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.ID == panelZoneID {
 			return m, func() tea.Msg { return TogglePanelMsg{} }
 		}
-
-	case DragDoneMsg:
-		if msg.ID == ResizeZoneID {
-			m.ResizeDrag.DragPending = false
-			if m.ResizeDrag.PendingDragY != m.ResizeDrag.LastDragY {
-				m.ResizeDrag.LastDragY = m.ResizeDrag.PendingDragY
-				m.applyDragY(m.ResizeDrag.PendingDragY)
-				m.ResizeDrag.DragPending = true
-				return m, DragDoneCmd(ResizeZoneID)
-			}
-		}
-		return m, nil
 
 	case tea.MouseClickMsg:
 		if msg.Button == tea.MouseLeft {
@@ -853,7 +437,8 @@ func (m PanelModel) updateInputFocused(msg tea.KeyPressMsg) (tea.Model, tea.Cmd)
 		// prompt's own "text starts immediately after >" spacing.
 		m.Sv.AppendLines([]string{">{{|RunningCommand|}}" + console.Literal(cmdStr) + "{{[-]}}"}, false, panelRenderFn())
 
-		return m, m.submitConsoleCommand(cmdStr)
+		cmd := m.submitCommand(cmdStr)
+		return m, cmd
 	}
 
 	return m, m.updateInput(msg)

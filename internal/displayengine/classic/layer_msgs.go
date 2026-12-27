@@ -35,12 +35,6 @@ type LockStateChangedMsg struct {
 	LockedByOthers bool
 }
 
-// PanelCommandLockChangedMsg is sent by the panel when its command-in-progress
-// state changes, so the app can immediately update the exit locked marker.
-type PanelCommandLockChangedMsg struct {
-	Locked bool
-}
-
 // CloseDialogMsg closes the current dialog.
 type CloseDialogMsg struct {
 	Result any
@@ -68,30 +62,18 @@ type ShowDialogMsg struct {
 	Dialog tea.Model
 }
 
-// activeOutputWidth is the content width (columns) of whichever output viewport is
-// currently showing compose output — the program box or the console panel. It is updated
-// by those components as they resize/receive output, and read via OutputContentWidth so
-// compose can size proportional bars to the viewport instead of the raw terminal.
-var activeOutputWidth int
+// DoMsg is run by the session's Update, and so is the command it returns.
+type DoMsg func() tea.Cmd
 
-// SetActiveOutputWidth records the active output viewport's content width.
-func SetActiveOutputWidth(w int) {
-	if w > 0 {
-		activeOutputWidth = w
-	}
+// Do returns a command that has the session's Update run f. Commands run beside
+// the Updates, so what reads or changes what's shown goes through this.
+func Do(f func() tea.Cmd) tea.Cmd {
+	return func() tea.Msg { return DoMsg(f) }
 }
-
-// OutputContentWidth returns the active output viewport's content width, or 0 if unknown.
-func OutputContentWidth() int { return activeOutputWidth }
 
 // ConfigChangedMsg is sent when configuration (like theme) is updated.
 type ConfigChangedMsg struct {
 	Config config.AppConfig
-}
-
-// ReplaceOutputMsg replaces all current output lines (used for live-updating displays).
-type ReplaceOutputMsg struct {
-	Lines []string
 }
 
 // EffectivePanelMode returns connType's configured panel mode.

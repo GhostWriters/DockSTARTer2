@@ -13,7 +13,7 @@ import (
 	"DockSTARTer2/internal/version"
 )
 
-// flagsMenuItem returns the flags menu's row labelled label.
+// flagsMenuItem returns the flags menu's row labeled label.
 func flagsMenuItem(t *testing.T, m *AppModel, label string) displayengine.ContextMenuItem {
 	t.Helper()
 	for _, it := range m.flagsMenuItems(0) {
@@ -225,7 +225,7 @@ func TestStatusBarActivateItems(t *testing.T) {
 // version items, whose dialogs would answer it, are off.
 func TestStatusBarItemsWhileAwaiting(t *testing.T) {
 	m, _ := iconModel(t)
-	m.pendingConfirm = make(chan bool)
+	pumpAll(t, m, ShowConfirmDialogMsg{Title: "Sure?", Question: "Sure?"})
 	for _, tt := range []struct {
 		id  string
 		off bool

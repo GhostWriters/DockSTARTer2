@@ -25,7 +25,7 @@ func newTestStrip(changed ...int) *TabStrip {
 // changed tabs -- the property that keeps HitRegions lined up with the
 // drawn tabs.
 func TestTabStripRenderMatchesLayout(t *testing.T) {
-	ctx := StyleContext{LineCharacters: true, DrawBorders: true}
+	ctx := StyleContext{Styles: Styles{LineCharacters: true, DrawBorders: true}}
 	for _, changed := range [][]int{nil, {0}, {1, 3}, {0, 1, 2, 3, 4}} {
 		for active := range 5 {
 			for width := 12; width <= 90; width++ {
@@ -38,7 +38,7 @@ func TestTabStripRenderMatchesLayout(t *testing.T) {
 				if layout.ShowRightArrow {
 					want += layout.ArrowWidth
 				}
-				got := WidthWithoutZones(strip.Render(width, false, ctx))
+				got := CellWidth(strip.Render(width, false, ctx))
 				if got != want {
 					t.Errorf("changed=%v active=%d width=%d: rendered width %d, layout width %d", changed, active, width, got, want)
 				}
@@ -57,7 +57,7 @@ func TestTabStripRenderMatchesLayout(t *testing.T) {
 // changes keeps two marker columns, changed or not, so marking a tab moves
 // none; a strip that doesn't mark changes keeps none.
 func TestTabStripChangedMarkerWidth(t *testing.T) {
-	ctx := StyleContext{LineCharacters: true, DrawBorders: true}
+	ctx := StyleContext{Styles: Styles{LineCharacters: true, DrawBorders: true}}
 	plain := newTestStrip().Fit(200, ctx)
 	marked := newTestStrip(1).Fit(200, ctx)
 	for i := range plain.TabWidth {
@@ -73,7 +73,7 @@ func TestTabStripChangedMarkerWidth(t *testing.T) {
 // TestTabStripHitRegionsMatchLayout checks that each tab and arrow region
 // sits where Fit places it, offset by the strip's origin.
 func TestTabStripHitRegionsMatchLayout(t *testing.T) {
-	ctx := StyleContext{LineCharacters: true, DrawBorders: true}
+	ctx := StyleContext{Styles: Styles{LineCharacters: true, DrawBorders: true}}
 	strip := newTestStrip(2)
 	strip.Active = 2
 	const width, x, y = 30, 7, 3

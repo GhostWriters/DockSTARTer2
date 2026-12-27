@@ -16,34 +16,13 @@ import (
 	"DockSTARTer2/internal/system"
 )
 
-// walkUserAppFolders calls fn(baseAppNameUpper, folderPath) for every leaf
-// app-template folder under paths.GetUserAppsDir(). A folder is a leaf iff
-// it contains a "<lowercase-dirname>.yml" file (the compose snippet every
-// real app template has). A folder is organizational (recursed into, not a
-// leaf) only if it isn't a leaf and its name ends in ".d" -- otherwise
-// there'd be no way to tell "a folder of apps" from "an app folder missing
-// its .yml" just by looking at it, so anything that's neither is skipped
-// entirely rather than guessed at.
+// walkUserAppFolders calls fn with the upper-case name and the path of each app template
+// in the user's apps folder. A folder with "<its name>.yml" in it is an app; one whose
+// name ends in ".d" has more folders in it; others are skipped, and so are those starting
+// with a dot, which switches an app or a group off.
 //
-// A dot-prefixed folder (leaf or organizational, e.g. ".TEMPLATE",
-// ".hiddenapp", ".media.d") is filtered out up front, before either check
-// runs -- prepending "." disables an app or a whole organizational group
-// without deleting it.
-//
-// Each directory level is processed in two phases: every bare leaf folder
-// first (alphabetically), then every ".d" folder (alphabetically),
-// recursing into each with the same two-phase rule -- so a bare app folder
-// always wins a name collision against anything sitting inside a ".d"
-// folder, regardless of alphabetical position between the two. Numbering a
-// ".d" folder (e.g. "01.mygroup.d") only affects its priority relative to
-// other ".d" folders at that same level, not against bare folders.
-//
-// Every check before the leaf check itself is a plain string comparison on
-// the entry's name -- dot-prefix, ".d" suffix, and IsAppNameValid (a dot
-// anywhere else in the name, or any other disallowed character, fails it
-// too) -- so the os.Stat call that actually confirms a folder is a leaf
-// only ever runs for a name that could plausibly be a real app to begin
-// with, not for every directory entry.
+// In each folder the apps come first, then the ".d" folders, both by name, so for an app
+// that's there twice the one outside of a ".d" folder counts.
 func walkUserAppFolders(fn func(name, dir string) error) error {
 	return scanUserAppFolderLevel(paths.GetUserAppsDir(), fn)
 }
@@ -89,16 +68,9 @@ func scanUserAppFolderLevel(dir string, fn func(name, path string) error) error 
 	return nil
 }
 
-// WithDotDSuffix appends ".d" to each path segment of rel that doesn't
-// already have it, so a caller-supplied organizational path (e.g.
-// "media/streaming") becomes "media.d/streaming.d" -- matching the
-// convention walkUserAppFolders enforces for recognizing organizational
-// folders. A dot-prefixed segment (e.g. ".hidden") still gets the suffix
-// appended (-> ".hidden.d"), and walkUserAppFolders treats the result as a
-// disabled organizational group (dot-prefix wins over the ".d" suffix
-// check there) -- so a dot-prefixed destination stays hidden regardless.
-// rel must be slash-separated; "" (root, no subfolder) passes through
-// unchanged.
+// WithDotDSuffix returns the path rel ("media/streaming") with ".d" added to each folder
+// that lacks it ("media.d/streaming.d"), as folders of apps are named. One that starts
+// with a dot stays switched off.
 func WithDotDSuffix(rel string) string {
 	if rel == "" {
 		return ""
@@ -127,15 +99,7 @@ func resolveAppTemplateFolder(base string) (dir string, isUser bool) {
 	return filepath.Join(paths.GetTemplatesDir(), constants.TemplatesDirName, strings.ToLower(base)), false
 }
 
-// IsUserTemplate reports whether appName currently resolves via a user app
-// template override, as opposed to the bundled DockSTARTer-Templates repo
-// copy or not being a recognized app template at all. Unlike IsAppBuiltIn
-// (which answers "is there a template folder at all, from either source")
-// this distinguishes the source -- e.g. for UI styling that wants to mark
-// a user-overridden app differently from a genuine repo-bundled one.
-// findUserAppFolder only reports a match after confirming the folder
-// exists, so no separate os.Stat is needed here the way IsRepoTemplate
-// needs one for its own (unconditional) fallback path.
+// IsUserTemplate reports whether appName's template is the user's own, not the repo's.
 func IsUserTemplate(appName string) bool {
 	_, isUser := resolveAppTemplateFolder(strings.ToLower(AppNameToBaseAppName(appName)))
 	return isUser
@@ -168,17 +132,9 @@ func TemplateFolder(appName string) string {
 	return dir
 }
 
-// TemplateAppVarFileSuffixes returns an AppInstanceFile-style fileSuffix
-// pattern (base app name replaced with "*", matching TemplateFile's own
-// convention) for every .env.app.* file baseApp's template folder defines --
-// the plain file plus, for a multi-service app, any per-service
-// (".env.app.<base>___service") or shared/virtual (".env.app.<base>-suffix")
-// files alongside it. Passing each pattern through AppInstanceFile resolves
-// and instance-substitutes it the same way the single plain-file case
-// already worked, since TemplateFile only ever substitutes "*" with the
-// base app name, never the instance -- instance qualification happens via
-// AppInstanceFile's own instanceFile naming, unaffected by the service
-// suffix riding along after the "*".
+// TemplateAppVarFileSuffixes returns the names of the .env.app files in baseApp's
+// template, services' and shared ones too, as AppInstanceFile takes them: with "*" for the
+// app's name.
 func TemplateAppVarFileSuffixes(baseApp string) []string {
 	templateFolder := TemplateFolder(baseApp)
 	entries, err := os.ReadDir(templateFolder)
@@ -228,24 +184,10 @@ func TemplateFile(appName, fileSuffix string) string {
 	return filepath.Join(TemplateFolder(appName), strings.ReplaceAll(fileSuffix, "*", base))
 }
 
-// findUserAppFolder looks for a specific, already-known app name under
-// paths.GetUserAppsDir(), applying the same two-phase precedence as
-// walkUserAppFolders (a bare folder always wins over anything inside a
-// ".d" folder; among competing ".d" folders, alphabetically-first wins) --
-// but since the target name is known up front, unlike walkUserAppFolders
-// (used only for a real listing, where every name is unknown) this doesn't
-// enumerate or validate every directory entry. It just probes directly for
-// "<dir>/<lowerBase>" at each level ("does this folder exist?"), only
-// falling back to os.ReadDir to discover ".d" folders to check next when
-// that direct probe misses.
-//
-// Existence of the folder itself is the signal, not its "<lowerBase>.yml"
-// file specifically -- an override is per-folder, all-or-nothing (see
-// HandleAppTemplateNew), so a folder claimed for this app but still
-// missing files (e.g. a draft in progress) is still *the* location for it,
-// not "not found." AppInstanceFile already handles an individual missing
-// file gracefully, and IsAppRunnable checks for the compose file
-// specifically where that distinction actually matters.
+// findUserAppFolder returns the folder of the user's template for base. It finds the same
+// one as walkUserAppFolders, without reading every folder. A folder without its .yml file
+// yet counts too: files that are missing aren't taken from the repo's template (see
+// HandleAppTemplateNew).
 func findUserAppFolder(base string) (string, bool) {
 	return findUserAppFolderIn(paths.GetUserAppsDir(), strings.ToLower(base))
 }
@@ -259,6 +201,11 @@ func findUserAppFolderIn(dir, lowerBase string) (string, bool) {
 	entries, err := os.ReadDir(dir) // sorted by filename
 	if err != nil {
 		return "", false
+	}
+	for _, e := range entries {
+		if e.IsDir() && strings.EqualFold(e.Name(), lowerBase) {
+			return filepath.Join(dir, e.Name()), true
+		}
 	}
 	for _, e := range entries {
 		if !e.IsDir() {
@@ -291,32 +238,35 @@ func SyncUserAppTemplateReference(ctx context.Context) {
 	dstRoot := filepath.Join(paths.GetUserAppsDir(), ".TEMPLATE")
 
 	wroteAny := false
-	_ = filepath.WalkDir(srcRoot, func(path string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(srcRoot, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
-			return nil
+			return err
 		}
-		rel, relErr := filepath.Rel(srcRoot, path)
-		if relErr != nil {
-			return nil
+		rel, err := filepath.Rel(srcRoot, path)
+		if err != nil {
+			return err
 		}
 		dst := filepath.Join(dstRoot, rel)
-		srcData, readErr := os.ReadFile(path)
-		if readErr != nil {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if existing, err := os.ReadFile(dst); err == nil && bytes.Equal(existing, data) {
 			return nil
 		}
-		existing, existErr := os.ReadFile(dst)
-		if existErr == nil && bytes.Equal(existing, srcData) {
-			return nil
+		if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+			return err
 		}
-		if mkErr := os.MkdirAll(filepath.Dir(dst), 0700); mkErr != nil {
-			return nil
+		if err := os.WriteFile(dst, data, 0o600); err != nil {
+			return err
 		}
-		if writeErr := os.WriteFile(dst, srcData, 0600); writeErr == nil {
-			system.SetPermissions(ctx, dst)
-			wroteAny = true
-		}
+		system.SetPermissions(ctx, dst)
+		wroteAny = true
 		return nil
 	})
+	if err != nil {
+		logger.Warn(ctx, "Failed to update the app template reference: %v", err)
+	}
 
 	if wroteAny {
 		logger.Notice(ctx, "App template reference updated in '"+console.FormatFolderPath(dstRoot)+"'.")

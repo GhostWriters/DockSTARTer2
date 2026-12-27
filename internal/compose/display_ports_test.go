@@ -49,8 +49,9 @@ func TestPublishedTarget(t *testing.T) {
 		{8450, "tcp", 8050, true},
 		{9000, "tcp", 0, false},
 	} {
-		if target, ok := publishedTarget(ports, tc.port, tc.proto); target != tc.target || ok != tc.ok {
-			t.Errorf("publishedTarget(%d/%s) = %d, %v; want %d, %v", tc.port, tc.proto, target, ok, tc.target, tc.ok)
+		published, targets := servicePublished(ports, tc.proto)
+		if target, ok := targets[tc.port], published[tc.port]; target != tc.target || ok != tc.ok {
+			t.Errorf("servicePublished: %d/%s = %d, %v; want %d, %v", tc.port, tc.proto, target, ok, tc.target, tc.ok)
 		}
 	}
 }

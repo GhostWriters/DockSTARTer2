@@ -14,7 +14,7 @@ func TestDisabledButton(t *testing.T) {
 	m.SetButtons([]ButtonDef{
 		{Label: "Apply", ZoneID: "btn-apply", Action: func() tea.Msg { return nil }, Disabled: func() bool { return off }},
 		{Label: "Reset", ZoneID: "btn-reset", Action: func() tea.Msg { return nil }, Disabled: func() bool { return off }},
-		{Label: "Back", ZoneID: "btn-back", Action: func() tea.Msg { return nil }},
+		{Label: "Back", ZoneID: IDBackButton, Action: func() tea.Msg { return nil }},
 	})
 	specs := m.btnRow.Specs(false, 0)
 	if !specs[0].Disabled || !specs[1].Disabled || specs[2].Disabled {

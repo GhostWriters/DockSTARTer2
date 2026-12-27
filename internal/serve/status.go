@@ -1,10 +1,10 @@
 package serve
 
 import (
+	"cmp"
 	"context"
 	"fmt"
-	"net"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/GhostWriters/semstyle"
@@ -22,190 +22,126 @@ import (
 // sessions. Suppressed when no other instances are running.
 func CheckStartupStatus(ctx context.Context) {
 	procs := sessionlocks.Sessions.ListProcInfos()
-
 	if len(procs) == 0 {
 		return
 	}
+	logger.Warn(ctx, instanceLines(procs, sessionlocks.Sessions.ListConnectedSessions(), sessionlocks.Sessions.ReadEditInfo()))
+}
 
-	editInfo := sessionlocks.Sessions.ReadEditInfo()
-	connSessions := sessionlocks.Sessions.ListConnectedSessions()
-
-	// Sort so server instances appear first.
-	sort.Slice(procs, func(i, j int) bool {
-		if procs[i].IsServer != procs[j].IsServer {
-			return procs[i].IsServer
+// instanceLines lists procs, servers first, each server with its sessions.
+// What holds the edit lock is under the instance or session that has it.
+func instanceLines(procs []sessionlocks.ProcInfo, sessions []sessionlocks.ConnectedSession, edit sessionlocks.SessionInfo) []string {
+	procs = slices.SortedFunc(slices.Values(procs), func(a, b sessionlocks.ProcInfo) int {
+		if a.IsServer != b.IsServer {
+			if a.IsServer {
+				return -1
+			}
+			return 1
 		}
-		return procs[i].PID < procs[j].PID
+		return cmp.Compare(a.PID, b.PID)
 	})
+	editLine := "{{|Warn|}}Edit lock:{{[-]}} " + edit.Activity()
 
-	// Build all instance lines then emit as a single multi-line warning.
 	lines := []string{fmt.Sprintf("Other %s instances running:", version.ApplicationName)}
 	for _, p := range procs {
-		// Build tag blocks — each becomes its own [block]
-		var tagBlocks []string
-
-		// Server port info: [SSH Server Port: N, Web Server Port: N]
-		if p.IsServer {
-			var portTags []string
+		var tag string
+		switch {
+		case p.IsServer:
+			// Its connections show under Connected: instead.
+			var ports []string
 			if p.SSHPort > 0 {
-				portTags = append(portTags, fmt.Sprintf("SSH Server Port: {{|Version|}}%d{{[-]}}", p.SSHPort))
+				ports = append(ports, fmt.Sprintf("SSH Server Port: {{|Version|}}%d{{[-]}}", p.SSHPort))
 			}
 			if p.WebPort > 0 {
-				portTags = append(portTags, fmt.Sprintf("Web Server Port: {{|Version|}}%d{{[-]}}", p.WebPort))
+				ports = append(ports, fmt.Sprintf("Web Server Port: {{|Version|}}%d{{[-]}}", p.WebPort))
 			}
-			if len(portTags) > 0 {
-				tagBlocks = append(tagBlocks, strings.Join(portTags, ", "))
-			}
+			tag = strings.Join(ports, ", ")
+		case p.SSHClient != "":
+			tag = fmt.Sprintf("SSH: {{|IPAddress|}}%s{{[-]}}%s", p.SSHClient, terminalSuffix(p.Terminal))
+		default:
+			tag = "Local" + terminalSuffix(p.Terminal)
+		}
+		if tag != "" {
+			tag = " [" + tag + "]"
 		}
 
-		// Connection info for non-server instances.
-		// Suppressed for server instances — their connections show under Connected: instead.
-		if !p.IsServer {
-			termStr := ""
-			if p.Terminal != "" {
-				termStr = fmt.Sprintf(" ({{|RunningCommand|}}%s{{[-]}}", console.Literal(p.Terminal)) + ")"
-			}
-			if p.SSHClient != "" {
-				tagBlocks = append(tagBlocks, fmt.Sprintf("SSH: {{|IPAddress|}}%s{{[-]}}%s", p.SSHClient, termStr))
-			} else {
-				tagBlocks = append(tagBlocks, fmt.Sprintf("Local%s", termStr))
-			}
-		}
-
-		var tagBuf strings.Builder
-		for _, t := range tagBlocks {
-			tagBuf.WriteString(" [")
-			tagBuf.WriteString(t)
-			tagBuf.WriteString("]")
-		}
-		tagStr := tagBuf.String()
-
-		// Build the command line: full exe path + args
 		cmdLine := p.ExePath
 		if p.Args != "" {
 			cmdLine += " " + p.Args
 		}
-
 		lines = append(lines,
-			fmt.Sprintf("\tPID {{|Version|}}%-7d{{[-]}} [%s]%s", p.PID, update.AppVersionLink(p.Version), tagStr),
+			fmt.Sprintf("\tPID {{|Version|}}%-7d{{[-]}} [%s]%s", p.PID, update.AppVersionLink(p.Version), tag),
 			fmt.Sprintf("\t\t{{|RunningCommand|}}%s{{[-]}}", console.Literal(cmdLine)),
 		)
-		if !p.IsServer && p.PID == editInfo.PID && editInfo.ConnType != "" {
-			conn := editInfo.ConnType
-			switch editInfo.LockSource {
-			case "cli":
-				lines = append(lines, fmt.Sprintf("\t\t{{|Warn|}}Edit lock:{{[-]}} Running CLI command '{{|RunningCommand|}}%s{{[-]}}'.", console.Literal(conn)))
-			case "console":
-				lines = append(lines, fmt.Sprintf("\t\t{{|Warn|}}Edit lock:{{[-]}} Running console command '{{|RunningCommand|}}%s{{[-]}}'.", console.Literal(conn)))
-			default:
-				lines = append(lines, fmt.Sprintf("\t\t{{|Warn|}}Edit lock:{{[-]}} In the '{{|MenuPage|}}%s{{[-]}}' menu.", conn))
+
+		// The process holding the lock may do so for one of its sessions.
+		editing := p.PID == edit.PID
+		var connected []string
+		for _, cs := range sessions {
+			if cs.ServerPID != p.PID {
+				continue
+			}
+			connected = append(connected, fmt.Sprintf("\t\t\t%s: %s", cs.ConnType, cs.FormatSession()))
+			if editing && cs.ID == edit.SessionID {
+				connected = append(connected, "\t\t\t\t"+editLine)
+				editing = false
 			}
 		}
-
-		// Show active connected sessions under the server instance only.
-		if p.IsServer && len(connSessions) > 0 {
+		if editing {
+			lines = append(lines, "\t\t"+editLine)
+		}
+		if len(connected) > 0 {
 			lines = append(lines, "\t\t{{|Warn|}}Connected:{{[-]}}")
-			for _, cs := range connSessions {
-				termStr := ""
-				if cs.Terminal != "" {
-					termStr = fmt.Sprintf(" ({{|RunningCommand|}}%s{{[-]}}", console.Literal(cs.Terminal)) + ")"
-				}
-				isEditSession := cs.ClientIP == editInfo.ClientIP
-				lines = append(lines,
-					fmt.Sprintf("\t\t\t%s: {{|IPAddress|}}%s{{[-]}}%s", cs.ConnType, cs.ClientIP, termStr),
-				)
-				if isEditSession && editInfo.ConnType != "" {
-					conn := editInfo.ConnType
-					switch editInfo.LockSource {
-					case "cli":
-						lines = append(lines, fmt.Sprintf("\t\t\t\t{{|Warn|}}Edit lock:{{[-]}} Running CLI command '{{|RunningCommand|}}%s{{[-]}}'.", console.Literal(conn)))
-					case "console":
-						lines = append(lines, fmt.Sprintf("\t\t\t\t{{|Warn|}}Edit lock:{{[-]}} Running console command '{{|RunningCommand|}}%s{{[-]}}'.", console.Literal(conn)))
-					default:
-						lines = append(lines, fmt.Sprintf("\t\t\t\t{{|Warn|}}Edit lock:{{[-]}} In the '{{|MenuPage|}}%s{{[-]}}' menu.", conn))
-					}
-				}
-			}
+			lines = append(lines, connected...)
 		}
 	}
-	logger.Warn(ctx, lines)
+	return lines
+}
+
+// terminalSuffix returns a terminal's name to put after where it is, or "" if
+// it isn't known.
+func terminalSuffix(terminal string) string {
+	if terminal == "" {
+		return ""
+	}
+	return " ({{|RunningCommand|}}" + console.Literal(terminal) + "{{[-]}})"
 }
 
 // PrintServerStatus prints the current server and session state to stdout.
 func PrintServerStatus(_ context.Context, cfg config.ServerConfig) {
-	// ── Service ──────────────────────────────────────────────────────────────
-	installed, _ := ServiceInstalled()
-	if installed {
-		enabled, _ := ServiceEnabled()
-		if enabled {
-			fmt.Println("Service:     installed, enabled (starts at boot)")
-		} else {
-			fmt.Println("Service:     installed, disabled (won't start at boot)")
+	service := "not installed"
+	if installed, _ := ServiceInstalled(); installed {
+		service = "installed, disabled (won't start at boot)"
+		if ServiceEnabled() {
+			service = "installed, enabled (starts at boot)"
 		}
-	} else {
-		fmt.Println("Service:     not installed")
 	}
+	fmt.Println("Service:     " + service)
 
-	// ── Server ───────────────────────────────────────────────────────────────
 	servers := sessionlocks.Sessions.ListServerInfos()
-	serverRunning := len(servers) > 0
-
-	if serverRunning {
-		for _, si := range servers {
-			if si.Port > 0 {
-				fmt.Printf("SSH Server:  port %d (running, PID %d)\n", si.Port, si.PID)
-			}
-			if si.WebPort > 0 {
-				fmt.Printf("Web Server:  port %d (running, PID %d)\n", si.WebPort, si.PID)
-			}
+	for _, s := range servers {
+		if s.Port > 0 {
+			fmt.Printf("SSH Server:  port %d (running, PID %d)\n", s.Port, s.PID)
 		}
-	} else {
-		sshPort := cfg.SSH.Port
-		if sshPort > 0 {
-			fmt.Printf("SSH Server:  port %d (stopped)\n", sshPort)
-		} else {
-			fmt.Println("SSH Server:  not configured")
+		if s.WebPort > 0 {
+			fmt.Printf("Web Server:  port %d (running, PID %d)\n", s.WebPort, s.PID)
 		}
-		if cfg.Web.Port > 0 {
-			fmt.Printf("Web Server:  port %d (stopped)\n", cfg.Web.Port)
-		}
+	}
+	if len(servers) == 0 {
+		fmt.Println("SSH Server:  " + stoppedServer(cfg.SSH.Port))
+		fmt.Println("Web Server:  " + stoppedServer(cfg.Web.Port))
 	}
 
-	// ── Session ───────────────────────────────────────────────────────────────
-	if !serverRunning {
-		fmt.Println("Editing:     no active editor")
-		return
+	editing := "no active editor"
+	if edit := sessionlocks.Sessions.ReadEditInfo(); edit.PID != 0 {
+		editing = fmt.Sprintf("%s %s. %s", sessionlocks.SessionLabel(edit.Transport), edit.FormatSession(), edit.Activity())
 	}
-	if sessionlocks.Sessions.IsEditLocked() {
-		editInfo := sessionlocks.Sessions.ReadEditInfo()
-		connType := editInfo.ConnType
-		if connType == "" {
-			connType = "unknown"
-		}
-		var connTypeTag string
-		switch editInfo.LockSource {
-		case "cli":
-			connTypeTag = fmt.Sprintf("{{|UserCommand|}}%s{{[-]}}", connType)
-		case "console":
-			connTypeTag = fmt.Sprintf("{{|RunningCommand|}}%s{{[-]}}", connType)
-		default: // "menu"
-			connTypeTag = fmt.Sprintf("{{|MenuPage|}}%s{{[-]}}", connType)
-		}
-		fmt.Println(semstyle.Sprintf("Editing:     %s from %s", connTypeTag, editInfo.FormatSession()))
-	} else {
-		fmt.Println("Editing:     no active editor")
-	}
+	fmt.Println(console.Unliteral(semstyle.Sprintf("Editing:     %s", editing)))
 }
 
-// formatIP strips the port from an addr string like "192.168.1.10:54321"
-// and returns just the IP. Falls back to the raw string on parse failure.
-func formatIP(addr string) string {
-	if addr == "" {
-		return "unknown"
+func stoppedServer(port int) string {
+	if port == 0 {
+		return "not configured"
 	}
-	host, _, err := net.SplitHostPort(addr)
-	if err != nil {
-		return addr
-	}
-	return host
+	return fmt.Sprintf("port %d (stopped)", port)
 }

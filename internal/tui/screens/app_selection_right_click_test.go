@@ -10,104 +10,123 @@ import (
 	"DockSTARTer2/internal/displayengine"
 )
 
-// TestAppSelectRightClickKeepsFocus checks right-clicking another row's
-// checkbox opens a menu about that checkbox's action, with that toggle first,
-// and that the menu and its toggle leave the selection and the active column
-// where they were.
-func TestAppSelectRightClickKeepsFocus(t *testing.T) {
-	row := func(app string) displayengine.MenuItem {
-		return displayengine.MenuItem{Tag: app, IsCheckbox: true, Checked: true, Selectable: true, BaseApp: strings.ToLower(app),
-			Metadata: map[string]string{"appName": app}}
-	}
-	s := &AppSelectionScreen{}
-	s.menu = displayengine.NewMenuModel("app-select", "", "", []displayengine.MenuItem{row("Plex"), row("Sonarr")})
-	s.menu.SetCheckboxMode(true)
-	s.menu.SetContextMenuFunc(s.contextMenuHandler)
-	s.menu.SetItemLabelFunc(s.menuLabel)
-	s.menu.SetActiveColumn(displayengine.ColAdd)
+// testAppSelect returns App Select with a list of the apps in bases, which the files have
+// as in apps.
+func testAppSelect(t *testing.T, apps map[string]appState, bases ...string) *AppSelectionScreen {
+	t.Helper()
+	s := NewAppSelectionScreen(testConfig(), false, "local")
+	s.SetSize(120, 40)
+	s.SetFocused(true)
+	send(t, s, appSelectLoadedMsg{apps: apps, rows: appRows(t.Context(), apps, bases)})
+	s.SetFocusedItem(displayengine.FocusList)
+	return s
+}
 
+// rowOf returns the index of app's row.
+func rowOf(t *testing.T, s *AppSelectionScreen, app string) int {
+	t.Helper()
+	for i, it := range s.GetItems() {
+		if it.IsCheckbox && it.Metadata["appName"] == app {
+			return i
+		}
+	}
+	t.Fatalf("no row for %s", app)
+	return -1
+}
+
+// TestAppSelectRightClickKeepsFocus checks right-clicking another row's checkbox opens a
+// menu about that checkbox, its toggle first, and that the menu and its toggle leave the
+// selection and the active column where they were.
+func TestAppSelectRightClickKeepsFocus(t *testing.T) {
+	s := testAppSelect(t, map[string]appState{"PLEX": {added: true}, "SONARR": {added: true}}, "PLEX", "SONARR")
+	s.Select(0)
+	s.SetActiveColumn(displayengine.ColAdd)
+	row := rowOf(t, s, "SONARR")
+	check := func(when string) {
+		t.Helper()
+		if s.Index() != 0 || s.ActiveColumn() != displayengine.ColAdd {
+			t.Errorf("%s: on row %d, column %v; want row 0, column Add", when, s.Index(), s.ActiveColumn())
+		}
+	}
 	for _, tt := range []struct{ sfx, title, first string }{
 		{"-enable", "Enable/Disable Sonarr", "Enable Sonarr"},
 		{"-add", "Add/Remove Sonarr", "Remove Sonarr"},
 	} {
-		cmd, handled := s.updateInterceptor(displayengine.LayerHitMsg{ID: "item-app-select-1" + tt.sfx, Button: tea.MouseRight}, s.menu)
-		if !handled || cmd == nil {
-			t.Fatalf("%s: right-click not handled", tt.sfx)
-		}
-		show, ok := cmd().(displayengine.ShowDialogMsg)
-		if !ok {
-			t.Fatalf("%s: no menu", tt.sfx)
-		}
-		cm := show.Dialog.(*displayengine.ContextMenuModel)
-		view := ansi.Strip(cm.ViewString())
+		show := only[displayengine.ShowDialogMsg](t, send(t, s, displayengine.LayerHitMsg{
+			ID: "item-app-select-" + string(rune('0'+row)) + tt.sfx, Button: tea.MouseRight}))
+		view := ansi.Strip(show.Dialog.(*displayengine.ContextMenuModel).ViewString())
 		if !strings.Contains(view, tt.title) {
 			t.Errorf("%s: menu not titled %q:\n%s", tt.sfx, tt.title, view)
 		}
 		if at, rename := strings.Index(view, tt.first), strings.Index(view, "Rename Instance"); at < 0 || at > rename {
 			t.Errorf("%s: %q not first, before Rename Instance:\n%s", tt.sfx, tt.first, view)
 		}
-		if s.menu.Index() != 0 || s.menu.ActiveColumn() != displayengine.ColAdd {
-			t.Errorf("%s: on row %d, column %v; want row 0, column Add, as before", tt.sfx, s.menu.Index(), s.menu.ActiveColumn())
-		}
+		check(tt.sfx)
 	}
-	if got := s.menuLabel(s.menu.GetItems()[1]); got != "Add/Remove Sonarr" {
+	if got := s.menuLabel(s.GetItems()[row]); got != "Add/Remove Sonarr" {
 		t.Errorf("after the menu, label %q; want the active column's, Add/Remove Sonarr", got)
 	}
 
-	ran := false
-	for _, it := range s.contextMenuHandler(1) {
+	for _, it := range s.contextMenu(row) {
 		if it.Label == "Enable Sonarr" {
-			it.Action()
-			ran = true
+			only[displayengine.CloseDialogMsg](t, do(t, s, it.Action))
 		}
 	}
-	if got := s.menu.GetItems()[1]; !ran || !got.Enabled || !got.Checked {
-		t.Errorf("Enable Sonarr (ran %v): enabled %v, added %v; want both", ran, got.Enabled, got.Checked)
+	if got := s.GetItems()[row]; !got.Enabled || !got.Checked {
+		t.Errorf("Enable Sonarr: enabled %v, added %v; want both", got.Enabled, got.Checked)
 	}
-	if s.menu.Index() != 0 || s.menu.ActiveColumn() != displayengine.ColAdd {
-		t.Errorf("after Enable/Disable, on row %d, column %v; want row 0, column Add", s.menu.Index(), s.menu.ActiveColumn())
-	}
+	check("after Enable")
 }
 
-// TestAppSelectHeaderMenuEnters checks a group header's menu starts with
-// entering its instance list, which moves to the first instance, and offers
-// no Enable/Disable, which a header can't do.
-func TestAppSelectHeaderMenuEnters(t *testing.T) {
-	s := &AppSelectionScreen{}
-	s.menu = displayengine.NewMenuModel("app-select", "", "", []displayengine.MenuItem{
-		{Tag: "Radarr", IsGroupHeader: true, Selectable: true, Enabled: true, BaseApp: "radarr"},
-		{Tag: "Radarr", IsCheckbox: true, IsSubItem: true, Checked: true, Selectable: true, BaseApp: "radarr",
-			Metadata: map[string]string{"appName": "RADARR"}},
-	})
-	s.menu.SetCheckboxMode(true)
-	items := s.contextMenuHandler(0)
+// TestAppSelectHeaderMenu checks a group header's menu starts with entering its instances,
+// and offers no Enable or Disable, which a header can't do.
+func TestAppSelectHeaderMenu(t *testing.T) {
+	s := testAppSelect(t, map[string]appState{"RADARR": {added: true}, "RADARR__4K": {added: true}}, "RADARR")
+	items := s.contextMenu(0)
 	if len(items) == 0 || items[0].Label != "Enter Instance List" {
-		t.Fatalf("first item %+v; want Enter Instance List", items)
+		t.Fatalf("items %+v; want Enter Instance List first", items)
 	}
 	for _, it := range items {
 		if strings.HasPrefix(it.Label, "Enable ") || strings.HasPrefix(it.Label, "Disable ") {
 			t.Errorf("header menu offers %q", it.Label)
 		}
 	}
-	if _, ok := items[0].Action().(displayengine.CloseDialogMsg); !ok {
-		t.Errorf("Enter Instance List doesn't close the menu")
-	}
-	if s.menu.Index() != 1 {
-		t.Errorf("after Enter Instance List, on row %d; want 1, the first instance", s.menu.Index())
+	s.toggle(0, displayengine.ColExpand)
+	if s.Index() != 1 {
+		t.Errorf("on row %d after entering the list; want 1, the first instance", s.Index())
 	}
 }
 
-// TestAppSelectToggleAndCloseKeepsCmd checks a menu toggle runs the command
-// its toggle returns after closing the menu, not only the close.
-func TestAppSelectToggleAndCloseKeepsCmd(t *testing.T) {
-	s := &AppSelectionScreen{}
-	s.menu = displayengine.NewMenuModel("app-select", "", "", []displayengine.MenuItem{
-		{Tag: "Plex", IsCheckbox: true, Selectable: true, BaseApp: "plex",
-			Metadata: map[string]string{"appName": "PLEX", "docsURL": "https://example.com/plex"}},
-	})
-	if msg := s.toggleAndClose(0, displayengine.ColName)(); msg == nil {
-		t.Fatal("no message")
-	} else if _, closeOnly := msg.(displayengine.CloseDialogMsg); closeOnly {
-		t.Errorf("toggle's command dropped; got only %T", msg)
+// TestAppSelectInstances checks unticking an app and adding a named instance of it both
+// apply, the app's own row staying in the group, and that the group goes away once the
+// instance is unticked again.
+func TestAppSelectInstances(t *testing.T) {
+	s := testAppSelect(t, map[string]appState{"RADARR": {added: true, enabled: true}}, "PLEX", "RADARR")
+	s.toggle(rowOf(t, s, "RADARR"), displayengine.ColAdd)
+	s.toggle(rowOf(t, s, "RADARR"), displayengine.ColExpand)
+	s.addInstance("RADARR")
+	if !s.HasUnsavedChanges() {
+		t.Error("a name being typed doesn't count as a change")
 	}
+	for _, key := range []tea.KeyPressMsg{{Code: '4', Text: "4"}, {Code: 'k', Text: "k"}, {Code: tea.KeyEnter}} {
+		send(t, s, key)
+	}
+	c := s.changes()
+	if len(c.remove) != 1 || c.remove[0].name != "RADARR" || len(c.enable) != 1 || c.enable[0].name != "RADARR__4K" {
+		t.Errorf("changes %+v; want RADARR removed and RADARR__4K enabled", c)
+	}
+	s.toggle(rowOf(t, s, "RADARR__4K"), displayengine.ColAdd)
+	s.tidy("")
+	if row := s.GetItems()[rowOf(t, s, "RADARR")]; row.IsSubItem || row.Checked {
+		t.Errorf("row %+v; want RADARR's own, still unticked, without a group", row)
+	}
+}
+
+// TestAppSelectEmpty checks keys on an empty list do nothing.
+func TestAppSelectEmpty(t *testing.T) {
+	s := testAppSelect(t, nil)
+	for _, code := range []rune{tea.KeyDown, tea.KeyUp, tea.KeyPgDown, tea.KeyHome, tea.KeyEnd, tea.KeySpace, tea.KeyF2} {
+		send(t, s, tea.KeyPressMsg{Code: code})
+	}
+	_ = s.ViewString()
 }

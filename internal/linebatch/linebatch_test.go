@@ -179,6 +179,41 @@ func TestFullQueueHoldsTheWriter(t *testing.T) {
 	}
 }
 
+// TestDiscardFreesTheWriter checks that a command goes on, its output dropped, once
+// nobody takes it any more.
+func TestDiscardFreesTheWriter(t *testing.T) {
+	w := New()
+	wrote := make(chan struct{})
+	go func() {
+		defer close(wrote)
+		for i := range 3 * maxQueued {
+			fmt.Fprintln(w, i)
+		}
+		w.Replace([]string{"live"})
+		fmt.Fprint(w, "tail")
+		w.CloseWithError(io.ErrUnexpectedEOF)
+	}()
+	for len(w.queuedLines()) < maxQueued {
+		time.Sleep(time.Millisecond)
+	}
+	w.Discard()
+	select {
+	case <-wrote:
+	case <-time.After(10 * time.Second):
+		t.Fatal("still waiting for its lines to be taken")
+	}
+	if items, err := drain(t, w); len(items) > 0 || !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Errorf("Next gave %d items and %v, want none and the error it ended with", len(items), err)
+	}
+}
+
+// queuedLines returns the lines waiting to be taken.
+func (w *Writer) queuedLines() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return lines(w.items)
+}
+
 // Styled lines keep their place among the plain ones, each run marked, and each
 // kind keeps its own unterminated tail.
 func TestStyledLinesKeepOrderAndMark(t *testing.T) {

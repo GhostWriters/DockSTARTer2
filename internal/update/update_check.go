@@ -1,21 +1,18 @@
 package update
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
-	"sort"
-	"strconv"
+	"slices"
 	"strings"
+	"sync"
 	"time"
-
-	"github.com/Masterminds/semver/v3"
-	"github.com/go-git/go-git/v5"
-	gitConfig "github.com/go-git/go-git/v5/config"
-	"github.com/go-git/go-git/v5/plumbing"
 
 	"DockSTARTer2/internal/config"
 	"DockSTARTer2/internal/console"
@@ -25,134 +22,117 @@ import (
 	"DockSTARTer2/internal/version"
 )
 
-// CheckCurrentStatus verifies if the current channel still exists on GitHub.
-func CheckCurrentStatus(ctx context.Context) error {
-	requestedVersion := GetCurrentChannel()
-
-	// This is a simplified check that just ensures we can reach GitHub
-	// and verifies the current version is still conceptually valid for the channel.
-	if requestedVersion == "dev" {
-		// Log a warning if 'dev' is used, as it might no longer exist in some contexts
-		msg := []string{
-			fmt.Sprintf("{{|ApplicationName|}}%s{{[-]}} channel '{{|Branch|}}%s{{[-]}}' appears to no longer exist.", version.ApplicationName, requestedVersion),
-			fmt.Sprintf("{{|ApplicationName|}}%s{{[-]}} is currently on version '%s'.", version.ApplicationName, AppVersionLink(version.Version)),
-			fmt.Sprintf("Run '{{|UserCommand|}}%s -u main{{[-]}}' to update to the latest stable release.", version.CommandName),
-		}
-		logger.Warn(ctx, msg)
+// CheckCurrentStatus warns when this is a build of the "dev" channel, which has
+// no releases.
+func CheckCurrentStatus(ctx context.Context) {
+	if channel := channelOf(version.Version); channel == "dev" {
+		warnNoChannel(ctx, channel, sourceRepo())
 	}
-
-	return nil
 }
 
-// CheckAppUpdate checks for an application update and updates the
-// AppUpdateAvailable/LatestAppVersion/AppUpdateCheckError globals.
-func CheckAppUpdate(ctx context.Context) (updateAvailable bool) {
-	updateAvailable, ver, hadError := checkAppUpdate(ctx)
-	AppUpdateAvailable = updateAvailable
-	LatestAppVersion = ver
-	AppUpdateCheckError = hadError
-	return updateAvailable
-}
-
-// CheckTmplUpdate checks for a templates update and updates the
-// TmplUpdateAvailable/LatestTmplVersion/TmplUpdateCheckError globals.
-func CheckTmplUpdate(ctx context.Context) (updateAvailable bool) {
-	updateAvailable, ver, hadError := checkTmplUpdate(ctx)
-	TmplUpdateAvailable = updateAvailable
-	LatestTmplVersion = ver
-	TmplUpdateCheckError = hadError
-	return updateAvailable
+// warnNoChannel tells that repoSlug has no releases on channel, and how to get
+// back to the stable ones.
+func warnNoChannel(ctx context.Context, channel, repoSlug string) {
+	logger.Warn(ctx, []string{
+		fmt.Sprintf("{{|ApplicationName|}}%s{{[-]}} channel '%s' appears to no longer exist.", version.ApplicationName, branchTag(repoDisplayPrefix(repoSlug, appRepoName)+channel, "")),
+		fmt.Sprintf("{{|ApplicationName|}}%s{{[-]}} is currently on version '%s'.", version.ApplicationName, AppVersionLink(version.Version)),
+		fmt.Sprintf("Run '{{|UserCommand|}}%s -u main{{[-]}}' to update to the latest stable release.", version.CommandName),
+	})
 }
 
 const updateCheckCacheFile = "update_check"
 const updateCheckCacheDuration = 15 * time.Minute
 
+// startupCheckTimeout bounds how long looking for updates can hold up a
+// command.
+const startupCheckTimeout = 5 * time.Second
+
 func updateCheckTimestampPath() string {
 	return filepath.Join(paths.GetTimestampsDir(), updateCheckCacheFile)
 }
 
-// updateCheckFresh returns true if the update check timestamp is less than
-// updateCheckCacheDuration old, meaning we can skip the network check.
+// updateCheckFresh reports whether the last check, by any process, is recent
+// enough to not check again.
 func updateCheckFresh() bool {
 	info, err := os.Stat(updateCheckTimestampPath())
 	return err == nil && time.Since(info.ModTime()) < updateCheckCacheDuration
 }
 
-// touchUpdateCheckTimestamp updates the mtime of the update check timestamp
-// file to now, creating it if it doesn't exist.
+// touchUpdateCheckTimestamp marks now as the time of the last check.
 func touchUpdateCheckTimestamp() {
-	_ = os.MkdirAll(paths.GetTimestampsDir(), 0755)
 	path := updateCheckTimestampPath()
-	if _, err := os.Stat(path); os.IsNotExist(err) {
-		_ = os.WriteFile(path, []byte{}, 0644)
-	} else {
-		now := time.Now()
-		_ = os.Chtimes(path, now, now)
+	now := time.Now()
+	if err := os.Chtimes(path, now, now); os.IsNotExist(err) {
+		_ = os.MkdirAll(paths.GetTimestampsDir(), 0755)
+		_ = os.WriteFile(path, nil, 0644)
 	}
 }
 
-// CheckUpdatesIfDue runs CheckAppUpdate/CheckTmplUpdate only if the shared
-// updateCheckCacheDuration cache has expired, touching the shared timestamp
-// on completion so this and CheckUpdates never both fire within the window.
-// Reports whether a check actually ran. Callers that already hold onto the
-// pre-call AppUpdateAvailable/TmplUpdateAvailable values can diff them
-// against the post-call globals to detect a state change worth acting on.
-func CheckUpdatesIfDue(ctx context.Context) (ran bool) {
+// CheckNow looks for new versions of the program and the templates, for App and
+// Templates to return.
+func CheckNow(ctx context.Context) (app, templates Check) {
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		defer logger.Recover(ctx)
+		app = checkApp(ctx)
+		setApp(app)
+	})
+	templates = checkTemplates(ctx)
+	setTemplates(templates)
+	wg.Wait()
+	if !app.Failed || !templates.Failed {
+		touchUpdateCheckTimestamp()
+	}
+	return app, templates
+}
+
+// CheckIfDue is CheckNow once the last check is no longer recent. It reports
+// whether what App or Templates returns has changed.
+func CheckIfDue(ctx context.Context) (changed bool) {
 	if updateCheckFresh() {
 		return false
 	}
-	CheckAppUpdate(ctx)
-	CheckTmplUpdate(ctx)
-	touchUpdateCheckTimestamp()
-	return true
+	oldApp, oldTemplates := App(), Templates()
+	app, templates := CheckNow(ctx)
+	return app != oldApp || templates != oldTemplates
 }
 
-// CheckUpdates performs a startup update check and notifies the user if updates
-// are available. Skipped if the check was performed within
-// updateCheckCacheDuration, unless --force is set.
+// CheckUpdates looks for updates when a command starts, unless that was done
+// recently, and tells which there are. --force always looks.
 func CheckUpdates(ctx context.Context) {
 	if !console.ForceFor(ctx) && updateCheckFresh() {
 		return
 	}
-
-	// Create a timeout context for the update check (3 seconds max)
-	checkCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	checkCtx, cancel := context.WithTimeout(ctx, startupCheckTimeout)
 	defer cancel()
-
-	// Run update checks synchronously (before user command executes).
-	CheckAppUpdate(checkCtx)
-	CheckTmplUpdate(checkCtx)
-
-	if AppUpdateCheckError && TmplUpdateCheckError {
+	app, templates := CheckNow(checkCtx)
+	if ctx.Err() != nil {
+		return
+	}
+	if app.Failed && templates.Failed {
 		logger.Warn(ctx, "Failed to check for updates (network timeout or error).")
 		return
 	}
-
-	touchUpdateCheckTimestamp()
-
-	if AppUpdateCheckError {
-		logger.Warn(ctx, fmt.Sprintf("Failed to check for {{|ApplicationName|}}%s{{[-]}} updates (network timeout or error).", version.ApplicationName))
-	} else if AppUpdateAvailable {
-		logger.Warn(ctx, []string{
-			GetAppVersionDisplay(),
-			fmt.Sprintf("An update to {{|ApplicationName|}}%s{{[-]}} is available.", version.ApplicationName),
-			fmt.Sprintf("Run '{{|UserCommand|}}%s -u{{[-]}}' to update to version '%s'.", version.CommandName, AppVersionLink(LatestAppVersion)),
-		})
-	} else {
-		logger.Info(ctx, GetAppVersionDisplay())
-	}
-	if TmplUpdateCheckError {
-		logger.Warn(ctx, "Failed to check for {{|ApplicationName|}}DockSTARTer-Templates{{[-]}} updates (network timeout or error).")
-	} else if TmplUpdateAvailable {
-		logger.Warn(ctx, []string{
-			GetTmplVersionDisplay(),
-			fmt.Sprintf("An update to {{|ApplicationName|}}%s{{[-]}} is available.", "DockSTARTer-Templates"),
-			fmt.Sprintf("Run '{{|UserCommand|}}%s -u{{[-]}}' to update to version '%s'.", version.CommandName, TmplVersionLinkForRepo(LatestTmplVersion, CurrentTemplatesRepoSlug())),
-		})
-	} else {
-		logger.Info(ctx, GetTmplVersionDisplay())
-	}
+	logCheck(ctx, app, version.ApplicationName, GetAppVersionDisplay(), AppVersionLinkForRepo(app.Version, sourceRepo()))
+	logCheck(ctx, templates, templatesRepoName, GetTmplVersionDisplay(), TmplVersionLinkForRepo(templates.Version, CurrentTemplatesRepoSlug()))
 	logger.Info(ctx, GetComposeSdkVersionDisplay())
+}
+
+// logCheck tells what the check of name found. current and newest are the
+// versions, ready to show.
+func logCheck(ctx context.Context, check Check, name, current, newest string) {
+	switch {
+	case check.Failed:
+		logger.Warn(ctx, "Failed to check for {{|ApplicationName|}}%s{{[-]}} updates (network timeout or error).", name)
+	case check.Available:
+		logger.Warn(ctx, []string{
+			current,
+			fmt.Sprintf("An update to {{|ApplicationName|}}%s{{[-]}} is available.", name),
+			fmt.Sprintf("Run '{{|UserCommand|}}%s -u{{[-]}}' to update to version '%s'.", version.CommandName, newest),
+		})
+	default:
+		logger.Info(ctx, current)
+	}
 }
 
 // versionTag wraps a version string in a semstyle Version hyperlink tag pointing at the
@@ -162,56 +142,31 @@ func versionTag(ver, url string) string {
 	return console.FormatLink("Version", ver, url)
 }
 
-// AppVersionLink wraps a DockSTARTer2 version string as a link to its GitHub release tag.
-func AppVersionLink(ver string) string {
-	return versionTag(ver, "https://github.com/"+defaultAppRepo+"/releases/tag/"+ver)
-}
-
-// AppVersionLinkForRepo is AppVersionLink, but for a version being fetched
-// from repoSlug (see ParseRepoAndRef) rather than the canonical DockSTARTer2
-// repo: the link points at repoSlug's own release page, and the display
-// text is prefixed (see repoDisplayPrefix) so a fork version never looks
-// identical to an official one. Falls back to AppVersionLink for an empty
-// or default repoSlug.
+// AppVersionLinkForRepo wraps a version of the program as a link to its release
+// in repoSlug, "" for the official repo. One of a fork shows whose it is (see
+// repoDisplayPrefix).
 func AppVersionLinkForRepo(ver, repoSlug string) string {
-	if repoSlug == "" || repoSlug == defaultAppRepo {
-		return AppVersionLink(ver)
-	}
-	display := repoDisplayPrefix(repoSlug, appRepoName) + ver
-	return versionTag(display, "https://github.com/"+repoSlug+"/releases/tag/"+ver)
+	repoSlug = cmp.Or(repoSlug, defaultAppRepo)
+	return versionTag(repoDisplayPrefix(repoSlug, appRepoName)+ver, repoURL(repoSlug)+"/releases/tag/"+ver)
 }
 
-// TmplVersionLink wraps a DockSTARTer-Templates version string as a link to its source on
-// GitHub. Tagged versions link to the release tag; the "branch commit hash" fallback form
-// links to that commit.
-func TmplVersionLink(ver string) string {
-	if _, hash, ok := strings.Cut(ver, " commit "); ok {
-		return versionTag(ver, "https://github.com/"+defaultTemplatesRepo+"/commit/"+hash)
-	}
-	if ver == "" || ver == "Unknown Version" {
-		return versionTag(ver, "")
-	}
-	return versionTag(ver, "https://github.com/"+defaultTemplatesRepo+"/releases/tag/"+ver)
+// AppVersionLink is AppVersionLinkForRepo for the repo this binary is from.
+func AppVersionLink(ver string) string {
+	return AppVersionLinkForRepo(ver, sourceRepo())
 }
 
-// TmplVersionLinkForRepo is TmplVersionLink, but for a version fetched from
-// repoSlug (see ParseRepoAndRef) rather than the canonical
-// DockSTARTer-Templates repo: links point at repoSlug's own commit/release
-// page, and the display text is prefixed (see repoDisplayPrefix) so a fork
-// version never looks identical to an official one. Falls back to
-// TmplVersionLink for an empty or default repoSlug.
+// TmplVersionLinkForRepo wraps a version of the templates (see
+// paths.GetTemplatesVersion) as a link to its release or commit in repoSlug, ""
+// for the official repo. One of a fork shows whose it is.
 func TmplVersionLinkForRepo(ver, repoSlug string) string {
-	if repoSlug == "" || repoSlug == defaultTemplatesRepo {
-		return TmplVersionLink(ver)
-	}
-	display := repoDisplayPrefix(repoSlug, templatesRepoName) + ver
+	repoSlug = cmp.Or(repoSlug, defaultTemplatesRepo)
+	url := repoURL(repoSlug) + "/releases/tag/" + ver
 	if _, hash, ok := strings.Cut(ver, " commit "); ok {
-		return versionTag(display, "https://github.com/"+repoSlug+"/commit/"+hash)
+		url = repoURL(repoSlug) + "/commit/" + hash
+	} else if ver == "" || ver == "Unknown Version" {
+		url = ""
 	}
-	if ver == "" || ver == "Unknown Version" {
-		return versionTag(display, "")
-	}
-	return versionTag(display, "https://github.com/"+repoSlug+"/releases/tag/"+ver)
+	return versionTag(repoDisplayPrefix(repoSlug, templatesRepoName)+ver, url)
 }
 
 // ComposeSdkVersionLink wraps a Docker Compose SDK version string as a link to its GitHub tag.
@@ -228,122 +183,114 @@ func branchTag(name, url string) string {
 	return console.FormatLink("Branch", name, url)
 }
 
-// AppBranchLink wraps a DockSTARTer2 channel name as a link to the matching branch on GitHub.
-// The release workflow names channel branches to match the channel (e.g. "Prerelease"),
-// except "stable", which is released from "main".
-func AppBranchLink(name string) string {
-	branch := name
+// AppBranchLinkForRepo wraps a channel of the program as a link to the branch of
+// repoSlug that it's released from, "" for the official repo: the one it's
+// named after, main for "stable". One of a fork shows whose it is.
+func AppBranchLinkForRepo(channel, repoSlug string) string {
+	repoSlug = cmp.Or(repoSlug, defaultAppRepo)
+	branch := channel
 	if branch == "stable" {
 		branch = "main"
 	}
-	return branchTag(name, "https://github.com/"+defaultAppRepo+"/tree/"+branch)
+	return branchTag(repoDisplayPrefix(repoSlug, appRepoName)+channel, repoURL(repoSlug)+"/tree/"+branch)
 }
 
-// AppBranchLinkForRepo is AppBranchLink, but for a channel being checked
-// against repoSlug (see ParseRepoAndRef) rather than the canonical
-// DockSTARTer2 repo: the link points at repoSlug's own branch, and the
-// display text is prefixed (see repoDisplayPrefix) so a fork channel never
-// looks identical to an official one. Falls back to AppBranchLink for an
-// empty or default repoSlug. Assumes the fork mirrors the official repo's
-// "stable" channel is released from "main" convention (a reasonable
-// assumption for a repo that's an actual fork, including its release
-// workflow, but not guaranteed for an unrelated repo reusing this feature).
-func AppBranchLinkForRepo(name, repoSlug string) string {
-	if repoSlug == "" || repoSlug == defaultAppRepo {
-		return AppBranchLink(name)
-	}
-	branch := name
-	if branch == "stable" {
-		branch = "main"
-	}
-	display := repoDisplayPrefix(repoSlug, appRepoName) + name
-	return branchTag(display, "https://github.com/"+repoSlug+"/tree/"+branch)
-}
-
-// TmplBranchLink wraps a DockSTARTer-Templates branch name as a link to that branch on GitHub.
-func TmplBranchLink(name string) string {
-	return branchTag(name, "https://github.com/"+defaultTemplatesRepo+"/tree/"+name)
-}
-
-// TmplBranchLinkForRepo is TmplBranchLink, but for a branch tracked from
-// repoSlug (see ParseRepoAndRef) rather than the canonical
-// DockSTARTer-Templates repo: the link points at repoSlug's own branch, and
-// the display text is prefixed (see repoDisplayPrefix) so a fork branch
-// never looks identical to an official one. Falls back to TmplBranchLink
-// for an empty or default repoSlug.
+// TmplBranchLinkForRepo wraps a branch of the templates as a link to it in
+// repoSlug, "" for the official repo. One of a fork shows whose it is.
 func TmplBranchLinkForRepo(name, repoSlug string) string {
-	if repoSlug == "" || repoSlug == defaultTemplatesRepo {
-		return TmplBranchLink(name)
-	}
-	display := repoDisplayPrefix(repoSlug, templatesRepoName) + name
-	return branchTag(display, "https://github.com/"+repoSlug+"/tree/"+name)
+	repoSlug = cmp.Or(repoSlug, defaultTemplatesRepo)
+	return branchTag(repoDisplayPrefix(repoSlug, templatesRepoName)+name, repoURL(repoSlug)+"/tree/"+name)
 }
 
-// GetAppVersionDisplay returns a formatted version string for the application,
-// optionally including an update indicator.
+// versionDisplay returns a line about the version of something, link being the version.
+func versionDisplay(name, link string) string {
+	return fmt.Sprintf("{{|ApplicationName|}}%s{{[-]}} [%s]", name, link)
+}
+
+// GetAppVersionDisplay returns a line about the version of the program.
 func GetAppVersionDisplay() string {
-	return fmt.Sprintf("{{|ApplicationName|}}%s{{[-]}} [%s]", version.ApplicationName, AppVersionLink(version.Version))
+	return versionDisplay(version.ApplicationName, AppVersionLink(version.Version))
 }
 
-// GetTmplVersionDisplay returns a formatted version string for the templates,
-// optionally including an update indicator.
+// FindAppVersionDisplay returns that line for the version spec stands for (see
+// SelfUpdate).
+func FindAppVersionDisplay(ctx context.Context, spec string) (string, error) {
+	repoSlug, _, target, err := findVersion(ctx, spec)
+	return versionDisplay(version.ApplicationName, AppVersionLinkForRepo(target, repoSlug)), err
+}
+
+// GetTmplVersionDisplay returns a line about the version of the templates.
 func GetTmplVersionDisplay() string {
-	return fmt.Sprintf("{{|ApplicationName|}}DockSTARTer-Templates{{[-]}} [%s]", TmplVersionLinkForRepo(paths.GetTemplatesVersion(), CurrentTemplatesRepoSlug()))
+	return versionDisplay(templatesRepoName, TmplVersionLinkForRepo(paths.GetTemplatesVersion(), CurrentTemplatesRepoSlug()))
+}
+
+// FindTmplVersionDisplay returns that line for the version spec stands for (see
+// findTemplatesUpdate).
+func FindTmplVersionDisplay(ctx context.Context, spec string) (string, error) {
+	u, err := findTemplatesUpdate(ctx, spec, func(string, ...any) {})
+	if err != nil {
+		return "", err
+	}
+	return versionDisplay(templatesRepoName, TmplVersionLinkForRepo(u.target, u.targetSource.slug)), nil
 }
 
 // GetComposeSdkVersionDisplay returns a formatted version string for the Docker Compose SDK.
 func GetComposeSdkVersionDisplay() string {
-	return fmt.Sprintf("{{|ApplicationName|}}Docker Compose SDK{{[-]}} [%s]", ComposeSdkVersionLink(version.GetComposeSdkVersion()))
+	return versionDisplay("Docker Compose SDK", ComposeSdkVersionLink(version.GetComposeSdkVersion()))
 }
 
-// GetDockerDaemonVersionDisplay returns a formatted version string for the
-// Docker daemon DS2 talks to. Uses the startup probe's cached result when
-// available, probing fresh otherwise (e.g. when the startup check was
-// skipped this invocation). The daemon is the one piece DS2 doesn't ship,
-// hence the "external dependency" label.
+// GetDockerDaemonVersionDisplay returns a line about the version of the Docker Engine,
+// the one program DS2 needs that doesn't come with it.
 func GetDockerDaemonVersionDisplay(ctx context.Context) string {
 	return formatDockerDaemonVersion(dockerStatus(ctx))
 }
 
-// GetDockerAPIVersionDisplay returns a formatted version string for the
-// Docker daemon's API version, shown alongside GetDockerDaemonVersionDisplay.
-// Normally this is just the daemon's max API version. If the client
-// negotiated down to something lower (e.g. DOCKER_API_VERSION pinning an
-// older version), shows both as [max/negotiated], the negotiated value in
-// Error style to flag it's not using the daemon's full capability.
+// GetDockerAPIVersionDisplay returns a line about the newest version of the API that the
+// Docker Engine has. If DS2 uses an older one, as DOCKER_API_VERSION can have it do, the
+// line has that too, marked.
 func GetDockerAPIVersionDisplay(ctx context.Context) string {
 	return formatDockerAPIVersion(dockerStatus(ctx))
 }
 
+const externalDependency = " (external dependency)"
+
 func formatDockerDaemonVersion(st dockercheck.Status) string {
-	if !st.Reachable || st.ServerVersion == "" {
-		notDetected := console.FormatLink("Error", "not detected", dockercheck.SetupURL)
-		return fmt.Sprintf("{{|ApplicationName|}}Docker Engine{{[-]}} [%s] (external dependency)", notDetected)
+	link := console.FormatLink("Error", "not detected", dockercheck.SetupURL)
+	if st.Reachable && st.ServerVersion != "" {
+		link = versionTag("v"+st.ServerVersion, engineURL(st.ServerVersion))
 	}
-	ver := versionTag("v"+st.ServerVersion, "https://github.com/moby/moby/releases/tag/docker-v"+st.ServerVersion)
-	return fmt.Sprintf("{{|ApplicationName|}}Docker Engine{{[-]}} [%s] (external dependency)", ver)
+	return versionDisplay("Docker Engine", link) + externalDependency
+}
+
+// engineURL returns the page of a Docker Engine release. The tags of those before 29
+// don't start with "docker-", and there can be something after the number in the version
+// of a build that isn't Docker's own.
+func engineURL(ver string) string {
+	if end := strings.IndexFunc(ver, func(r rune) bool { return r != '.' && (r < '0' || r > '9') }); end >= 0 {
+		ver = ver[:end]
+	}
+	tag := "docker-v" + ver
+	if version.Compare("v"+ver, "v29") < 0 {
+		tag = "v" + ver
+	}
+	return "https://github.com/moby/moby/releases/tag/" + tag
 }
 
 func formatDockerAPIVersion(st dockercheck.Status) string {
-	if !st.Reachable || st.APIVersion == "" {
-		notDetected := console.FormatLink("Error", "not detected", dockercheck.SetupURL)
-		return fmt.Sprintf("{{|ApplicationName|}}Docker API{{[-]}} [%s] (external dependency)", notDetected)
+	const page = "https://docs.docker.com/reference/api/engine/version/v"
+	link := console.FormatLink("Error", "not detected", dockercheck.SetupURL)
+	if st.Reachable && st.APIVersion != "" {
+		link = versionTag("v"+st.APIVersion, page+st.APIVersion+"/")
+		if used := st.NegotiatedAPIVersion; used != "" && used != st.APIVersion {
+			link += "/" + console.FormatLink("Error", "v"+used, page+used+"/") + " {{|Error|}}negotiated{{[-]}}"
+		}
 	}
-	maxVer := versionTag("v"+st.APIVersion, "https://docs.docker.com/reference/api/engine/version/v"+st.APIVersion+"/")
-	if st.NegotiatedAPIVersion == "" || st.NegotiatedAPIVersion == st.APIVersion {
-		return fmt.Sprintf("{{|ApplicationName|}}Docker API{{[-]}} [%s] (external dependency)", maxVer)
-	}
-	negotiated := console.FormatLink("Error", "v"+st.NegotiatedAPIVersion, "https://docs.docker.com/reference/api/engine/version/v"+st.NegotiatedAPIVersion+"/")
-	return fmt.Sprintf("{{|ApplicationName|}}Docker API{{[-]}} [%s/%s {{|Error|}}negotiated{{[-]}}] (external dependency)", maxVer, negotiated)
+	return versionDisplay("Docker API", link) + externalDependency
 }
 
-// fatalSystemInfo builds the extra diagnostic lines (Compose SDK, Docker
-// Engine, Docker API) appended to logger's fatal-crash system info. The
-// Docker lines use only the startup probe's cached status (dockercheck.Last)
-// -- never a fresh probe -- since a fatal handler must not block on a
-// network/socket call while the process is already crashing; if no check
-// has run yet, those lines are simply omitted rather than shown as
-// misleadingly "not detected".
+// fatalSystemInfo returns lines about the versions of what DS2 works with, for the report
+// of a fatal error. Those of the Docker Engine are as of the last check: the program is
+// ending, which asking Docker now could hold up.
 func fatalSystemInfo() []string {
 	lines := []string{GetComposeSdkVersionDisplay()}
 	if st := dockercheck.Last(); st != nil {
@@ -352,11 +299,13 @@ func fatalSystemInfo() []string {
 	return lines
 }
 
-// fatalPathsInfo builds the extra path lines (the user's compose/config app
-// folders) appended to logger's fatal-crash Paths section. Loading the
-// config here is just a local TOML read, safe for a fatal handler.
+// fatalPathsInfo returns lines about the folders in the settings, for the same. It
+// leaves a missing config file alone: making it can be what failed.
 func fatalPathsInfo() []string {
-	conf := config.LoadAppConfig()
+	conf, err := config.TryLoadAppConfig()
+	if err != nil {
+		return nil
+	}
 	return []string{
 		fmt.Sprintf("%-21s %s", "App Config Folder:", console.FormatFolderPath(conf.ConfigDir)),
 		fmt.Sprintf("%-21s %s", "Compose Folder:", console.FormatFolderPath(conf.ComposeDir)),
@@ -369,346 +318,139 @@ func init() {
 	logger.CurrentTemplatesRepoSlug = CurrentTemplatesRepoSlug
 }
 
-// dockerStatus always re-probes (and re-caches via StartupCheck), backing
-// the -V version display -- a one-shot user-initiated command, not a hot
-// loop, so a live check is cheap. This keeps reachability and version
-// current even on a long-running --server-daemon, where Docker may not have
-// been up at startup, or may have been updated since.
+// dockerStatus returns what's known about the Docker Engine after asking it again: it can
+// have been started or updated since the program was.
 func dockerStatus(ctx context.Context) dockercheck.Status {
 	return dockercheck.StartupCheck(ctx)
 }
 
-// maxChannelTagFallbacks bounds how many recent tags checkAppUpdate will try
-// before giving up (a freshly pushed tag can briefly have no release yet).
-const maxChannelTagFallbacks = 3
+// maxPublishedChecks bounds how many of a channel's newest versions are tried
+// for a download.
+const maxPublishedChecks = 3
 
-func checkAppUpdate(ctx context.Context) (updateAvailable bool, ver string, hadError bool) {
-	channel := GetCurrentChannel()
+// errNotPublished tells that the newest versions of a channel have no download
+// for this system.
+var errNotPublished = fmt.Errorf("no download for %s/%s", runtime.GOOS, runtime.GOARCH)
 
-	// Quick check using git ls-remote to see if tags for this channel exist.
-	// This avoids hitting the GitHub releases API unnecessarily.
-	channelTags, err := channelTagsDescending(channel, defaultAppRepo)
-	if err != nil {
-		return false, "", true
+// checkApp looks for a newer version on this build's channel, in the repo it's
+// from.
+func checkApp(ctx context.Context) Check {
+	tag, err := newestVersion(ctx, channelOf(version.Version), sourceRepo())
+	switch {
+	case errors.Is(err, errNotPublished):
+		return Check{Version: version.Version}
+	case err != nil:
+		logger.Debug(ctx, "Checking for {{|ApplicationName|}}%s{{[-]}} updates failed: %v", version.ApplicationName, err)
+		return Check{Failed: true}
+	case tag != "" && version.Compare(tag, version.Version) > 0:
+		return Check{Available: true, Version: tag}
 	}
-	if len(channelTags) == 0 {
-		return false, "", false
-	}
-
-	// Try newest tag first, falling back to older tags with a published
-	// release. Uses a HEAD request against the release asset's direct
-	// download URL (assetExistsForTag) rather than go-selfupdate's
-	// DetectVersion, so this check never touches the GitHub REST API at
-	// all -- only SelfUpdate, when an update is actually applied, does.
-	attempts := len(channelTags)
-	if attempts > maxChannelTagFallbacks {
-		attempts = maxChannelTagFallbacks
-	}
-	for _, tag := range channelTags[:attempts] {
-		if !assetExistsForTag(ctx, tag, defaultAppRepo) {
-			continue
-		}
-		if compareVersions(tag, version.Version) > 0 {
-			return true, tag, false
-		}
-		return false, version.Version, false
-	}
-
-	return false, "", true
+	return Check{Version: version.Version}
 }
 
-// assetExistsForTag reports whether the release asset for this platform
-// exists for the given tag, via a HEAD request against its direct download
-// URL -- github.com's release-download path isn't subject to the REST API's
-// rate limits, unlike go-selfupdate's DetectVersion. Asset name must match
-// .goreleaser.yaml's archive name_template
-// ({{.ProjectName}}_{{.Version}}_{{.Os}}_{{.Arch}}.tar.gz).
-func assetExistsForTag(ctx context.Context, tag, repoSlug string) bool {
-	assetVersion := strings.TrimPrefix(tag, "v")
-	assetName := fmt.Sprintf("ds2_%s_%s_%s.tar.gz", assetVersion, runtime.GOOS, runtime.GOARCH)
-	url := fmt.Sprintf("https://github.com/%s/releases/download/%s/%s", repoSlug, tag, assetName)
+// findVersion returns the version of the program that spec stands for: a version or
+// channel, after "[<owner>[/<repo>]@]" to take it from a fork (see ParseRepoAndRef). For
+// "" that's the newest version on this one's channel, from the repo it was built in, and
+// target is "" if there isn't any. wanted is the version or channel looked for.
+func findVersion(ctx context.Context, spec string) (repoSlug, wanted, target string, err error) {
+	repoSlug, wanted = ParseRepoAndRef(spec, appRepoName)
+	repoSlug = cmp.Or(repoSlug, defaultAppRepo)
+	if spec == "" {
+		repoSlug = sourceRepo()
+	}
+	wanted = cmp.Or(wanted, channelOf(version.Version))
+	if strings.EqualFold(wanted, "main") {
+		wanted = "stable"
+	}
+	if !isVersion(wanted) {
+		target, err = newestVersion(ctx, wanted, repoSlug)
+		if err == nil && target == "" && spec != "" {
+			err = logger.Errorf("channel '%s' does not exist", AppBranchLinkForRepo(wanted, repoSlug))
+		}
+		return repoSlug, wanted, target, err
+	}
+	published, err := isPublished(ctx, wanted, repoSlug)
+	if err == nil && !published {
+		err = logger.Errorf("version '%s' has no download for %s/%s", AppVersionLinkForRepo(wanted, repoSlug), runtime.GOOS, runtime.GOARCH)
+	}
+	return repoSlug, wanted, wanted, err
+}
 
-	reqCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodHead, url, nil)
+// newestVersion returns the newest version of channel that repoSlug has a
+// download of, "" when it has no such channel. A version is tagged some minutes
+// before it's published, so the ones before it are tried too.
+func newestVersion(ctx context.Context, channel, repoSlug string) (string, error) {
+	refs, err := listRemote(ctx, repoURL(repoSlug))
 	if err != nil {
-		return false
+		return "", err
+	}
+	tags := channelVersions(refs, channel)
+	if len(tags) == 0 {
+		return "", nil
+	}
+	for _, tag := range tags[:min(len(tags), maxPublishedChecks)] {
+		if ok, err := isPublished(ctx, tag, repoSlug); err != nil || ok {
+			return tag, err
+		}
+	}
+	return "", errNotPublished
+}
+
+// channelVersions returns the versions of channel among the tags refs lists,
+// newest first.
+func channelVersions(refs remoteRefs, channel string) []string {
+	var tags []string
+	for tag := range refs.tags {
+		if isVersion(tag) && strings.EqualFold(channelOf(tag), channel) {
+			tags = append(tags, tag)
+		}
+	}
+	slices.SortFunc(tags, func(a, b string) int { return version.Compare(b, a) })
+	return tags
+}
+
+// isVersion reports whether name is a version, such as "v2.20261225.0", rather
+// than a channel.
+func isVersion(name string) bool {
+	return len(name) > 1 && name[0] == 'v' && name[1] >= '0' && name[1] <= '9'
+}
+
+// archiveURL returns where repoSlug has version tag for this system, by the
+// name .goreleaser.yaml gives it.
+func archiveURL(tag, repoSlug string) string {
+	return fmt.Sprintf("%s/releases/download/%s/ds2_%s_%s_%s.tar.gz",
+		repoURL(repoSlug), tag, strings.TrimPrefix(tag, "v"), runtime.GOOS, runtime.GOARCH)
+}
+
+// isPublished reports whether repoSlug has version tag for this system. It asks
+// for the file itself: GitHub limits how often its API can be asked.
+func isPublished(ctx context.Context, tag, repoSlug string) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+	url := archiveURL(tag, repoSlug)
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, url, nil)
+	if err != nil {
+		return false, err
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return false
-	}
-	defer resp.Body.Close()
-	return resp.StatusCode == http.StatusOK
-}
-
-func checkTmplUpdate(_ context.Context) (updateAvailable bool, ver string, hadError bool) {
-	templatesDir := paths.GetTemplatesDir()
-	if _, err := os.Stat(templatesDir); os.IsNotExist(err) {
-		return false, "", false // Not an error - just no templates dir yet
-	}
-
-	repo, err := git.PlainOpen(templatesDir)
-	if err != nil {
-		return false, "", false // Not an error - just no git repo yet
-	}
-
-	head, err := repo.Head()
-	if err != nil {
-		return false, "", false // Repo issue, not network error
-	}
-
-	// Determine which remote branch to compare against (stay on current branch)
-	currentBranch := "main"
-	if head.Name().IsBranch() {
-		currentBranch = head.Name().Short()
-	}
-
-	// Compare against whatever remote this branch actually tracks (set by a
-	// prior explicit "owner/repo@branch" update, see ApplyTemplatesUpdate),
-	// not always origin -- otherwise a fork-tracking install would either
-	// nag about a nonexistent "update" back to the official repo, or miss
-	// real updates actually available on the fork.
-	remoteName := "origin"
-	if tracked, _, ok := trackedRemoteFor(repo, currentBranch); ok {
-		remoteName = tracked
-	}
-
-	// remoteBranchUnchanged does a cheap ref listing (git ls-remote, not a
-	// fetch -- no objects downloaded) and skips the real fetch below when the
-	// remote branch tip's hash matches what the last real fetch already
-	// cached in refs/remotes/<remoteName>/<branch>, since that's the only ref
-	// resolveTemplatesTarget's reachable-tag search can walk from.
-	if unchanged, err := remoteBranchUnchanged(repo, currentBranch, remoteName); err == nil && unchanged {
-		return false, paths.GetTemplatesVersion(), false
-	}
-
-	// Fetch updates with timeout
-	fetchCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	err = repo.FetchContext(fetchCtx, &git.FetchOptions{
-		RemoteName: remoteName,
-		Tags:       git.AllTags,
-	})
-	if err != nil && err != git.NoErrAlreadyUpToDate {
-		// Timeout or network error - this IS an error
-		return false, "", true
-	}
-
-	// resolveTemplatesTarget applies the same main-means-latest-reachable-tag
-	// policy as the real update flow in update_templates.go, so this
-	// indicator never disagrees with it.
-	remoteHead, _, err := resolveTemplatesTarget(repo, head, currentBranch, currentBranch, remoteName)
-	if err != nil {
-		return false, "", false // Remote branch not found — not an error
-	}
-
-	if head.Hash() != remoteHead.Hash() {
-		return true, templatesRefDisplay(repo, currentBranch, remoteHead), false
-	}
-
-	return false, paths.GetTemplatesVersion(), false
-}
-
-// remoteBranchUnchanged reports whether remoteName/branch's tip AND its tag
-// set on the remote still match local state, via a single git ls-remote-equivalent
-// ref listing (no objects downloaded, unlike FetchContext). Checking tags too
-// (not just the branch tip) matters because a release can add a new tag
-// pointing at a commit that's already the local tip -- e.g. re-releasing
-// unchanged content -- which a branch-hash-only comparison would miss
-// entirely. A cache miss (ref doesn't exist locally yet) or list error is
-// reported as changed/unknown so the caller falls through to a real fetch.
-func remoteBranchUnchanged(repo *git.Repository, branch, remoteName string) (bool, error) {
-	cachedBranch, err := repo.Reference(plumbing.ReferenceName("refs/remotes/"+remoteName+"/"+branch), true)
-	if err != nil {
 		return false, err
 	}
-
-	remoteURLs, err := remoteURLsFor(repo, remoteName)
-	if err != nil {
-		return false, err
+	_ = resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusOK:
+		return true, nil
+	case http.StatusNotFound:
+		return false, nil
 	}
-	remote := git.NewRemote(nil, &gitConfig.RemoteConfig{Name: remoteName, URLs: remoteURLs})
-	refs, err := remote.List(&git.ListOptions{})
-	if err != nil {
-		return false, err
-	}
-
-	branchRefName := plumbing.NewBranchReferenceName(branch)
-	branchFound := false
-	for _, ref := range refs {
-		if ref.Name() == branchRefName {
-			branchFound = true
-			if ref.Hash() != cachedBranch.Hash() {
-				return false, nil
-			}
-		} else if ref.Name().IsTag() {
-			localTag, err := repo.Reference(ref.Name(), true)
-			if err != nil || localTag.Hash() != ref.Hash() {
-				return false, nil // missing or stale local tag
-			}
-		}
-	}
-	if !branchFound {
-		return false, fmt.Errorf("remote branch %s not found", branch)
-	}
-	return true, nil
+	return false, fmt.Errorf("%s: %s", url, resp.Status)
 }
 
-// remoteURLsFor returns the configured URLs for the given remote name.
-func remoteURLsFor(repo *git.Repository, name string) ([]string, error) {
-	cfg, err := repo.Config()
-	if err != nil {
-		return nil, err
-	}
-	remoteCfg, ok := cfg.Remotes[name]
-	if !ok {
-		return nil, fmt.Errorf("remote %s not configured", name)
-	}
-	return remoteCfg.URLs, nil
-}
-
-// compareVersions compares two version strings and returns:
-// -1 if v1 < v2
-//
-//	0 if v1 == v2
-//	1 if v1 > v2
-func compareVersions(v1, v2 string) int {
-	v1 = strings.TrimPrefix(v1, "v")
-	v2 = strings.TrimPrefix(v2, "v")
-
-	// First try strictly semantic versioning
-	sv1, err1 := semver.NewVersion(v1)
-	sv2, err2 := semver.NewVersion(v2)
-	if err1 == nil && err2 == nil {
-		return sv1.Compare(sv2)
-	}
-
-	// Fallback for custom versioning (e.g. 2024.01.01.1)
-	// Split by dots and compare parts
-	p1 := strings.Split(v1, ".")
-	p2 := strings.Split(v2, ".")
-
-	for i := 0; i < len(p1) && i < len(p2); i++ {
-		s1 := p1[i]
-		s2 := p2[i]
-
-		if s1 == s2 {
-			continue
-		}
-
-		// Handle suffixes (e.g. "9-Prerelease" vs "13-Prerelease")
-		// Split off the suffix and compare the numeric part first.
-		h1 := strings.Contains(s1, "-")
-		h2 := strings.Contains(s2, "-")
-		if h1 || h2 {
-			n1str, sfx1, _ := strings.Cut(s1, "-")
-			n2str, sfx2, _ := strings.Cut(s2, "-")
-			n1, e1 := strconv.Atoi(n1str)
-			n2, e2 := strconv.Atoi(n2str)
-			if e1 == nil && e2 == nil && n1 != n2 {
-				if n1 > n2 {
-					return 1
-				}
-				return -1
-			}
-			// Numeric parts equal (or non-numeric): compare suffixes.
-			// No suffix > has suffix (stable > pre-release).
-			if sfx1 == "" && sfx2 != "" {
-				return 1
-			}
-			if sfx1 != "" && sfx2 == "" {
-				return -1
-			}
-			if sfx1 > sfx2 {
-				return 1
-			}
-			if sfx1 < sfx2 {
-				return -1
-			}
-			continue
-		}
-
-		// Try numeric comparison
-		n1, e1 := strconv.Atoi(s1)
-		n2, e2 := strconv.Atoi(s2)
-
-		if e1 == nil && e2 == nil {
-			if n1 > n2 {
-				return 1
-			}
-			return -1
-		}
-
-		// Fallback to string comparison
-		if s1 > s2 {
-			return 1
-		}
-		return -1
-	}
-
-	if len(p1) > len(p2) {
-		// 1.0.0.1 > 1.0.0
-		// But check if the extra part is a suffix
-		if strings.Contains(p1[len(p2)], "-") {
-			return -1
-		}
-		return 1
-	}
-
-	// Lengths are different, but no dash in the longer part
-	// 1.0.1 > 1.0
-	if len(p1) > len(p2) {
-		return 1
-	}
-	if len(p2) > len(p1) {
-		return -1
-	}
-	return 0
-}
-
-// channelTagsDescending lists remote tags for the given channel, newest
-// first, from repoSlug ("owner/repo").
-func channelTagsDescending(channel, repoSlug string) ([]string, error) {
-	remote := git.NewRemote(nil, &gitConfig.RemoteConfig{
-		Name: "origin",
-		URLs: []string{"https://github.com/" + repoSlug + ".git"},
-	})
-
-	refs, err := remote.List(&git.ListOptions{})
-	if err != nil {
-		return nil, err
-	}
-
-	var tags []string
-	for _, ref := range refs {
-		if !ref.Name().IsTag() {
-			continue
-		}
-		tagName := ref.Name().Short()
-		if GetChannelFromVersion(tagName) != channel {
-			continue
-		}
-		tags = append(tags, tagName)
-	}
-	sort.Slice(tags, func(i, j int) bool {
-		return compareVersions(tags[i], tags[j]) > 0
-	})
-	return tags, nil
-}
-
-// GetCurrentChannel returns the update channel based on the current version string.
-// v1.YYYYMMDD.N is stable, v0.0.0.0-dev is dev, -Prerelease is prerelease, -rc1 is rc1, etc.
-func GetCurrentChannel() string {
-	return GetChannelFromVersion(version.Version)
-}
-
-// GetChannelFromVersion extracts the channel (suffix) from a version string.
-func GetChannelFromVersion(v string) string {
-	parts := strings.SplitN(v, "-", 2)
-	if len(parts) > 1 {
-		return parts[1]
+// channelOf returns the update channel of version v: its suffix, or "stable"
+// without one.
+func channelOf(v string) string {
+	if _, suffix, ok := strings.Cut(v, "-"); ok {
+		return suffix
 	}
 	return "stable"
 }
