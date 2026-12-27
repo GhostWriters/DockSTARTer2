@@ -278,8 +278,8 @@ var commandTable = []usageEntry{
 		Section: usageCLI,
 		Commands: []command{
 			{Flags: []string{"--config-show", "--show-config"}, Def: Def{Title: "Show Configuration", ConsoleSafe: true, NoComposeCheck: true}},
-			{Flags: []string{"--config-folder"}, Args: argSpec{Min: 1, Max: 1, Missing: []string{"an argument"}}, Def: Def{Title: "Set Config Folder", SessionLocked: true, ConsoleSafe: true, ConfigChanging: true, RequiresSudo: true, NoComposeCheck: true}},
-			{Flags: []string{"--config-compose-folder"}, Args: argSpec{Min: 1, Max: 1, Missing: []string{"an argument"}}, Def: Def{Title: "Set Compose Folder", SessionLocked: true, ConsoleSafe: true, ConfigChanging: true, RequiresSudo: true, NoComposeCheck: true}},
+			{Flags: []string{"--config-folder"}, Args: argSpec{Max: 1}, Def: Def{Title: "Config Folder", SessionLocked: true, ConsoleSafe: true, ConfigChanging: true, RequiresSudo: true, NoComposeCheck: true}},
+			{Flags: []string{"--config-compose-folder"}, Args: argSpec{Max: 1}, Def: Def{Title: "Compose Folder", SessionLocked: true, ConsoleSafe: true, ConfigChanging: true, RequiresSudo: true, NoComposeCheck: true}},
 			{Flags: []string{"--config-panel"}, Args: argSpec{Max: 2}, Def: Def{Title: "Set Panel Mode", ConfigChanging: true, ConsoleBlocked: true, NoComposeCheck: true}},
 			// Blocked from the console: a web session could otherwise let another
 			// site embed the terminal.
@@ -292,10 +292,10 @@ var commandTable = []usageEntry{
 			"{{|UsageCommand|}}--config-show{{[-]}}",
 			"{{|UsageCommand|}}--show-config{{[-]}}",
 			"	Shows the current configuration options",
-			"{{|UsageCommand|}}--config-folder{{[-]}} {{|UsageFile|}}<path>{{[-]}}",
-			"	Sets the folder where application variables are stored.",
-			"{{|UsageCommand|}}--config-compose-folder{{[-]}} {{|UsageFile|}}<path>{{[-]}}",
-			"	Sets the folder where the docker-compose.yml file is stored.",
+			"{{|UsageCommand|}}--config-folder{{[-]}} [{{|UsageFile|}}<path>{{[-]}}]",
+			"	Sets the folder where application variables are stored; no argument shows it.",
+			"{{|UsageCommand|}}--config-compose-folder{{[-]}} [{{|UsageFile|}}<path>{{[-]}}]",
+			"	Sets the folder where the docker-compose.yml file is stored; no argument shows it.",
 			"{{|UsageCommand|}}--config-panel{{[-]}} {{|UsageOption|}}<log|console|none>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]",
 			"	Sets which panel shows below the menus (see {{|UsageCommand|}}-T{{[-]}} for connection types).",
 			"{{|UsageCommand|}}--config-web-ancestors{{[-]}} [{{|UsageVar|}}<site>{{[-]}} ...|{{|UsageOption|}}none{{[-]}}]",
@@ -314,9 +314,9 @@ var commandTable = []usageEntry{
 		Also: []string{"--server"},
 		Lines: []string{
 			"{{|UsageCommand|}}--disconnect{{[-]}}",
-			"	Release the active editor session edit lock (graceful, waits up to 10s).",
-			"{{|UsageCommand|}}--disconnect{{[-]}} [{{|UsageOption|}}all{{[-]}}|{{|UsageOption|}}web{{[-]}}|{{|UsageOption|}}ssh{{[-]}}|{{|UsageVar|}}<port>{{[-]}}|{{|UsageVar|}}<ip:port>{{[-]}}]",
-			"	Disconnect sessions matching the target. A bare port number (SSH or web) disconnects all sessions on the server instance using that port.",
+			"	Close the session that is editing the configuration, waiting up to 10 seconds for it. With {{|UsageCommand|}}-f{{[-]}}, the program it runs in is stopped if it doesn't close; for a server, that ends every session.",
+			"{{|UsageCommand|}}--disconnect{{[-]}} {{|UsageOption|}}all{{[-]}}|{{|UsageOption|}}web{{[-]}}|{{|UsageOption|}}ssh{{[-]}}|{{|UsageVar|}}<port>{{[-]}}|{{|UsageVar|}}<ip>{{[-]}}",
+			"	Disconnect server sessions: all of them, those of the web or the SSH server, those of the server using a port, or those from an IP address.",
 		},
 	},
 	{
@@ -424,7 +424,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--env-set"}, Args: argSpec{Max: -1, Equals: true, EqualsPair: true}, Def: Def{NeedsEnv: true, Title: "Set Value of Variable", SessionLocked: true, ConsoleSafe: true}},
+			{Flags: []string{"--env-set"}, Args: argSpec{Min: 1, Max: -1, Missing: []string{"a variable name and a value"}, Equals: true, EqualsPair: true, Check: checkPairs}, Def: Def{NeedsEnv: true, Title: "Set Value of Variable", SessionLocked: true, ConsoleSafe: true}},
 		},
 		Also: []string{"--env-set="},
 		Lines: []string{
@@ -436,7 +436,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--env-set-lower"}, Args: argSpec{Max: -1, Equals: true, EqualsPair: true}, Def: Def{NeedsEnv: true, Title: "Set Value of Variable", SessionLocked: true, ConsoleSafe: true}},
+			{Flags: []string{"--env-set-lower"}, Args: argSpec{Min: 1, Max: -1, Missing: []string{"a variable name and a value"}, Equals: true, EqualsPair: true, Check: checkPairs}, Def: Def{NeedsEnv: true, Title: "Set Value of Variable", SessionLocked: true, ConsoleSafe: true}},
 		},
 		Also: []string{"--env-set-lower="},
 		Lines: []string{
@@ -448,7 +448,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--env-set-literal"}, Args: argSpec{Max: -1, Equals: true, EqualsPair: true}, Def: Def{NeedsEnv: true, Title: "Set Value of Variable", SessionLocked: true, ConsoleSafe: true}},
+			{Flags: []string{"--env-set-literal"}, Args: argSpec{Min: 1, Max: -1, Missing: []string{"a variable name and a value"}, Equals: true, EqualsPair: true, Check: checkPairs}, Def: Def{NeedsEnv: true, Title: "Set Value of Variable", SessionLocked: true, ConsoleSafe: true}},
 		},
 		Also: []string{"--env-set-literal="},
 		Lines: []string{
@@ -460,7 +460,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--env-set-lower-literal"}, Args: argSpec{Max: -1, Equals: true, EqualsPair: true}, Def: Def{NeedsEnv: true, Title: "Set Value of Variable", SessionLocked: true, ConsoleSafe: true}},
+			{Flags: []string{"--env-set-lower-literal"}, Args: argSpec{Min: 1, Max: -1, Missing: []string{"a variable name and a value"}, Equals: true, EqualsPair: true, Check: checkPairs}, Def: Def{NeedsEnv: true, Title: "Set Value of Variable", SessionLocked: true, ConsoleSafe: true}},
 		},
 		Also: []string{"--env-set-lower-literal="},
 		Lines: []string{
@@ -472,8 +472,8 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--env-edit"}, Args: argSpec{Min: 1, Max: 1, Missing: []string{"an argument"}}, Def: Def{Title: "Edit Variable", SessionLocked: true, ConsoleSafe: true, OwnProgram: true}},       // launches TUI editor
-			{Flags: []string{"--env-edit-lower"}, Args: argSpec{Min: 1, Max: 1, Missing: []string{"an argument"}}, Def: Def{Title: "Edit Variable", SessionLocked: true, ConsoleSafe: true, OwnProgram: true}}, // launches TUI editor
+			{Flags: []string{"--env-edit"}, Args: argSpec{Min: 1, Max: 1, Missing: []string{"a variable name"}}, Def: Def{Title: "Edit Variable", ConsoleSafe: true, OwnProgram: true}},       // launches TUI; edit lock handles conflicts
+			{Flags: []string{"--env-edit-lower"}, Args: argSpec{Min: 1, Max: 1, Missing: []string{"a variable name"}}, Def: Def{Title: "Edit Variable", ConsoleSafe: true, OwnProgram: true}}, // launches TUI; edit lock handles conflicts
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}--env-edit{{[-]}} {{|UsageVar|}}<var>{{[-]}}",
@@ -499,7 +499,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--man"}, Args: argSpec{Min: 1, Max: 1, Missing: []string{"an argument"}}, Def: Def{Title: "Application Documentation", ConsoleSafe: true, NoComposeCheck: true}},
+			{Flags: []string{"--man"}, Args: argSpec{Min: 1, Max: 1, Missing: []string{"an app name"}}, Def: Def{Title: "Application Documentation", ConsoleSafe: true, NoComposeCheck: true}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}--man{{[-]}} {{|UsageApp|}}<app>{{[-]}}",
@@ -509,7 +509,7 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--env-appfiles"}, Args: argSpec{Min: 1, Max: 1, Missing: []string{"an argument"}}, Def: Def{NeedsEnv: true, Title: "App Var Files", ConsoleSafe: true, NoComposeCheck: true}},
+			{Flags: []string{"--env-appfiles"}, Args: argSpec{Min: 1, Max: 1, Missing: []string{"an app name"}}, Def: Def{NeedsEnv: true, Title: "App Var Files", ConsoleSafe: true, NoComposeCheck: true}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}--env-appfiles{{[-]}} {{|UsageApp|}}<app>{{[-]}}",
@@ -553,7 +553,7 @@ var commandTable = []usageEntry{
 			{Flags: []string{"--app-template-extract"}, Args: argSpec{Min: 1, Max: 2, Missing: []string{"an app name"}}, Def: Def{Title: "Extract App Template", ConsoleSafe: true, NoComposeCheck: true}},
 		},
 		Lines: []string{
-			"{{|UsageCommand|}}--app-template-extract{{[-]}} {{|UsageApp|}}<appname>{{[-]}} {{|UsageOption|}}user:<subfolder>{{[-]}}",
+			"{{|UsageCommand|}}--app-template-extract{{[-]}} {{|UsageApp|}}<appname>{{[-]}} [{{|UsageOption|}}user:<subfolder>{{[-]}}]",
 			"	Extract a bundled app template's folder into the user app templates folder (optional subfolder is purely organizational, auto-suffixed \".d\"). A user copy takes precedence over the bundled template while it exists -- useful for drafting/testing changes before a PR. Fails if the destination already exists; add {{|UsageOption|}}-f{{[-]}}/{{|UsageOption|}}--force{{[-]}} to wipe and re-extract it.",
 		},
 	},
@@ -563,7 +563,7 @@ var commandTable = []usageEntry{
 			{Flags: []string{"--app-template-new"}, Args: argSpec{Min: 1, Max: 2, Missing: []string{"an app name"}}, Def: Def{Title: "New App Template", ConsoleSafe: true, NoComposeCheck: true}},
 		},
 		Lines: []string{
-			"{{|UsageCommand|}}--app-template-new{{[-]}} {{|UsageApp|}}<appname>{{[-]}} {{|UsageOption|}}user:<subfolder>{{[-]}}",
+			"{{|UsageCommand|}}--app-template-new{{[-]}} {{|UsageApp|}}<appname>{{[-]}} [{{|UsageOption|}}user:<subfolder>{{[-]}}]",
 			"	Scaffold a brand-new app template in the user app templates folder from the .TEMPLATE reference. The optional subfolder is purely organizational (its segments are auto-suffixed \".d\"); the app is still identified by its own folder name.",
 		},
 	},
@@ -612,21 +612,24 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--server"}, Args: argSpec{Parse: parseServer}, Def: Def{Title: "Server Management", ConsoleBlocked: true, OwnProgram: true}},
+			{Flags: []string{"--server"}, Args: argSpec{Parse: parseServer}, Def: Def{Title: "Server Management", ConsoleBlocked: true}},
 			{Flags: []string{"--server-daemon"}, Args: argSpec{Parse: parseRest}, Def: Def{Title: "Server Daemon", ConsoleBlocked: true, OwnProgram: true}},
 		},
 		Also: []string{"--disconnect"},
 		Lines: []string{
-			"{{|UsageCommand|}}--server{{[-]}}",
-			"	Show the server status (default when no subcommand is given).",
+			"{{|UsageCommand|}}--server{{[-]}} [{{|UsageOption|}}status{{[-]}}]",
+			"	Show the server status.",
 			"{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}start{{[-]}} [{{|UsageVar|}}<sshPort>{{[-]}} [{{|UsageVar|}}<webPort>{{[-]}}]]",
-			"	Start the server daemon in the background. Port args override the config file.",
+			"	Start the server daemon in the background. Port args override the config file; 0 leaves that server off.",
+			"{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}start-ssh{{[-]}} [{{|UsageVar|}}<sshPort>{{[-]}}]",
+			"{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}start-web{{[-]}} [{{|UsageVar|}}<webPort>{{[-]}}]",
+			"	Start the server daemon with only its SSH or its web server, whatever the config file says.",
 			"{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}stop{{[-]}} [{{|UsageVar|}}<port>{{[-]}}]",
 			"	Stop the running server daemon. Specify a port (SSH or web) to stop a specific instance.",
 			"{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}restart{{[-]}} [{{|UsageVar|}}<port>{{[-]}} [{{|UsageVar|}}<newSshPort>{{[-]}} [{{|UsageVar|}}<newWebPort>{{[-]}}]]]",
-			"	Stop and restart the server daemon. Optionally target a specific instance by port (SSH or web) and override ports for the new instance. Use 0 or \"\" to target the single running instance when changing ports without specifying a target port.",
-			"{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}disconnect{{[-]}} [{{|UsageOption|}}all{{[-]}}|{{|UsageOption|}}web{{[-]}}|{{|UsageOption|}}ssh{{[-]}}|{{|UsageVar|}}<port>{{[-]}}|{{|UsageVar|}}<ip:port>{{[-]}}]",
-			"	Alias for --disconnect. See --disconnect for full details.",
+			"	Stop and restart the server daemon, or start it if it isn't running. Optionally target a specific instance by port (SSH or web) and override ports for the new instance. Use 0 or \"\" to target the single running instance when changing ports without specifying a target port.",
+			"{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}disconnect{{[-]}} [{{|UsageOption|}}all{{[-]}}|{{|UsageOption|}}web{{[-]}}|{{|UsageOption|}}ssh{{[-]}}|{{|UsageVar|}}<port>{{[-]}}|{{|UsageVar|}}<ip>{{[-]}}]",
+			"	Same as {{|UsageCommand|}}--disconnect{{[-]}}.",
 			"{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}install{{[-]}} [{{|UsageVar|}}<sshPort>{{[-]}} [{{|UsageVar|}}<webPort>{{[-]}}]]",
 			"	Install the OS service unit for the server daemon. Port args are written into the service unit and override the config file.",
 			"{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}uninstall{{[-]}}",
@@ -665,11 +668,11 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"-t", "--test"}, Args: argSpec{Min: 1, Max: 1, Missing: []string{"an argument"}}},
+			{Flags: []string{"-t", "--test"}, Args: argSpec{Min: 1, Max: 1, Missing: []string{"a test name"}}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}-t --test{{[-]}} {{|UsageFile|}}<test_name>{{[-]}}",
-			"	Run tests to check the program",
+			"	For developers: run the Go tests with that name, in the source folder this is started in",
 		},
 	},
 	{
@@ -774,16 +777,16 @@ var commandTable = []usageEntry{
 			"	Show or hide the Appearance Settings preview panel by default",
 			"{{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]",
 			"	Set the layout of Appearance Settings' Theme/Tint/Overrides panes ({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})",
-			"{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}",
-			"	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as destdir for the user themes folder)",
-			"{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}",
-			"	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user themes folder)",
+			"{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]",
+			"	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as destdir for the user themes folder). An existing file is only replaced with {{|UsageCommand|}}-f{{[-]}}.",
+			"{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]",
+			"	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.",
 		},
 	},
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--tint"}, Args: argSpec{Max: 3, Check: checkTintScope}, Def: Def{Title: "Set ANSI Palette Tint", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--tint"}, Args: argSpec{Max: 3, Check: checkTintScope(1)}, Def: Def{Title: "Set ANSI Palette Tint", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
 			{Flags: []string{"--tint-list"}, Args: argSpec{Max: -1}, Def: Def{Title: "List Tint Schemes", ConsoleSafe: true, NoComposeCheck: true}},
 			{Flags: []string{"--tint-table"}, Args: argSpec{Max: -1}, Def: Def{Title: "Tint Schemes Table", ConsoleSafe: true, NoComposeCheck: true}},
 		},
@@ -808,8 +811,8 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--theme-tint"}, Args: argSpec{Max: 2, Check: checkTypeElementScope}, Def: Def{Title: "Enable ANSI Palette Tint", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
-			{Flags: []string{"--theme-no-tint"}, Args: argSpec{Max: 2, Check: checkTypeElementScope}, Def: Def{Title: "Disable ANSI Palette Tint", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-tint"}, Args: argSpec{Max: 2, Check: checkTintScope(0)}, Def: Def{Title: "Enable ANSI Palette Tint", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-no-tint"}, Args: argSpec{Max: 2, Check: checkTintScope(0)}, Def: Def{Title: "Disable ANSI Palette Tint", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}--theme-tint{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}] [{{|UsageOption|}}<menu|programbox|cli|a,b,c>{{[-]}}]",
@@ -821,19 +824,20 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--ansi-override"}, Args: argSpec{Min: 2, Max: 3, Missing: []string{"a color slot name", `a value (a color, or "none" to clear)`}}, Def: Def{Title: "Set ANSI Color Override", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--ansi-override"}, Args: argSpec{Min: 2, Max: 4, Missing: []string{"a color slot name", `a value (a color, or "none" to clear)`}, Check: checkTintScope(2)}, Def: Def{Title: "Set ANSI Color Override", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
 		},
 		Lines: []string{
-			"{{|UsageCommand|}}--ansi-override{{[-]}} {{|UsageOption|}}<slot>{{[-]}} {{|UsageOption|}}<value>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]",
-			"	Override one of the 16 standard ANSI colors directly, independent of any tint. <value> \"none\" clears it. No connection type means all.",
-			"	  <slot>: black, red, green, yellow, blue, magenta, cyan, white, or bright-<one of those>; or the equivalent base16/base24 slot name (base08 for red, etc.)",
+			"{{|UsageCommand|}}--ansi-override{{[-]}} {{|UsageOption|}}<slot>{{[-]}} {{|UsageOption|}}<value>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}] [{{|UsageOption|}}<menu|programbox|cli|a,b,c>{{[-]}}]",
+			"	Override one of the palette's colors directly, independent of any tint. Connection type and element may be given in either order; no connection type means all, and no element means {{|UsageOption|}}menu{{[-]}}.",
+			"	  {{|UsageOption|}}<slot>{{[-]}}: black, red, green, yellow, blue, magenta, cyan, white, or bright-<one of those>; or a base16/base24 slot name (base08 for red, etc.)",
+			"	  {{|UsageOption|}}<value>{{[-]}}: a color name, a hex color such as {{|UsageOption|}}ff8800{{[-]}} (with its #, put it in quotes for the shell), or {{|UsageOption|}}none{{[-]}} to clear it",
 		},
 	},
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--theme-ansi-override"}, Args: argSpec{Max: 2, Check: checkTypeElementScope}, Def: Def{Title: "Enable ANSI Color Overrides", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
-			{Flags: []string{"--theme-no-ansi-override"}, Args: argSpec{Max: 2, Check: checkTypeElementScope}, Def: Def{Title: "Disable ANSI Color Overrides", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-ansi-override"}, Args: argSpec{Max: 2, Check: checkTintScope(0)}, Def: Def{Title: "Enable ANSI Color Overrides", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
+			{Flags: []string{"--theme-no-ansi-override"}, Args: argSpec{Max: 2, Check: checkTintScope(0)}, Def: Def{Title: "Disable ANSI Color Overrides", ConsoleSafe: true, ConfigChanging: true, NoComposeCheck: true}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}--theme-ansi-override{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}] [{{|UsageOption|}}<menu|programbox|cli|a,b,c>{{[-]}}]",
@@ -842,19 +846,15 @@ var commandTable = []usageEntry{
 			"	Disable ANSI color overrides without discarding them. Same optional, either-order args as --theme-ansi-override.",
 		},
 	},
-
 	{
 		Section: usageCLI,
 		Commands: []command{
-			// RequiresSudo: an update target can be redirected to an arbitrary
-			// "owner/repo" (see update.ParseRepoAndRef) -- --update-app replaces the
-			// running executable outright, and --update-templates' fetched content
-			// feeds back into compose files, so a low-trust remote Console session
-			// must not be able to point either at attacker-controlled content
-			// without a fresh sudo re-check.
+			// RequiresSudo: an update can come from anyone's repository (see
+			// update.ParseRepoAndRef), and what it brings runs here: DS2's own
+			// program, or templates that end up in the compose files.
 			{Flags: []string{"-u", "--update"}, Args: argSpec{Max: 2}, Def: Def{Title: "Update", ConsoleSafe: true, AppsChanging: true, RequiresSudo: true}},
-			{Flags: []string{"--update-app"}, Args: argSpec{Max: 2}, Def: Def{Title: "Update App", ConsoleSafe: true, AppsChanging: true, RequiresSudo: true}},
-			{Flags: []string{"--update-templates"}, Args: argSpec{Max: 2}, Def: Def{Title: "Update Templates", ConsoleSafe: true, AppsChanging: true, RequiresSudo: true}},
+			{Flags: []string{"--update-app"}, Args: argSpec{Max: 1}, Def: Def{Title: "Update App", ConsoleSafe: true, AppsChanging: true, RequiresSudo: true}},
+			{Flags: []string{"--update-templates"}, Args: argSpec{Max: 1}, Def: Def{Title: "Update Templates", ConsoleSafe: true, AppsChanging: true, RequiresSudo: true}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}-u --update{{[-]}} [{{|UsageBranch|}}<AppVersionOrChannel>{{[-]}} [{{|UsageBranch|}}<TemplateBranch>{{[-]}}]]",
@@ -891,8 +891,8 @@ var commandTable = []usageEntry{
 			{Flags: []string{"-V", "--version"}, Args: argSpec{Max: 2}, Def: Def{Title: "Version", ConsoleSafe: true, NoComposeCheck: true}},
 		},
 		Lines: []string{
-			"{{|UsageCommand|}}-V --version{{[-]}} [{{|UsageBranch|}}<AppBranch>{{[-]}} [{{|UsageBranch|}}<TemplateBranch>{{[-]}}]]",
-			"	Display version information. Optionally specify branches to check remote versions.",
+			"{{|UsageCommand|}}-V --version{{[-]}} [{{|UsageBranch|}}<AppVersionOrChannel>{{[-]}} [{{|UsageBranch|}}<TemplateBranch>{{[-]}}]]",
+			"	Display version information. With a version, channel or branch, as {{|UsageCommand|}}-u{{[-]}} takes them, display the newest version there instead.",
 		},
 	},
 	{
@@ -929,7 +929,7 @@ var commandTable = []usageEntry{
 		Section: usageCLI,
 		Commands: []command{
 			{Flags: []string{"-i", "--install"}, Def: Def{Title: "Install", ConsoleSafe: true}},
-			{Flags: []string{"--config-pm"}, Args: argSpec{Min: 1, Max: 1, Missing: []string{"an argument"}}, Def: Def{Title: "Select Package Manager", ConsoleSafe: true}},
+			{Flags: []string{"--config-pm"}, Args: argSpec{Min: 1, Max: 1, Missing: []string{"a package manager name"}}, Def: Def{Title: "Select Package Manager", ConsoleSafe: true}},
 			{Flags: []string{"--config-pm-auto"}, Def: Def{Title: "Select Package Manager", ConsoleSafe: true}},
 			{Flags: []string{"--config-pm-list"}, Def: Def{Title: "List Known Package Managers", ConsoleSafe: true}},
 			{Flags: []string{"--config-pm-table"}, Def: Def{Title: "List Known Package Managers", ConsoleSafe: true}},
@@ -964,8 +964,8 @@ var commandTable = []usageEntry{
 	{
 		Section: usageMenu,
 		Commands: []command{
-			{Flags: []string{"--edit-app"}, Args: argSpec{Min: 1, Max: 1, Missing: []string{"an argument"}}, Def: Def{Title: "Edit App Variables", ConsoleSafe: true, OwnProgram: true}},       // launches TUI; edit lock handles conflicts
-			{Flags: []string{"--start-edit-app"}, Args: argSpec{Min: 1, Max: 1, Missing: []string{"an argument"}}, Def: Def{Title: "Edit App Variables", ConsoleSafe: true, OwnProgram: true}}, // launches TUI; edit lock handles conflicts
+			{Flags: []string{"--edit-app"}, Args: argSpec{Min: 1, Max: 1, Missing: []string{"an app name"}}, Def: Def{Title: "Edit App Variables", ConsoleSafe: true, OwnProgram: true}},       // launches TUI; edit lock handles conflicts
+			{Flags: []string{"--start-edit-app"}, Args: argSpec{Min: 1, Max: 1, Missing: []string{"an app name"}}, Def: Def{Title: "Edit App Variables", ConsoleSafe: true, OwnProgram: true}}, // launches TUI; edit lock handles conflicts
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}--edit-app{{[-]}} {{|UsageApp|}}<app>{{[-]}}",
@@ -994,8 +994,8 @@ var commandTable = []usageEntry{
 	{
 		Section: usageMenu,
 		Commands: []command{
-			{Flags: []string{"-S", "--select"}, Args: argSpec{Max: 1}, Def: Def{Title: "Select Applications", ConsoleSafe: true, OwnProgram: true}}, // launches TUI; edit lock handles conflicts
-			{Flags: []string{"--menu-config-app-select", "--menu-app-select"}, Args: argSpec{Max: 1}, Def: Def{OwnProgram: true}},
+			{Flags: []string{"-S", "--select"}, Def: Def{Title: "Select Applications", ConsoleSafe: true, OwnProgram: true}}, // launches TUI; edit lock handles conflicts
+			{Flags: []string{"--menu-config-app-select", "--menu-app-select"}, Def: Def{OwnProgram: true}},
 		},
 		Lines: []string{
 			"{{|UsageCommand|}}-S --select{{[-]}}",

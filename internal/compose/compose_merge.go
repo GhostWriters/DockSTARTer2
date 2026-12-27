@@ -9,16 +9,16 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/compose-spec/compose-go/v2/dotenv"
 	"github.com/compose-spec/compose-go/v2/loader"
-	"github.com/compose-spec/compose-go/v2/types"
 
 	"DockSTARTer2/internal/appenv"
+	"DockSTARTer2/internal/atomicfile"
 	"DockSTARTer2/internal/config"
 	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/constants"
 	"DockSTARTer2/internal/logger"
 	"DockSTARTer2/internal/paths"
+	"DockSTARTer2/internal/version"
 )
 
 // MergeYML merges enabled app templates into docker-compose.yml
@@ -45,7 +45,7 @@ func MergeYML(ctx context.Context, force bool) error {
 
 	logger.Notice(ctx, "Adding enabled app templates to merge '"+console.FormatFilePath(composeFile)+"'.")
 
-	envFile := filepath.Join(conf.ComposeDir, ".env")
+	envFile := filepath.Join(conf.ComposeDir, constants.EnvFileName)
 	enabledApps, err := appenv.ListEnabledApps(conf)
 	if err != nil {
 		return fmt.Errorf("failed to get enabled apps: %w", err)
@@ -68,8 +68,8 @@ func MergeYML(ctx context.Context, force bool) error {
 				"'{{|App|}}%s{{[-]}}' IS DEPRECATED!",
 				niceName)
 			logger.Warn(ctx,
-				"Please run '{{|UserCommand|}}ds2 --status-disable %s{{[-]}}' to disable it.",
-				niceName)
+				"Please run '{{|UserCommand|}}%s --status-disable %s{{[-]}}' to disable it.",
+				version.CommandName, niceName)
 		}
 
 		source := appenv.ImageSource(appName, envFile)
@@ -87,38 +87,7 @@ func MergeYML(ctx context.Context, force bool) error {
 	}
 
 	// Use SDK to load and merge all compose files
-
-	composePath := filepath.Join(conf.ComposeDir, "docker-compose.yml")
-
-	// Load environment variables for interpolation from .env
-	envMap := make(map[string]string)
-	if vars, err := dotenv.GetEnvFromFile(make(map[string]string), []string{envFile}); err == nil {
-		for k, v := range vars {
-			envMap[strings.Clone(k)] = strings.Clone(v)
-		}
-	}
-
-	configFiles := make([]types.ConfigFile, len(composeFiles))
-	for i, f := range composeFiles {
-		configFiles[i] = types.ConfigFile{Filename: f}
-	}
-
-	configDetails := types.ConfigDetails{
-		WorkingDir:  conf.ComposeDir,
-		ConfigFiles: configFiles,
-		Environment: envMap,
-	}
-
-	projectName := envMap["COMPOSE_PROJECT_NAME"]
-	override := true
-	if projectName == "" {
-		projectName = loader.NormalizeProjectName(filepath.Base(conf.ComposeDir))
-		override = false
-	}
-
-	project, err := loader.LoadWithContext(ctx, configDetails, func(options *loader.Options) {
-		options.SetProjectName(projectName, override)
-		options.SkipInterpolation = false
+	project, err := loadProject(ctx, conf, composeFiles, func(options *loader.Options) {
 		options.SkipValidation = true
 		// Match `docker compose config`'s own CLI behavior (and DS1's
 		// output, which shells out to that CLI): drop top-level
@@ -129,8 +98,7 @@ func MergeYML(ctx context.Context, force bool) error {
 		options.PruneUnnecessaryResources = true
 	})
 	if err != nil {
-		logger.Error(ctx, "Failed to load compose configurations: %v", err)
-		return fmt.Errorf("failed to load compose configurations: %w", err)
+		return fmt.Errorf("Failed to merge the app templates: %w", err)
 	}
 
 	for i, service := range project.Services {
@@ -140,19 +108,10 @@ func MergeYML(ctx context.Context, force bool) error {
 
 	marshaledProject, err := project.MarshalYAML()
 	if err != nil {
-		logger.Error(ctx, "Failed to marshal merged compose configuration: %v", err)
-		return fmt.Errorf("failed to marshal merged compose configuration: %w", err)
+		return fmt.Errorf("Failed to write the merged app templates as YAML: %w", err)
 	}
 
-	existing, _ := os.ReadFile(composePath)
-	if !bytes.Equal(existing, marshaledProject) {
-		if err := os.WriteFile(composePath, marshaledProject, 0644); err != nil {
-			logger.FatalWithStack(ctx, []string{
-				"Failed to copy file.",
-				"Failing command: {{|FailingCommand|}}cp -f \"<tmp>\" \"" + composePath + "\"{{[-]}}",
-			})
-		}
-	}
+	writeComposeFile(ctx, composeFile, marshaledProject)
 
 	// Mark YML merge as complete
 	UnsetNeedsYMLMerge(ctx)
@@ -165,26 +124,27 @@ func MergeYML(ctx context.Context, force bool) error {
 	return nil
 }
 
+// writeComposeFile makes data the content of docker-compose.yml, unless it is already.
+func writeComposeFile(ctx context.Context, file string, data []byte) {
+	if existing, err := os.ReadFile(file); err == nil && bytes.Equal(existing, data) {
+		return
+	}
+	if err := atomicfile.Write(file, data, 0o644); err != nil {
+		logger.FatalWithStack(ctx, "Failed to write '%s': %v", console.FormatFilePath(file), err)
+	}
+}
+
 // mergeNoApps writes composeFile as an empty project, so only the override's services
 // run. When the override defines no services either, it fails and leaves the merge
 // marked as needed, so the next run checks the override again.
 func mergeNoApps(ctx context.Context, conf config.AppConfig, composeFile string) error {
-	logger.Notice(ctx, "No enabled apps. '"+console.FormatFilePath(composeFile)+"' has no services.")
-	empty := []byte("services: {}\n")
-	if existing, _ := os.ReadFile(composeFile); !bytes.Equal(existing, empty) {
-		if err := os.WriteFile(composeFile, empty, 0644); err != nil {
-			logger.FatalWithStack(ctx, []string{
-				"Failed to copy file.",
-				"Failing command: {{|FailingCommand|}}cp -f \"<tmp>\" \"" + composeFile + "\"{{[-]}}",
-			})
-		}
-	}
-	overrideFile := filepath.Join(conf.ComposeDir, constants.ComposeOverrideFileName)
+	logger.Notice(ctx, "No enabled apps. '%s' has no services.", console.FormatFilePath(composeFile))
+	writeComposeFile(ctx, composeFile, []byte("services: {}\n"))
+	overrideFile := console.FormatFilePath(filepath.Join(conf.ComposeDir, constants.ComposeOverrideFileName))
 	if !appenv.OverrideHasServices(conf) {
-		logger.Error(ctx, "No enabled apps, and '"+console.FormatFilePath(overrideFile)+"' has no services.")
-		return reportedError{fmt.Errorf("no enabled apps, and %s has no services", constants.ComposeOverrideFileName)}
+		return logger.Errorf("No enabled apps, and '%s' has no services.", overrideFile)
 	}
-	logger.Notice(ctx, "Using only the services in '"+console.FormatFilePath(overrideFile)+"'.")
+	logger.Notice(ctx, "Using only the services in '%s'.", overrideFile)
 	UnsetNeedsYMLMerge(ctx)
 	return nil
 }
@@ -199,8 +159,7 @@ func appTemplateFiles(ctx context.Context, arch, appName, envFile, source string
 	appNameLower := strings.ToLower(appName)
 	instanceFolder := paths.GetInstanceDir(appNameLower)
 	if report && !dirExists(instanceFolder) {
-		logger.Error(ctx, "Folder '"+console.FormatFolderPath(instanceFolder)+"/' does not exist.")
-		return nil, fmt.Errorf("folder %s does not exist", instanceFolder)
+		return nil, logger.Errorf("Folder '%s/' does not exist.", console.FormatFolderPath(instanceFolder))
 	}
 	info := func(file string) {
 		if report {
@@ -209,11 +168,8 @@ func appTemplateFiles(ctx context.Context, arch, appName, envFile, source string
 	}
 	// The image source picks each file's variant: <name>-<source>.yml.
 	if source != "" && !appenv.HasImageSource(appName, source) {
-		if report {
-			logger.Error(ctx, "'{{|Var|}}%s{{[-]}}' is '%s', but {{|App|}}%s{{[-]}} has no '%s' image.",
-				appenv.ImageSourceVar(appName), console.Literal(source), appNameLower, console.Literal(source))
-		}
-		return nil, fmt.Errorf("%s has no %s image", appNameLower, source)
+		return nil, logger.Errorf("'{{|Var|}}%s{{[-]}}' is '%s', but {{|App|}}%s{{[-]}} has no '%s' image.",
+			appenv.ImageSourceVar(appName), console.Literal(source), appNameLower, console.Literal(source))
 	}
 	var files []string
 	// optional adds the instance file for suffix when it exists, or its variant's.
@@ -237,10 +193,7 @@ func appTemplateFiles(ctx context.Context, arch, appName, envFile, source string
 	// Get architecture-specific file
 	archSuffix, _, err := appenv.VariantSuffix(appName, fmt.Sprintf("*.%s.yml", arch), source, true)
 	if errors.Is(err, appenv.ErrImageNotForArch) {
-		if report {
-			logger.Error(ctx, "The '%s' image of {{|App|}}%s{{[-]}} isn't available on %s.", console.Literal(source), appNameLower, arch)
-		}
-		return nil, fmt.Errorf("%s's %s image isn't available on %s", appNameLower, source, arch)
+		return nil, logger.Errorf("The '%s' image of {{|App|}}%s{{[-]}} isn't available on %s.", console.Literal(source), appNameLower, arch)
 	}
 	if err != nil {
 		return nil, err
@@ -249,11 +202,11 @@ func appTemplateFiles(ctx context.Context, arch, appName, envFile, source string
 	if err != nil {
 		return nil, fmt.Errorf("failed to get arch file for %s: %w", appName, err)
 	}
-	if archFile == "" || !fileExists(archFile) {
-		if report {
-			logger.Error(ctx, "File '"+console.FormatFilePath(archFile)+"' does not exist.")
-		}
-		return nil, fmt.Errorf("file %s does not exist", archFile)
+	if archFile == "" {
+		archFile = filepath.Join(instanceFolder, fmt.Sprintf("%s.%s.yml", appNameLower, arch))
+	}
+	if !fileExists(archFile) {
+		return nil, logger.Errorf("File '%s' does not exist.", console.FormatFilePath(archFile))
 	}
 	files = append(files, archFile)
 
@@ -303,10 +256,7 @@ func appTemplateFiles(ctx context.Context, arch, appName, envFile, source string
 		return nil, err
 	}
 	if skip {
-		if report {
-			logger.Error(ctx, "The '%s' image of {{|App|}}%s{{[-]}} has an empty main file.", console.Literal(source), appNameLower)
-		}
-		return nil, fmt.Errorf("%s's %s main file is empty", appNameLower, source)
+		return nil, logger.Errorf("The '%s' image of {{|App|}}%s{{[-]}} has an empty main file.", console.Literal(source), appNameLower)
 	}
 	mainFile, err := appenv.AppInstanceFile(ctx, appName, mainSuffix)
 	if err != nil {
@@ -314,10 +264,7 @@ func appTemplateFiles(ctx context.Context, arch, appName, envFile, source string
 	}
 	if mainFile == "" || !fileExists(mainFile) {
 		expectedMain := filepath.Join(instanceFolder, fmt.Sprintf("%s.yml", appNameLower))
-		if report {
-			logger.Error(ctx, "File '"+console.FormatFilePath(expectedMain)+"' does not exist.")
-		}
-		return nil, fmt.Errorf("file %s does not exist", expectedMain)
+		return nil, logger.Errorf("File '%s' does not exist.", console.FormatFilePath(expectedMain))
 	}
 	return append(files, mainFile), nil
 }

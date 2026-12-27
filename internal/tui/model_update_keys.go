@@ -10,368 +10,237 @@ import (
 	"DockSTARTer2/internal/basicterm"
 	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/displayengine"
-	"DockSTARTer2/internal/logger"
+	"DockSTARTer2/internal/sessionlocks"
 	"DockSTARTer2/internal/update"
 	"DockSTARTer2/internal/version"
 )
 
-func (m *AppModel) handleKeyMsg(msg tea.KeyMsg) (tea.Model, tea.Cmd, bool) {
-	// A modal dialog (anything but a non-blocking ProgramBox) owns all
-	// keyboard input while open -- mirrors updateComponentFocus's own
-	// panelBlockedByDialog distinction.
-	_, dialogIsProgramBox := m.dialog.(*ProgramBoxModel)
-	panelBlockedByDialog := m.dialog != nil && !dialogIsProgramBox
-
-	// Specialized Help Blockade
-	// If help is open, ANY key closes it and we return immediately to prevent leaks.
-	if m.dialog != nil {
-		if _, ok := m.dialog.(*HelpDialogModel); ok {
-			var cmd tea.Cmd
-			m.dialog, cmd = m.dialog.Update(msg)
-			return m, logger.BatchRecoverTUI(m.ctx, cmd), true
-		}
+// handleKeyMsg does what a key does anywhere in the program, and gives any other to
+// what has the focus. It reports false for one that the dialog, or the screen when
+// none is open, still has to get.
+func (m *AppModel) handleKeyMsg(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool) {
+	switch m.dialog.(type) {
+	case *HelpDialogModel, *displayengine.ContextMenuModel:
+		// They take every key, so none does something under them.
+		return m.updateDialog(msg), true
 	}
 
-	// Context Menu Blockade
-	// If a context menu is open, ALL keys go to it and we return immediately to
-	// prevent keys (especially ESC) from leaking through to the underlying screen.
-	if m.dialog != nil {
-		if _, ok := m.dialog.(*displayengine.ContextMenuModel); ok {
-			var cmd tea.Cmd
-			m.dialog, cmd = m.dialog.Update(msg)
-			return m, logger.BatchRecoverTUI(m.ctx, cmd), true
-		}
-	}
+	switch {
+	case key.Matches(msg, displayengine.Keys.ToggleLog):
+		return func() tea.Msg { return displayengine.TogglePanelMsg{} }, true
 
-	// Global Priority Actions (always work, regardless of focus)
-	if key.Matches(msg, displayengine.Keys.ToggleLog) {
-		return m, func() tea.Msg { return displayengine.TogglePanelMsg{} }, true
-	}
-	if key.Matches(msg, displayengine.Keys.FocusPanelTitle) {
-		// Focus the title bar of whatever currently has focus — never silently fall through.
-		if m.dialog != nil {
-			// A dialog is open: toggle its title bar.
-			if tb, ok := m.dialog.(displayengine.TitleBarFocusable); ok {
-				if tb.TitleBarFocused() {
-					tb.BlurTitleBar()
-				} else {
-					tb.FocusTitleBar()
-				}
-				return m, nil, true
-			}
-		} else if (m.panelFocused || m.panelTitleFocused) && m.panel.PanelMode != "none" {
-			// Panel is focused (or its title bar is) — toggle panel title bar.
-			if m.panelTitleFocused {
-				m.setPanelTitleFocus(false)
-				if m.panelInputWasFocused {
-					m.panelInputWasFocused = false
-					return m, m.panel.FocusInput(), true
-				}
-				m.setPanelFocus(true)
-			} else {
-				m.panelInputWasFocused = m.panel.InputFocused
-				m.setPanelTitleFocus(true)
-			}
-			return m, nil, true
-		} else if m.activeScreen != nil && m.backdrop.Header.GetFocus() == displayengine.HeaderFocusNone {
-			// No dialog, no focused panel, no header focus: try any nested
-			// (submenu-style) border widgets first -- e.g. the tabbed vars
-			// editor's per-pane Maximize/Side-by-side/Stacked icons -- before
-			// falling through to the screen's own dialog-level title bar.
-			if p, ok := m.activeScreen.(displayengine.PaneTitleBarFocusable); ok {
-				if p.CyclePaneTitleFocus() {
-					return m, nil, true
-				}
-			}
-			// Toggle active screen title bar.
-			if tb, ok := m.activeScreen.(displayengine.TitleBarFocusable); ok {
-				if tb.TitleBarFocused() {
-					tb.BlurTitleBar()
-				} else {
-					tb.FocusTitleBar()
-				}
-				return m, nil, true
-			}
+	case key.Matches(msg, displayengine.Keys.FocusPanelTitle):
+		if cmd, found := m.toggleTitleFocus(); found {
+			return cmd, true
 		}
-		// No displayengine.TitleBarFocusable target found — ignore.
-	}
-	// "?" is Help's only printable-character binding (every other global
-	// shortcut here is a function key or ctrl/alt combo, never something a
-	// user would type as literal text) -- so it's the one case in this
-	// "always works" block that must defer to a focused text input instead
-	// of hijacking the keystroke. F1 has no such conflict and always opens
-	// help.
-	if msg.String() == "f1" || key.Matches(msg, displayengine.Keys.Help) && !m.isTextInputActive() {
+
+	// "?" is the only one of these keys that can be typed as text.
+	case msg.String() == "f1" || key.Matches(msg, displayengine.Keys.Help) && !m.isTextInputActive():
 		cmd := m.showHelpCmd(m.focusedPanelHelpContext(), false)
 		if cmd != nil {
 			m.spinFocused()
 		}
-		return m, cmd, true
-	}
-	if key.Matches(msg, displayengine.Keys.ContextMenu) {
+		return cmd, true
+
+	case key.Matches(msg, displayengine.Keys.ContextMenu):
 		cmd := m.showContextMenuCmd()
 		if cmd != nil {
 			m.spinFocused()
 		}
-		return m, cmd, true
-	}
-	if key.Matches(msg, displayengine.Keys.ForceQuit) {
+		return cmd, true
+
+	case key.Matches(msg, displayengine.Keys.ForceQuit):
 		if console.IsDaemon {
-			// In server mode Ctrl-\ restarts the TUI rather than killing the daemon.
-			return m, func() tea.Msg {
-				var reExecArgs []string
-				if console.NonInteractive {
-					reExecArgs = append(reExecArgs, "--non-interactive")
-				}
-				reExecArgs = append(reExecArgs, "--server-daemon")
-				_ = update.ReExec(m.ctx, registeredExePath, reExecArgs)
-				return nil
+			// Ending a server would end it for everyone: it restarts.
+			return func() tea.Msg {
+				return restartFailed(update.ReExec(m.ctx, sessionlocks.ResolvedExePath(), reExecArgs()))
 			}, true
 		}
 		m.Fatal = true
-		return m, tea.Quit, true
+		return tea.Quit, true
+
+	case key.Matches(msg, displayengine.Keys.Tab):
+		return m.focusNext()
+
+	case key.Matches(msg, displayengine.Keys.ShiftTab):
+		return m.focusPrevious()
 	}
 
-	// Cycle: Screen -> panel viewport -> Input bar -> Header (one stop; Left/Right
-	// navigate its internal Flags/App/Tmpl elements once focused) -> Screen
-	if key.Matches(msg, displayengine.Keys.Tab) {
-		if m.panelFocused {
-			// If panel is expanded and input not yet focused, Tab → input bar.
-			if m.panel.Expanded && !m.panel.InputFocused && !m.panel.SessionActive() {
-				return m, m.panel.FocusInput(), true
-			}
-			// Viewport focused (inputFocused already handled above): Tab → exit panel to header / dialog.
-			if m.dialog != nil {
-				m.setPanelFocus(false)
-				return m, nil, true
-			}
-			m.setHeaderFocus(m.headerEntryFocus())
-			return m, nil, true
-		} else if m.dialog != nil {
-			// Dialog open: pass Tab through to the dialog (not handled here).
-			return m, nil, false
-		} else if m.backdrop.Header.GetFocus() != displayengine.HeaderFocusNone {
-			m.setHeaderFocus(displayengine.HeaderFocusNone)
-			return m, nil, true
-		} else if m.panel.PanelMode != "none" {
-			// From screen to panel viewport
-			m.setPanelFocus(true)
-			return m, nil, true
-		} else {
-			// Panel disabled: skip straight to the header.
-			m.setHeaderFocus(m.headerEntryFocus())
-			return m, nil, true
-		}
-	}
-
-	if key.Matches(msg, displayengine.Keys.ShiftTab) {
-		if m.panelFocused {
-			m.setPanelFocus(false)
-			return m, nil, true
-		} else if m.backdrop.Header.GetFocus() != displayengine.HeaderFocusNone {
-			if m.panel.PanelMode != "none" {
-				m.setPanelFocus(true)
-			} else {
-				// Panel disabled: skip straight back to the screen.
-				m.setHeaderFocus(displayengine.HeaderFocusNone)
-			}
-			return m, nil, true
-		} else {
-			// From screen to header -- same entry point as Tab.
-			if m.dialog != nil {
-				// Dialog open: pass ShiftTab through to the dialog (not handled here).
-				return m, nil, false
-			}
-			m.setHeaderFocus(m.headerEntryFocus())
-			return m, nil, true
-		}
-	}
-
-	// Arrow Key Navigation within Header
-	// We handle this regardless of m.dialog != nil because the header should trap its keys if focused
 	if m.backdrop.Header.GetFocus() != displayengine.HeaderFocusNone {
-		// Left and Right move along the stops (see NextHeaderFocus).
-		if key.Matches(msg, displayengine.Keys.Right) {
-			m.setHeaderFocus(displayengine.NextHeaderFocus(m.backdrop.Header.GetFocus(), 1))
-			return m, nil, true
-		}
-		if key.Matches(msg, displayengine.Keys.Left) {
-			m.setHeaderFocus(displayengine.NextHeaderFocus(m.backdrop.Header.GetFocus(), -1))
-			return m, nil, true
-		}
-		// Trap Up/Down keys so they don't leak to underlying screens/dialogs
-		if key.Matches(msg, displayengine.Keys.Up) || key.Matches(msg, displayengine.Keys.Down) {
-			return m, nil, true
-		}
-		// Escape to return to screen
-		if key.Matches(msg, displayengine.Keys.Esc) {
-			m.setHeaderFocus(displayengine.HeaderFocusNone)
-			return m, nil, true
+		if cmd, handled := m.headerKey(msg); handled {
+			return cmd, true
 		}
 	}
-
-	// Handle Enter/Space on focused header items
-	if (key.Matches(msg, displayengine.Keys.Enter) || key.Matches(msg, displayengine.Keys.Space)) && m.backdrop.Header.GetFocus() != displayengine.HeaderFocusNone {
-		if m.awaitingAnswer() {
-			return m, nil, true // see awaitingAnswer
-		}
-		cmd := headerActivate(m.backdrop.Header, m.backdrop.Header.GetFocus())
-		m.backdrop.InvalidateBackdropCache()
-		return m, cmd, true
+	if m.panelTitleFocused && !m.dialogOverPanel() {
+		m.panelTitleKey(msg)
+		return nil, true
 	}
-
-	// Panel Title Bar Focus: keyboard resize actions.
-	if m.panelTitleFocused && !panelBlockedByDialog {
-		if key.Matches(msg, displayengine.Keys.Esc) {
-			m.setPanelTitleFocus(false)
-			return m, nil, true
-		}
-		if key.Matches(msg, displayengine.Keys.Left) {
-			m.panel.SetWidget(displayengine.PanelWidgetUp)
-			return m, nil, true
-		}
-		if key.Matches(msg, displayengine.Keys.Right) {
-			m.panel.SetWidget(displayengine.PanelWidgetDn)
-			return m, nil, true
-		}
-		if key.Matches(msg, displayengine.Keys.Enter) || msg.String() == " " {
-			if m.panel.ActiveWidget() == displayengine.PanelWidgetDn {
-				m.panel.ResizeBy(-1)
-			} else {
-				m.panel.ResizeBy(1)
-			}
-			m.applyPanelMax()
-			m.refreshPanelLayout()
-			return m, nil, true
-		}
-		const coarseDelta = 5
-		switch {
-		case key.Matches(msg, displayengine.Keys.EnvReorderU):
-			m.panel.ResizeBy(coarseDelta)
-			m.applyPanelMax()
-			m.refreshPanelLayout()
-			return m, nil, true
-		case key.Matches(msg, displayengine.Keys.EnvReorderD):
-			m.panel.ResizeBy(-coarseDelta)
-			m.applyPanelMax()
-			m.refreshPanelLayout()
-			return m, nil, true
-		case key.Matches(msg, displayengine.Keys.Up):
-			m.panel.ResizeBy(1)
-			m.applyPanelMax()
-			m.refreshPanelLayout()
-			return m, nil, true
-		case key.Matches(msg, displayengine.Keys.Down):
-			m.panel.ResizeBy(-1)
-			m.applyPanelMax()
-			m.refreshPanelLayout()
-			return m, nil, true
-		case key.Matches(msg, displayengine.Keys.PageUp):
-			m.panel.ResizeBy(coarseDelta)
-			m.applyPanelMax()
-			m.refreshPanelLayout()
-			return m, nil, true
-		case key.Matches(msg, displayengine.Keys.PageDown):
-			m.panel.ResizeBy(-coarseDelta)
-			m.applyPanelMax()
-			m.refreshPanelLayout()
-			return m, nil, true
-		}
-		return m, nil, true
+	if m.panelHasKeys() {
+		return m.panelKey(msg), true
 	}
-
-	// Focused Log Panel Actions
-	// When log panel is focused, it gets all scroll/navigation keys exclusively.
-	// We handle this AFTER global cycling (Tab/ShiftTab) so we don't trap those keys.
-	if m.panelFocused && !panelBlockedByDialog {
-		if m.panel.InputFocused {
-			// Physical Tab/Shift+Tab only (not "."/","): cycle back to viewport.
-			if kp, ok := msg.(tea.KeyPressMsg); ok && (kp.String() == "tab" || kp.String() == "shift+tab") {
-				m.panel.Input.Blur()
-				m.panel.InputFocused = false
-				return m, nil, true
-			}
-			// Input bar has focus: forward all keys (Esc handled inside the panel).
-			updated, cmd := m.panel.Update(msg)
-			m.panel = updated.(displayengine.PanelModel)
-			return m, logger.BatchRecoverTUI(m.ctx, cmd), true
-		}
-		// Viewport-focused: Esc unfocuses the panel.
-		if key.Matches(msg, displayengine.Keys.Esc) {
-			m.setPanelFocus(false)
-			return m, nil, true
-		}
-		// Tab/Shift+Tab: cycle to input bar (two-section dialog cycle).
-		if key.Matches(msg, displayengine.Keys.CycleTab) || key.Matches(msg, displayengine.Keys.CycleShiftTab) {
-			if m.panel.Expanded && !m.panel.SessionActive() {
-				return m, m.panel.FocusInput(), true
-			}
-		}
-		// Enter focuses the input bar (if panel is expanded and not session-locked).
-		if key.Matches(msg, displayengine.Keys.Enter) {
-			if m.panel.Expanded && !m.panel.SessionActive() {
-				return m, m.panel.FocusInput(), true
-			}
-			return m, func() tea.Msg { return displayengine.TogglePanelMsg{} }, true
-		}
-		// Space toggles the panel open/closed.
-		if msg.String() == " " {
-			return m, func() tea.Msg { return displayengine.TogglePanelMsg{} }, true
-		}
-		// All other keys go to the panel viewport.
-		updated, cmd := m.panel.Update(msg)
-		m.panel = updated.(displayengine.PanelModel)
-		return m, logger.BatchRecoverTUI(m.ctx, cmd), true
-	}
-
-	// Modal Dialog Support
-	// Key events only go to the dialog if it is focused; non-key messages always pass through.
-	if m.dialog != nil {
-		_, isKey := msg.(tea.KeyPressMsg)
-		dialogFocused := true
-		if focusable, ok := m.dialog.(interface{ IsFocused() bool }); ok {
-			dialogFocused = focusable.IsFocused()
-		}
-		if !isKey || dialogFocused {
-			var cmd tea.Cmd
-			m.dialog, cmd = m.dialog.Update(msg)
-			// Ensure helpline reflects current state after update
-			if h, ok := m.dialog.(interface{ HelpText() string }); ok {
-				m.backdrop.SetHelpText(h.HelpText())
-			}
-			return m, logger.BatchRecoverTUI(m.ctx, cmd), true
-		}
-	}
-
-	// Active Screen Support (fallback)
-	if m.activeScreen != nil {
-		updated, cmd := m.activeScreen.Update(msg)
-		if screen, ok := updated.(ScreenModel); ok {
-			m.activeScreen = screen
-		}
-		// Ensure helpline reflects current state after update
-		m.backdrop.SetHelpText(m.activeScreen.HelpText())
-		return m, logger.BatchRecoverTUI(m.ctx, cmd), true
-	}
-
-	return m, nil, false
+	return m.updateTop(msg), true
 }
 
-// shouldForwardResult reports whether a displayengine.CloseDialogMsg.Result needs to be
-// forwarded to the active screen rather than silently dropped.
-// Bool and promptResultMsg are consumed internally by pending channel listeners;
-// everything else (e.g. ApplyVarValueMsg from a context menu) must reach the screen.
-func shouldForwardResult(result any) bool {
-	if result == nil {
+// toggleTitleFocus moves the focus to the title bar of what has it, or back from
+// there. It reports false when that has no title bar for it.
+func (m *AppModel) toggleTitleFocus() (cmd tea.Cmd, found bool) {
+	switch {
+	case m.dialog != nil:
+		return nil, toggleTitleBar(m.dialog)
+	case m.panelTitleFocused:
+		m.setPanelFocus(true)
+		if m.panelInputWasFocused {
+			m.panelInputWasFocused = false
+			return m.panel.FocusInput(), true
+		}
+		return nil, true
+	case m.panelFocused && m.panel.PanelMode != "none":
+		m.panelInputWasFocused = m.panel.InputFocused
+		m.setPanelTitleFocus(true)
+		return nil, true
+	case m.activeScreen != nil && m.backdrop.Header.GetFocus() == displayengine.HeaderFocusNone:
+		// The title bars inside the screen first, such as the editor's panes'.
+		if p, ok := m.activeScreen.(displayengine.PaneTitleBarFocusable); ok && p.CyclePaneTitleFocus() {
+			return nil, true
+		}
+		return nil, toggleTitleBar(m.activeScreen)
+	}
+	return nil, false
+}
+
+// toggleTitleBar gives model's title bar the focus, or takes it away. It reports
+// false when model has none.
+func toggleTitleBar(model any) bool {
+	tb, ok := model.(displayengine.TitleBarFocusable)
+	if !ok {
 		return false
 	}
-	if _, ok := result.(bool); ok {
-		return false
-	}
-	if _, ok := result.(promptResultMsg); ok {
-		return false
+	if tb.TitleBarFocused() {
+		tb.BlurTitleBar()
+	} else {
+		tb.FocusTitleBar()
 	}
 	return true
+}
+
+// focusNext moves the focus on: from the screen to the log panel, its Command box,
+// the status bar, and the screen again. A dialog has stops of its own, between
+// which it moves itself; only a program box shares the focus with the panel.
+func (m *AppModel) focusNext() (cmd tea.Cmd, handled bool) {
+	switch {
+	case m.panelHasKeys():
+		if !m.panel.InputFocused && m.panel.CanFocusInput() {
+			return m.panel.FocusInput(), true
+		}
+		if m.dialog != nil {
+			m.setPanelFocus(false)
+		} else {
+			m.setHeaderFocus(displayengine.FirstHeaderFocus())
+		}
+	case m.backdrop.Header.GetFocus() != displayengine.HeaderFocusNone:
+		m.setHeaderFocus(displayengine.HeaderFocusNone)
+	case m.dialog != nil:
+		return nil, false
+	case m.panel.PanelMode != "none":
+		m.setPanelFocus(true)
+	default:
+		m.setHeaderFocus(displayengine.FirstHeaderFocus())
+	}
+	return nil, true
+}
+
+// focusPrevious moves the focus back: from the screen to the status bar, the log
+// panel, and the screen again (see focusNext).
+func (m *AppModel) focusPrevious() (cmd tea.Cmd, handled bool) {
+	switch {
+	case m.panelHasKeys():
+		m.setPanelFocus(false)
+	case m.backdrop.Header.GetFocus() != displayengine.HeaderFocusNone:
+		if m.dialog == nil && m.panel.PanelMode != "none" {
+			m.setPanelFocus(true)
+		} else {
+			m.setHeaderFocus(displayengine.HeaderFocusNone)
+		}
+	case m.dialog != nil:
+		return nil, false
+	default:
+		m.setHeaderFocus(displayengine.FirstHeaderFocus())
+	}
+	return nil, true
+}
+
+// headerKey does what a key does while a status bar item has the focus.
+func (m *AppModel) headerKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool) {
+	focus := m.backdrop.Header.GetFocus()
+	switch {
+	case key.Matches(msg, displayengine.Keys.Right):
+		m.setHeaderFocus(displayengine.NextHeaderFocus(focus, 1))
+	case key.Matches(msg, displayengine.Keys.Left):
+		m.setHeaderFocus(displayengine.NextHeaderFocus(focus, -1))
+	case key.Matches(msg, displayengine.Keys.Up, displayengine.Keys.Down):
+		// Not for what's under it.
+	case key.Matches(msg, displayengine.Keys.Esc):
+		m.setHeaderFocus(displayengine.HeaderFocusNone)
+	case key.Matches(msg, displayengine.Keys.Enter, displayengine.Keys.Space):
+		if !m.awaitingAnswer() {
+			cmd = headerActivate(m.backdrop.Header, focus)
+			m.backdrop.InvalidateBackdropCache()
+		}
+	default:
+		return nil, false
+	}
+	return cmd, true
+}
+
+// panelTitleKey does what a key does while the log panel's title bar has the focus:
+// most make the panel higher or lower.
+func (m *AppModel) panelTitleKey(msg tea.KeyPressMsg) {
+	const page = 5
+	switch {
+	case key.Matches(msg, displayengine.Keys.Esc):
+		m.setPanelTitleFocus(false)
+	case key.Matches(msg, displayengine.Keys.Left):
+		m.panel.SetWidget(displayengine.PanelWidgetUp)
+	case key.Matches(msg, displayengine.Keys.Right):
+		m.panel.SetWidget(displayengine.PanelWidgetDn)
+	case key.Matches(msg, displayengine.Keys.Enter, displayengine.Keys.Space):
+		if m.panel.ActiveWidget() == displayengine.PanelWidgetDn {
+			m.resizePanel(-1)
+		} else {
+			m.resizePanel(1)
+		}
+	case key.Matches(msg, displayengine.Keys.Up):
+		m.resizePanel(1)
+	case key.Matches(msg, displayengine.Keys.Down):
+		m.resizePanel(-1)
+	case key.Matches(msg, displayengine.Keys.PageUp, displayengine.Keys.EnvReorderU):
+		m.resizePanel(page)
+	case key.Matches(msg, displayengine.Keys.PageDown, displayengine.Keys.EnvReorderD):
+		m.resizePanel(-page)
+	}
+}
+
+// panelKey does what a key does while the log panel has the focus.
+func (m *AppModel) panelKey(msg tea.KeyPressMsg) tea.Cmd {
+	cycle := key.Matches(msg, displayengine.Keys.CycleTab, displayengine.Keys.CycleShiftTab)
+	if m.panel.InputFocused {
+		if cycle {
+			m.panel.Input.Blur()
+			m.panel.InputFocused = false
+			return nil
+		}
+		return m.updatePanel(msg)
+	}
+	switch enter := key.Matches(msg, displayengine.Keys.Enter); {
+	case (cycle || enter) && m.panel.CanFocusInput():
+		return m.panel.FocusInput()
+	case enter, key.Matches(msg, displayengine.Keys.Space):
+		return func() tea.Msg { return displayengine.TogglePanelMsg{} }
+	case key.Matches(msg, displayengine.Keys.Esc):
+		m.setPanelFocus(false)
+		return nil
+	}
+	return m.updatePanel(msg)
 }
 
 // keyAliases are plain keys that stand in for a shortcut while no text
@@ -426,18 +295,17 @@ func (m *AppModel) hasInnerTabs() bool {
 	return ok && t.HasInnerTabs()
 }
 
-// isTextInputActive reports whether a text field has focus anywhere -- the
-// dialog, the active screen (e.g. the env editor), or the console panel's
-// own input, checked in the same priority order View() uses to place the
-// hardware cursor (see model_view.go).
+// isTextInputActive reports whether a text field has the keys: the dialog's, the
+// screen's (e.g. the env editor) when none is open, or the console panel's own.
 func (m *AppModel) isTextInputActive() bool {
-	if m.dialog != nil && textInputFocused(m.dialog) {
+	if d := m.focusedDialog(); d != nil {
+		if textInputFocused(d) {
+			return true
+		}
+	} else if textInputFocused(m.activeScreen) {
 		return true
 	}
-	if m.activeScreen != nil && textInputFocused(m.activeScreen) {
-		return true
-	}
-	return textInputFocused(m.panel)
+	return !m.dialogOverPanel() && textInputFocused(m.panel)
 }
 
 // textInputFocused reports whether model has a focused text field: its
@@ -508,57 +376,39 @@ func (m *AppModel) focusedPanelHelpContext() *displayengine.HelpContext {
 	return nil
 }
 
-// showHelpCmd returns a command that builds and shows the context-sensitive help dialog.
-func (m *AppModel) showHelpCmd(capturedCtx *displayengine.HelpContext, screenLevelOnly bool) tea.Cmd {
-	var km help.KeyMap = displayengine.Keys
-	var contextInfo displayengine.HelpContext
-	availW, availH := displayengine.GetAvailableDialogSize(m.width, m.height, true)
-	if availW < 40 || availH < 10 {
-		// Terminal too small for help dialog
+// showHelpCmd returns a command that opens Help on what has the focus, or on
+// captured, the help of something else that was clicked. screenLevelOnly leaves out
+// the item that's selected. It's nil when the terminal is too small.
+func (m *AppModel) showHelpCmd(captured *displayengine.HelpContext, screenLevelOnly bool) tea.Cmd {
+	if w, h := displayengine.GetAvailableDialogSize(m.width, m.height, true); w < 40 || h < 10 {
 		return nil
 	}
-	helpContentWidth := displayengine.HelpContextWidth(m.width, m.height)
-
-	if capturedCtx != nil {
-		contextInfo = *capturedCtx
-		// Try to find a keymap from focus anyway, as context captured might not include km
-		if m.dialog != nil {
-			if h, ok := m.dialog.(help.KeyMap); ok {
-				km = h
-			}
-		} else if m.activeScreen != nil {
-			if h, ok := m.activeScreen.(help.KeyMap); ok {
-				km = h
-			}
-		}
-	} else if m.dialog != nil {
-		if h, ok := m.dialog.(help.KeyMap); ok {
-			km = h
-		}
-		if cp, ok := m.dialog.(displayengine.HelpContextProvider); ok {
-			contextInfo = cp.HelpContext(helpContentWidth)
-		}
-	} else if m.activeScreen != nil {
-		if h, ok := m.activeScreen.(help.KeyMap); ok {
-			km = h
-		}
-		if cp, ok := m.activeScreen.(displayengine.HelpContextProvider); ok {
-			contextInfo = cp.HelpContext(helpContentWidth)
-		}
+	var top any = m.activeScreen
+	if m.dialog != nil {
+		top = m.dialog
 	}
-
+	var keys help.KeyMap = displayengine.Keys
+	if h, ok := top.(help.KeyMap); ok {
+		keys = h
+	}
+	var info displayengine.HelpContext
+	if captured != nil {
+		info = *captured
+	} else if h, ok := top.(displayengine.HelpContextProvider); ok {
+		info = h.HelpContext(displayengine.HelpContextWidth(m.width, m.height))
+	}
 	if screenLevelOnly {
-		contextInfo.ItemTitle = ""
-		contextInfo.ItemText = ""
-		contextInfo.DocMarkdown = ""
-		contextInfo.DocAppName = ""
+		info.ItemTitle = ""
+		info.ItemText = ""
+		info.DocMarkdown = ""
+		info.DocAppName = ""
 	}
 
-	graphicsSupported := m.connType == "web" || m.graphicsSupported
 	connType := m.connType
-	images := m.connType == "web" || m.kittyImages
+	graphicsSupported := connType == "web" || m.graphicsSupported
+	images := connType == "web" || m.kittyImages
 	return func() tea.Msg {
-		d := NewHelpDialogWithContext(km, contextInfo, graphicsSupported)
+		d := NewHelpDialogWithContext(keys, info, graphicsSupported)
 		d.SetConnType(connType)
 		d.SetImages(images)
 		return displayengine.ShowDialogMsg{Dialog: d}
@@ -595,13 +445,12 @@ func (m *AppModel) showContextMenuCmd() tea.Cmd {
 		return m.showGlobalContextMenu(x, y, nil)
 	}
 
-	// Active screen — let it handle via HandleContextMenuKey if it can
+	// The screen's own menu for what has the focus on it, if it has one
 	if m.activeScreen != nil {
-		if ckh, ok := m.activeScreen.(interface {
-			HandleContextMenuKey() (tea.Model, tea.Cmd, bool)
+		if s, ok := m.activeScreen.(interface {
+			HandleContextMenuKey() (cmd tea.Cmd, handled bool)
 		}); ok {
-			if updated, cmd, handled := ckh.HandleContextMenuKey(); handled {
-				m.activeScreen = updated.(ScreenModel)
+			if cmd, handled := s.HandleContextMenuKey(); handled {
 				return cmd
 			}
 		}
@@ -719,15 +568,9 @@ func (m *AppModel) flagsLocked() bool {
 	if m.flagsOpen() {
 		return true
 	}
-	top := m.dialog
-	if _, ok := top.(*displayengine.ContextMenuModel); ok {
-		top = nil
-		if n := len(m.dialogStack); n > 0 {
-			top = m.dialogStack[n-1]
-		}
-	}
-	pb, taskBox := top.(*ProgramBoxModel)
-	return top != nil && (!taskBox || pb.subDialog != nil)
+	top := m.focusedDialog()
+	box, isBox := top.(*ProgramBoxModel)
+	return top != nil && (!isBox || box.asking())
 }
 
 // onOptions reports whether an Options menu is the active screen.
@@ -742,11 +585,7 @@ func (m *AppModel) showGlobalContextMenu(x, y int, hit *displayengine.HitRegion)
 	build := func() []displayengine.ContextMenuItem { return m.globalContextMenuItems(hit) }
 	// A menu from the status bar opens on its bottom border, not over its
 	// rows below the item.
-	if m.backdrop != nil {
-		if border := m.backdrop.Header.Height(); y < border {
-			y = border
-		}
-	}
+	y = max(y, m.backdrop.ChromeHeight()-1)
 	menu := displayengine.NewContextMenuModel(x, y, m.width, m.height, build())
 	menu.SetBuilder(build)
 	m.spinOrigin(hit)
@@ -763,9 +602,7 @@ func (m *AppModel) spinOrigin(hit *displayengine.HitRegion) {
 	}
 	m.originSpin = hit.Spin
 	hit.Spin()
-	if m.backdrop != nil {
-		m.backdrop.InvalidateBackdropCache()
-	}
+	m.backdrop.InvalidateBackdropCache()
 }
 
 // spinFocused spins the item holding the keyboard focus, as spinOrigin
@@ -805,7 +642,7 @@ func (m *AppModel) regionActivateItem(hit *displayengine.HitRegion) (displayengi
 	case displayengine.IDAppVersion:
 		act.Label = "Update " + version.ApplicationName
 		act.Help = "Check for and apply an update, as clicking the version does."
-		if update.RestartPending {
+		if update.PendingRestart() != "" {
 			act.Label = "Restart " + version.ApplicationName
 			act.Help = "Restart to finish the update, as clicking the version does."
 		}
@@ -823,9 +660,7 @@ func (m *AppModel) regionActivateItem(hit *displayengine.HitRegion) (displayengi
 	default:
 		return displayengine.ContextMenuItem{}, false
 	}
-	// A dialog the status bar opens would be taken as a waiting prompt's
-	// answer, as a click would (see the status bar hits in model_mouse.go).
-	// The site opens no dialog.
+	// As clicks on them are, while a question waits for its answer.
 	act.Disabled = m.awaitingAnswer() && !regionOpensNoDialog(hit.ID)
 	return act, true
 }

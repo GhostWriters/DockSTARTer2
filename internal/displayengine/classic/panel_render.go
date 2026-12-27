@@ -20,7 +20,7 @@ func (m *PanelModel) SyncInputPrompt() {
 	sec := m.inputSection
 	sec.SetSubFocused(m.Focused && m.InputFocused)
 	sec.SetInputEditing(!m.inputIdle)
-	sec.SetDisabled(m.SessionActive())
+	sec.SetDisabled(m.CommandInProgress())
 	title := "Command"
 	if m.PanelMode == "system" {
 		title = "Command (! = System command, !! = Elevated system command)"
@@ -36,7 +36,7 @@ func (m *PanelModel) SyncInputPrompt() {
 	typed := strings.TrimSpace(m.Input.Value())
 	var prompt string
 	switch {
-	case m.SessionActive():
+	case m.CommandInProgress():
 		marker := lockedMarker
 		if !GetActiveContext().LineCharacters {
 			marker = lockedMarkerAscii

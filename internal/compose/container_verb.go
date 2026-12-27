@@ -12,6 +12,7 @@ import (
 
 	"DockSTARTer2/internal/config"
 	"DockSTARTer2/internal/console"
+	"DockSTARTer2/internal/dockercheck"
 )
 
 // containerVerbWords are each container command's statuses: while its call runs, and
@@ -42,9 +43,6 @@ func NewContainerVerbDisplay(ctx context.Context, verb string, names []string) *
 	if hasTUIWriter {
 		out = tuiWriter
 		updateFn = console.ReplaceOutputFuncFromContext(ctx)
-		if updateFn == nil {
-			updateFn = console.ReplaceOutputLinesFn
-		}
 	}
 	conf := config.LoadAppConfig()
 	ascii := !conf.Appearance.ForConnType(console.ConnTypeFromContext(ctx)).LineCharacters
@@ -56,7 +54,7 @@ func NewContainerVerbDisplay(ctx context.Context, verb string, names []string) *
 	slices.Sort(p.containers)
 	p.containerPreRun = map[string]string{}
 	p.containerDetail = map[string][2]string{}
-	if cli, err := mobyclient.New(mobyclient.FromEnv); err == nil {
+	if cli, err := dockercheck.NewClient(); err == nil {
 		defer cli.Close()
 		if res, err := cli.ContainerList(ctx, mobyclient.ContainerListOptions{All: true}); err == nil {
 			for _, ctr := range res.Items {

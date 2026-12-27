@@ -1,21 +1,12 @@
 package classic
 
 import (
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 )
-
-// itemHeight returns the number of display rows an item occupies: two for
-// an enabled item with a description, unless descriptions share their
-// labels' lines. A disabled item's description shows only on its line.
-func (m *ContextMenuModel) itemHeight(item ContextMenuItem) int {
-	if !m.inline && !item.Disabled && !item.IsSeparator && !item.IsHeader && item.SubLabel != "" {
-		return 2
-	}
-	return 1
-}
 
 // ctxChromeW is the box's width beyond menuW: the borders, the marker
 // column and the right padding. A title needs a marker column each side;
@@ -26,6 +17,18 @@ const (
 	titleBorderExtra = 4
 	largeTitleExtra  = 2
 )
+
+// ctxMarkW is the columns a checkbox or radio button takes before a label:
+// the glyph and a space.
+const ctxMarkW = 3 + 1
+
+// subLabelIndent is how far a description sits in from its label when
+// descriptions go underneath.
+const subLabelIndent = 2
+
+// ctxExpandW is the columns of the glyph that says a row has a submenu, and of the
+// space before it.
+const ctxExpandW = 2
 
 // ctxMenuWidgets are every menu level's title widgets: a close icon that
 // does what Esc does there.
@@ -40,6 +43,234 @@ var ctxMenuWidgets = []WidgetDef{{
 
 // ctxCloseHitID is the close icon's hit region ID.
 const ctxCloseHitID = "ctxmenu." + IDTitleWidgetClose
+
+// ContextMenuModel is a menu that opens where it was right-clicked, over the screen or
+// dialog there. It knows its place on the screen itself: it counts as maximized, and its
+// layers undo the offset that a maximized dialog gets.
+type ContextMenuModel struct {
+	title        string // shown in the top border
+	titleChanged bool   // marked as changed
+	titleMarks   bool   // has columns for that marker
+	items        []ContextMenuItem
+	build        func() []ContextMenuItem // rebuilds the items (SetBuilder); nil: they're fixed
+
+	cursor int
+	offset int // the first item shown
+
+	clickX, clickY   int
+	screenW, screenH int
+
+	// What recalculate works out: the box's place, the columns between its marker column
+	// and right padding, and its rows below the title.
+	menuX, menuY int
+	menuW, menuH int
+	// inline puts every description on its label's line, a space after the
+	// furthest end of a described row's label, marker, close bracket or
+	// expand glyph (labelColW), when the whole menu fits that way.
+	inline    bool
+	labelColW int
+	// markIndents are the indents with a checkbox or radio button row; every
+	// row at one of them keeps the columns for one (markW), so its labels
+	// line up.
+	markIndents map[int]bool
+	marks       bool // rows have the changed markers' columns (see ContextMenuItem.Changed)
+
+	isSub    bool              // a submenu, whose title is drawn small
+	subMenu  *ContextMenuModel // the open submenu
+	isClosed bool              // a submenu that its parent is to drop
+	picked   bool              // with isClosed: closed by a pick, whose command the parent runs
+}
+
+// NewContextMenuModel creates a context menu positioned near (clickX, clickY).
+// screenW and screenH are the full terminal dimensions.
+func NewContextMenuModel(clickX, clickY, screenW, screenH int, items []ContextMenuItem) *ContextMenuModel {
+	m := &ContextMenuModel{clickX: clickX, clickY: clickY, screenW: screenW, screenH: screenH, cursor: -1}
+	m.setItems(items)
+	return m
+}
+
+// splitTitle returns a leading header, the border's title, and the items
+// after it and the line under it.
+func splitTitle(items []ContextMenuItem) (ContextMenuItem, []ContextMenuItem) {
+	if len(items) == 0 || !items[0].IsHeader {
+		return ContextMenuItem{}, items
+	}
+	title, items := items[0], items[1:]
+	if len(items) > 0 && items[0].IsSeparator && items[0].Label == "" {
+		items = items[1:]
+	}
+	return title, items
+}
+
+// SetBuilder gives the menu the function its items came from, for Rebuild.
+func (m *ContextMenuModel) SetBuilder(build func() []ContextMenuItem) { m.build = build }
+
+// Rebuild remakes the items from the menu's builder, after a checkbox or
+// radio button changed what they show. The highlight and an open submenu
+// stay where they were.
+func (m *ContextMenuModel) Rebuild() {
+	if m.build != nil {
+		m.setItems(m.build())
+	}
+}
+
+// setItems puts items in the menu, keeping the highlight and passing an
+// open submenu its new items, or closing it when its row has none.
+func (m *ContextMenuModel) setItems(items []ContextMenuItem) {
+	title, items := splitTitle(items)
+	if !m.isSub { // whose title is the row that opened it
+		m.title, m.titleChanged, m.titleMarks = title.Label, title.Changed, title.MarksChanges || title.Changed
+	}
+	m.items = items
+	if !m.selectable(m.cursor) {
+		m.cursor = max(slices.IndexFunc(items, ContextMenuItem.selectable), 0)
+		m.subMenu = nil
+	}
+	m.recalculate()
+	if m.subMenu == nil {
+		return
+	}
+	if subs := items[m.cursor].SubItems; len(subs) > 0 {
+		m.subMenu.setItems(subs)
+		m.placeSubMenu()
+	} else {
+		m.subMenu = nil
+	}
+}
+
+// IsMaximized reports that the menu places itself.
+func (m *ContextMenuModel) IsMaximized() bool { return true }
+
+// Init implements tea.Model.
+func (m *ContextMenuModel) Init() tea.Cmd { return nil }
+
+// HelpText returns the highlighted item's help, for the help line.
+func (m *ContextMenuModel) HelpText() string {
+	switch {
+	case m.subMenu != nil:
+		return m.subMenu.HelpText()
+	case m.cursor < len(m.items):
+		return m.items[m.cursor].Help
+	}
+	return ""
+}
+
+// ─── Layout ──────────────────────────────────────────────────────────────────
+
+// recalculate sizes the menu to its items and the screen, and places it. Its descriptions
+// share their labels' lines, in a column of their own, when the whole menu fits that way.
+// Otherwise they all go underneath, but for disabled items', which are left off.
+func (m *ContextMenuModel) recalculate() {
+	m.markIndents = map[int]bool{}
+	m.marks = false
+	for _, item := range m.items {
+		if item.marked() {
+			m.markIndents[item.Indent] = true
+		}
+		m.marks = m.marks || item.Changed || item.MarksChanges
+	}
+
+	labelW, stackedW, descW := m.topRowW()-(ctxChromeW-2), 0, 0
+	m.labelColW = 0
+	for _, item := range m.items {
+		switch {
+		case item.IsSeparator && item.Label != "":
+			// From the marker column: a dash, the label, a dash.
+			labelW = max(labelW, lipgloss.Width(item.Label)+1)
+		case item.IsHeader:
+			// From the marker column.
+			labelW = max(labelW, lipgloss.Width(item.Label)-1)
+		}
+		if item.IsSeparator || item.IsHeader {
+			continue
+		}
+		w := m.rowW(item, item.Label)
+		labelW = max(labelW, w)
+		if item.SubLabel == "" {
+			continue // only labels with a description place its column
+		}
+		m.labelColW = max(m.labelColW, w)
+		// A description showing a radio list's pick has room for any pick.
+		subW := max(lipgloss.Width(item.SubLabel), item.choiceW())
+		descW = max(descW, subW)
+		if !item.Disabled {
+			stackedW = max(stackedW, m.subLabelCol(item)+subW)
+		}
+	}
+	widest := max(m.screenW-4, 12) - ctxChromeW
+	inlineW := max(labelW, m.labelColW+1+descW)
+	m.inline = descW > 0 && inlineW <= widest
+	m.menuW = max(labelW, stackedW)
+	if m.inline {
+		m.menuW = inlineW
+	}
+	m.menuW = min(max(m.menuW, 8), widest)
+
+	rows := 0
+	for _, item := range m.items {
+		rows += m.itemHeight(item)
+	}
+	chromeH := m.topRows() + 1
+	m.menuH = min(rows, max(m.screenH-2-chromeH, 2)) // 2: the tallest item
+	m.offset = min(m.offset, m.lastOffset())
+
+	// Right of the click and down from it, as far as the screen's edges let it.
+	m.menuX = max(min(m.clickX+1, m.screenW-1-m.menuW-ctxChromeW), 1)
+	m.menuY = max(min(m.clickY, m.screenH-1-m.menuH-chromeH), 1)
+}
+
+// contextBracketSlots returns the columns that the brackets around a focused row's label
+// take with Menu Brackets on. Every row keeps them either way, as menus do, so the setting
+// never moves a label.
+func contextBracketSlots() (openW, closeW int) {
+	open, closeCh := bracketGlyphs(GetActiveContext())
+	return lipgloss.Width(open), lipgloss.Width(closeCh)
+}
+
+// changeMarkW returns the columns each side of a label keeps for its changed
+// marker: one when the menu marks changes, else none.
+func (m *ContextMenuModel) changeMarkW() int {
+	if m.marks {
+		return 1
+	}
+	return 0
+}
+
+// markW returns the columns item keeps before its label for a checkbox or
+// radio button: ctxMarkW at an indent with one, else none.
+func (m *ContextMenuModel) markW(item ContextMenuItem) int {
+	if m.markIndents[item.Indent] {
+		return ctxMarkW
+	}
+	return 0
+}
+
+// rowW returns the columns that item's row takes with label, up to where its description
+// may begin.
+func (m *ContextMenuModel) rowW(item ContextMenuItem, label string) int {
+	openW, closeW := contextBracketSlots()
+	w := item.Indent + m.markW(item) + openW + 2*m.changeMarkW() + lipgloss.Width(label) + closeW
+	if len(item.SubItems) > 0 {
+		w += ctxExpandW
+	}
+	return w
+}
+
+// subLabelCol returns the column item's description begins in when it's under the label.
+func (m *ContextMenuModel) subLabelCol(item ContextMenuItem) int {
+	openW, _ := contextBracketSlots()
+	return item.Indent + m.markW(item) + openW + m.changeMarkW() + subLabelIndent
+}
+
+// itemHeight returns the number of display rows an item occupies: two for
+// an enabled item with a description, unless descriptions share their
+// labels' lines.
+func (m *ContextMenuModel) itemHeight(item ContextMenuItem) int {
+	if !m.inline && item.selectable() && item.SubLabel != "" {
+		return 2
+	}
+	return 1
+}
 
 // topRowW returns the width inside the borders the title row needs: the
 // title with its markers, if any, and the close icon, as the box renderer
@@ -66,7 +297,7 @@ func (m *ContextMenuModel) topRowW() int {
 	if m.titleAlign() == "left" {
 		return section + side
 	}
-	// Centred: the room right of the title, half the spare, takes the icon.
+	// Centered: the room right of the title, half the spare, takes the icon.
 	return section + 2*side - 1
 }
 
@@ -94,418 +325,146 @@ func (m *ContextMenuModel) topRows() int {
 	return 1
 }
 
-// ctxMarkW is the columns a checkbox or radio button takes before a label:
-// the glyph and a space.
-const ctxMarkW = 3 + 1
-
-// subLabelIndent is how far a description sits in from its label when
-// descriptions go underneath.
-const subLabelIndent = 2
-
-// contextBracketSlots returns the glyphs a focused row's label is bracketed
-// with when Menu Brackets is on, and the columns each takes. Every row keeps
-// those columns either way, as menus do, so the setting never moves a label.
-func contextBracketSlots() (open, closeCh string, openW, closeW int) {
-	open, closeCh = bracketGlyphs(GetActiveContext())
-	return open, closeCh, lipgloss.Width(open), lipgloss.Width(closeCh)
-}
-
-// ContextMenuModel is a small positioned popup menu that appears near the cursor.
-// It is designed to be shown via ShowDialogMsg so AppModel stacks it on the dialog stack.
-//
-// Positioning: the model stores the raw right-click coordinates (clickX, clickY).
-// IsMaximized() returns true so model_view.go uses DialogMaximized mode, giving
-// lx=EdgeIndent(1), ly=ContentStartY(1)=3. The Layers() method compensates with
-// layer.X = menuX-lx, layer.Y = menuY-ly so the menu lands at exactly (menuX, menuY).
-type ContextMenuModel struct {
-	items   []ContextMenuItem
-	cursor  int // currently highlighted item index
-	clickX  int // original right-click screen position
-	clickY  int
-	screenW int
-	screenH int
-
-	// Computed positions (set in recalculate)
-	menuX int
-	menuY int
-	menuW int    // inner content width (without border)
-	title string // shown in the top border
-	isSub bool   // a submenu: its title stays small, as a dialog submenu's does
-	// inline puts every description on its label's line, a space after the
-	// furthest end of a described row's label, marker, close bracket or
-	// expand glyph (labelColW), when the whole menu fits that way.
-	inline    bool
-	labelColW int
-	// markIndents are the indents with a checkbox or radio button row; every
-	// row at one of them keeps the columns for one (markW), so its labels
-	// line up.
-	markIndents map[int]bool
-	menuH       int // inner content height (without border)
-	// marks gives every row the changed markers' columns (see
-	// ContextMenuItem.Changed); titleChanged and titleMarks mark the title.
-	marks, titleChanged, titleMarks bool
-
-	offset     int // scroll offset for long menus
-	maxVisible int // max items to show at once (default 12)
-
-	subMenu  *ContextMenuModel // open submenu, managed internally
-	isClosed bool              // set when submenu wants to close (signals parent to nil it)
-	picked   bool              // with isClosed: closed by a pick, whose command the parent runs
-
-	build func() []ContextMenuItem // rebuilds the items (SetBuilder); nil: they're fixed
-}
-
-// NewContextMenuModel creates a context menu positioned near (clickX, clickY).
-// screenW and screenH are the full terminal dimensions.
-func NewContextMenuModel(clickX, clickY, screenW, screenH int, items []ContextMenuItem) *ContextMenuModel {
-	head, items := splitTitle(items)
-	m := &ContextMenuModel{
-		title:        head.Label,
-		titleChanged: head.Changed,
-		titleMarks:   head.MarksChanges || head.Changed,
-		items:        items,
-		cursor:       0,
-		clickX:       clickX,
-		clickY:       clickY,
-		screenW:      screenW,
-		screenH:      screenH,
-		maxVisible:   12,
-	}
-	m.cursor = m.firstSelectable()
+// SetSize fits the menu into a screen of another size.
+func (m *ContextMenuModel) SetSize(screenW, screenH int) {
+	m.screenW, m.screenH = screenW, screenH
 	m.recalculate()
-	return m
-}
-
-// changeMarkW returns the columns each side of a label keeps for its changed
-// marker: one when the menu marks changes, else none.
-func (m *ContextMenuModel) changeMarkW() int {
-	if m.marks {
-		return 1
-	}
-	return 0
-}
-
-// markW returns the columns item keeps before its label for a checkbox or
-// radio button: ctxMarkW at an indent with one, else none.
-func (m *ContextMenuModel) markW(item ContextMenuItem) int {
-	if m.markIndents[item.Indent] {
-		return ctxMarkW
-	}
-	return 0
-}
-
-// splitTitle returns a leading header, the border's title, and the items
-// after it and the line under it.
-func splitTitle(items []ContextMenuItem) (ContextMenuItem, []ContextMenuItem) {
-	if len(items) == 0 || !items[0].IsHeader {
-		return ContextMenuItem{}, items
-	}
-	title, items := items[0], items[1:]
-	if len(items) > 0 && items[0].IsSeparator && items[0].Label == "" {
-		items = items[1:]
-	}
-	return title, items
-}
-
-// SetBuilder gives the menu the function its items came from, for Rebuild.
-func (m *ContextMenuModel) SetBuilder(build func() []ContextMenuItem) { m.build = build }
-
-// Rebuild remakes the items from the menu's builder, after a checkbox or
-// radio button changed what they show. The highlight and an open submenu
-// stay where they were.
-func (m *ContextMenuModel) Rebuild() {
-	if m.build == nil {
-		return
-	}
-	head, items := splitTitle(m.build())
-	m.titleChanged, m.titleMarks = head.Changed, head.MarksChanges || head.Changed
-	m.setItems(items)
-}
-
-// setItems puts items in the menu, keeping the highlight and passing an
-// open submenu its new items, or closing it when its row has none.
-func (m *ContextMenuModel) setItems(items []ContextMenuItem) {
-	m.items = items
-	if m.cursor >= len(items) || items[m.cursor].IsSeparator || items[m.cursor].IsHeader || items[m.cursor].Disabled {
-		m.cursor = m.firstSelectable()
-	}
-	m.recalculate()
-	if m.subMenu == nil {
-		return
-	}
-	if len(items) == 0 {
-		m.subMenu = nil
-		return
-	}
-	if subs := items[m.cursor].SubItems; len(subs) > 0 && !items[m.cursor].Disabled {
-		m.subMenu.setItems(subs)
+	m.showCursor()
+	if m.subMenu != nil {
+		m.subMenu.screenW, m.subMenu.screenH = screenW, screenH
 		m.placeSubMenu()
-	} else {
-		m.subMenu = nil
 	}
 }
 
-// IsMaximized satisfies the interface checked by model_view.go.
-// Returning true makes model_view.go use DialogMaximized positioning.
-// Our Layers() compensates using the same layout values.
-func (m *ContextMenuModel) IsMaximized() bool { return true }
+// ─── Moving about ────────────────────────────────────────────────────────────
 
-// Init implements tea.Model.
-func (m *ContextMenuModel) Init() tea.Cmd { return nil }
-
-// HelpText returns the help text for the currently focused item (for the helpline).
-func (m *ContextMenuModel) HelpText() string {
-	if m.cursor >= 0 && m.cursor < len(m.items) {
-		return m.items[m.cursor].Help
-	}
-	return ""
+// selectable reports whether there's an item i that can be highlighted.
+func (m *ContextMenuModel) selectable(i int) bool {
+	return i >= 0 && i < len(m.items) && m.items[i].selectable()
 }
 
-// --- internal helpers ---
-
-func (m *ContextMenuModel) recalculate() {
-	// Compute content width = max label/sublabel length, capped to screen.
-	// Items with SubItems get a space and an expand glyph (2 extra columns).
-	// Every item label keeps a bracket slot on each side.
-	// Descriptions share their labels' lines, in their own column, when the
-	// whole menu fits that way; otherwise they all go underneath, except
-	// disabled items', which are left off.
-	_, _, openW, closeW := contextBracketSlots()
-	m.markIndents = map[int]bool{}
-	m.marks = false
-	for _, item := range m.items {
-		if item.marked() {
-			m.markIndents[item.Indent] = true
-		}
-		m.marks = m.marks || item.Changed || item.MarksChanges
-	}
-	changeW := m.changeMarkW()
-	labelW, colW, stackedW, descW := 0, 0, 0, 0
-	for _, item := range m.items {
-		if item.IsSeparator {
-			if item.Label != "" {
-				// From the marker column: a dash, the label, a dash.
-				labelW = max(labelW, lipgloss.Width(item.Label)+1)
-			}
-			continue
-		}
-		if item.IsHeader {
-			// A header starts in the marker column, outside the columns.
-			labelW = max(labelW, lipgloss.Width(item.Label)-1)
-			continue
-		}
-		// The row ends after its label, changed marker, close slot and any
-		// expand glyph; a description follows the furthest end a space on.
-		w := item.Indent + m.markW(item) + openW + 2*changeW + lipgloss.Width(item.Label) + closeW
-		if len(item.SubItems) > 0 {
-			w += 2 // space and expand glyph
-		}
-		labelW = max(labelW, w)
-		// Only labels with a description place the description column.
-		if item.SubLabel == "" {
-			continue
-		}
-		colW = max(colW, w)
-		// A description showing a radio list's pick has room for any pick.
-		subW := max(lipgloss.Width(item.SubLabel), item.choiceW())
-		descW = max(descW, subW)
-		if !item.Disabled {
-			stackedW = max(stackedW, item.Indent+m.markW(item)+openW+changeW+subLabelIndent+subW)
-		}
-	}
-	labelW = max(labelW, m.topRowW()-(ctxChromeW-2))
-	// Cap to screen
-	maxAllowedW := m.screenW - 4
-	if maxAllowedW < 12 {
-		maxAllowedW = 12
-	}
-	inlineW := max(labelW, colW+1+descW)
-	m.inline = descW > 0 && inlineW+ctxChromeW <= maxAllowedW
-	m.labelColW = colW
-	maxW := max(labelW, stackedW)
-	if m.inline {
-		maxW = inlineW
-	}
-	if maxW < 8 {
-		maxW = 8
-	}
-	totalBoxW := maxW + ctxChromeW
-	if totalBoxW > maxAllowedW {
-		totalBoxW = maxAllowedW
-		maxW = totalBoxW - ctxChromeW
-	}
-	m.menuW = maxW
-
-	// Visible item count (capped to maxVisible items).
-	visibleItems := len(m.items)
-	if visibleItems > m.maxVisible {
-		visibleItems = m.maxVisible
-	}
-
-	// Total display rows = sum of itemHeight for each visible item.
-	visibleRows := 0
-	for i, item := range m.items {
-		if i >= visibleItems {
-			break
-		}
-		visibleRows += m.itemHeight(item)
-	}
-	m.menuH = visibleRows
-
-	// The rows, the top border with any large title bar, the bottom border.
-	totalBoxH := visibleRows + m.topRows() + 1
-
-	// Compute position: prefer right/below click
-	x := m.clickX + 1
-	y := m.clickY
-
-	// Clamp to screen edges
-	if x+totalBoxW > m.screenW-1 {
-		x = m.screenW - 1 - totalBoxW
-	}
-	if y+totalBoxH > m.screenH-1 {
-		y = m.screenH - 1 - totalBoxH
-	}
-	if x < 1 {
-		x = 1
-	}
-	if y < 1 {
-		y = 1
-	}
-
-	m.menuX = x
-	m.menuY = y
-}
-
-func (m *ContextMenuModel) firstSelectable() int {
-	for i, item := range m.items {
-		if !item.IsSeparator && !item.IsHeader && !item.Disabled {
+// shownEnd returns the index after the last item shown.
+func (m *ContextMenuModel) shownEnd() int {
+	rows := 0
+	for i := m.offset; i < len(m.items); i++ {
+		if rows += m.itemHeight(m.items[i]); rows > m.menuH {
 			return i
 		}
 	}
+	return len(m.items)
+}
+
+// lastOffset returns the offset that shows the end of the list.
+func (m *ContextMenuModel) lastOffset() int {
+	rows := 0
+	for i := len(m.items) - 1; i >= 0; i-- {
+		if rows += m.itemHeight(m.items[i]); rows > m.menuH {
+			return i + 1
+		}
+	}
 	return 0
 }
 
-func (m *ContextMenuModel) moveCursor(delta int) {
-	next := m.cursor + delta
-	// Skip separators, headers, and disabled items
-	for next >= 0 && next < len(m.items) && (m.items[next].IsSeparator || m.items[next].IsHeader || m.items[next].Disabled) {
-		next += delta
-	}
-	if next < 0 || next >= len(m.items) {
-		return
-	}
-	m.cursor = next
-	// Adjust scroll offset (relative to scrollable items, i.e. after pinned header)
-	pinned := m.pinnedCount()
-	scrollCursor := m.cursor - pinned
-	scrollVisible := m.maxVisible - pinned
-	if scrollCursor < m.offset {
-		m.offset = scrollCursor
-	}
-	if scrollCursor >= m.offset+scrollVisible {
-		m.offset = scrollCursor - scrollVisible + 1
-	}
-	if m.offset < 0 {
-		m.offset = 0
+// showCursor scrolls the highlighted item into view.
+func (m *ContextMenuModel) showCursor() {
+	m.offset = min(m.offset, m.cursor)
+	for m.cursor >= m.shownEnd() {
+		m.offset++
 	}
 }
 
-// jumpToLetter moves the cursor to the next enabled item whose label starts
-// with letter, wrapping around, as a menu's hotkeys do.
-func (m *ContextMenuModel) jumpToLetter(letter string) {
-	letter = strings.ToLower(letter)
-	for i := 1; i <= len(m.items); i++ {
-		idx := (m.cursor + i) % len(m.items)
-		it := m.items[idx]
-		if it.IsSeparator || it.IsHeader || it.Disabled {
-			continue
+// moveCursor highlights the next item in delta's direction, 1 or -1, that can be.
+func (m *ContextMenuModel) moveCursor(delta int) {
+	for next := m.cursor + delta; next >= 0 && next < len(m.items); next += delta {
+		if m.selectable(next) {
+			m.cursor = next
+			m.showCursor()
+			return
 		}
-		if r := []rune(strings.TrimSpace(it.Label)); len(r) > 0 && strings.ToLower(string(r[0])) == letter {
-			m.moveCursor(idx - m.cursor)
+	}
+	if delta < 0 {
+		m.offset = 0 // shows the headings above the first one
+	}
+}
+
+// moveToEnd highlights the first item, or for a delta of -1 the last one.
+func (m *ContextMenuModel) moveToEnd(delta int) {
+	m.cursor = -1
+	if delta < 0 {
+		m.cursor = len(m.items)
+	}
+	m.moveCursor(delta)
+	m.cursor = min(max(m.cursor, 0), max(len(m.items)-1, 0)) // with nothing to highlight
+}
+
+// jumpToLetter highlights the next item whose label starts with letter, wrapping around,
+// as a menu's hotkeys do.
+func (m *ContextMenuModel) jumpToLetter(letter string) {
+	for i := 1; i <= len(m.items); i++ {
+		at := (m.cursor + i) % len(m.items)
+		first := []rune(strings.TrimSpace(m.items[at].Label))
+		if m.selectable(at) && len(first) > 0 && strings.EqualFold(string(first[0]), letter) {
+			m.cursor = at
+			m.showCursor()
 			return
 		}
 	}
 }
 
+// scrollBy scrolls by delta items, and keeps the highlight in view.
 func (m *ContextMenuModel) scrollBy(delta int) {
-	pinned := m.pinnedCount()
-	scrollable := len(m.items) - pinned
-	scrollVisible := m.maxVisible - pinned
-	m.offset += delta
-	if m.offset < 0 {
-		m.offset = 0
+	if m.subMenu != nil {
+		m.subMenu.scrollBy(delta)
+		return
 	}
-	maxOff := scrollable - scrollVisible
-	if maxOff < 0 {
-		maxOff = 0
-	}
-	if m.offset > maxOff {
-		m.offset = maxOff
-	}
-	// Keep cursor within visible scrollable range
-	isUnselectable := func(i int) bool {
-		return m.items[i].IsSeparator || m.items[i].IsHeader || m.items[i].Disabled
-	}
-	scrollCursor := m.cursor - pinned
-	if scrollCursor < m.offset {
-		m.cursor = m.offset + pinned
-		for m.cursor < len(m.items) && isUnselectable(m.cursor) {
-			m.cursor++
+	m.offset = min(max(m.offset+delta, 0), m.lastOffset())
+	end := m.shownEnd()
+	for i := m.offset; m.cursor < m.offset && i < end; i++ {
+		if m.selectable(i) {
+			m.cursor = i
 		}
 	}
-	if scrollCursor >= m.offset+scrollVisible {
-		m.cursor = m.offset + scrollVisible - 1 + pinned
-		for m.cursor >= 0 && isUnselectable(m.cursor) {
-			m.cursor--
+	for i := end - 1; m.cursor >= end && i >= m.offset; i-- {
+		if m.selectable(i) {
+			m.cursor = i
 		}
 	}
 }
 
+// executeSelected runs the highlighted item's action or opens its submenu.
 func (m *ContextMenuModel) executeSelected() tea.Cmd {
-	if m.cursor < 0 || m.cursor >= len(m.items) {
-		return func() tea.Msg { return CloseDialogMsg{} }
+	if len(m.items) == 0 {
+		return closeContextMenu
 	}
 	item := m.items[m.cursor]
-	if item.Disabled {
+	switch {
+	case !item.selectable():
 		return nil
-	}
-	if action := item.Action; action != nil {
+	case item.Action != nil:
 		// A radio pick in a submenu closes the submenu, back to the menu
 		// showing the pick.
 		if item.IsRadioButton && m.isSub {
 			m.isClosed, m.picked = true, true
 		}
-		return action
-	}
-	if len(item.SubItems) > 0 {
+		return item.Action
+	case len(item.SubItems) > 0:
 		m.openSubMenu()
 		return nil
 	}
-	return func() tea.Msg { return CloseDialogMsg{} }
+	return closeContextMenu
 }
 
+func closeContextMenu() tea.Msg { return CloseDialogMsg{} }
+
 // openSubMenu opens the focused item's submenu, if it has one, beside the
-// menu so the menu stays in view.
+// menu so the menu stays in view. The item's label is its title.
 func (m *ContextMenuModel) openSubMenu() {
-	if m.cursor < 0 || m.cursor >= len(m.items) {
+	if !m.selectable(m.cursor) || len(m.items[m.cursor].SubItems) == 0 {
 		return
 	}
 	item := m.items[m.cursor]
-	if item.Disabled || len(item.SubItems) == 0 {
-		return
-	}
-	// Count display rows from top of menu to the selected item
-	rowOffset := 0
-	for i := m.offset; i < m.cursor; i++ {
-		rowOffset += m.itemHeight(m.items[i])
-	}
-	subClickY := m.menuY + m.topRows() - 1 + rowOffset
-	// Titled with the row that opened it, in its top border; placeSubMenu
-	// sets its column.
-	sub := NewContextMenuModel(m.menuX, subClickY, m.screenW, m.screenH, item.SubItems)
-	sub.title, sub.isSub = item.Label, true
-	m.subMenu = sub
+	m.subMenu = &ContextMenuModel{title: item.Label, isSub: true, screenW: m.screenW, screenH: m.screenH, cursor: -1}
+	m.subMenu.setItems(item.SubItems)
 	m.placeSubMenu()
 }
 
@@ -514,13 +473,17 @@ func (m *ContextMenuModel) openSubMenu() {
 const subOverlap = 2
 
 // placeSubMenu sizes the open submenu and puts its box over the parent's
-// right edge (recalculate places a box one column past its click). Pushed
-// back from the screen's right edge it would cover more of the parent, so it
-// opens over the parent's left edge instead, when that fits.
+// right edge (recalculate places a box one column past its click), its title beside the
+// row that opened it. Pushed back from the screen's right edge it would cover more of the
+// parent, so it opens over the parent's left edge instead, when that fits.
 func (m *ContextMenuModel) placeSubMenu() {
 	sub := m.subMenu
 	rightX := m.menuX + m.menuW + ctxChromeW - subOverlap
 	sub.clickX = rightX - 1
+	sub.clickY = m.menuY + m.topRows() - 1
+	for i := m.offset; i < m.cursor; i++ {
+		sub.clickY += m.itemHeight(m.items[i])
+	}
 	sub.recalculate()
 	if sub.menuX != rightX {
 		if leftX := m.menuX - (sub.menuW + ctxChromeW) + subOverlap; leftX >= 1 {
@@ -529,68 +492,16 @@ func (m *ContextMenuModel) placeSubMenu() {
 	}
 }
 
-// pinnedCount returns the number of leading header/separator items that are
-// always shown at the top regardless of scroll offset.
-func (m *ContextMenuModel) pinnedCount() int {
-	for i, item := range m.items {
-		if !item.IsHeader && !item.IsSeparator {
-			return i
+// AppendContextMenuTail returns items with the entries every context menu ends in: a
+// Clipboard submenu with clipItems, if there are any, and Help, which shows help, or the
+// general help for nil.
+func AppendContextMenuTail(items []ContextMenuItem, clipItems []ContextMenuItem, help *HelpContext) []ContextMenuItem {
+	divide := func() {
+		if len(items) > 0 && !items[len(items)-1].IsSeparator {
+			items = append(items, ContextMenuItem{IsSeparator: true})
 		}
 	}
-	return len(m.items)
-}
-
-func (m *ContextMenuModel) visibleItems() []ContextMenuItem {
-	pinned := m.pinnedCount()
-	scrollable := m.items[pinned:]
-	end := m.offset + m.maxVisible - pinned
-	if end > len(scrollable) {
-		end = len(scrollable)
-	}
-	if m.offset > len(scrollable) {
-		return m.items[:pinned]
-	}
-	return append(m.items[:pinned:pinned], scrollable[m.offset:end]...)
-}
-
-// parseIntSafe parses an integer string, returning -1 on failure.
-func parseIntSafe(s string) int {
-	n := 0
-	if s == "" {
-		return -1
-	}
-	for _, c := range s {
-		if c < '0' || c > '9' {
-			return -1
-		}
-		n = n*10 + int(c-'0')
-	}
-	return n
-}
-
-// itoa converts an int to a decimal string without importing strconv.
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	digits := []byte{}
-	for n > 0 {
-		digits = append([]byte{byte('0' + n%10)}, digits...)
-		n /= 10
-	}
-	return string(digits)
-}
-
-// AppendContextMenuTail appends a separator, a Clipboard submenu (if clipItems is non-empty),
-// another separator, and a Help item to the given items slice.
-// If hCtx is provided, it will be used when triggering the Help dialog.
-func AppendContextMenuTail(items []ContextMenuItem, clipItems []ContextMenuItem, hCtx *HelpContext) []ContextMenuItem {
-	// Add separator before tail items if list is not empty and last item isn't a separator
-	if len(items) > 0 && !items[len(items)-1].IsSeparator {
-		items = append(items, ContextMenuItem{IsSeparator: true})
-	}
-
-	// Clipboard Submenu
+	divide()
 	if len(clipItems) > 0 {
 		items = append(items, ContextMenuItem{
 			Label:    "Clipboard",
@@ -598,20 +509,10 @@ func AppendContextMenuTail(items []ContextMenuItem, clipItems []ContextMenuItem,
 			SubItems: clipItems,
 		})
 	}
-
-	// Another separator before Help (if we added Clipboard or had prior items)
-	if len(items) > 0 && !items[len(items)-1].IsSeparator {
-		items = append(items, ContextMenuItem{IsSeparator: true})
-	}
-
-	// Help Item
-	items = append(items, ContextMenuItem{
-		Label: "Help",
-		Help:  "Display keyboard shortcuts and context information (F1 or ?).",
-		Action: func() tea.Msg {
-			return TriggerHelpMsg{CapturedContext: hCtx}
-		},
+	divide()
+	return append(items, ContextMenuItem{
+		Label:  "Help",
+		Help:   "Display keyboard shortcuts and context information (F1 or ?).",
+		Action: func() tea.Msg { return TriggerHelpMsg{CapturedContext: help} },
 	})
-
-	return items
 }

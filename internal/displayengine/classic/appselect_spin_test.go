@@ -24,7 +24,6 @@ func TestAppSelectSpinsInPlace(t *testing.T) {
 			{Tag: "Bazarr", Desc: "Subtitles", IsCheckbox: true, Selectable: true, BaseApp: "bazarr"},
 		}
 		m := NewMenuModel("app-select", "Select Applications", "", items)
-		m.SetCheckboxMode(true)
 		m.SetGroupedMode(true)
 		m.SetVariableHeight(true)
 		m.SetMaximized(true)

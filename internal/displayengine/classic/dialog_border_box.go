@@ -1,33 +1,11 @@
 package classic
 
 import (
-	"strings"
-
 	"charm.land/lipgloss/v2"
 
 	"DockSTARTer2/internal/strutil"
 	"DockSTARTer2/internal/theme"
 )
-
-// GetBlockBorders returns a BorderPair with solid block borders for both states
-func GetBlockBorders(lineCharacters bool) BorderPair {
-	var block lipgloss.Border
-	if lineCharacters {
-		block = lipgloss.BlockBorder()
-	} else {
-		block = lipgloss.Border{
-			Top:         "█",
-			Bottom:      "█",
-			Left:        "█",
-			Right:       "█",
-			TopLeft:     "█",
-			TopRight:    "█",
-			BottomLeft:  "█",
-			BottomRight: "█",
-		}
-	}
-	return BorderPair{Focused: block, Unfocused: block}
-}
 
 // TopBorderBoxBorder returns the border RenderTopBorderBoxCtx draws its top
 // line with, so a caller can draw matching sides.
@@ -50,137 +28,40 @@ func TopBorderBoxBorder(focused bool, ctx StyleContext) lipgloss.Border {
 	return b
 }
 
-// RenderTopBorderBoxCtx renders only the top border line with a title (suitable for log panel).
-// rightTitle is wrapped in T-bar connectors (like the left title). rightSuffix is appended after
-// the T-bar section without additional styling (use it for pre-rendered icon strings).
-// indicators[0]: spinner frame character — replaces ▸/◂ focus indicators when non-empty.
-// indicators[1]: "1" when the spinner indicator is a changed indicator (uses PanelTitleChangedIndicator style).
+// RenderTopBorderBoxCtx renders a top border with a title, and content under it without
+// side borders, as the panel has them. rightTitle is a second title at the right, and
+// rightSuffix text that's rendered already, after it. indicators are a
+// spinner's frame left of the title, "1" when that's the changed marker, and the frame
+// right of it.
 func RenderTopBorderBoxCtx(title, rightTitle, rightSuffix, content string, contentWidth int, focused bool, titleStyle, borderStyle lipgloss.Style, ctx StyleContext, indicators ...string) string {
-	spinInd := ""
-	spinIndR := ""
-	isChanged := false
-	if len(indicators) > 0 {
-		spinInd = indicators[0]
+	indicators = append(indicators, "", "", "")[:3]
+	indL, indR := titleIndicators(focused, indicators[0], indicators[2], ctx.LineCharacters)
+	switch {
+	case indL == "":
+		indL, indR = " ", " "
+	case focused:
+		indL, indR = theme.ToANSI("{{|TitleFocusIndicator|}}"+indL, ""), theme.ToANSI("{{|TitleFocusIndicator|}}"+indR, "")
+	case indicators[1] == "1":
+		indL, indR = theme.ToANSI("{{|PanelTitleChangedIndicator|}}"+indL, ""), theme.ToANSI("{{|PanelTitleChangedIndicator|}}"+indR, "")
+	default:
+		indL, indR = theme.ToANSI("{{|TitleUnfocusedIndicator|}}"+indL, ""), theme.ToANSI("{{|TitleUnfocusedIndicator|}}"+indR, "")
 	}
-	if len(indicators) > 1 && indicators[1] == "1" {
-		isChanged = true
-	}
-	if len(indicators) > 2 && indicators[2] != "" {
-		spinIndR = indicators[2]
-	}
-	if spinIndR == "" {
-		spinIndR = spinInd
-	}
-	borderStyle = ctx.BorderFlags.Apply(borderStyle)
+
+	line := ctx.BorderFlags.Apply(borderStyle)
 	border := TopBorderBoxBorder(focused, ctx)
+	leftT, rightT := ctx.titleTees(focused)
+	title = RenderThemeText(title, titleStyle)
+	layout := ComputeTitleBarLayout(CellWidth(title), contentWidth, ctx.PanelTitleAlign)
 
-	// Render titles
-	renderedTitle := RenderThemeText(title, titleStyle)
-	renderedRightTitle := ""
+	right := rightSuffix
 	if rightTitle != "" {
-		renderedRightTitle = RenderThemeText(rightTitle, titleStyle)
+		right = line.Render(leftT) + RenderThemeText(rightTitle, titleStyle) + line.Render(rightT) + right
 	}
-
-	// actualWidth is the space between corners. Total width is actualWidth + 2.
-	actualWidth := contentWidth - 2
-
-	var leftT, rightT string
-	if !ctx.DrawBorders {
-		leftT = " "
-		rightT = " "
-	} else if ctx.LineCharacters {
-		if focused {
-			leftT = "┫"
-			rightT = "┣"
-		} else {
-			leftT = "┤"
-			rightT = "├"
-		}
-	} else {
-		if focused {
-			leftT = "H"
-			rightT = "H"
-		} else {
-			leftT = "|"
-			rightT = "|"
-		}
+	if right != "" {
+		right += line.Render(border.Top)
 	}
-
-	titleLayout := ComputeTitleBarLayout(WidthWithoutZones(renderedTitle), contentWidth, ctx.PanelTitleAlign)
-	titleSectionLen := titleLayout.TitleSectionLen
-	leftPad := titleLayout.LeftPad
-
-	// Calculate right padding, accounting for rightTitle (T-bar wrapped) and rightSuffix
-	remainingWidth := actualWidth - titleSectionLen - leftPad
-	var rightPadMid, rightPadEnd int
-	rightSuffixWidth := WidthWithoutZones(rightSuffix)
-	if rightTitle != "" {
-		rightTitleWidth := WidthWithoutZones(renderedRightTitle)
-		rightPadEnd = 1 // One dash minimum after suffix
-		// +2 for the T-bar connectors on each side of rightTitle
-		rightPadMid = remainingWidth - 2 - rightTitleWidth - rightSuffixWidth - rightPadEnd
-		if rightPadMid < 0 {
-			rightPadMid = 0
-		}
-	} else if rightSuffix != "" {
-		rightPadEnd = 1
-		rightPadMid = remainingWidth - rightSuffixWidth - rightPadEnd
-		if rightPadMid < 0 {
-			rightPadMid = 0
-		}
-	} else {
-		rightPadMid = remainingWidth
-		rightPadEnd = 0
-	}
-
-	var result strings.Builder
-	result.WriteString(borderStyle.Render(border.TopLeft))
-	result.WriteString(borderStyle.Render(strutil.Repeat(border.Top, leftPad)))
-	result.WriteString(borderStyle.Render(leftT))
-	if focused {
-		var indL, indR string
-		if spinInd != "" {
-			indL = spinInd
-			indR = spinIndR
-		} else if ctx.LineCharacters {
-			indL = "▸"
-			indR = "◂"
-		} else {
-			indL = ">"
-			indR = "<"
-		}
-		result.WriteString(borderStyle.Render(theme.ToANSI("{{|TitleFocusIndicator|}}"+indL, "")))
-		result.WriteString(renderedTitle)
-		result.WriteString(borderStyle.Render(theme.ToANSI("{{|TitleFocusIndicator|}}"+indR, "")))
-	} else if spinInd != "" {
-		indStyle := "{{|TitleUnfocusedIndicator|}}"
-		if isChanged {
-			indStyle = "{{|PanelTitleChangedIndicator|}}"
-		}
-		result.WriteString(borderStyle.Render(theme.ToANSI(indStyle+spinInd, "")))
-		result.WriteString(renderedTitle)
-		result.WriteString(borderStyle.Render(theme.ToANSI(indStyle+spinIndR, "")))
-	} else {
-		result.WriteString(borderStyle.Render(" "))
-		result.WriteString(renderedTitle)
-		result.WriteString(borderStyle.Render(" "))
-	}
-	result.WriteString(borderStyle.Render(rightT))
-	result.WriteString(borderStyle.Render(strutil.Repeat(border.Top, rightPadMid)))
-	if rightTitle != "" {
-		result.WriteString(borderStyle.Render(leftT))
-		result.WriteString(renderedRightTitle)
-		result.WriteString(borderStyle.Render(rightT))
-	}
-	if rightSuffix != "" || rightTitle != "" {
-		result.WriteString(rightSuffix)
-		result.WriteString(borderStyle.Render(strutil.Repeat(border.Top, rightPadEnd)))
-	}
-	result.WriteString(borderStyle.Render(border.TopRight))
-	result.WriteString("\n")
-
-	// Append original content without side borders
-	result.WriteString(content)
-
-	return result.String()
+	fill := contentWidth - 2 - layout.LeftPad - layout.TitleSectionLen - CellWidth(right)
+	return line.Render(border.TopLeft+strutil.Repeat(border.Top, layout.LeftPad)+leftT) +
+		line.Render(indL) + title + line.Render(indR) +
+		line.Render(rightT+strutil.Repeat(border.Top, max(fill, 0))) + right + line.Render(border.TopRight) + "\n" + content
 }

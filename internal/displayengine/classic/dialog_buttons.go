@@ -10,29 +10,6 @@ import (
 	"DockSTARTer2/internal/strutil"
 )
 
-// RenderButton renders a button with the given label and focus state
-func RenderButton(label string, focused bool) string {
-	styles := GetStyles()
-
-	style := styles.ButtonInactive
-	if focused {
-		style = styles.ButtonActive
-	}
-
-	renderedLabel := RenderHotkeyLabel(label, focused)
-	return style.Render("<" + renderedLabel + ">")
-}
-
-// RenderHotkeyLabel styles the first letter of a label with the theme's hotkey color
-func RenderHotkeyLabel(label string, focused bool) string {
-	return RenderHotkeyLabelCtx(label, focused, GetActiveContext())
-}
-
-// RenderButtonRow renders a row of buttons centered
-func RenderButtonRow(buttons ...string) string {
-	return lipgloss.JoinHorizontal(lipgloss.Center, buttons...)
-}
-
 // ButtonSpec defines a button to render
 type ButtonSpec struct {
 	Text         string
@@ -126,14 +103,6 @@ type ButtonLayout struct {
 	Widths []int
 }
 
-// ComputeButtonLayout calculates the shared geometry for a button row,
-// auto-detecting whether borders fit within contentWidth.
-// Pass the same contentWidth that will be given to RenderCenteredButtonsCtx /
-// GetButtonHitRegions so that render and hit regions are derived from identical values.
-func ComputeButtonLayout(contentWidth int, ctx StyleContext, buttons []ButtonSpec) ButtonLayout {
-	return computeButtonLayoutExplicit(contentWidth, buttonsFitWithBorders(contentWidth, ctx, buttons), ctx, buttons)
-}
-
 // computeButtonLayoutExplicit is the same as ComputeButtonLayout but accepts an
 // explicit useBorders decision, used when the caller has already determined border
 // suitability from constraints other than width (e.g. available height).
@@ -204,14 +173,8 @@ func buttonsFitWithBorders(contentWidth int, ctx StyleContext, buttons []ButtonS
 	return buttonWidth <= sectionWidth
 }
 
-// ButtonRowHeight returns the rendered height of a button row given constraints.
-//
-//   - contentWidth: available horizontal space; bordered buttons are dropped when too narrow.
-//   - availableHeight: vertical rows the button row is allowed to occupy (0 = unconstrained).
-//     If availableHeight is positive but less than DialogButtonHeight (3), flat buttons are
-//     used because there is simply not enough room for the bordered box.
-//
-// Returns 3 (DialogButtonHeight) when both constraints allow it, 1 otherwise.
+// ButtonRowHeight returns the height of a button row: DialogButtonHeight with borders, or
+// 1 without when contentWidth or availableHeight (0: no limit) doesn't allow them.
 func ButtonRowHeight(contentWidth, availableHeight int, buttons ...ButtonSpec) int {
 	if availableHeight > 0 && availableHeight < DialogButtonHeight {
 		return 1
@@ -220,11 +183,6 @@ func ButtonRowHeight(contentWidth, availableHeight int, buttons ...ButtonSpec) i
 		return 3
 	}
 	return 1
-}
-
-// RenderCenteredButtons renders buttons centered in sections
-func RenderCenteredButtons(contentWidth int, buttons ...ButtonSpec) string {
-	return RenderCenteredButtonsCtx(contentWidth, GetActiveContext(), buttons...)
 }
 
 // RenderCenteredButtonsCtx renders buttons centered using a specific context.
@@ -289,7 +247,7 @@ func renderCenteredButtonsImpl(contentWidth int, useBorders bool, ctx StyleConte
 		markerChar := ""
 		spinChar := ""
 		spinCharR := ""
-		if btn.Spinning && console.SpinnerEnabled() {
+		if btn.Spinning && ctx.Spinner {
 			spinChar, spinCharR = console.TitleSpinnerFrames(btn.SpinnerFrame, ctx.LineCharacters)
 		} else if btn.Locked {
 			if ctx.LineCharacters {
@@ -403,31 +361,14 @@ func renderDisabledButtonLabel(label string) string {
 	return label[:lead] + keyStyle.Render(string(r[0])) + restStyle.Render(string(r[1:]))
 }
 
-// RenderHotkeyLabelCtx styles the first letter of a label with the theme's hotkey color using a context
+// RenderHotkeyLabelCtx renders a button's label with its first letter as a hotkey.
 func RenderHotkeyLabelCtx(label string, focused bool, ctx StyleContext) string {
-	trimmed := strings.TrimSpace(label)
-	if len(trimmed) == 0 {
-		return label
-	}
-
-	var charStyle, restStyle lipgloss.Style
+	keyStyle, restStyle := ctx.ButtonKeyInactive, ctx.ButtonInactive
 	if focused {
-		charStyle = ctx.ButtonKeyActive
-		restStyle = ctx.ButtonActive
-	} else {
-		charStyle = ctx.ButtonKeyInactive
-		restStyle = ctx.ButtonInactive
+		keyStyle, restStyle = ctx.ButtonKeyActive, ctx.ButtonActive
 	}
-
-	prefix := ""
-	if strings.HasPrefix(label, " ") {
-		prefix = strutil.Repeat(" ", len(label)-len(strings.TrimLeft(label, " ")))
-	}
-
-	firstChar := string(trimmed[0])
-	rest := trimmed[1:]
-
-	return prefix + charStyle.Render(firstChar) + restStyle.Render(rest)
+	text := strings.TrimLeft(label, " ")
+	return label[:len(label)-len(text)] + keyed(strings.TrimSpace(text), keyStyle, restStyle)
 }
 
 // ButtonIDMatches reports whether a LayerHitMsg ID refers to a button with the given name.
@@ -438,25 +379,12 @@ func ButtonIDMatches(id, name string) bool {
 	return strings.HasSuffix(id, "."+name) || id == "button."+name
 }
 
-// CheckButtonHotkeys checks if a key matches the first letter of any button.
-// Returns button index and true if a match is found.
-// NOTE: In Bubble Tea v2, KeyMsg is now a union type - use tea.KeyPressMsg for key press events.
+// CheckButtonHotkeys returns the button whose label starts with the letter pressed.
 func CheckButtonHotkeys(msg tea.KeyPressMsg, buttons []ButtonSpec) (int, bool) {
-	// In v2, msg.Text contains the printable character(s)
-	if msg.Text == "" {
-		return -1, false
-	}
-	keyRune := strings.ToLower(msg.Text)
-
 	for i, btn := range buttons {
-		// Normalize button text (remove brackets/spaces)
-		text := strings.TrimSpace(btn.Text)
-		text = strings.Trim(text, "<>")
-		if len(text) > 0 {
-			firstChar := strings.ToLower(string(text[0]))
-			if firstChar == keyRune {
-				return i, true
-			}
+		label := []rune(strings.Trim(strings.TrimSpace(btn.Text), "<>"))
+		if len(label) > 0 && strings.EqualFold(string(label[0]), msg.Text) {
+			return i, true
 		}
 	}
 	return -1, false

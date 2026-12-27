@@ -43,14 +43,17 @@ jobs:
       - name: yamllint
         uses: ibiqlik/action-yamllint@2576378a8e339169678f9939646ee3ee325e845c # v3
         with:
-          config_data: "{extends: default, rules: {line-length: disable}}"
+          config_file: .yamllint.yml
 
   editorconfig-checker:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: editorconfig-checker
+      - name: Install editorconfig-checker
         uses: editorconfig-checker/action-editorconfig-checker@51f63319f592f97930c73d9c46184d20bd206393 # v3.0.0
+      # Go files are gofmt's business (see .editorconfig-checker.json).
+      - name: editorconfig-checker
+        run: editorconfig-checker
 
   record:
     needs: [golangci-lint, markdownlint, yamllint, editorconfig-checker]

@@ -123,7 +123,7 @@ func TestActivateRowFocusesSection(t *testing.T) {
 	outer := NewMenuModel("outer", "", "", nil)
 	outer.AddContentSection(first)
 	outer.AddContentSection(second)
-	outer.focusedSection, outer.focusedItem = 0, FocusSelectBtn
+	outer.focusedSection, outer.focusedItem = 0, FocusBtn
 	outer.Update(second.activateRowCmd(0)())
 	if !second.items[0].Checked {
 		t.Fatal("row not activated")

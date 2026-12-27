@@ -7,15 +7,12 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Position is a location in the textarea's logical buffer: Row indexes a
-// logical (unwrapped) line, Col indexes a rune within that line. Col may
-// equal the line length, meaning "just past the last rune".
+// Position is a place in the text: Row is a line, not counting wrapping, and Col a
+// character in it, or the line's length for its end.
 //
-// Adapted from charm.land/bubbles/v2's textarea/selection.go (see
-// _upstream/selection.go for the original) -- ported the read/track side
-// as-is, but NOT deleteSelection/CopySelection: DS2's parallel lineMeta
-// array and line-oriented KEY=VALUE format need different write-path
-// semantics (see textarea_ds2.go's deleteSelectionDS2).
+// Tracking the selection is from charm.land/bubbles/v2's textarea/selection.go (see
+// _upstream). Copying and deleting it aren't: lines have metadata here, and some are
+// locked.
 type Position struct {
 	Row int
 	Col int
@@ -109,17 +106,9 @@ func (m *Model) BeginSelection(x, y int) {
 	m.moveCursorTo(pos)
 }
 
-// ExtendSelection extends an in-progress selection to the given
-// textarea-relative coordinates and moves the cursor there. It is a no-op
-// unless [Model.BeginSelection] started a drag.
-//
-// A selection spanning more than one row is snapped to whole-line
-// boundaries (Col 0 on the earlier row, end-of-line on the later row) --
-// DS2's .env format is line-oriented, so a selection is never allowed to
-// hold just part of a KEY=VALUE line once it crosses into another one. See
-// selectFrom, which every selection-setting path (this, BeginSelection,
-// SelectAll, keyboard selection) funnels through, so the snap applies
-// uniformly.
+// ExtendSelection moves the end of the selection that BeginSelection started, and the
+// cursor, to a place in the textarea. Over several lines it takes them whole (see
+// selectFrom).
 func (m *Model) ExtendSelection(x, y int) {
 	if !m.selecting {
 		return

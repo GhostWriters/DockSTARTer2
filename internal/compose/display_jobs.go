@@ -4,7 +4,6 @@ import (
 	"context"
 	"slices"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/GhostWriters/semstyle"
@@ -107,30 +106,7 @@ func jobTaskID(name string) string {
 
 // upsertJob records an event for job name: its status, and an error's message.
 func (p *consoleEventProcessor) upsertJob(name string, e api.Resource) {
-	id := jobTaskID(name)
-	t, exists := p.tasks[id]
-	if !exists {
-		t = &consoleTask{id: id, startTime: time.Now()}
-		p.tasks[id] = t
-		p.ids = append(p.ids, id)
-		p.jobIDs = append(p.jobIDs, name)
-	}
-	switch {
-	case e.Status == api.Error:
-		t.message = e.Text
-		if t.message == "" || t.message == api.StatusError {
-			t.message = e.Details
-		}
-		t.message = stripControl(t.message)
-		t.text = api.StatusError
-	case e.Text != "":
-		t.text = e.Text
-	}
-	t.status = e.Status
-	t.markWork(e.Status)
-	if t.completed() && t.endTime.IsZero() {
-		t.endTime = time.Now()
-	}
+	p.upsertKindRow(jobTaskID(name), name, &p.jobIDs, e)
 }
 
 // jobRows returns the jobs the display lists, by name: those the command registers, or
@@ -253,7 +229,7 @@ func (p *consoleEventProcessor) jobStatus(name string) (text, tag, icon string) 
 }
 
 // jobRollup returns the jobs: section's state: an error when a job failed, a
-// warning when one was cancelled or the command ended without registering it, done
+// warning when one was canceled or the command ended without registering it, done
 // once every job is.
 func (p *consoleEventProcessor) jobRollup() sectionRollupState {
 	state := rollupComplete
@@ -304,13 +280,11 @@ func (p *consoleEventProcessor) buildJobLines(termW, level int) ([]string, []tim
 	if len(names) == 0 {
 		return nil, nil
 	}
-	icon, tag, text := p.stateLine(p.jobRollup())
 	var taskIDs []string
 	for _, name := range p.jobsActedOn() {
 		taskIDs = append(taskIDs, jobTaskID(name))
 	}
-	lines := []string{globalIndent + icon + " " + tag + strutil.Repeat(" ", sectionStatusW-utf8.RuneCountInString(text)) +
-		dockerlayout.Title("jobs", "jobs", false) + "{{|DockerColon|}}:{{[-]}}"}
+	lines := []string{p.sectionHeading("jobs", p.jobRollup())}
 	timers := []timerEntry{{task: p.sectionTaskFor(taskIDs), style: timerSection}}
 	for _, name := range names {
 		l, t := p.jobRowLines(name, termW, level)
@@ -325,8 +299,7 @@ func (p *consoleEventProcessor) buildJobLines(termW, level int) ([]string, []tim
 func (p *consoleEventProcessor) jobRowLines(name string, termW, level int) ([]string, []timerEntry) {
 	text, tag, icon := p.jobStatus(name)
 	t := p.tasks[jobTaskID(name)]
-	lines := []string{globalIndent + icon + " " + tag + strutil.Repeat(" ", sectionStatusW-utf8.RuneCountInString(text)) +
-		sectionChildIndent + dockerlayout.StyleServiceName(name) + "{{|DockerColon|}}:{{[-]}}"}
+	lines := []string{kindRowLine(icon, tag, text, name)}
 	timers := []timerEntry{{task: t, style: timerService}}
 	if line := p.errorLine(t); line != "" {
 		lines = append(lines, line)

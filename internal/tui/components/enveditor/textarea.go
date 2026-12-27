@@ -24,10 +24,12 @@ import (
 	"github.com/rivo/uniseg"
 	"github.com/sergi/go-diff/diffmatchpatch"
 
+	"DockSTARTer2/internal/clip"
 	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/strutil"
 	"DockSTARTer2/internal/tui/components/enveditor/memoization"
 	"DockSTARTer2/internal/tui/components/enveditor/runeutil"
+	"DockSTARTer2/internal/tui/components/selection"
 	"DockSTARTer2/internal/tui/glyphs"
 )
 
@@ -36,7 +38,7 @@ const (
 	defaultHeight    = 6
 	defaultWidth     = 40
 	defaultCharLimit = 0 // no limit
-	defaultMaxHeight = 99
+	defaultMaxHeight = 0 // no limit
 	defaultMaxWidth  = 500
 
 	// XXX: in v2, make max lines dynamic and default max lines configurable.
@@ -187,18 +189,11 @@ type CursorStyle struct {
 	// cursor color.
 	Color color.Color
 
-	// Style is the full style (fg, bg, and attributes) used to render the
-	// virtual cursor's solid / blink-visible phase. Unlike Color, this is
-	// not reduced to a single foreground -- a theme's TextCursor entry may
-	// also set a background or attributes (e.g. Bold), and those should
-	// carry through rather than being discarded.
+	// Style draws the virtual cursor while it's solid or in its visible phase.
 	Style lipgloss.Style
 
-	// FlashStyle is the full style used for the virtual cursor's
-	// blink-hidden phase. Deliberately a second theme-defined style rather
-	// than derived from the character underneath: the cursor should look
-	// the same regardless of what it's sitting on top of (selected text,
-	// a comment, etc.), same as a native terminal cursor does.
+	// FlashStyle draws it in its hidden phase. Both are the theme's, whatever
+	// the cursor is on, as a terminal's own cursor looks the same everywhere.
 	FlashStyle lipgloss.Style
 
 	// Shape is the cursor shape. The following shapes are available:
@@ -351,18 +346,9 @@ type Model struct {
 	// virtualCursor manages the virtual cursor.
 	virtualCursor cursor.Model
 
-	// blinkAnchor is the wall-clock reference point the virtual cursor's
-	// blink phase is computed from at render time (see view()): elapsed
-	// time since blinkAnchor, modulo twice the blink speed, determines
-	// whether the cursor is currently shown or hidden. This is level-
-	// triggered -- "what is the state right now" -- rather than relying on
-	// cursor.Model's own async BlinkMsg chain (id/tag-matched messages that
-	// have to round-trip through this component, the screen, and back), a
-	// chain that's easy to silently break by triggering a Focus()/Blink()
-	// call from an unrelated code path in between. Reset to time.Now()
-	// whenever the cursor should appear solid/visible right away: real
-	// interaction (movement, click), gaining focus, or entering a blink-
-	// eligible state.
+	// blinkAnchor is when the virtual cursor's blinking last started over,
+	// with its visible phase; each render works its phase out from that.
+	// Moving the cursor, a click and getting the focus set it.
 	blinkAnchor time.Time
 
 	// CharLimit is the maximum number of characters this input element will
@@ -438,17 +424,14 @@ type Model struct {
 	rsan runeutil.Sanitizer
 
 	// Dragging state for reordering
-	isDragging bool
-	draggedRow int
+	isDragging bool // the cursor's line
+	dragMoved  bool // the drag has moved it
 
 	// Scrollbar dragging state
 	isScrollbarDragging bool
 	sbDragMouseOffsetY  int // relative offset of mouse within thumb when drag started
-	// sbScrolled is set to true whenever a scrollbar action directly sets the
-	// viewport offset (drag, track click, arrow click). It suppresses the
-	// repositionView() snap at the end of Update() so the user can scroll the
-	// view to see non-editable lines (e.g. comments) without the cursor
-	// snapping the view back.
+	// sbScrolled is set while handling a message that scrolled with the
+	// scrollbar, so that the view doesn't go back to the cursor.
 	sbScrolled bool
 
 	// Undo/redo history
@@ -469,20 +452,15 @@ type Model struct {
 	hasSelection bool
 
 	// Multi-click tracking (double/triple/quad click selection)
-	lastClickTime time.Time
-	lastClickRow  int
-	lastClickCol  int
-	clickCount    int
+	clicks selection.ClickTracker[Position]
 
 	// Total visual width set by SetWidth
 	totalWidth int
 
 	// Memoization for expensive rendering
-	lastView    string
-	cacheValid  bool // Indicates if lastView is up-to-date with current state
 	dmp         *diffmatchpatch.DiffMatchPatch
 	diffCache   map[int][]bool      // row index -> modified mask (true = modified)
-	defaultFunc func(string) string // stored at ParseEnv/ReclassifyEnv time; resolves defaults for new vars
+	defaultFunc func(string) string // from ParseEnv; resolves defaults for new vars
 
 	// Intelligent variable addition settings.
 	AddPrefix          string
@@ -551,7 +529,7 @@ func DefaultStyles(isDark bool) Styles {
 		Prompt:                    lipgloss.NewStyle().Foreground(lipgloss.Color("7")),
 		Text:                      lipgloss.NewStyle(),
 		ModifiedText:              lipgloss.NewStyle().Foreground(lipgloss.Color("3")),   // Yellow
-		ReadOnlyText:              lipgloss.NewStyle().Foreground(lipgloss.Color("240")), // Dark Grey
+		ReadOnlyText:              lipgloss.NewStyle().Foreground(lipgloss.Color("240")), // Dark Gray
 		CommentText:               lipgloss.NewStyle().Foreground(lipgloss.Color("240")), // Default to same as ReadOnly
 		InvalidText:               lipgloss.NewStyle().Foreground(lipgloss.Color("9")),   // Red
 		DuplicateText:             lipgloss.NewStyle().Foreground(lipgloss.Color("13")),  // Magenta
@@ -614,7 +592,6 @@ func (m Model) Styles() Styles {
 func (m *Model) SetStyles(s Styles) {
 	m.styles = s
 	m.updateVirtualCursorStyle()
-	m.cacheValid = false
 }
 
 // VirtualCursor returns whether or not the virtual cursor is enabled.
@@ -628,14 +605,8 @@ func (m *Model) SetVirtualCursor(v bool) {
 	m.updateVirtualCursorStyle()
 }
 
-// updateVirtualCursorStyle sets styling and blink mode on the virtual
-// cursor based on the textarea's style settings and current Overwrite
-// state. Resets blinkAnchor so entering a new state (e.g. leaving
-// overwrite mode) shows the cursor solid/visible immediately rather than
-// wherever the blink phase happened to be. No Cmd is needed here: view()
-// computes the blink phase fresh from blinkAnchor on every render, so the
-// very next render (which bubbletea triggers after any Update call
-// regardless) already reflects the new state.
+// updateVirtualCursorStyle sets the virtual cursor's style and blinking by the
+// textarea's styles and mode.
 func (m *Model) updateVirtualCursorStyle() {
 	if !m.useVirtualCursor {
 		m.virtualCursor.SetMode(cursor.CursorHide)
@@ -645,11 +616,7 @@ func (m *Model) updateVirtualCursorStyle() {
 	m.virtualCursor.Style = lipgloss.NewStyle().Foreground(m.styles.Cursor.Color)
 	m.blinkAnchor = time.Now()
 
-	// Overwrite mode gets a solid, non-blinking cursor. The virtual cursor
-	// has no way to represent a bar-vs-block shape difference the way a
-	// native terminal cursor can, so blink-vs-static stands in for it
-	// instead: insert mode blinks (matching a bar cursor's usual behavior),
-	// overwrite mode stays solid.
+	// The virtual cursor has no shapes, so a solid one stands for overwrite mode.
 	if m.Overwrite {
 		m.virtualCursor.SetMode(cursor.CursorStatic)
 		return
@@ -659,13 +626,7 @@ func (m *Model) updateVirtualCursorStyle() {
 	// internally.
 	if m.styles.Cursor.Blink {
 		if m.styles.Cursor.BlinkSpeed > 0 {
-			// Aligned to RefreshRate the same way console.SpinnerSpeed is
-			// (see AlignToRefreshRate) -- otherwise, even with the phase
-			// itself always computed fresh at render time (see blinkAnchor's
-			// doc comment), an on/off duration that isn't a whole multiple
-			// of the repaint cadence rounds to whichever render boundary it
-			// happens to land nearest, wobbling slightly cycle to cycle
-			// instead of keeping a perfectly even rhythm.
+			// A multiple of the refresh rate, for an even rhythm.
 			alignedMS := console.AlignToRefreshRate(int(m.styles.Cursor.BlinkSpeed/time.Millisecond), console.RefreshRate())
 			m.virtualCursor.BlinkSpeed = time.Duration(alignedMS) * time.Millisecond
 		}
@@ -715,15 +676,7 @@ func (m *Model) insertRunes(runes []rune, literal bool) {
 		if m.ValidationType != "" && m.row < len(m.lineMeta) && !m.lineMeta[m.row].ReadOnly {
 			meta := &m.lineMeta[m.row]
 
-			// Find if line already has an '='
-			eqIdx := -1
-			for i, cr := range m.value[m.row] {
-				if cr == '=' {
-					eqIdx = i
-					break
-				}
-			}
-
+			eqIdx := slices.Index(m.value[m.row], '=')
 			// If we are still in the key part (no "=" yet, or cursor is before/at existing "=")
 			if eqIdx == -1 || m.col <= eqIdx {
 				filtered := make([]rune, 0, len(runes))
@@ -840,13 +793,6 @@ func (m *Model) insertRunes(runes []rune, literal bool) {
 			m.col = len(l)
 		}
 
-		// This splitting logic is upstream's own (no lineMeta concept
-		// there) -- DS2's lineMeta array is index-aligned with m.value by
-		// row and must grow in lockstep, or every row after the paste
-		// point reads another line's metadata (breaks duplicate/variable/
-		// read-only detection for the rest of the buffer). Insert a fresh
-		// entry per new row, then classify each one from its actual pasted
-		// content the same way typing a line does.
 		m.syncLineMetaAfterMultilinePaste(pasteStartRow, numExtraLines)
 	}
 
@@ -1023,11 +969,7 @@ func (m Model) activeStyle() *StyleState {
 // Focus sets the focus state on the model. When the model is in focus it can
 // receive keyboard input and the cursor will be hidden.
 func (m *Model) Focus() tea.Cmd {
-	// Only reset blinkAnchor on an actual transition into focus, not a
-	// redundant re-affirmation -- renderPane calls Focus() on every render
-	// of the focused pane to keep its focus state in sync (see its own doc
-	// comment), and resetting the anchor every render would keep the
-	// cursor permanently at phase 0 (visible), never blinking.
+	// The screen calls this on every render, which mustn't stop the blinking.
 	if !m.focus {
 		m.blinkAnchor = time.Now()
 	}
@@ -1044,7 +986,7 @@ func (m *Model) Blur() {
 
 // Reset sets the input to its default state with no input.
 func (m *Model) Reset() {
-	m.diffCache = make(map[int][]bool)
+	m.ClearSelection()
 	m.value = make([][]rune, minHeight, maxLines)
 	m.lineMeta = make([]Line, minHeight, maxLines)
 	m.col = 0
@@ -1525,14 +1467,10 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		m.InvalidateCache()
 	}
 
-	// Clear per-message scrollbar-scroll flag. Handlers set this when the
-	// scrollbar directly sets the viewport offset so repositionView() is skipped.
-	prevSbScrolled := m.sbScrolled
 	m.sbScrolled = false
 
 	// Used to determine if the cursor should blink.
 	oldRow, oldCol := m.cursorLineNumber(), m.col
-	_ = prevSbScrolled // consumed below
 
 	var cmds []tea.Cmd
 
@@ -1546,13 +1484,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 
 	switch msg := msg.(type) {
 	case tea.PasteMsg:
-		if !m.isEditableAtCursor() {
-			break
-		}
-		m.pushUndoSnapshot()
-		m.replaceSelectionForInsert()
-		m.insertRunes([]rune(msg.Content), true)
-		m.reclassifyCurrentLine()
+		m.paste(msg.Content)
 	case tea.KeyPressMsg:
 		switch {
 		case key.Matches(msg, m.KeyMap.Undo):
@@ -1561,18 +1493,18 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			m.Redo()
 		case key.Matches(msg, m.KeyMap.Copy):
 			if m.HasSelection() {
-				cmds = append(cmds, copyToClipboard(m.SelectedText()))
+				cmds = append(cmds, clip.Copy(m.SelectedText()))
 			} else if m.row >= 0 && m.row < len(m.value) {
 				lineStr := string(m.value[m.row])
 				if eqIdx := strings.Index(lineStr, "="); eqIdx >= 0 {
-					cmds = append(cmds, copyToClipboard(lineStr[eqIdx+1:]))
+					cmds = append(cmds, clip.Copy(lineStr[eqIdx+1:]))
 				} else {
-					cmds = append(cmds, copyToClipboard(lineStr))
+					cmds = append(cmds, clip.Copy(lineStr))
 				}
 			}
 		case key.Matches(msg, m.KeyMap.Cut):
 			if m.HasSelection() {
-				cmds = append(cmds, copyToClipboard(m.SelectedText()))
+				cmds = append(cmds, clip.Copy(m.SelectedText()))
 				m.DeleteSelection()
 			}
 		case key.Matches(msg, m.KeyMap.SelectRight):
@@ -1627,10 +1559,6 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				m.deleteSelectionDS2()
 				break
 			}
-			if m.col >= len(m.value[m.row]) {
-				m.mergeLineBelow(m.row)
-				break
-			}
 			m.deleteAfterCursor()
 		case key.Matches(msg, m.KeyMap.DeleteBeforeCursor):
 			if !m.isBackspaceEditable() {
@@ -1642,10 +1570,6 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				m.deleteSelectionDS2()
 				break
 			}
-			if m.col <= 0 {
-				m.mergeLineAbove(m.row)
-				break
-			}
 			m.deleteBeforeCursor()
 		case key.Matches(msg, m.KeyMap.DeleteCharacterBackward):
 			if !m.isBackspaceEditable() {
@@ -1655,10 +1579,6 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			m.pushUndoSnapshot()
 			if m.HasSelection() {
 				m.deleteSelectionDS2()
-				break
-			}
-			if m.col <= 0 {
-				m.mergeLineAbove(m.row)
 				break
 			}
 			if len(m.value[m.row]) > 0 {
@@ -1695,33 +1615,44 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				m.value[m.row] = slices.Delete(m.value[m.row], m.col, m.col+1)
 				m.reclassifyCurrentLine()
 			}
-			// At end of line: do nothing — joining lines via Del is too easy to do accidentally.
+			// Lines aren't joined.
 		case key.Matches(msg, m.KeyMap.DeleteWordBackward):
 			if !m.isBackspaceEditable() {
 				break
 			}
 			m.pushUndoSnapshot()
+			if m.HasSelection() {
+				m.deleteSelectionDS2()
+				break
+			}
 			m.deleteWordLeft()
+			m.reclassifyCurrentLine()
 		case key.Matches(msg, m.KeyMap.DeleteWordForward):
 			if !m.isEditableAtCursor() {
 				break
 			}
 			m.col = clamp(m.col, 0, len(m.value[m.row]))
-			if m.col >= len(m.value[m.row]) {
-				// At end of line: do nothing — joining lines is not supported yet.
+			if m.HasSelection() {
+				m.pushUndoSnapshot()
+				m.deleteSelectionDS2()
 				break
+			}
+			if m.col >= len(m.value[m.row]) {
+				break // lines aren't joined
 			}
 			m.pushUndoSnapshot()
 			m.deleteWordRight()
+			m.reclassifyCurrentLine()
 		case key.Matches(msg, m.KeyMap.InsertNewline):
-			m.pushUndoSnapshot()
 			if m.row < len(m.value)-1 {
+				m.ClearSelection()
 				m.CursorDown()
 				m.CursorStart()
 			} else {
 				if m.MaxHeight > 0 && len(m.value) >= m.MaxHeight {
 					return m, nil
 				}
+				m.pushUndoSnapshot()
 				m.AddVariable("", "")
 			}
 		case key.Matches(msg, m.KeyMap.SplitLine):
@@ -1783,7 +1714,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			m.updateVirtualCursorStyle()
 
 		default:
-			if !m.isEditableAtCursor() {
+			if msg.Text == "" || !m.isEditableAtCursor() {
 				break
 			}
 			m.pushUndoSnapshot()
@@ -1791,7 +1722,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				// Typing over a selection replaces it -- takes priority over
 				// Overwrite mode, which only applies to a bare cursor.
 				m.replaceSelectionForInsert()
-			} else if m.Overwrite && msg.Text != "" && m.col < len(m.value[m.row]) {
+			} else if m.Overwrite && m.col < len(m.value[m.row]) {
 				// In overwrite mode, replace the character at cursor before inserting.
 				m.invalidateDiffCache(m.row)
 				m.value[m.row] = slices.Delete(m.value[m.row], m.col, m.col+1)
@@ -1841,30 +1772,16 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		}
 
 	case pasteMsg:
-		if !m.isEditableAtCursor() {
-			break
-		}
-		m.pushUndoSnapshot()
-		m.replaceSelectionForInsert()
-		m.insertRunes([]rune(msg), true)
+		m.paste(string(msg))
 
 	case pasteErrMsg:
-		// The exec-based read (atotto/clipboard, needs local X11/Wayland)
-		// failed -- most commonly because this is an SSH session to a
-		// headless host with no display at all. Fall back to asking the
-		// local terminal itself via OSC52; see copyToClipboard's doc
-		// comment for why this covers that case. The reply comes back
-		// asynchronously as input.ClipboardEvent, handled below.
+		// There's no clipboard here, as on a server without a display: ask the
+		// terminal, which answers with an input.ClipboardEvent.
 		m.Err = msg
 		cmds = append(cmds, tea.Raw(ansi.RequestSystemClipboard))
 
 	case input.ClipboardEvent:
-		if !m.isEditableAtCursor() || msg.Content == "" {
-			break
-		}
-		m.pushUndoSnapshot()
-		m.replaceSelectionForInsert()
-		m.insertRunes([]rune(msg.Content), true)
+		m.paste(msg.Content)
 	}
 
 	// Handle viewport update without resetting content here.
@@ -1878,17 +1795,6 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	cmds = append(cmds, cmd)
 
 	if m.useVirtualCursor {
-		// The blink phase itself is computed fresh from blinkAnchor at
-		// render time (see view()), not driven by cursor.Model's own
-		// BlinkMsg chain or a private ticker of our own -- the app's
-		// existing global tick (see model.go's globalTickMsg) already
-		// forces a repaint at RefreshRate regardless, which is what
-		// actually makes the phase change visible while idle. So all
-		// that's needed here is resetting the anchor on real interaction
-		// (the cursor moved, or the message is a click that might not move
-		// it, e.g. clicking the same character), so movement/clicking
-		// always shows the cursor solid immediately instead of wherever
-		// the blink phase happened to be.
 		newRow, newCol := m.cursorLineNumber(), m.col
 		_, isClick := msg.(tea.MouseClickMsg)
 		if newRow != oldRow || newCol != oldCol || isClick {
@@ -1908,16 +1814,6 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 }
 
 func (m *Model) view() string {
-	// Compute the virtual cursor's blink phase fresh from blinkAnchor --
-	// what is the state right now -- rather than trusting cursor.Model's
-	// own IsBlinked field, which only updates via its BlinkMsg chain (see
-	// blinkAnchor's doc comment for why that chain is fragile here). Only
-	// when actually focused: an unfocused editor (e.g. the inactive pane
-	// in split mode, or this one after focus moved to the button row)
-	// still renders its own cursor position marker below regardless of
-	// focus, so IsBlinked must be forced to the permanently-hidden state
-	// here -- matching cursor.Model.Blur()'s own intent -- or every open
-	// pane would show a cursor at once.
 	if m.useVirtualCursor {
 		if m.focus && m.virtualCursor.Mode() == cursor.CursorBlink {
 			phase := time.Since(m.blinkAnchor) / m.virtualCursor.BlinkSpeed
@@ -1929,17 +1825,9 @@ func (m *Model) view() string {
 
 	// Pre-calculate duplicates for rendering
 	m.duplicateKeys = make(map[string]int)
-	for _, lineRunes := range m.value {
-		eqIdx := -1
-		for i, r := range lineRunes {
-			if r == '=' {
-				eqIdx = i
-				break
-			}
-		}
-		if eqIdx > 0 {
-			key := strings.TrimSpace(string(lineRunes[:eqIdx]))
-			m.duplicateKeys[key]++
+	for i, line := range m.value {
+		if name := lineVarName(line); name != "" && !m.lineMeta[i].PendingDelete {
+			m.duplicateKeys[name]++
 		}
 	}
 
@@ -1957,8 +1845,15 @@ func (m *Model) view() string {
 	)
 
 	displayLine := 0
+	firstShown, pastShown := m.viewport.YOffset(), m.viewport.YOffset()+m.viewport.Height()
 	for l, line := range m.value {
 		wrappedLines := m.memoizedWrap(line, m.width)
+		if displayLine+len(wrappedLines) <= firstShown || displayLine >= pastShown {
+			// Scrolled out of view.
+			s.WriteString(strutil.Repeat("\n", len(wrappedLines)))
+			displayLine += len(wrappedLines)
+			continue
+		}
 
 		if m.row == l {
 			style = styles.computedCursorLine()
@@ -2023,42 +1918,15 @@ func (m *Model) view() string {
 				}
 				switch {
 				case !m.useVirtualCursor:
-					// Hardware cursor is active -- render exactly like any
-					// other character (selection, validation, etc. all
-					// still apply via renderRunes) since the terminal's own
-					// cursor is what marks this position, not this text.
 					s.WriteString(m.renderRunes([]rune(cursorChar), l, charIndex+lineInfo.ColumnOffset, textStyle))
 				case !m.isEditableAtCursor():
-					// The virtual cursor can only really fake a bar (blink)
-					// or block (reverse) shape -- neither reads as "you
-					// can't type here" the way a native terminal's
-					// underline cursor shape does (see GetInputCursor's
-					// CursorUnderline case). Underlining the cursor's own
-					// solid style borrows the same theme accent the other
-					// virtual-cursor states use, without implying overwrite
-					// mode.
+					// As the terminal's cursor is an underline there.
 					s.WriteString(m.styles.Cursor.Style.Underline(true).Render(cursorChar))
 				case m.virtualCursor.Mode() == cursor.CursorStatic:
-					// Solid (non-blinking, e.g. overwrite mode): the
-					// TextCursorFlash style reads as a more solid block
-					// than plain TextCursor, which is what "solid" should
-					// look like.
 					s.WriteString(m.styles.Cursor.FlashStyle.Render(cursorChar))
 				case m.virtualCursor.Mode() == cursor.CursorBlink && m.virtualCursor.IsBlinked:
-					// Blink-hidden phase: the theme's TextCursorFlash style
-					// (defaults to TextCursor with Reverse toggled on -- see
-					// .FALLBACKS.ds2theme) rather than plain text, so the
-					// cursor position stays visible through both blink
-					// phases instead of disappearing for half of each
-					// cycle.
 					s.WriteString(m.styles.Cursor.FlashStyle.Render(cursorChar))
 				default:
-					// Blink-visible phase: the theme's own TextCursor
-					// style, full stop -- not derived from whatever
-					// character/style happens to be underneath (selection,
-					// comment, etc.), same as a native terminal's cursor
-					// always looks the same regardless of what it's
-					// sitting on top of.
 					s.WriteString(m.styles.Cursor.Style.Render(cursorChar))
 				}
 				if hasChar {
@@ -2087,16 +1955,11 @@ func (m *Model) view() string {
 		s.WriteRune('\n')
 	}
 
-	m.SaveCache(s.String())
 	return s.String()
 }
 
 // View renders the text area in its current state.
 func (m Model) View() string {
-	if cached, ok := m.CheckCache(); ok {
-		return cached
-	}
-
 	// XXX: This is a workaround for the case where the viewport hasn't
 	// been initialized yet like during the initial render. In that case,
 	// we need to render the view again because Update hasn't been called
@@ -2198,10 +2061,6 @@ func (m Model) lineNumberView(n int, isCursorLine bool, dataLine int) (str strin
 		meta := &m.lineMeta[dataLine]
 		isModified := false
 
-		// Check if the entire line differs from the one initially loaded from file,
-		// or if it was directly reordered via MoveVariableUp/Down and hasn't
-		// returned to its original neighbor. This captures key changes, which
-		// getDiffMask (focused on values) skips.
 		if meta.InitialLine != "" && (string(m.value[dataLine]) != meta.InitialLine || m.isDirectlyMoved(dataLine)) {
 			isModified = true
 		}
@@ -2227,21 +2086,12 @@ func (m Model) lineNumberView(n int, isCursorLine bool, dataLine int) (str strin
 	}
 
 	// Format line number dynamically based on the maximum number of lines.
-	// Minimum of 3 digits for consistent alignment as per user request.
 	digits := max(3, numDigits(m.MaxHeight))
 
-	// Apply line number style ONLY to the digits themselves.
-	// The outer spacing is rendered natively so it inherits the dialogue
-	// base background color rather than the line number background.
 	formattedNum := fmt.Sprintf("%*v", digits, str)
 
-	// A single-cell slot is always reserved on each side of the digits for
-	// the bracket indicator, blank when not the cursor line (or when the
-	// option is off) so the digits never shift -- same convention as the
-	// app's other focused-row bracket indicators. n > 0 excludes a
-	// soft-wrapped continuation row (blank line number): isCursorLine alone
-	// stays true for every wrapped segment of the cursor's line, which would
-	// otherwise bracket the blank slot on those rows too.
+	// There's a column on each side for a bracket. A row that the line continues
+	// on has none.
 	openChar := " "
 	closeChar := " "
 	if n > 0 && dataLine == m.spinLine && m.spinLeft != "" {
@@ -2410,20 +2260,6 @@ func (m Model) cursorLineNumber() int {
 	return line
 }
 
-// copyToClipboard writes text to the clipboard via both the local exec-based
-// mechanism (atotto/clipboard -- works when the session has real X11/Wayland
-// access) and OSC52 (works over SSH regardless of whether the remote host
-// has a display at all, since it asks the local terminal itself to set its
-// own clipboard -- same tea.Raw-through-the-input-loop mechanism as the DA1
-// graphics-capability query in internal/graphics/query.go). A terminal that
-// doesn't understand OSC52 just ignores the sequence, so sending both is
-// harmless -- there's no reliable way to know in advance which one (if
-// either) will actually work.
-func copyToClipboard(text string) tea.Cmd {
-	_ = clipboard.WriteAll(text)
-	return tea.Raw(ansi.SetSystemClipboard(text))
-}
-
 // Paste is a command for pasting from the clipboard into the text input.
 func Paste() tea.Msg {
 	str, err := clipboard.ReadAll()
@@ -2492,7 +2328,7 @@ func wrap(runes []rune, width int) [][]rune {
 		lines[row+1] = append(lines[row+1], word...)
 		// We add an extra space at the end of the line to account for the
 		// trailing space at the end of the previous soft-wrapped lines so that
-		// behaviour when navigating is consistent and so that we don't need to
+		// behavior when navigating is consistent and so that we don't need to
 		// continually add edges to handle the last line of the wrapped input.
 		spaces++
 		lines[row+1] = append(lines[row+1], repeatSpaces(spaces)...)

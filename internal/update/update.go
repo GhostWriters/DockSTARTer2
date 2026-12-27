@@ -1,27 +1,64 @@
+// Package update finds and installs new versions of the program and of the app
+// templates.
 package update
 
+import "sync"
+
+// Check is what the last check for an update found.
+type Check struct {
+	Available bool
+	Version   string // the newest version
+	Failed    bool   // the check couldn't be made, e.g. without a network
+}
+
 var (
-	// AppUpdateAvailable is true if an application update is available.
-	AppUpdateAvailable bool
-	// TmplUpdateAvailable is true if a template update is available.
-	TmplUpdateAvailable bool
-	// AppUpdateCheckError is true if the last application update check failed
-	// due to network/timeout errors.
-	AppUpdateCheckError bool
-	// TmplUpdateCheckError is true if the last templates update check failed
-	// due to network/timeout errors.
-	TmplUpdateCheckError bool
-	// LatestAppVersion is the tag name of the latest application release.
-	LatestAppVersion string
-	// LatestTmplVersion is the short hash of the latest template commit.
-	LatestTmplVersion string
-
-	// PendingReExec stores the command to run after the TUI shuts down.
-	// The actual exec is performed by the main thread after return.
-	PendingReExec []string
-
-	// RestartPending is true when another process updated the binary and wrote
-	// a restart signal file for this process. The TUI header displays
-	// "(Updated: Restart Pending)" and re-exec fires when a safe screen is reached.
-	RestartPending bool
+	stateMu        sync.Mutex
+	appCheck       Check
+	templatesCheck Check
+	pendingRestart string
 )
+
+// PendingReExec is the command line main replaces this process with once
+// everything has shut down.
+var PendingReExec []string
+
+// App returns the last check for a new version of the program.
+func App() Check {
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	return appCheck
+}
+
+// Templates returns the last check for a new version of the templates.
+func Templates() Check {
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	return templatesCheck
+}
+
+func setApp(c Check) {
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	appCheck = c
+}
+
+func setTemplates(c Check) {
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	templatesCheck = c
+}
+
+// PendingRestart returns the version another process installed and this one has
+// yet to restart into, "" when there's none.
+func PendingRestart() string {
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	return pendingRestart
+}
+
+// SetPendingRestart sets what PendingRestart returns.
+func SetPendingRestart(version string) {
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	pendingRestart = version
+}

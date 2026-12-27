@@ -3,6 +3,7 @@ package console
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 
@@ -11,319 +12,155 @@ import (
 	"DockSTARTer2/internal/basicterm"
 )
 
-const historyMax = 10000 // lines kept for dump to main screen on exit
+// historyMax is how many of the printed lines a Viewport keeps.
+const historyMax = 10000
 
-// Viewport manages output history and an optional full-screen Bubble Tea
-// viewport that activates lazily when compose starts.
-//
-// Lifecycle:
-//
-//	StartViewport() — begins buffering: output goes to stderr normally AND
-//	                  is stored in history. No alternate screen yet.
-//	Activate()      — called when compose starts. Launches a minimal Bubble Tea
-//	                  program pre-filled with recent history. pgup/pgdn work.
-//	Deactivate()    — called when compose finishes. Stops the tea program, dumps
-//	                  history to main screen, returns to normal output.
-//	stop()          — called on program exit; handles both states.
-//
-// Non-TTY / TUI mode: viewport is never started; all methods are no-ops.
-// Thread safety: all exported methods are safe for concurrent use.
+// Viewport shows compose's progress on the terminal in a full-screen view that
+// scrolls, below the lines printed before it. Once closed, what the view showed since
+// it opened is printed to the main screen. It's also the console logger's output
+// (Write). Without a terminal it only prints. The zero value is one that isn't started.
 type Viewport struct {
-	mu        sync.Mutex
-	buffering bool // capturing history but not yet on alt screen
-	active    bool // Bubble Tea program is running
+	mu      sync.Mutex // taken after termMu where both are
+	started bool
+	prog    *tea.Program // the view, nil while it's closed
 
-	// full history — every line ever appended
-	history  []string
-	dumpFrom int // history index at Activate() time; stop() dumps history[dumpFrom:]
-
-	// lastComposeLines holds the most recent UpdateLines snapshot so stop() can
-	// dump the live compose rows (which are never appended to history).
-	lastComposeLines []string
-
-	// tea program handle — non-nil while active
-	teaProg *tea.Program
+	history  []string // the lines printed, the latest historyMax
+	dumpFrom int      // the first of history printed since the view opened
+	compose  []string // compose's lines, as last given to UpdateLines
 }
 
-// GlobalViewport is the process-wide viewport instance.
-var GlobalViewport *Viewport
+// GlobalViewport is this process's viewport.
+var GlobalViewport = &Viewport{}
 
-// viewportWriter is an io.Writer that feeds logger output into the viewport.
-type viewportWriter struct{}
-
-func (viewportWriter) Write(p []byte) (int, error) {
-	if GlobalViewport != nil && !TUIMode && !IsTUIEnabled() {
-		vp := GlobalViewport
-		lines := splitLines(string(p))
-		if vp.IsActive() {
-			// Send to tea program; also capture to history.
-			vp.mu.Lock()
-			vp.appendToHistoryLocked(lines)
-			prog := vp.teaProg
-			vp.mu.Unlock()
-			if prog != nil {
-				prog.Send(cliAppendMsg{lines: lines})
-			}
-			return len(p), nil
-		}
-		if vp.IsBuffering() {
-			// Write through to stdout and capture to history.
-			vp.mu.Lock()
-			vp.appendToHistoryLocked(lines)
-			vp.mu.Unlock()
-			// fall through to os.Stdout write below
-		}
+// Start makes vp keep the lines printed from now on, for a view opened later, if
+// there's a terminal to open one on. stop closes the view and ends that.
+func (vp *Viewport) Start() (stop func()) {
+	if w, h := GetTerminalSize(); IsTTY() && w > 0 && h > 0 {
+		vp.mu.Lock()
+		vp.started = true
+		vp.mu.Unlock()
 	}
-	return basicterm.Lines{To: os.Stdout}.Write(p)
-}
-
-// ViewportWriter returns the io.Writer that routes into the active viewport.
-func ViewportWriter() *viewportWriter { return &viewportWriter{} }
-
-// StartViewport initialises the global viewport and begins buffering history.
-// Output still flows to stderr normally until Activate() is called.
-// Returns a stop function that must be called (or deferred) before exit.
-func StartViewport() func() {
-	if !isTTYGlobal || TUIMode {
-		return func() {}
-	}
-	if w, h, err := GetTerminalSize(); err != nil || w <= 0 || h <= 0 {
-		return func() {}
-	}
-
-	vp := &Viewport{buffering: true}
-	GlobalViewport = vp
-
 	return func() {
-		vp.stop()
-		GlobalViewport = nil
+		vp.Deactivate()
+		vp.mu.Lock()
+		defer vp.mu.Unlock()
+		vp.started, vp.history = false, nil
 	}
 }
 
-// Activate enters the full-screen Bubble Tea viewport, pre-filled with recent
-// history. Called by compose just before its first UpdateLines().
-// Safe to call multiple times — subsequent calls are no-ops.
+// Write prints log lines: in the view while it's open, otherwise on stderr. The caller
+// holds the terminal (LockTerminal).
+func (vp *Viewport) Write(p []byte) (int, error) {
+	if vp.add(strings.Split(strings.TrimSuffix(string(p), "\n"), "\n")) {
+		return len(p), nil
+	}
+	return basicterm.Lines{To: os.Stderr}.Write(p)
+}
+
+// add keeps lines that are printed and shows them in the view, reporting whether it's
+// open.
+func (vp *Viewport) add(lines []string) bool {
+	vp.mu.Lock()
+	vp.keep(lines)
+	prog := vp.prog
+	vp.mu.Unlock()
+	if prog == nil {
+		return false
+	}
+	prog.Send(cliAppendMsg{lines: lines})
+	return true
+}
+
+// keep adds lines to the history. The caller holds vp.mu.
+func (vp *Viewport) keep(lines []string) {
+	if !vp.started {
+		return
+	}
+	vp.history = append(vp.history, lines...)
+	if drop := len(vp.history) - historyMax; drop > 0 {
+		vp.history = slices.Clone(vp.history[drop:])
+		vp.dumpFrom = max(vp.dumpFrom-drop, 0)
+	}
+}
+
+// Activate opens the view, scrolled to the end of the lines printed so far.
 func (vp *Viewport) Activate() {
 	vp.mu.Lock()
-	if vp.active {
-		vp.mu.Unlock()
+	defer vp.mu.Unlock()
+	if !vp.started || vp.prog != nil {
 		return
 	}
 
-	// Snapshot history to pre-fill; record where to start the forced-stop dump.
-	snap := make([]string, len(vp.history))
-	copy(snap, vp.history)
-	vp.dumpFrom = len(vp.history)
-	vp.active = true
-	vp.buffering = false
-	vp.mu.Unlock()
-
-	// Use ?47h (alternate screen, no save/restore) so exiting with ?47l
-	// returns to a blank main screen rather than restoring saved content.
-	// Bubble Tea never sees AltScreen:true so it won't issue its own sequences.
+	// The alternate screen without the cursor position saved: closing it leaves the
+	// main screen blank rather than as it was. Bubble Tea isn't told about it, so it
+	// doesn't write its own sequences.
 	fmt.Fprint(os.Stderr, "\033[?47h\033[H\033[2J")
 
-	// Pass history into the model before Run() so the very first frame
-	// already has content — no blank-screen flash on alt screen entry.
-	model := newCLIViewportModel(snap)
-	// The profile DS2 detected, not Bubble Tea's own guess from TERM/COLORTERM,
-	// so the live view's colors match the direct output's (see ToProfile).
-	opts := []tea.ProgramOption{
-		tea.WithOutput(os.Stderr),
-		tea.WithoutCatchPanics(),
-		tea.WithColorProfile(GetPreferredProfile()),
-	}
+	model := newCLIViewportModel(vp.history)
+	// The detected profile (see ToProfile) rather than Bubble Tea's own guess, so the
+	// view's colors are those of what's printed directly.
+	opts := []tea.ProgramOption{tea.WithOutput(os.Stderr), tea.WithColorProfile(GetPreferredProfile())}
 	if basicterm.Active() {
 		opts = append(opts, tea.WithOutput(basicterm.NewFile(os.Stderr)), tea.WithEnvironment(basicterm.Environ(os.Environ())))
 	}
 	prog := tea.NewProgram(model, opts...)
-
-	vp.mu.Lock()
-	vp.teaProg = prog
-	vp.mu.Unlock()
-
-	// Run the program in a goroutine — it blocks until quit.
+	ended := make(chan struct{})
 	go func() {
+		defer close(ended)
 		_, _ = prog.Run()
 	}()
 
-	// Wait until the tea program has processed its first WindowSizeMsg so it
-	// is fully initialised before compose starts sending UpdateLines.
-	<-model.readyCh
+	select {
+	case <-model.readyCh:
+		vp.prog, vp.dumpFrom, vp.compose = prog, len(vp.history), nil
+	case <-ended:
+		// It can't run here: everything is printed directly.
+		vp.started = false
+		fmt.Fprint(os.Stderr, "\033[?47l")
+	}
 }
 
-// Deactivate stops the Bubble Tea program and dumps compose output to the main
-// screen so it appears in the terminal scrollback.
+// Deactivate closes the view and prints what it showed since it opened, compose's
+// lines last, to the main screen.
 func (vp *Viewport) Deactivate() {
+	LockTerminal()
+	defer UnlockTerminal()
 	vp.mu.Lock()
-	if !vp.active {
-		vp.mu.Unlock()
+	defer vp.mu.Unlock()
+	if vp.prog == nil {
 		return
 	}
-	prog := vp.teaProg
-	history := vp.history
-	dumpFrom := vp.dumpFrom
-	composeLines := vp.lastComposeLines
-	vp.active = false
-	vp.buffering = true
-	vp.teaProg = nil
-	vp.mu.Unlock()
-
-	if prog != nil {
-		prog.Send(cliQuitMsg{})
-		prog.Wait()
-		termMu.Lock()
-		fmt.Fprint(os.Stderr, "\033[?47l") // exit alt screen, main screen is blank
-		dumpLines(history[dumpFrom:], composeLines)
-		termMu.Unlock()
-
-		// Append the final compose lines to history so the next Activate() pre-fills
-		// them into the viewport scrollback.
-		vp.mu.Lock()
-		vp.appendToHistoryLocked(composeLines)
-		vp.mu.Unlock()
+	vp.prog.Quit()
+	vp.prog.Wait()
+	vp.prog = nil
+	fmt.Fprint(os.Stderr, "\033[?47l")
+	for _, line := range slices.Concat(vp.history[vp.dumpFrom:], vp.compose) {
+		fmt.Fprint(os.Stderr, ToProfile(line)+"\r\n")
 	}
+	vp.keep(vp.compose)
 }
 
-// ForceStop stops the viewport immediately — used by signal handlers.
-func (vp *Viewport) ForceStop() {
-	vp.stop()
-}
-
-func (vp *Viewport) stop() {
-	vp.mu.Lock()
-	wasActive := vp.active
-	prog := vp.teaProg
-	history := vp.history
-	dumpFrom := vp.dumpFrom
-	composeLines := vp.lastComposeLines
-	vp.active = false
-	vp.buffering = false
-	vp.teaProg = nil
-	vp.mu.Unlock()
-
-	if wasActive && prog != nil {
-		prog.Send(cliQuitMsg{})
-		prog.Wait()
-		termMu.Lock()
-		fmt.Fprint(os.Stderr, "\033[?47l")
-		dumpLines(history[dumpFrom:], composeLines)
-		termMu.Unlock()
-	}
-}
-
-// dumpLines writes the viewport's history and compose lines to the main
-// screen, their colors converted as the live view showed them. Caller holds
-// termMu.
-func dumpLines(history, composeLines []string) {
-	for _, lines := range [][]string{history, composeLines} {
-		for _, line := range lines {
-			fmt.Fprint(os.Stderr, ToProfile(line)+"\r\n")
-		}
-	}
-}
-
-// Append adds a line to history and the visible viewport.
-// Acquires termMu — do not call from a path that already holds termMu.
-func (vp *Viewport) Append(line string) {
-	vp.mu.Lock()
-	lines := []string{line}
-	vp.appendToHistoryLocked(lines)
-	prog := vp.teaProg
-	active := vp.active
-	vp.mu.Unlock()
-
-	if active && prog != nil {
-		prog.Send(cliAppendMsg{lines: lines})
-	} else {
-		termMu.Lock()
-		fmt.Fprintln(os.Stderr, ToProfile(line))
-		termMu.Unlock()
-	}
-}
-
-// UpdateLines replaces the visible viewport content (used by compose display).
-// Not added to history — compose's logSummary writes the final state via Append.
-// A snapshot is kept in lastComposeLines so stop() can dump them on forced exit.
+// UpdateLines replaces compose's lines in the view.
 func (vp *Viewport) UpdateLines(lines []string) {
 	vp.mu.Lock()
-	prog := vp.teaProg
-	active := vp.active
-	snap := make([]string, len(lines))
-	copy(snap, lines)
-	vp.lastComposeLines = snap
+	vp.compose = slices.Clone(lines)
+	prog := vp.prog
 	vp.mu.Unlock()
-
-	if active && prog != nil {
+	if prog != nil {
 		prog.Send(cliSetLinesMsg{lines: lines})
 	}
 }
 
-// SetSpinnerLine — no-op in tea mode; streamvp handles its own spinner.
-func (vp *Viewport) SetSpinnerLine(_ string) {}
-
-// ClearSpinnerLine — no-op in tea mode.
-func (vp *Viewport) ClearSpinnerLine() {}
-
-// AppendToHistory adds a line to history without affecting the visible viewport.
-func (vp *Viewport) AppendToHistory(line string) {
+// IsStarted reports whether vp opens a view when activated.
+func (vp *Viewport) IsStarted() bool {
 	vp.mu.Lock()
 	defer vp.mu.Unlock()
-	vp.appendToHistoryLocked([]string{line})
+	return vp.started
 }
 
-// History returns a snapshot of all lines written.
-func (vp *Viewport) History() []string {
-	vp.mu.Lock()
-	defer vp.mu.Unlock()
-	out := make([]string, len(vp.history))
-	copy(out, vp.history)
-	return out
-}
-
-// IsActive reports whether the Bubble Tea viewport is currently running.
+// IsActive reports whether the view is open.
 func (vp *Viewport) IsActive() bool {
 	vp.mu.Lock()
 	defer vp.mu.Unlock()
-	return vp.active
-}
-
-// IsBuffering reports whether the viewport is capturing history without the alt screen.
-func (vp *Viewport) IsBuffering() bool {
-	vp.mu.Lock()
-	defer vp.mu.Unlock()
-	return vp.buffering && !vp.active
-}
-
-// IsRawMode reports whether the viewport owns raw mode.
-// In tea mode, Bubble Tea owns raw mode while active.
-func (vp *Viewport) IsRawMode() bool {
-	return vp.IsActive()
-}
-
-// Height returns 0 when not active (tea program owns sizing).
-func (vp *Viewport) Height() int { return 0 }
-
-// appendToHistoryLocked appends lines to history. Caller must hold vp.mu.
-func (vp *Viewport) appendToHistoryLocked(lines []string) {
-	for _, l := range lines {
-		if l == "" {
-			continue
-		}
-		vp.history = append(vp.history, l)
-	}
-	if len(vp.history) > historyMax {
-		vp.history = vp.history[len(vp.history)-historyMax:]
-	}
-}
-
-// splitLines splits a byte payload on newlines, discarding blank entries.
-func splitLines(s string) []string {
-	var out []string
-	for _, l := range strings.Split(strings.TrimRight(s, "\n"), "\n") {
-		if l != "" {
-			out = append(out, l)
-		}
-	}
-	return out
+	return vp.prog != nil
 }

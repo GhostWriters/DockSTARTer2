@@ -1,42 +1,51 @@
 package console
 
-import "testing"
+import (
+	"net"
+	"testing"
+)
 
-func TestBlocksHyperlinkSameMachineClient(t *testing.T) {
-	origViaOwnServer, origClientIP := viaOwnServer.Load(), clientIP
-	defer func() {
-		viaOwnServer.Store(origViaOwnServer)
-		SetClientIP(origClientIP)
-	}()
-
-	SetViaOwnServer(true)
-
-	SetClientIP("127.0.0.1")
-	if blocksHyperlink() {
-		t.Error("loopback client IP should not block hyperlinks even via own server")
+func TestSameMachine(t *testing.T) {
+	tests := map[string]bool{
+		"127.0.0.1":        true,
+		"::1":              true,
+		"::ffff:127.0.0.1": true,
+		"203.0.113.5":      false, // TEST-NET-3
+		"local":            false,
+		"":                 false,
 	}
-
-	SetClientIP("203.0.113.5") // TEST-NET-3, guaranteed not to match any local interface
-	if !blocksHyperlink() {
-		t.Error("a genuinely remote client IP via own server should block hyperlinks")
+	addrs, _ := net.InterfaceAddrs()
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok {
+			tests[n.IP.String()] = true
+			if n.IP.IsLinkLocalUnicast() && n.IP.To4() == nil {
+				tests[n.IP.String()+"%eth0"] = true
+			}
+		}
 	}
-
-	SetClientIP("")
-	if !blocksHyperlink() {
-		t.Error("an unknown client IP via own server should block hyperlinks")
+	for ip, want := range tests {
+		if got := SameMachine(ip); got != want {
+			t.Errorf("SameMachine(%q) = %v, want %v", ip, got, want)
+		}
 	}
 }
 
-func TestBlocksHyperlinkNotViaOwnServer(t *testing.T) {
-	origViaOwnServer, origClientIP := viaOwnServer.Load(), clientIP
-	defer func() {
-		viaOwnServer.Store(origViaOwnServer)
-		SetClientIP(origClientIP)
-	}()
-
-	SetViaOwnServer(false)
-	SetClientIP("203.0.113.5")
-	if blocksHyperlink() {
-		t.Error("sessions not via DS2's own server should never block hyperlinks")
+func TestBlockFileLinks(t *testing.T) {
+	path := nativePath("home", "me", ".env")
+	check := func(want bool) {
+		t.Helper()
+		for _, text := range []string{FormatFilePath(path), FormatFileName(".env", path)} {
+			if !contains(text, ".env") || contains(text, "file://") != want {
+				t.Errorf("%q: want its link to be there: %v", text, want)
+			}
+		}
 	}
+	check(true)
+	first, second := BlockFileLinks(), BlockFileLinks()
+	check(false)
+	first()
+	first()
+	check(false)
+	second()
+	check(true)
 }

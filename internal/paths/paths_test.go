@@ -199,3 +199,40 @@ func TestGetUserAppsDir(t *testing.T) {
 		t.Errorf("legacy: got %q, want %q", got, want)
 	}
 }
+
+func TestLegacyFolder(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("PATH", home)
+	dotDocker, dotDockstarter := filepath.Join(home, ".docker"), filepath.Join(home, ".dockstarter")
+
+	check := func(what, folder string, installed bool) {
+		t.Helper()
+		if got := GetBashScriptFolder(); got != folder {
+			t.Errorf("%s: the folder is %q, want %q", what, got, folder)
+		}
+		if got := IsLegacyInstalled(); got != installed {
+			t.Errorf("%s: installed is %v, want %v", what, got, installed)
+		}
+	}
+	add := func(elem ...string) {
+		t.Helper()
+		path := filepath.Join(elem...)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	check("nothing", "", false)
+	add(dotDocker, "config.json")
+	check("only the Docker client's settings", dotDocker, false)
+	add(dotDocker, "compose", ".env")
+	add(dotDockstarter, "x")
+	check("a compose folder that's left", dotDocker, false)
+	add(dotDockstarter, "main.sh")
+	check("the script", dotDockstarter, true)
+}

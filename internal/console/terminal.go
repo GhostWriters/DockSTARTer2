@@ -6,14 +6,13 @@ import (
 	"golang.org/x/term"
 )
 
-// GetTerminalSize returns the current width and height of the terminal window.
-// It prioritizes Stdout, then Stderr. If neither are terminals, it returns 0, 0.
-func GetTerminalSize() (int, int, error) {
-	if width, height, err := term.GetSize(int(os.Stdout.Fd())); err == nil {
-		return width, height, nil
+// GetTerminalSize returns the size of the terminal that stdout, or else stderr, is on, 0
+// and 0 without one.
+func GetTerminalSize() (width, height int) {
+	for _, f := range []*os.File{os.Stdout, os.Stderr} {
+		if w, h, err := term.GetSize(int(f.Fd())); err == nil {
+			return w, h
+		}
 	}
-	if width, height, err := term.GetSize(int(os.Stderr.Fd())); err == nil {
-		return width, height, nil
-	}
-	return 0, 0, nil
+	return 0, 0
 }

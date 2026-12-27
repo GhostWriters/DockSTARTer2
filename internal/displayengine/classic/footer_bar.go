@@ -61,20 +61,11 @@ type footerBarRegion struct {
 // plain bottom border. With controls it draws the footer bar's controls,
 // recording their hit regions.
 func (m *MenuModel) footerBarLine(width int, bottom, focused bool, pct string, controls bool, ctx StyleContext) string {
-	var border lipgloss.Border
-	switch {
-	case !ctx.DrawBorders:
+	border := roundedBorder(ctx.LineCharacters, focused)
+	if !ctx.DrawBorders {
 		border = lipgloss.HiddenBorder()
-	case ctx.LineCharacters && focused:
-		border = ThickRoundedBorder
-	case ctx.LineCharacters:
-		border = lipgloss.RoundedBorder()
-	case focused:
-		border = RoundedThickAsciiBorder
-	default:
-		border = RoundedAsciiBorder
 	}
-	style := ctx.Border2Flags.Apply(lipgloss.NewStyle()).Foreground(ctx.Border2Color).Background(ctx.Dialog.GetBackground())
+	style := ctx.darkEdge()
 	h := border.Bottom
 	left, right := border.BottomLeft, border.BottomRight
 	if !bottom {
@@ -90,33 +81,17 @@ func (m *MenuModel) footerBarLine(width int, bottom, focused bool, pct string, c
 
 	tail := style.Render(right)
 	if pct != "" {
-		leftT, rightT := "┤", "├"
-		switch {
-		case !ctx.LineCharacters && focused:
-			leftT, rightT = "H", "H"
-		case !ctx.LineCharacters:
-			leftT, rightT = "|", "|"
-		case focused:
-			leftT, rightT = "┫", "┣"
-		}
+		leftT, rightT := borderTees(ctx.LineCharacters, focused)
 		tail = style.Render(leftT) + ctx.PositionIndicator.Render(pct) + style.Render(rightT+strutil.Repeat(h, 2)+right)
 	}
 	head := style.Render(left + h)
 	if label := m.footerLabel(); bottom && label != "" {
 		// The footer's bottom border label (e.g. INS/OVR), where a bordered
 		// box of its own would draw it.
-		leftT, rightT := "┤", "├"
-		switch {
-		case !ctx.LineCharacters && focused:
-			leftT, rightT = "H", "H"
-		case !ctx.LineCharacters:
-			leftT, rightT = "|", "|"
-		case focused:
-			leftT, rightT = "┫", "┣"
-		}
+		leftT, rightT := borderTees(ctx.LineCharacters, focused)
 		head += style.Render(leftT) + ctx.TagKey.Bold(true).Render(label) + style.Render(rightT+h)
 	}
-	tailW, headW := WidthWithoutZones(tail), WidthWithoutZones(head)
+	tailW, headW := CellWidth(tail), CellWidth(head)
 
 	if !controls {
 		return head + style.Render(strutil.Repeat(h, max(width-headW-tailW, 0))) + tail
@@ -125,12 +100,12 @@ func (m *MenuModel) footerBarLine(width int, bottom, focused bool, pct string, c
 	// The controls that fit, separated by the border line, right-aligned
 	// before the scroll percent's room, so they stay put when it moves (see
 	// joinFooter).
-	reserved := max(tailW, WidthWithoutZones(style.Render("┤100%├"+strutil.Repeat(h, 2)+right)))
+	reserved := max(tailW, CellWidth(style.Render("┤100%├"+strutil.Repeat(h, 2)+right)))
 	bar := m.footerBarControls()
 	pieces := titleControlPiecesFor(bar, nil, ctx, false)
 	group, n := 0, 0
 	for _, p := range pieces {
-		w := WidthWithoutZones(p)
+		w := CellWidth(p)
 		if n > 0 {
 			w++
 		}
@@ -147,12 +122,12 @@ func (m *MenuModel) footerBarLine(width int, bottom, focused bool, pct string, c
 			pad := lipgloss.NewStyle().Background(ctx.Dialog.GetBackground()).Render(" ")
 			status = style.Render(h) + pad + titleControlRender("{{|Tag|}}"+label+"{{[-]}}", ctx, false) + pad +
 				RenderThemeText("{{|ListCount|}}"+value+"{{[-]}}", ctx.Dialog) + pad
-			if headW+group+WidthWithoutZones(status)+1+reserved > width {
+			if headW+group+CellWidth(status)+1+reserved > width {
 				status = ""
 			}
 		}
 	}
-	statusW := WidthWithoutZones(status)
+	statusW := CellWidth(status)
 	x := max(width-reserved-1-group-statusW, headW)
 	line := head + style.Render(strutil.Repeat(h, x-headW))
 	regions := make([]footerBarRegion, 0, n)
@@ -161,7 +136,7 @@ func (m *MenuModel) footerBarLine(width int, bottom, focused bool, pct string, c
 			line += style.Render(h)
 			x++
 		}
-		w := WidthWithoutZones(pieces[i])
+		w := CellWidth(pieces[i])
 		regions = append(regions, footerBarRegion{id: m.FooterBarControlID(i), label: bar[i].Help, x: x, width: w})
 		line += pieces[i]
 		x += w

@@ -1,8 +1,8 @@
 package system
 
 import (
-	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"runtime"
@@ -15,25 +15,13 @@ import (
 	"DockSTARTer2/internal/version"
 )
 
-// AutoSetcapStartup manages the optional CAP_CHOWN/CAP_FOWNER grant on the
-// DS2 binary at startup, which lets permission fixes (see applyPermissionFix)
-// run natively without sudo. Strictly opt-in via two persisted config values
-// (config.SystemConfig), passed in and returned for the caller to save back:
+// AutoSetcapStartup offers, once, to give the DS2 executable CAP_CHOWN and CAP_FOWNER,
+// with which it sets owners and permissions without sudo, and gives them again after an
+// update. asked and enabled are the settings setcap_asked and auto_setcap, returned as
+// they are to be saved: asked is set once the question was answered.
 //
-//	enabled (auto_setcap) -- keep the capabilities applied: re-run
-//	        "sudo setcap" whenever the binary lacks them (a self-update
-//	        replacing the binary strips file capabilities). Applies
-//	        regardless of asked, so setting it true by hand skips the prompt.
-//	asked (setcap_asked)  -- the one-time question has been answered; only
-//	        set after the user actually answers (an aborted prompt leaves it
-//	        false so a later startup asks again).
-//
-// Linux-only, and skipped on non-interactive startups (daemons, cron,
-// piped) since applying needs sudo (possibly a password prompt) and no user
-// is present to ask. Capabilities granted this run only bind at the next
-// exec (a kernel property), so applied reports whether that just happened,
-// letting the caller re-exec with the original command line instead of
-// continuing without them.
+// It's for Linux only, and for a terminal with a user at it. applied reports whether they
+// were given now. They count from the next start on, so the caller starts DS2 again.
 func AutoSetcapStartup(ctx context.Context, asked, enabled, interactive bool) (newAsked, newEnabled bool, applied bool) {
 	if runtime.GOOS != "linux" || !interactive {
 		return asked, enabled, false
@@ -75,7 +63,7 @@ func AutoSetcapStartup(ctx context.Context, asked, enabled, interactive bool) (n
 		return asked, enabled, false
 	}
 	if !yes {
-		logger.Notice(ctx, "Not granting capabilities; '{{|UserCommand|}}sudo{{[-]}}' will be used when needed. To change this later, edit {{|Var|}}auto_setcap{{[-]}} in '"+console.FormatFilePath(paths.GetConfigFilePath())+"' or run '{{|UserCommand|}}ds2 --setcap{{[-]}}'.")
+		logger.Notice(ctx, "Not granting capabilities; '{{|UserCommand|}}sudo{{[-]}}' will be used when needed. To change this later, edit {{|Var|}}auto_setcap{{[-]}} in '"+console.FormatFilePath(paths.GetConfigFilePath())+"' or run '{{|UserCommand|}}%s --setcap{{[-]}}'.", version.CommandName)
 		return true, false, false
 	}
 	announceGrant(ctx)
@@ -87,26 +75,28 @@ func AutoSetcapStartup(ctx context.Context, asked, enabled, interactive bool) (n
 	return true, true, true
 }
 
-// RunSetcapCommand implements the explicit "--setcap" CLI command: ask the
-// grant question (auto-accepted by -y/--yes via QuestionPrompt's YES
-// handling, making "ds2 -y --setcap" fully scriptable) and apply on yes.
-// Unlike the startup offer, this always asks -- an explicit --setcap is a
-// request to (re)decide, even if the question was answered before. Returns
-// the values to persist (setcap_asked/auto_setcap) plus whether the
-// capabilities were newly applied to the binary in this run -- callers use
-// that to re-exec so any REMAINING command-line commands run with the
-// capabilities active (file capabilities only bind at exec time).
+var (
+	errLinuxOnly    = errors.New("file capabilities are only supported on Linux")
+	errNoExecutable = errors.New("cannot locate own executable")
+)
+
+func noticeGranted(ctx context.Context) {
+	logger.Notice(ctx, "Capabilities {{|Var|}}CAP_CHOWN{{[-]}} and {{|Var|}}CAP_FOWNER{{[-]}} are already granted; keeping them maintained automatically.")
+}
+
+// RunSetcapCommand is --setcap: AutoSetcapStartup's question, asked even if it was
+// answered before.
 func RunSetcapCommand(ctx context.Context) (asked, enabled, applied bool, err error) {
 	if runtime.GOOS != "linux" {
-		return false, false, false, fmt.Errorf("file capabilities are only supported on Linux")
+		return false, false, false, errLinuxOnly
 	}
 	if binaryHasFixCaps() {
-		logger.Notice(ctx, "Capabilities {{|Var|}}CAP_CHOWN{{[-]}} and {{|Var|}}CAP_FOWNER{{[-]}} are already granted; keeping them maintained automatically.")
+		noticeGranted(ctx)
 		return true, true, false, nil
 	}
 	exe := selfExePath()
 	if exe == "" {
-		return false, false, false, fmt.Errorf("cannot locate own executable")
+		return false, false, false, errNoExecutable
 	}
 	yes, err := promptGrant(ctx, exe)
 	if err != nil {
@@ -132,7 +122,11 @@ func RunSetcapCommand(ctx context.Context) (asked, enabled, applied bool, err er
 // command-line commands.
 func EnableSetcap(ctx context.Context) (applied bool, err error) {
 	if runtime.GOOS != "linux" {
-		return false, fmt.Errorf("file capabilities are only supported on Linux")
+		return false, errLinuxOnly
+	}
+	if binaryHasFixCaps() {
+		noticeGranted(ctx)
+		return false, nil
 	}
 	hadCaps := hasCapChown() && hasCapFowner()
 	announceGrant(ctx)
@@ -149,7 +143,7 @@ func EnableSetcap(ctx context.Context) (applied bool, err error) {
 // "Running: sudo setcap ..." command line.
 func announceGrant(ctx context.Context) {
 	logger.Notice(ctx, "Granting {{|Var|}}CAP_CHOWN{{[-]}} and {{|Var|}}CAP_FOWNER{{[-]}} capabilities to {{|ApplicationName|}}%s{{[-]}}.", version.ApplicationName)
-	logger.Notice(ctx, "Reapplies automatically after updates; disable with '{{|UserCommand|}}ds2 --config-no-setcap{{[-]}}'.")
+	logger.Notice(ctx, "Reapplies automatically after updates; disable with '{{|UserCommand|}}%s --config-no-setcap{{[-]}}'.", version.CommandName)
 }
 
 // DisableSetcap removes the capability grant from the binary -- the
@@ -166,18 +160,9 @@ func DisableSetcap(ctx context.Context) error {
 	}
 	exe := selfExePath()
 	if exe == "" {
-		return fmt.Errorf("cannot locate own executable")
+		return errNoExecutable
 	}
-	cmd, err := dsexec.SudoCommand(ctx, "setcap", "-r", exe)
-	if err != nil {
-		return err
-	}
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		if msg := strings.TrimSpace(stderr.String()); msg != "" {
-			return fmt.Errorf("%s", msg)
-		}
+	if err := dsexec.Sudo(ctx, "setcap", "-r", exe); err != nil {
 		return err
 	}
 	logger.Notice(ctx, "File capabilities removed from '"+console.FormatFilePath(exe)+"'.")
@@ -225,22 +210,10 @@ func promptGrant(ctx context.Context, exe string) (bool, error) {
 func applySelfCaps(ctx context.Context) error {
 	exe := selfExePath()
 	if exe == "" {
-		return fmt.Errorf("cannot locate own executable")
-	}
-	cmd, err := dsexec.SudoCommand(ctx, "setcap", "cap_chown,cap_fowner+ep", exe)
-	if err != nil {
-		return err
+		return errNoExecutable
 	}
 	logger.Notice(ctx, "Running: {{|RunningCommand|}}sudo setcap cap_chown,cap_fowner+ep %s{{[-]}}", exe)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		if msg := strings.TrimSpace(stderr.String()); msg != "" {
-			return fmt.Errorf("%s", msg)
-		}
-		return err
-	}
-	return nil
+	return dsexec.Sudo(ctx, "setcap", "cap_chown,cap_fowner+ep", exe)
 }
 
 func selfExePath() string {

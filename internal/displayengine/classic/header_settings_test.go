@@ -51,7 +51,8 @@ func TestHeaderSettingsDivider(t *testing.T) {
 	if !SettingsDividerShown {
 		for width := 140; width >= 20; width-- {
 			h.SetWidth(width)
-			if x := h.SettingsDividerX(); x != -1 {
+			h.ViewString()
+			if x := h.dividerX(); x != -1 {
 				t.Errorf("width %d: divider at %d; want none", width, x)
 			}
 		}
@@ -64,7 +65,7 @@ func TestHeaderSettingsDivider(t *testing.T) {
 		h.SetWidth(width)
 		rows := headerRows(h)
 		layouts[len(rows)] = true
-		x := h.SettingsDividerX()
+		x := h.dividerX()
 		if len(rows) == 5 {
 			if x != -1 {
 				t.Errorf("width %d: divider at %d on the stacked layout", width, x)
@@ -100,7 +101,7 @@ func TestHeaderSettingsTee(t *testing.T) {
 		b.SetSize(width, 40)
 		lines := strings.Split(ansi.Strip(b.renderHeader()), "\n")
 		bottom := []rune(lines[len(lines)-1])
-		x := b.Header.SettingsDividerX()
+		x := b.Header.dividerX()
 		got := strings.Count(string(bottom), tee)
 		switch {
 		case x >= 0 && (got != 1 || string(bottom[1+x]) != tee):
@@ -524,7 +525,7 @@ func TestHeaderLargeIconClearsTitle(t *testing.T) {
 	seen := map[int]bool{}
 	for width := 120; width >= 20; width-- {
 		b.SetSize(width, 40)
-		b.cacheValid = false
+		b.InvalidateBackdropCache()
 		_ = b.renderHeader()
 		if h.layout != headerTitled {
 			continue
@@ -562,7 +563,7 @@ func TestHeaderTitleRowsBelow(t *testing.T) {
 	narrowest, gap := 0, 0
 	for width := 120; width >= 40; width-- {
 		b.SetSize(width, 40)
-		b.cacheValid = false
+		b.InvalidateBackdropCache()
 		_ = b.renderHeader()
 		if h.logo.rows != 2 {
 			break
@@ -613,7 +614,7 @@ func TestHeaderTitleMarkers(t *testing.T) {
 		h.StartProcessing(HeaderFocusTitle)
 		h.BindProcessing()
 		h.spinnerFrame = 5
-		b.cacheValid = false
+		b.InvalidateBackdropCache()
 		_ = b.renderHeader()
 		rows = headerRows(h)
 		l, r := console.TallTitleSpinnerFrames(5, rowsWant)
@@ -750,7 +751,7 @@ func TestHeaderTitleGrows(t *testing.T) {
 		last, lastW, widths := most+1, 1<<30, map[int]bool{}
 		for width := 220; width >= 30; width-- {
 			b.SetSize(width, 40)
-			b.cacheValid = false
+			b.InvalidateBackdropCache()
 			_ = b.renderHeader()
 			if h.layout != statusBarLeast(size) {
 				break

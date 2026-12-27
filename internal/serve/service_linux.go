@@ -5,36 +5,39 @@ package serve
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
-	"os/user"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"text/template"
 
-	"github.com/adrg/xdg"
-
-	dsexec "DockSTARTer2/internal/exec"
+	"DockSTARTer2/internal/version"
 )
 
 const systemdUnitName = "dockstarter2.service"
 const systemdUnitDir = "/etc/systemd/system"
 
-var systemdUnitTemplate = template.Must(template.New("unit").Parse(`[Unit]
-Description=DockSTARTer2 SSH Server
+var systemdUnitTemplate = template.Must(template.New("unit").Funcs(template.FuncMap{
+	"line": systemdEscape,
+	"word": systemdWord,
+}).Parse(`[Unit]
+Description={{line .Name}} SSH and web server
 After=network.target
 
 [Service]
 Type=simple
-User={{.Username}}
-Group={{.Group}}
-WorkingDirectory={{.HomeDir}}
+User={{line .Username}}
+Group={{line .Group}}
+WorkingDirectory={{line .HomeDir}}
 {{- range .Env}}
-Environment={{.}}
+Environment={{word (print .Key "=" .Value)}}
 {{- end}}
-ExecStart={{.ExecPath}} --non-interactive --server-daemon{{.PortArgs}}
-ExecStop={{.ExecPath}} --non-interactive --server stop{{.PortArgs}}
+ExecStart={{word .ExecPath}} --non-interactive --server-daemon{{range .PortArgs}} {{word .}}{{end}}
+ExecStop={{word .ExecPath}} --non-interactive --server stop{{with .StopPort}} {{.}}{{end}}
 TimeoutStopSec=15
 Restart=on-failure
 RestartSec=5
@@ -44,142 +47,97 @@ WantedBy=multi-user.target
 `))
 
 type systemdUnitData struct {
-	Username string
-	Group    string
-	HomeDir  string
-	Env      []string
+	serviceAccount
+	Name     string
 	ExecPath string
-	PortArgs string // e.g. " 40022 40080" — appended to ExecStart
+	PortArgs []string // appended after --server-daemon
+	StopPort string   // the port that identifies this server, "" to stop every one
+}
+
+// systemdEscape returns s for a setting that takes the rest of the line. A %
+// starts a specifier.
+func systemdEscape(s string) string {
+	return strings.ReplaceAll(s, "%", "%%")
+}
+
+// systemdWord returns s as one word of a setting that takes several.
+func systemdWord(s string) string {
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(systemdEscape(s)) + `"`
 }
 
 func systemdUnitPath() string {
 	return filepath.Join(systemdUnitDir, systemdUnitName)
 }
 
-func buildUnitData(execPath string) (systemdUnitData, error) {
-	u, err := user.Current()
-	if err != nil {
-		return systemdUnitData{}, fmt.Errorf("getting current user: %w", err)
-	}
-	grp, err := user.LookupGroupId(u.Gid)
-	groupName := u.Gid
-	if err == nil {
-		groupName = grp.Name
-	}
-
-	envVars := []string{
-		"HOME=" + u.HomeDir,
-		"XDG_CONFIG_HOME=" + xdg.ConfigHome,
-		"XDG_DATA_HOME=" + xdg.DataHome,
-		"XDG_STATE_HOME=" + xdg.StateHome,
-		"XDG_CACHE_HOME=" + xdg.CacheHome,
-	}
-	for _, key := range []string{"PATH", "DOCKER_HOST", "XDG_RUNTIME_DIR", "LANG", "LC_ALL"} {
-		if val := os.Getenv(key); val != "" {
-			envVars = append(envVars, key+"="+val)
-		}
-	}
-
-	return systemdUnitData{
-		Username: u.Username,
-		Group:    groupName,
-		HomeDir:  u.HomeDir,
-		Env:      envVars,
-		ExecPath: execPath,
-	}, nil
-}
-
-func writeUnitFile(ctx context.Context, unitPath string, data systemdUnitData) error {
-	var buf bytes.Buffer
-	if err := systemdUnitTemplate.Execute(&buf, data); err != nil {
-		return fmt.Errorf("rendering unit file: %w", err)
-	}
-	// Write to a temp file then sudo mv into place.
-	tmp, err := os.CreateTemp("", "ds2-unit-*.service")
-	if err != nil {
-		return fmt.Errorf("creating temp file: %w", err)
-	}
-	tmpPath := tmp.Name()
-	defer os.Remove(tmpPath)
-	if _, err := tmp.Write(buf.Bytes()); err != nil {
-		tmp.Close()
-		return fmt.Errorf("writing temp file: %w", err)
-	}
-	tmp.Close()
-
-	mvCmd, err := dsexec.SudoCommand(ctx, "mv", tmpPath, unitPath)
-	if err != nil {
-		return fmt.Errorf("preparing sudo mv: %w", err)
-	}
-	if out, err := mvCmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("installing unit file: %w\n%s", err, out)
-	}
-	return nil
-}
-
-func InstallService(execPath string, sshPort, webPort int) error {
-	ctx := context.Background()
-	data, err := buildUnitData(execPath)
-	if err != nil {
-		return err
+// unitFile returns the unit file that runs the server from execPath as account.
+func unitFile(account serviceAccount, execPath string, sshPort, webPort int) ([]byte, error) {
+	data := systemdUnitData{
+		serviceAccount: account,
+		Name:           version.ApplicationName,
+		ExecPath:       execPath,
+		PortArgs:       portArgs(sshPort, webPort),
 	}
 	if sshPort > 0 {
-		data.PortArgs = " " + strconv.Itoa(sshPort)
-		if webPort > 0 {
-			data.PortArgs += " " + strconv.Itoa(webPort)
-		}
+		data.StopPort = strconv.Itoa(sshPort)
+	} else if webPort > 0 {
+		data.StopPort = strconv.Itoa(webPort)
 	}
-	if err := writeUnitFile(ctx, systemdUnitPath(), data); err != nil {
+	var buf bytes.Buffer
+	if err := systemdUnitTemplate.Execute(&buf, data); err != nil {
+		return nil, fmt.Errorf("rendering unit file: %w", err)
+	}
+	return buf.Bytes(), nil
+}
+
+// InstallService writes the systemd system unit file and reloads the daemon.
+// Requires sudo. sshPort/webPort are written into it; -1 leaves one to the
+// config file.
+func InstallService(ctx context.Context, execPath string, sshPort, webPort int) error {
+	account, err := currentAccount()
+	if err != nil {
 		return err
 	}
-	return sudoSystemctl(ctx, "daemon-reload")
-}
-
-func UninstallService() error {
-	ctx := context.Background()
-	_ = sudoSystemctl(ctx, "disable", "--now", systemdUnitName)
-	rmCmd, err := dsexec.SudoCommand(ctx, "rm", "-f", systemdUnitPath())
+	unit, err := unitFile(account, execPath, sshPort, webPort)
 	if err != nil {
-		return fmt.Errorf("preparing sudo rm: %w", err)
+		return err
 	}
-	if out, err := rmCmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("removing unit file: %w\n%s", err, out)
+	if err := installRootFile(ctx, systemdUnitPath(), unit); err != nil {
+		return err
 	}
-	return sudoSystemctl(ctx, "daemon-reload")
+	return sudo(ctx, "systemctl", "daemon-reload")
 }
 
-func EnableService() error {
-	return sudoSystemctl(context.Background(), "enable", "--now", systemdUnitName)
+// UninstallService stops, disables, and removes the systemd system unit file.
+func UninstallService(ctx context.Context) error {
+	// It fails for a service that isn't installed or running, which is fine.
+	_ = sudo(ctx, "systemctl", "disable", "--now", systemdUnitName)
+	if err := sudo(ctx, "rm", "-f", systemdUnitPath()); err != nil {
+		return err
+	}
+	return sudo(ctx, "systemctl", "daemon-reload")
 }
 
-func DisableService() error {
-	return sudoSystemctl(context.Background(), "disable", "--now", systemdUnitName)
+// EnableService enables and starts the systemd system unit.
+func EnableService(ctx context.Context) error {
+	return sudo(ctx, "systemctl", "enable", "--now", systemdUnitName)
 }
 
+// DisableService stops and disables the systemd system unit.
+func DisableService(ctx context.Context) error {
+	return sudo(ctx, "systemctl", "disable", "--now", systemdUnitName)
+}
+
+// ServiceInstalled reports whether the systemd unit file exists.
 func ServiceInstalled() (bool, error) {
 	_, err := os.Stat(systemdUnitPath())
-	if os.IsNotExist(err) {
+	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
 	return err == nil, err
 }
 
-func ServiceEnabled() (bool, error) {
-	out, err := dsexec.SudoCommand(context.Background(), "systemctl", "is-enabled", systemdUnitName)
-	if err != nil {
-		return false, nil
-	}
-	output, _ := out.Output()
-	return strings.TrimSpace(string(output)) == "enabled", nil
-}
-
-func sudoSystemctl(ctx context.Context, args ...string) error {
-	cmd, err := dsexec.SudoCommand(ctx, "systemctl", args...)
-	if err != nil {
-		return fmt.Errorf("preparing systemctl: %w", err)
-	}
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("systemctl %v: %w\n%s", args, err, out)
-	}
-	return nil
+// ServiceEnabled reports whether the unit starts at boot.
+func ServiceEnabled() bool {
+	out, _ := exec.Command("systemctl", "is-enabled", systemdUnitName).Output()
+	return strings.TrimSpace(string(out)) == "enabled"
 }

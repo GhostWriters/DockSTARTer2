@@ -24,88 +24,54 @@ import (
 	"DockSTARTer2/internal/version"
 )
 
-// webUserAgentKey is the context key sip's User-Agent-capturing
-// ConnectMiddleware stores under -- sip only exposes the client's remote
-// address via context (sip.RemoteAddrFromContext), not its User-Agent, so
-// this carries the same value the old loopback-SSH proxy forwarded via a
-// DS2_USER_AGENT env var.
+// webUserAgentKey is the context key captureUserAgentMiddleware stores under:
+// sip exposes only the client's address (sip.RemoteAddrFromContext).
 type webUserAgentKey struct{}
 
-// StartSipWebServer starts sip's browser-terminal server for web-based TUI
-// access. Unlike the loopback-SSH proxy it replaces, a sip session runs the
-// DS2 TUI directly -- no local SSH server, ephemeral keypair, or PTY-over-SSH
-// hop involved. It blocks until ctx is cancelled.
-func StartSipWebServer(ctx context.Context, cfg config.ServerConfig, startMenu string) error {
-	if cfg.Web.Port == 0 {
-		return fmt.Errorf("server.web.port is not set in dockstarter2.toml")
+// newWebServer builds (but does not start) sip's browser-terminal server using
+// settings from cfg, which has been checked.
+func newWebServer(ctx context.Context, cfg config.ServerConfig) (*sip.Server, error) {
+	// sip only says that its port is taken once it serves.
+	probe, err := net.Listen("tcp", fmt.Sprintf(":%d", cfg.Web.Port))
+	if err != nil {
+		return nil, fmt.Errorf("starting the web server: %w", err)
 	}
-
-	switch cfg.Auth.Mode {
-	case "pubkey":
-		// HTTP Basic Auth has no public-key equivalent -- refuse rather than
-		// silently exposing the web server with no auth when the operator
-		// explicitly locked SSH down to pubkey-only.
-		return fmt.Errorf("server.auth.mode %q has no web equivalent -- use \"password\" or \"none\" for web access, or leave server.web.port unset", cfg.Auth.Mode)
-	case "none":
-		logger.Warn(ctx, "Web server is running with no authentication (server.auth.mode = \"none\"). "+
-			"This is insecure — anyone on the network can connect.")
-	}
+	probe.Close()
 
 	sipCfg := sip.DefaultConfig()
 	sipCfg.Host = "0.0.0.0"
 	sipCfg.Port = strconv.Itoa(cfg.Web.Port)
 	sipCfg.Appearance.Title = webPageTitle()
-	for _, site := range cfg.Web.FrameAncestors {
-		if err := config.ValidFrameAncestor(site); err != nil {
-			return fmt.Errorf("server.web.frame_ancestors in dockstarter2.toml: %w", err)
-		}
-	}
 	sipCfg.FrameAncestors = cfg.Web.FrameAncestors
-	for _, host := range cfg.Web.AllowedHosts {
-		if err := config.ValidAllowedHost(host); err != nil {
-			return fmt.Errorf("server.web.allowed_hosts in dockstarter2.toml: %w", err)
-		}
-	}
 	// DS2 checks the Host header itself (webHostCheckMiddleware), so a
 	// refusal reaches DS2's log; sip's own check logs only to stderr.
 	sipCfg.AllowedHosts = []string{"*"}
 
 	switch cfg.Web.TLS {
 	case "cert":
-		if cfg.Web.TLSCert == "" || cfg.Web.TLSKey == "" {
-			return fmt.Errorf("server.web.tls_cert and server.web.tls_key must both be set when server.web.tls = \"cert\"")
-		}
-		sipCfg.TLSCert = cfg.Web.TLSCert
-		sipCfg.TLSKey = cfg.Web.TLSKey
+		sipCfg.TLSCert, sipCfg.TLSKey = cfg.Web.CertPaths()
 	case "none":
 		// Binding a non-loopback address without TLS is refused by sip
 		// unless explicitly permitted -- this is that explicit opt-in.
 		sipCfg.AllowInsecureNoTLS = true
 		logger.Warn(ctx, "Web server is running over plain HTTP (server.web.tls = \"none\"). "+
 			"Traffic, including any auth.mode = \"password\" credentials, is unencrypted.")
-	case "self-signed", "":
+	default:
 		// sip generates and manages its own self-signed keypair rather than
 		// requiring an operator-supplied certificate for a LAN home-server
 		// tool. Browsers show a one-time warning on first visit.
 		sipCfg.AutoTLS = true
-	default:
-		return fmt.Errorf("unknown server.web.tls %q (valid: self-signed, cert, none)", cfg.Web.TLS)
 	}
 
 	if hosts, ok := webAllowedHosts(cfg); ok {
 		sipCfg.ConnectMiddleware = append(sipCfg.ConnectMiddleware, webHostCheckMiddleware(ctx, hosts, cfg.Web.AllowedHosts))
 	}
 	sipCfg.ConnectMiddleware = append(sipCfg.ConnectMiddleware, captureUserAgentMiddleware)
-	if cfg.Auth.Mode == "password" {
-		if cfg.Auth.Password == "" {
-			return fmt.Errorf("server.auth.password must be set when auth mode is \"password\"")
-		}
+	if !noAuth(ctx, cfg, "Web") {
 		sipCfg.ConnectMiddleware = append(sipCfg.ConnectMiddleware, sipPasswordAuthMiddleware(cfg.Auth.Password))
 	}
 
-	srv := sip.NewServer(sipCfg)
-	logger.Notice(ctx, "Web server started on port %d", cfg.Web.Port)
-	return srv.ServeWithProgram(ctx, newSipProgramHandler(ctx, startMenu))
+	return sip.NewServer(sipCfg), nil
 }
 
 // webAllowedHosts returns the host names a session's Host header may carry,
@@ -252,12 +218,11 @@ func sipPasswordAuthMiddleware(passwordHash string) sip.ConnectMiddleware {
 	}
 }
 
-// newSipProgramHandler returns the per-session handler sip calls for every
-// new browser connection. It mirrors ssh_handler.go's tuiMiddleware, minus
-// the trust-env plumbing that existed only to authenticate the old loopback
-// web-proxy connection as a real SSH client -- sip gives each session its
-// own real remote address directly, so there's nothing to spoof.
-func newSipProgramHandler(parentCtx context.Context, startMenu string) sip.ProgramHandler {
+// newSipProgramHandler returns the handler sip calls for every new browser
+// connection, which runs the DS2 TUI until the session ends or ctx does. sip
+// gives each session its own real remote address, so nothing here needs the
+// SSH handler's protection against values a client made up.
+func newSipProgramHandler(ctx context.Context, startMenu string) sip.ProgramHandler {
 	return func(sess sip.Session) *tea.Program {
 		clientIP := formatIP(sip.RemoteAddrFromContext(sess.Context()))
 		userAgent, _ := sess.Context().Value(webUserAgentKey{}).(string)
@@ -266,97 +231,67 @@ func newSipProgramHandler(parentCtx context.Context, startMenu string) sip.Progr
 		sessionID := sessionlocks.Sessions.RegisterSession(clientIP, "Web", terminal)
 
 		pty := sess.Pty()
-		envs := []string{
-			"TERM=xterm-256color",
-			"DS2_CLIENT_IP=" + clientIP,
-			"DS2_SESSION_ID=" + sessionID,
-		}
-
 		opts := tui.ProgramOptions{
-			Input:         sess,
-			Output:        sess,
-			WindowSize:    makeSipWindowSizeChan(pty, sess.WindowChanges(), sess.Context()),
-			Environ:       envs,
+			Input:  sess,
+			Output: sess,
+			WindowSize: windowSizes(sess.Context(), pty.Width, pty.Height, sess.WindowChanges(),
+				func(w sip.WindowSize) (int, int) { return w.Width, w.Height }),
+			Environ: []string{
+				"TERM=xterm-256color",
+				"DS2_CLIENT_IP=" + clientIP,
+				"DS2_SESSION_ID=" + sessionID,
+				"DS2_CONN_TYPE=web",
+			},
 			InitialWidth:  pty.Width,
 			InitialHeight: pty.Height,
-			// WebOutbound/WebToken are left unset: sip's Session has no
-			// side channel for arbitrary JSON pushed to the browser outside
-			// the terminal byte stream, so the old web-only features built
-			// on it (live display-settings echo, mobile-keyboard-focus
-			// hints, exit-triggered browser reload) have no equivalent here
-			// yet. Worth revisiting once this is confirmed worth keeping.
 		}
 
 		p, finish, err := tui.StartForSession(sess.Context(), startMenu, opts)
 		if err != nil {
-			logger.Error(parentCtx, "Web session failed to start: %v", err)
+			_ = logger.Report(ctx, fmt.Errorf("Web session from %s failed to start: %w", clientIP, err))
 			sessionlocks.Sessions.UnregisterSession(sessionID)
 			return nil
 		}
 
-		logger.Info(parentCtx, "Web session started from %s", clientIP)
+		logger.Info(ctx, "Web session started from %s", clientIP)
+		go closeWhenAsked(ctx, sess.Context(), sessionID, "the web session from "+clientIP, p.Quit)
 
-		// Watch for graceful disconnect requests (global or per-session).
-		go func() {
-			ticker := time.NewTicker(500 * time.Millisecond)
-			defer ticker.Stop()
-			for {
-				select {
-				case <-sess.Context().Done():
-					return
-				case <-ticker.C:
-					if sessionlocks.Sessions.IsDisconnectRequested() {
-						if err := sessionlocks.Sessions.ClearDisconnectRequest(); err != nil {
-							logger.Warn(parentCtx, "Failed to clear disconnect-request file: %v", err)
-						}
-						logger.Info(parentCtx, "Graceful disconnect requested — closing web session from %s", clientIP)
-						p.Quit()
-						return
-					}
-					if sessionlocks.Sessions.IsSessionDisconnectRequested(sessionID) {
-						sessionlocks.Sessions.ClearSessionDisconnectRequest(sessionID)
-						logger.Info(parentCtx, "Per-session disconnect requested — closing web session from %s", clientIP)
-						p.Quit()
-						return
-					}
-				}
-			}
-		}()
-
-		// sess.Context() is cancelled once the program's Run() call (which
-		// sip itself invokes) returns, so waiting on it here is the correct
-		// "this session is over" signal for the cleanup Start would
-		// otherwise perform inline after its own p.Run() call.
+		// sess.Context() ends once the program's Run() call (which sip itself
+		// makes) returns, so the cleanup Start would do itself after its own
+		// p.Run() call waits for it here.
 		go func() {
 			<-sess.Context().Done()
 			finish()
 			sessionlocks.Sessions.UnregisterSession(sessionID)
-			logger.Info(parentCtx, "Web session ended from %s", clientIP)
+			logger.Info(ctx, "Web session ended from %s", clientIP)
 		}()
 
 		return p
 	}
 }
 
-// makeSipWindowSizeChan converts sip's window-change channel into a
-// tui.WindowSizeEvent channel, the same pattern makeWindowSizeChan uses for
-// wish's SSH sessions.
-func makeSipWindowSizeChan(initial sip.Pty, changes <-chan sip.WindowSize, ctx context.Context) <-chan tui.WindowSizeEvent {
-	ch := make(chan tui.WindowSizeEvent, 8)
-	go func() {
-		defer close(ch)
-		ch <- tui.WindowSizeEvent{Width: initial.Width, Height: initial.Height}
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case w, ok := <-changes:
-				if !ok {
-					return
-				}
-				ch <- tui.WindowSizeEvent{Width: w.Width, Height: w.Height}
-			}
+// simplifyUserAgent returns a short browser name from a User-Agent string.
+// Falls back to the raw string if no known browser is detected.
+func simplifyUserAgent(ua string) string {
+	if ua == "" {
+		return ""
+	}
+	switch {
+	case strings.Contains(ua, "Edg/") || strings.Contains(ua, "Edge/"):
+		return "Edge"
+	case strings.Contains(ua, "OPR/") || strings.Contains(ua, "Opera"):
+		return "Opera"
+	case strings.Contains(ua, "Chrome/"):
+		return "Chrome"
+	case strings.Contains(ua, "Safari/") && strings.Contains(ua, "Version/"):
+		return "Safari"
+	case strings.Contains(ua, "Firefox/"):
+		return "Firefox"
+	default:
+		// Return first token as a best-effort name
+		if idx := strings.IndexAny(ua, " /"); idx > 0 {
+			return ua[:idx]
 		}
-	}()
-	return ch
+		return ua
+	}
 }

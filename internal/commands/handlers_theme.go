@@ -2,615 +2,376 @@ package commands
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 
+	"DockSTARTer2/internal/assets"
+	"DockSTARTer2/internal/atomicfile"
 	"DockSTARTer2/internal/config"
 	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/logger"
 	"DockSTARTer2/internal/paths"
+	"DockSTARTer2/internal/strutil"
 	"DockSTARTer2/internal/theme"
 	"DockSTARTer2/internal/version"
 )
 
-func isThemeFilePath(arg string) bool {
-	if strings.HasPrefix(arg, "user:") {
-		return false
-	}
-	return strings.HasPrefix(arg, "file:") || strings.HasSuffix(arg, ".ds2theme") || strings.ContainsAny(arg, "/\\")
-}
-
-func themeFilePath(arg string) string {
-	return strings.TrimPrefix(arg, "file:")
-}
-
-// splitThemeValueArgs separates a --theme/--theme-* command's optional value
-// from its optional connection-type list (see parseConnTypeList). A lone
-// argument is a type list if it parses as one, otherwise the value. An
-// omitted type list means every connection type.
-func splitThemeValueArgs(args []string) (value string, connTypes []string, err error) {
+// splitValueArgs returns the arguments of a command that sets something for some
+// connection types: a value and a list of those, both optional. Without the list it's
+// for all of them. A single argument that can be such a list is one, not a value.
+func splitValueArgs(args []string) (value string, connTypes []string, err error) {
+	connTypes = config.ConnTypes
 	switch len(args) {
 	case 0:
-		return "", config.ConnTypes, nil
 	case 1:
-		if types, typeErr := parseConnTypeList(args[0]); typeErr == nil {
-			return "", types, nil
+		if named, err := parseConnTypes(args[0]); err == nil {
+			return "", named, nil
 		}
-		return args[0], config.ConnTypes, nil
+		value = args[0]
 	default:
-		types, typeErr := parseConnTypeList(args[1])
-		if typeErr != nil {
-			return "", nil, typeErr
-		}
-		return args[0], types, nil
+		value = args[0]
+		connTypes, err = parseConnTypes(args[1])
 	}
+	return value, connTypes, err
 }
 
-// reloadLocalTheme re-registers the unprefixed theme when connTypes includes
-// "local", whose theme it is.
-func reloadLocalTheme(conf config.AppConfig, connTypes []string) {
-	if slices.Contains(connTypes, "local") {
-		_, _ = theme.Load(conf.Appearance.Local.Theme, "")
-	}
-}
-
-func HandleTheme(ctx context.Context, group *CommandGroup) error {
-	switch group.Command {
-	case "-T", "--theme":
-		conf := config.LoadAppConfig()
-		arg, connTypes, err := splitThemeValueArgs(group.Args)
-		if err != nil {
-			logger.Error(ctx, "%v", err)
-			return err
-		}
-		if arg == "" {
-			for _, ct := range connTypes {
-				logger.Notice(ctx, "Current %s theme is: {{|Theme|}}%s{{[-]}}", config.ConnTypeLabel(ct), theme.ThemeDisplayName(conf.Appearance.ForConnType(ct).Theme))
-			}
-			logger.Notice(ctx, "Run '{{|UserCommand|}}%s --theme-list{{[-]}}' to see available themes.", version.CommandName)
-			return nil
-		}
-
-		if isThemeFilePath(arg) {
-			absPath, err := filepath.Abs(themeFilePath(arg))
-			if err != nil {
-				logger.Error(ctx, "Invalid path: %v", err)
-				return err
-			}
-			if _, err := os.Stat(absPath); err != nil {
-				logger.Error(ctx, "Theme file not found: '"+console.FormatFolderPath(absPath)+"'")
-				return err
-			}
-			configValue := "file:" + absPath
-			for _, ct := range connTypes {
-				conf.Appearance.Ptr(ct).Theme = configValue
-			}
-			if err := config.SaveAppConfig(conf); err != nil {
-				logger.Error(ctx, "Failed to save theme setting: %v", err)
-				return err
-			}
-			logger.Notice(ctx, "Theme for %s set to file: %s", config.ConnTypeLabels(connTypes), console.FormatFolderPath(absPath))
-			reloadLocalTheme(conf, connTypes)
-			return nil
-		}
-
-		newTheme := arg
-		if strings.HasPrefix(newTheme, "user:") {
-			// Normalize away a user-typed ".ds2theme" suffix -- ConfigValue
-			// never includes it (see theme.List), so an unnormalized value
-			// here would never match its own list entry, breaking the
-			// "keep a dot-prefixed active theme visible" exception in
-			// theme.List for any dot-file set with its extension included.
-			newTheme = "user:" + theme.FileStemFromURI(newTheme)
-		}
-		if _, err := theme.EnsureThemeExtracted(newTheme); err != nil {
-			logger.Error(ctx, "Theme '{{|Theme|}}%s{{[-]}}' not found.", theme.ThemeDisplayName(newTheme))
-			return err
-		}
-		var defaults *theme.ThemeDefaults
-		if tf, err := theme.GetThemeFile(newTheme); err == nil {
-			if d, derr := theme.FileDefaults(tf); derr == nil {
-				defaults = d
-			}
-		}
-		var changes map[string]string
+// updateAppearance changes the appearance of some connection types in the config file.
+func updateAppearance(connTypes []string, change func(*config.Appearance)) (config.AppConfig, error) {
+	conf, err := config.UpdateAppConfig(func(conf *config.AppConfig) {
 		for _, ct := range connTypes {
-			a := conf.Appearance.Ptr(ct)
-			a.Theme = newTheme
-			if defaults != nil {
-				changes = theme.ApplyThemeDefaults(a, *defaults)
-			}
+			change(conf.Appearance.Ptr(ct))
 		}
-		if len(changes) > 0 {
-			var lines []string
-			for k, v := range changes {
-				var status string
-				switch v {
-				case "true":
-					status = "{{|Var|}}ON{{[-]}}"
-				case "false":
-					status = "{{|Var|}}OFF{{[-]}}"
-				default:
-					status = fmt.Sprintf("{{|Var|}}%s{{[-]}}", v)
-				}
-				lines = append(lines, fmt.Sprintf("\t- %s: %s", k, status))
-			}
-			slices.Sort(lines)
-			logger.Notice(ctx, "Applying settings from theme file:\n%s", strings.Join(lines, "\n"))
-		}
-		if err := config.SaveAppConfig(conf); err != nil {
-			logger.Error(ctx, "Failed to save theme setting: %v", err)
-			return err
-		}
-		logger.Notice(ctx, "Theme for %s updated to: {{|Theme|}}%s{{[-]}}", config.ConnTypeLabels(connTypes), theme.ThemeDisplayName(newTheme))
-		reloadLocalTheme(conf, connTypes)
+	})
+	if err != nil {
+		err = fmt.Errorf("Failed to save the setting: %w", err)
+	}
+	return conf, err
+}
 
-	case "--theme-list":
-		themes, err := theme.List(config.LoadAppConfig().Appearance.Local.Theme)
-		if err != nil {
-			return err
+// themeSetting returns the setting for the theme that an argument names: a built-in one,
+// "user:<name>", or a file, with or without "file:".
+func themeSetting(arg string) (string, error) {
+	path, isFile := strings.CutPrefix(arg, "file:")
+	switch {
+	case strings.HasPrefix(arg, "user:"):
+		return "user:" + theme.FileStemFromURI(arg), nil
+	case isFile || strings.HasSuffix(arg, theme.Ext) || strings.ContainsAny(arg, `/\`):
+		path, err := filepath.Abs(path)
+		return "file:" + path, err
+	}
+	return arg, nil
+}
+
+// formatTheme shows a theme setting.
+func formatTheme(setting string) string {
+	if path, ok := strings.CutPrefix(setting, "file:"); ok {
+		return console.FormatFilePath(path)
+	}
+	return "{{|Theme|}}" + console.Literal(setting) + "{{[-]}}"
+}
+
+// HandleTheme implements --theme. It gives some connection types a theme, along with
+// the settings that has defaults for, or without one shows what they have.
+func HandleTheme(ctx context.Context, group *CommandGroup) error {
+	arg, connTypes, err := splitValueArgs(group.Args)
+	if err != nil {
+		return err
+	}
+	if arg == "" {
+		conf := config.LoadAppConfig()
+		for _, ct := range connTypes {
+			logger.Notice(ctx, "Current %s theme is: %s", config.ConnTypeLabel(ct), formatTheme(conf.Appearance.ForConnType(ct).Theme))
 		}
-		for _, t := range themes {
-			logger.Display(ctx, t.ConfigValue)
-		}
+		logger.Notice(ctx, "Run '{{|UserCommand|}}%s --theme-list{{[-]}}' to see available themes.", version.CommandName)
 		return nil
 	}
+
+	setting, err := themeSetting(arg)
+	if err != nil {
+		return err
+	}
+	tf, err := theme.GetThemeFile(setting)
+	if err != nil {
+		return logger.Errorf("Can't use the theme '%s': %w", formatTheme(setting), err)
+	}
+	defaults, err := theme.FileDefaults(tf)
+	if err != nil {
+		logger.Warn(ctx, "The theme '%s' has something that can't be used: %v", formatTheme(setting), err)
+	}
+	if _, err := updateAppearance(connTypes, func(a *config.Appearance) {
+		a.Theme = setting
+		defaults.ApplyTo(a)
+	}); err != nil {
+		return err
+	}
+	if len(defaults.Keys) > 0 {
+		lines := []string{"Applied settings from the theme file:"}
+		defaults.Each(func(name, value string) {
+			lines = append(lines, fmt.Sprintf("\t- %s: {{|Var|}}%s{{[-]}}", name, value))
+		})
+		logger.Notice(ctx, lines)
+	}
+	logger.Notice(ctx, "Theme for %s set to: %s", config.ConnTypeLabels(connTypes), formatTheme(setting))
 	return nil
 }
 
-func parseTitleAlign(ctx context.Context, arg, label string) (string, error) {
-	switch strings.ToLower(arg) {
-	case "left", "center":
-		return strings.ToLower(arg), nil
+// themesInUse returns the theme of each connection type, for theme.List.
+func themesInUse() []string {
+	appearance := config.LoadAppConfig().Appearance
+	var themes []string
+	for _, ct := range config.ConnTypes {
+		themes = append(themes, appearance.ForConnType(ct).Theme)
 	}
-	logger.Error(ctx, "Invalid %s alignment: %s (use left or center)", label, arg)
-	return "", fmt.Errorf("invalid %s alignment", label)
+	return themes
 }
 
-func parseBracketMode(ctx context.Context, arg, label string) (string, error) {
-	switch strings.ToLower(arg) {
-	case "never", "selected", "always":
-		return strings.ToLower(arg), nil
+// HandleThemeList implements --theme-list, which lists the themes by their settings.
+func HandleThemeList(ctx context.Context) error {
+	themes, err := theme.List(themesInUse()...)
+	for _, t := range themes {
+		printRaw(ctx, t.ConfigValue)
 	}
-	logger.Error(ctx, "Invalid %s brackets mode: %s (use never, selected, or always)", label, arg)
-	return "", fmt.Errorf("invalid %s brackets mode", label)
+	return err
 }
 
-func parseTabLayout(ctx context.Context, arg string) (string, error) {
-	switch strings.ToLower(arg) {
-	case "maximized", "sidebyside", "stacked":
-		return strings.ToLower(arg), nil
+// HandleThemeTable implements --theme-table, which lists the themes in a table.
+func HandleThemeTable(ctx context.Context) error {
+	themes, err := theme.List(themesInUse()...)
+	var cells []string
+	for _, t := range themes {
+		cells = append(cells, console.Literal(t.ConfigValue), console.Literal(t.Description), console.Literal(t.Author))
 	}
-	logger.Error(ctx, "Invalid layout: %s (use maximized, sidebyside, or stacked)", arg)
-	return "", fmt.Errorf("invalid layout")
+	logger.DisplayTable(ctx, []string{"Theme", "Description", "Author"}, cells)
+	return err
 }
 
-func parseLogo(ctx context.Context, arg string) (string, error) {
-	switch strings.ToLower(arg) {
-	case "text", "original", "autocolor", "theme":
-		return strings.ToLower(arg), nil
-	}
-	logger.Error(ctx, "Invalid logo mode: %s (use text, original, autocolor, or theme)", arg)
-	return "", fmt.Errorf("invalid logo mode")
-}
-
-func parseStatusBarSize(ctx context.Context, arg string) (string, error) {
-	switch strings.ToLower(arg) {
-	case "small", "medium", "large":
-		return strings.ToLower(arg), nil
-	}
-	logger.Error(ctx, "Invalid status bar size: %s (use small, medium, or large)", arg)
-	return "", fmt.Errorf("invalid status bar size")
-}
-
-func parseMarkdownHyperlinks(ctx context.Context, arg string) (string, error) {
-	switch strings.ToLower(arg) {
-	case "off", "inline", "auto":
-		return strings.ToLower(arg), nil
-	}
-	logger.Error(ctx, "Invalid markdown hyperlinks mode: %s (use off, inline, or auto)", arg)
-	return "", fmt.Errorf("invalid markdown hyperlinks mode")
-}
-
-func parseHyperlinks(ctx context.Context, arg string) (string, error) {
-	switch strings.ToLower(arg) {
-	case "off", "inline", "auto":
-		return strings.ToLower(arg), nil
-	}
-	logger.Error(ctx, "Invalid hyperlinks mode: %s (use off, inline, or auto)", arg)
-	return "", fmt.Errorf("invalid hyperlinks mode")
-}
-
-// themeToggle is one on/off --theme-* command: which Appearance field it
-// sets, and to what.
-type themeToggle struct {
-	set func(a *config.Appearance, v bool)
+// themeSwitch is what a command does that turns an appearance setting on or off.
+type themeSwitch struct {
+	key string // see config.AppearanceSettings
 	on  bool
 }
 
-var (
-	setLineCharacters = func(a *config.Appearance, v bool) { a.LineCharacters = v }
-	setBorders        = func(a *config.Appearance, v bool) { a.Borders = v }
-	setLargeButtons   = func(a *config.Appearance, v bool) { a.LargeButtons = v }
-	setLargeTitleBars = func(a *config.Appearance, v bool) { a.LargeTitleBars = v }
-	setShadow         = func(a *config.Appearance, v bool) { a.Shadow = v }
-	setScrollbar      = func(a *config.Appearance, v bool) { a.Scrollbar = v }
-	setSpinner        = func(a *config.Appearance, v bool) { a.Spinner = v }
-	setMenuBrackets   = func(a *config.Appearance, v bool) { a.MenuBrackets = v }
-	setShowPreview    = func(a *config.Appearance, v bool) { a.ShowPreview = v }
-)
-
-// themeToggles holds every per-connection-type on/off --theme-* command.
-var themeToggles = map[string]themeToggle{
-	"--theme-lines":              {setLineCharacters, true},
-	"--theme-line":               {setLineCharacters, true},
-	"--theme-no-lines":           {setLineCharacters, false},
-	"--theme-no-line":            {setLineCharacters, false},
-	"--theme-borders":            {setBorders, true},
-	"--theme-border":             {setBorders, true},
-	"--theme-no-borders":         {setBorders, false},
-	"--theme-no-border":          {setBorders, false},
-	"--theme-large-buttons":      {setLargeButtons, true},
-	"--theme-no-large-buttons":   {setLargeButtons, false},
-	"--theme-large-titlebars":    {setLargeTitleBars, true},
-	"--theme-no-large-titlebars": {setLargeTitleBars, false},
-	"--theme-shadows":            {setShadow, true},
-	"--theme-shadow":             {setShadow, true},
-	"--theme-no-shadows":         {setShadow, false},
-	"--theme-no-shadow":          {setShadow, false},
-	"--theme-scrollbar":          {setScrollbar, true},
-	"--theme-scrollbars":         {setScrollbar, true},
-	"--theme-no-scrollbar":       {setScrollbar, false},
-	"--theme-no-scrollbars":      {setScrollbar, false},
-	"--theme-spinner":            {setSpinner, true},
-	"--theme-spinners":           {setSpinner, true},
-	"--theme-no-spinner":         {setSpinner, false},
-	"--theme-no-spinners":        {setSpinner, false},
-	"--theme-menu-brackets":      {setMenuBrackets, true},
-	"--theme-no-menu-brackets":   {setMenuBrackets, false},
-	"--theme-show-preview":       {setShowPreview, true},
-	"--theme-no-show-preview":    {setShowPreview, false},
+var themeSwitches = map[string]themeSwitch{
+	"--theme-lines": {"line_characters", true}, "--theme-no-lines": {"line_characters", false},
+	"--theme-line": {"line_characters", true}, "--theme-no-line": {"line_characters", false},
+	"--theme-borders": {"borders", true}, "--theme-no-borders": {"borders", false},
+	"--theme-border": {"borders", true}, "--theme-no-border": {"borders", false},
+	"--theme-large-buttons": {"large_buttons", true}, "--theme-no-large-buttons": {"large_buttons", false},
+	"--theme-large-titlebars": {"large_title_bars", true}, "--theme-no-large-titlebars": {"large_title_bars", false},
+	"--theme-shadows": {"shadow", true}, "--theme-no-shadows": {"shadow", false},
+	"--theme-shadow": {"shadow", true}, "--theme-no-shadow": {"shadow", false},
+	"--theme-scrollbars": {"scrollbar", true}, "--theme-no-scrollbars": {"scrollbar", false},
+	"--theme-scrollbar": {"scrollbar", true}, "--theme-no-scrollbar": {"scrollbar", false},
+	"--theme-spinners": {"spinner", true}, "--theme-no-spinners": {"spinner", false},
+	"--theme-spinner": {"spinner", true}, "--theme-no-spinner": {"spinner", false},
+	"--theme-menu-brackets": {"menu_brackets", true}, "--theme-no-menu-brackets": {"menu_brackets", false},
+	"--theme-show-preview": {"show_preview", true}, "--theme-no-show-preview": {"show_preview", false},
 }
 
-// themeValueSetting is one per-connection-type --theme-* command taking a
-// value: how to show its current value, and how to parse and apply a new one.
-type themeValueSetting struct {
-	label string
-	get   func(a config.Appearance) string
-	parse func(ctx context.Context, arg string) (func(a *config.Appearance), error)
-}
-
-// stringSetting builds a themeValueSetting for a string Appearance field.
-func stringSetting(label string, field func(a *config.Appearance) *string, parse func(ctx context.Context, arg string) (string, error)) themeValueSetting {
-	return themeValueSetting{
-		label: label,
-		get:   func(a config.Appearance) string { return *field(&a) },
-		parse: func(ctx context.Context, arg string) (func(a *config.Appearance), error) {
-			v, err := parse(ctx, arg)
-			if err != nil {
-				return nil, err
-			}
-			return func(a *config.Appearance) { *field(a) = v }, nil
-		},
-	}
-}
-
-// msSetting builds a themeValueSetting for a millisecond Appearance field
-// bounded by lo and hi.
-func msSetting(label string, field func(a *config.Appearance) *int, lo, hi int) themeValueSetting {
-	return themeValueSetting{
-		label: label,
-		get:   func(a config.Appearance) string { return strconv.Itoa(*field(&a)) + "ms" },
-		parse: func(ctx context.Context, arg string) (func(a *config.Appearance), error) {
-			ms, err := strconv.Atoi(strings.TrimSpace(arg))
-			if err != nil || ms < lo || ms > hi {
-				logger.Error(ctx, "Invalid %s: %s (use %d-%d ms)", label, arg, lo, hi)
-				return nil, fmt.Errorf("invalid %s", label)
-			}
-			return func(a *config.Appearance) { *field(a) = ms }, nil
-		},
-	}
-}
-
-// themeValueSettings holds every per-connection-type --theme-* command that
-// takes a value.
-var themeValueSettings = map[string]themeValueSetting{
-	"--theme-spinner-speed": msSetting("spinner speed",
-		func(a *config.Appearance) *int { return &a.SpinnerSpeed }, 50, 5000),
-	"--theme-refresh-rate": msSetting("refresh rate",
-		func(a *config.Appearance) *int { return &a.RefreshRate }, config.MinRefreshRateMS, config.MaxRefreshRateMS),
-	"--theme-markdown-hyperlinks": stringSetting("markdown hyperlinks mode",
-		func(a *config.Appearance) *string { return &a.MarkdownHyperlinks },
-		parseMarkdownHyperlinks),
-	"--theme-hyperlinks": stringSetting("hyperlinks mode",
-		func(a *config.Appearance) *string { return &a.Hyperlinks },
-		parseHyperlinks),
-	"--theme-shadow-level": {
-		label: "shadow level",
-		get:   func(a config.Appearance) string { return strconv.Itoa(a.ShadowLevel) },
-		parse: func(ctx context.Context, arg string) (func(a *config.Appearance), error) {
-			level, ok := parseShadowLevel(arg)
-			if !ok {
-				logger.Error(ctx, "Invalid shadow level: %s (use 0-4, or: off, light, medium, dark, solid, or percentage e.g. 50%%)", arg)
-				return nil, fmt.Errorf("invalid shadow level")
-			}
-			return func(a *config.Appearance) {
-				a.ShadowLevel = level
-				a.Shadow = level > 0
-			}, nil
-		},
-	},
-	"--theme-border-color": {
-		label: "border color setting",
-		get:   func(a config.Appearance) string { return strconv.Itoa(a.BorderColor) },
-		parse: func(ctx context.Context, arg string) (func(a *config.Appearance), error) {
-			switch arg {
-			case "1", "2", "3":
-				n, _ := strconv.Atoi(arg)
-				return func(a *config.Appearance) { a.BorderColor = n }, nil
-			}
-			logger.Error(ctx, "Invalid border color: %s (use 1, 2, or 3)", arg)
-			return nil, fmt.Errorf("invalid border color")
-		},
-	},
-	"--theme-dialog-title": stringSetting("dialog title alignment",
-		func(a *config.Appearance) *string { return &a.DialogTitleAlign },
-		func(ctx context.Context, arg string) (string, error) {
-			return parseTitleAlign(ctx, arg, "dialog title")
-		}),
-	"--theme-submenu-title": stringSetting("submenu title alignment",
-		func(a *config.Appearance) *string { return &a.SubmenuTitleAlign },
-		func(ctx context.Context, arg string) (string, error) {
-			return parseTitleAlign(ctx, arg, "submenu title")
-		}),
-	"--theme-panel-title": stringSetting("panel title alignment",
-		func(a *config.Appearance) *string { return &a.PanelTitleAlign },
-		func(ctx context.Context, arg string) (string, error) { return parseTitleAlign(ctx, arg, "log title") }),
-	"--theme-checkbox-brackets": stringSetting("checkbox brackets mode",
-		func(a *config.Appearance) *string { return &a.CheckboxBrackets },
-		func(ctx context.Context, arg string) (string, error) { return parseBracketMode(ctx, arg, "checkbox") }),
-	"--theme-radio-brackets": stringSetting("radio brackets mode",
-		func(a *config.Appearance) *string { return &a.RadioBrackets },
-		func(ctx context.Context, arg string) (string, error) { return parseBracketMode(ctx, arg, "radio") }),
-	"--theme-tab-layout": stringSetting("tab layout",
-		func(a *config.Appearance) *string { return &a.TabLayout },
-		parseTabLayout),
-	"--theme-pane-layout": stringSetting("Theme/Tint layout",
-		func(a *config.Appearance) *string { return &a.PaneLayout },
-		parseTabLayout),
-	"--theme-logo": stringSetting("logo mode",
-		func(a *config.Appearance) *string { return &a.Logo },
-		parseLogo),
-	"--theme-status-bar-size": stringSetting("status bar size",
-		func(a *config.Appearance) *string { return &a.StatusBarSize },
-		parseStatusBarSize),
-}
-
-// parseShadowLevel parses a --theme-shadow-level argument: 0-4, a level
-// name, or a percentage.
-func parseShadowLevel(arg string) (int, bool) {
-	switch strings.ToLower(arg) {
-	case "0", "off", "none", "false", "no":
-		return 0, true
-	case "1", "light":
-		return 1, true
-	case "2", "medium":
-		return 2, true
-	case "3", "dark":
-		return 3, true
-	case "4", "solid", "full":
-		return 4, true
-	}
-	var percent int
-	if strings.HasSuffix(arg, "%") {
-		if _, err := fmt.Sscanf(arg, "%d%%", &percent); err == nil {
-			switch {
-			case percent <= 12:
-				return 0, true
-			case percent <= 37:
-				return 1, true
-			case percent <= 62:
-				return 2, true
-			case percent <= 87:
-				return 3, true
-			default:
-				return 4, true
-			}
-		}
-	}
-	return 0, false
-}
-
-func HandleThemeSettings(ctx context.Context, group *CommandGroup) error {
-	conf := config.LoadAppConfig()
-
-	if toggle, ok := themeToggles[group.Command]; ok {
-		connTypes := config.ConnTypes
-		if len(group.Args) > 0 {
-			var err error
-			if connTypes, err = parseConnTypeList(group.Args[0]); err != nil {
-				logger.Error(ctx, "%v", err)
-				return err
-			}
-		}
-		for _, ct := range connTypes {
-			toggle.set(conf.Appearance.Ptr(ct), toggle.on)
-		}
-		if err := config.SaveAppConfig(conf); err != nil {
-			logger.Error(ctx, "Failed to save theme setting: %v", err)
+// HandleThemeSwitch implements the commands in themeSwitches.
+func HandleThemeSwitch(ctx context.Context, group *CommandGroup) error {
+	connTypes := config.ConnTypes
+	if len(group.Args) > 0 && group.Args[0] != "" {
+		var err error
+		if connTypes, err = parseConnTypes(group.Args[0]); err != nil {
 			return err
 		}
-		if def, ok := Registry[group.Command]; ok && def.Title != "" {
-			logger.Notice(ctx, "%s for %s.", strings.TrimSuffix(def.Title, "."), config.ConnTypeLabels(connTypes))
-		}
-		return nil
 	}
-
-	if setting, ok := themeValueSettings[group.Command]; ok {
-		value, connTypes, err := splitThemeValueArgs(group.Args)
-		if err != nil {
-			logger.Error(ctx, "%v", err)
-			return err
-		}
-		if value == "" {
-			for _, ct := range connTypes {
-				logger.Display(ctx, "Current %s %s: %s", config.ConnTypeLabel(ct), setting.label, setting.get(conf.Appearance.ForConnType(ct)))
-			}
-			return nil
-		}
-		apply, err := setting.parse(ctx, value)
-		if err != nil {
-			return err
-		}
-		for _, ct := range connTypes {
-			apply(conf.Appearance.Ptr(ct))
-		}
-		if err := config.SaveAppConfig(conf); err != nil {
-			logger.Error(ctx, "Failed to save theme setting: %v", err)
-			return err
-		}
-		logger.Notice(ctx, "%s%s for %s set to: {{|Var|}}%s{{[-]}}", strings.ToUpper(setting.label[:1]), setting.label[1:],
-			config.ConnTypeLabels(connTypes), setting.get(conf.Appearance.ForConnType(connTypes[0])))
-		return nil
-	}
-
-	return nil
-}
-
-func resolveExtractDest(arg string) string {
-	if arg == "" {
-		return "."
-	}
-	if sub, ok := strings.CutPrefix(arg, "user:"); ok {
-		return filepath.Join(paths.GetThemesDir(), sub)
-	}
-	return arg
-}
-
-func HandleThemeExtract(ctx context.Context, group *CommandGroup) error {
-	switch group.Command {
-	case "--theme-extract":
-		if len(group.Args) == 0 {
-			logger.Error(ctx, "Usage: --theme-extract <ThemeName> [dest] [filename]")
-			return fmt.Errorf("missing theme name")
-		}
-		themeName := group.Args[0]
-		destDir := resolveExtractDest("")
-		if len(group.Args) >= 2 {
-			destDir = resolveExtractDest(group.Args[1])
-		}
-
-		data, err := theme.ResolveThemeData(themeName)
-		if err != nil {
-			logger.Error(ctx, "Theme '{{|Theme|}}%s{{[-]}}' not found: %v", theme.ThemeDisplayName(themeName), err)
-			return err
-		}
-
-		outName := theme.FileStemFromURI(themeName) + ".ds2theme"
-		if len(group.Args) >= 3 {
-			outName = group.Args[2]
-			if !strings.HasSuffix(outName, ".ds2theme") {
-				outName += ".ds2theme"
-			}
-		}
-		outPath := filepath.Join(destDir, outName)
-
-		// filepath.Dir(outPath) collapses to destDir itself when outName has
-		// no subfolder segments (the common case), and to destDir plus the
-		// nested path when it does (a user theme extracted from a subfolder,
-		// see theme.FileStemFromURI) -- one MkdirAll covers both.
-		if err := os.MkdirAll(filepath.Dir(outPath), 0755); err != nil {
-			logger.Error(ctx, "Failed to create directory '%s': %v", console.FormatUserFolderPath(paths.GetThemesDir(), filepath.Dir(outPath)), err)
-			return err
-		}
-
-		if err := os.WriteFile(outPath, data, 0644); err != nil {
-			logger.Error(ctx, "Failed to write theme file: %v", err)
-			return err
-		}
-		logger.Notice(ctx, "Theme '{{|Theme|}}%s{{[-]}}' extracted to: %s", theme.ThemeDisplayName(themeName), console.FormatUserFilePath(paths.GetThemesDir(), outPath))
-		if theme.FileStemFromURI(themeName) == ".TEMPLATE" {
-			logger.Notice(ctx, "This is a reference starter theme, not one meant to be used as-is. Rename it and edit the copy.")
-		}
-
-	case "--theme-extract-all":
-		destDir := resolveExtractDest("")
-		if len(group.Args) >= 1 {
-			destDir = resolveExtractDest(group.Args[0])
-		}
-
-		if theme.EmbeddedThemeLister == nil || theme.EmbeddedThemeReader == nil {
-			logger.Error(ctx, "Embedded theme reader not initialised.")
-			return fmt.Errorf("embedded theme reader not initialised")
-		}
-
-		stems, err := theme.EmbeddedThemeLister()
-		if err != nil || len(stems) == 0 {
-			logger.Warn(ctx, "No embedded themes found.")
-			return nil
-		}
-
-		if err := os.MkdirAll(destDir, 0755); err != nil {
-			logger.Error(ctx, "Failed to create directory '%s': %v", console.FormatUserFolderPath(paths.GetThemesDir(), destDir), err)
-			return err
-		}
-
-		extracted := 0
-		for _, stem := range stems {
-			data, err := theme.EmbeddedThemeReader(stem)
-			if err != nil {
-				logger.Warn(ctx, "Skipping '{{|Theme|}}%s{{[-]}}': %v", stem, err)
-				continue
-			}
-			outPath := filepath.Join(destDir, stem+".ds2theme")
-			if err := os.WriteFile(outPath, data, 0644); err != nil {
-				logger.Warn(ctx, "Failed to write '%s': %v", console.FormatUserFilePath(paths.GetThemesDir(), outPath), err)
-				continue
-			}
-			logger.Notice(ctx, "  Extracted: {{|Theme|}}%s{{[-]}}", stem+".ds2theme")
-			extracted++
-		}
-		logger.Notice(ctx, "%d theme(s) extracted to: %s", extracted, console.FormatUserFolderPath(paths.GetThemesDir(), destDir))
-	}
-	return nil
-}
-
-func HandleThemeTable(ctx context.Context) error {
-	headers := []string{"Theme", "Description", "Author"}
-	conf := config.LoadAppConfig()
-	themes, err := theme.List(conf.Appearance.Local.Theme)
-	if err != nil {
-		logger.Error(ctx, "Failed to list themes: %v", err)
+	setting := themeSwitches[group.Command]
+	if _, err := updateAppearance(connTypes, func(a *config.Appearance) { _ = a.Set(setting.key, setting.on) }); err != nil {
 		return err
 	}
+	logger.Notice(ctx, "%s for %s.", strings.TrimSuffix(Registry[group.Command].Title, "."), config.ConnTypeLabels(connTypes))
+	return nil
+}
 
-	var data []string
-	for _, t := range themes {
-		data = append(data, t.ConfigValue, t.Description, t.Author)
+// themeValue is what a command shows or sets that takes the value of an appearance
+// setting.
+type themeValue struct {
+	key  string // see config.AppearanceSettings
+	name string // what the value is, for messages
+}
+
+var themeValues = map[string]themeValue{
+	"--config-panel":              {"panel", "panel mode"},
+	"--theme-border-color":        {"border_color", "border color"},
+	"--theme-checkbox-brackets":   {"checkbox_brackets", "checkbox brackets mode"},
+	"--theme-dialog-title":        {"dialog_title_align", "dialog title alignment"},
+	"--theme-hyperlinks":          {"hyperlinks", "hyperlinks mode"},
+	"--theme-logo":                {"logo", "logo mode"},
+	"--theme-markdown-hyperlinks": {"markdown_hyperlinks", "markdown hyperlinks mode"},
+	"--theme-pane-layout":         {"pane_layout", "Theme/Tint layout"},
+	"--theme-panel-title":         {"panel_title_align", "panel title alignment"},
+	"--theme-radio-brackets":      {"radio_brackets", "radio brackets mode"},
+	"--theme-refresh-rate":        {"refresh_rate", "refresh rate"},
+	"--theme-shadow-level":        {"shadow_level", "shadow level"},
+	"--theme-spinner-speed":       {"spinner_speed", "spinner speed"},
+	"--theme-status-bar-size":     {"status_bar_size", "status bar size"},
+	"--theme-submenu-title":       {"submenu_title_align", "submenu title alignment"},
+	"--theme-tab-layout":          {"tab_layout", "tab layout"},
+}
+
+// HandleThemeValue implements the commands in themeValues.
+func HandleThemeValue(ctx context.Context, group *CommandGroup) error {
+	setting := themeValues[group.Command]
+	typed, connTypes, err := splitValueArgs(group.Args)
+	if err != nil {
+		return err
+	}
+	if typed == "" {
+		conf := config.LoadAppConfig()
+		for _, ct := range connTypes {
+			logger.Display(ctx, "Current %s %s: %s", config.ConnTypeLabel(ct), setting.name, conf.Appearance.ForConnType(ct).Text(setting.key))
+		}
+		return nil
 	}
 
-	console.PrintTableCtx(ctx, headers, data, conf.Appearance.ForConnType(console.ConnTypeFromContext(ctx)).LineCharacters)
+	value, must := strings.ToLower(typed), ""
+	switch setting.key {
+	case "shadow_level":
+		value, must = shadowLevel(value), "must be 0 to 4, off, light, medium, dark, solid, or a percentage such as 50%"
+	case "panel":
+		// A command can't ask for the password that the Appearance screen does before
+		// it lets a remote session have the system console.
+		if value == "system" {
+			return errors.New("The system console can only be turned on in the Appearance settings")
+		}
+		must = "must be log, console, or none"
+	}
+	if err := new(config.Appearance).Set(setting.key, value); err != nil {
+		if must == "" {
+			must = err.Error()
+		}
+		return fmt.Errorf("Invalid %s '%s': it %s", setting.name, typed, must)
+	}
+	conf, err := updateAppearance(connTypes, func(a *config.Appearance) {
+		_ = a.Set(setting.key, value)
+		if setting.key == "shadow_level" {
+			a.Shadow = a.ShadowLevel > 0
+		}
+	})
+	if err != nil {
+		return err
+	}
+	logger.Notice(ctx, "%s%s for %s set to: {{|Var|}}%s{{[-]}}", strings.ToUpper(setting.name[:1]), setting.name[1:],
+		config.ConnTypeLabels(connTypes), conf.Appearance.ForConnType(connTypes[0]).Text(setting.key))
+	return nil
+}
+
+// shadowLevel returns the number of a shadow level that's given by its name or as a
+// percentage. Anything else is returned as it is.
+func shadowLevel(value string) string {
+	for level, names := range [][]string{{"off", "none", "false", "no"}, {"light"}, {"medium"}, {"dark"}, {"solid", "full"}} {
+		if slices.Contains(names, value) {
+			return strconv.Itoa(level)
+		}
+	}
+	if number, ok := strings.CutSuffix(value, "%"); ok {
+		if percent, err := strconv.ParseUint(number, 10, 8); err == nil {
+			return strconv.Itoa(min(int(percent+12)/25, 4))
+		}
+	}
+	return value
+}
+
+// extractPath returns the file to extract a theme to. folder is an argument: a path,
+// "user:<folder>" for one in the folder of user themes, or "" for the current one.
+func extractPath(folder, name string) string {
+	if sub, ok := strings.CutPrefix(folder, "user:"); ok {
+		folder = filepath.Join(paths.GetThemesDir(), sub)
+	}
+	return filepath.Join(folder, strings.TrimSuffix(name, theme.Ext)+theme.Ext)
+}
+
+// extractTheme writes the content of a theme's file. exists tells that there's a file
+// already, which is only replaced with --force.
+func extractTheme(ctx context.Context, path string, data []byte) (exists bool, err error) {
+	if _, err := os.Lstat(path); err == nil && !console.ForceFor(ctx) {
+		return true, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return false, err
+	}
+	return false, atomicfile.Write(path, data, 0o644)
+}
+
+const overwriteHint = "Use {{|UserCommand|}}-f{{[-]}}/{{|UserCommand|}}--force{{[-]}} to overwrite"
+
+// HandleThemeExtract implements --theme-extract, which writes a theme to a file: its
+// arguments are the theme, a folder, and the file's name.
+func HandleThemeExtract(ctx context.Context, group *CommandGroup) error {
+	args := append(slices.Clone(group.Args), "", "")
+	setting, folder, name := args[0], args[1], args[2]
+	data, err := theme.ResolveThemeData(setting)
+	if err != nil {
+		return logger.Errorf("Can't extract the theme '%s': %w", formatTheme(setting), err)
+	}
+	stem := theme.FileStemFromURI(setting)
+	if name == "" {
+		name = stem
+	}
+	path := extractPath(folder, name)
+	exists, err := extractTheme(ctx, path, data)
+	if err != nil {
+		return err
+	}
+	file := console.FormatUserFilePath(paths.GetThemesDir(), path)
+	if exists {
+		return logger.Errorf("'%s' already exists. "+overwriteHint+" it.", file)
+	}
+	logger.Notice(ctx, "Theme '%s' extracted to: %s", formatTheme(setting), file)
+	if stem == ".TEMPLATE" {
+		logger.Notice(ctx, "This is a reference starter theme, not one meant to be used as-is. Rename it and edit the copy.")
+	}
+	return nil
+}
+
+// HandleThemeExtractAll implements --theme-extract-all, which writes the built-in themes
+// to files in a folder.
+func HandleThemeExtractAll(ctx context.Context, group *CommandGroup) error {
+	folder := append(slices.Clone(group.Args), "")[0]
+	names, err := assets.ListThemes()
+	if err != nil {
+		return err
+	}
+	var existing []string
+	extracted := 0
+	for _, name := range names {
+		data, err := assets.GetTheme(name)
+		if err != nil {
+			return err
+		}
+		exists, err := extractTheme(ctx, extractPath(folder, name), data)
+		if err != nil {
+			return err
+		}
+		if exists {
+			existing = append(existing, name)
+			continue
+		}
+		logger.Notice(ctx, "  Extracted: {{|Theme|}}%s{{[-]}}", name+theme.Ext)
+		extracted++
+	}
+	where := console.FormatUserFolderPath(paths.GetThemesDir(), filepath.Dir(extractPath(folder, "x")))
+	logger.Notice(ctx, "%s extracted to: %s", strutil.Count(extracted, "theme"), where)
+	if len(existing) > 0 {
+		return logger.Errorf("These already exist: %s. "+overwriteHint+" them.", strings.Join(existing, ", "))
+	}
 	return nil
 }
 
 func init() {
-	Handle(withGroup(HandleTheme), "-T", "--theme", "--theme-list")
-	Handle(withGroup(HandleThemeSettings),
-		"--theme-lines", "--theme-no-lines", "--theme-line", "--theme-no-line",
-		"--theme-borders", "--theme-no-borders", "--theme-border", "--theme-no-border",
-		"--theme-large-buttons", "--theme-no-large-buttons",
-		"--theme-shadows", "--theme-no-shadows", "--theme-shadow", "--theme-no-shadow", "--theme-shadow-level",
-		"--theme-large-titlebars", "--theme-no-large-titlebars",
-		"--theme-scrollbar", "--theme-no-scrollbar", "--theme-scrollbars", "--theme-no-scrollbars",
-		"--theme-spinner", "--theme-no-spinner", "--theme-spinners", "--theme-no-spinners",
-		"--theme-spinner-speed", "--theme-refresh-rate", "--theme-border-color",
-		"--theme-dialog-title", "--theme-submenu-title", "--theme-panel-title",
-		"--theme-checkbox-brackets", "--theme-radio-brackets", "--theme-menu-brackets", "--theme-no-menu-brackets",
-		"--theme-tab-layout", "--theme-markdown-hyperlinks", "--theme-hyperlinks", "--theme-show-preview", "--theme-no-show-preview", "--theme-pane-layout", "--theme-logo", "--theme-status-bar-size")
+	Handle(withGroup(HandleTheme), "-T", "--theme")
+	Handle(withCtx(HandleThemeList), "--theme-list")
 	Handle(withCtx(HandleThemeTable), "--theme-table")
-	Handle(withGroup(HandleThemeExtract), "--theme-extract", "--theme-extract-all")
+	Handle(withGroup(HandleThemeSwitch), slices.Collect(maps.Keys(themeSwitches))...)
+	Handle(withGroup(HandleThemeValue), slices.Collect(maps.Keys(themeValues))...)
+	Handle(withGroup(HandleThemeExtract), "--theme-extract")
+	Handle(withGroup(HandleThemeExtractAll), "--theme-extract-all")
 }

@@ -31,7 +31,7 @@ func (m *MenuModel) nextButtonFocus() FocusItem {
 		m.focusedBtnIndex = start
 		return FocusBtn
 	}
-	// FocusBtn / FocusSelectBtn: advance to the next enabled button, or stay
+	// FocusBtn: advance to the next enabled button, or stay
 	for i := m.focusedBtnIndex + 1; i < len(m.buttons); i++ {
 		if !m.btnRow.DisabledAt(i) {
 			m.focusedBtnIndex = i
@@ -56,20 +56,60 @@ func (m *MenuModel) prevButtonFocus() FocusItem {
 		}
 	}
 	m.focusedBtnIndex = 0
-	return FocusSelectBtn
+	return FocusBtn
 }
 
-// GetButtonSpecsForState returns the current button configuration based on state.
-// While the list has focus, the "btn-select" button (if present) also renders
-// as active -- Enter already activates the selected item in this state, and
-// for a Select button with no explicit Action, that IS its behavior (see
-// handleEnter's list-item fallback), so this is a purely visual reinforcement
-// that Select/Enter are the same action, not a change to what Enter does.
+// cycleButtonFocus moves the focus to the next enabled button, or with a step of -1
+// to the previous one, going around at the end.
+func (m *MenuModel) cycleButtonFocus(step int) {
+	n := len(m.buttons)
+	for range n {
+		m.focusedBtnIndex = (m.focusedBtnIndex + step + n) % n
+		if !m.btnRow.DisabledAt(m.focusedBtnIndex) {
+			break
+		}
+	}
+	m.focusedItem = FocusBtn
+}
+
+// closeButton returns the ID of the button that leaves the menu: Back or Cancel,
+// else Exit, else the only one it has. It's "" without one.
+func (m *MenuModel) closeButton() string {
+	var exit string
+	for _, btn := range m.buttons {
+		if btn.Action == nil {
+			continue
+		}
+		switch btn.ZoneID {
+		case IDBackButton, "btn-cancel":
+			return btn.ZoneID
+		case IDExitButton:
+			exit = btn.ZoneID
+		}
+	}
+	if exit == "" && len(m.buttons) == 1 && m.buttons[0].Action != nil {
+		return m.buttons[0].ZoneID
+	}
+	return exit
+}
+
+// pressCloseButton returns a command that presses the button that leaves the menu
+// (see closeButton), if it has one.
+func (m *MenuModel) pressCloseButton() tea.Cmd {
+	return Do(func() tea.Cmd { return m.pressButton(m.closeButton()) })
+}
+
+// GetButtonSpecsForState returns the buttons as they're drawn now. While the list has the
+// focus, Select is drawn as active too, as Enter does the same. None is while the title
+// bar has it.
 func (m *MenuModel) GetButtonSpecsForState() []ButtonSpec {
 	if !m.showButtons {
 		return nil
 	}
 	m.settleButtonFocus()
+	if m.TitleBarFocused() {
+		return m.btnRow.Specs(false, 0)
+	}
 	if m.focusedItem == FocusList {
 		def := "btn-select"
 		if m.enterFallsBack() {

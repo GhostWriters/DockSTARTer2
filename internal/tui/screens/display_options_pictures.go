@@ -1,7 +1,6 @@
 package screens
 
 import (
-	"fmt"
 	"image/color"
 
 	tea "charm.land/bubbletea/v2"
@@ -11,110 +10,90 @@ import (
 	"DockSTARTer2/internal/commands"
 	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/displayengine"
+	"DockSTARTer2/internal/theme"
 )
 
-// headerPictures is the status bar's pictures, nil when the terminal draws
-// them as text.
+// headerPictures is what the session's status bar has for the terminal to draw pictures
+// with, nil for what it draws as text.
 type headerPictures struct {
-	logo     *displayengine.LogoArt
-	logoCols int
-	icon     *displayengine.LogoArt
-	termBG   color.Color
+	logo, icon *displayengine.LogoArt
+	logoCols   int
+	termBG     color.Color // the terminal's own background, if it's known
 }
 
-// shown reports whether the preview's bar shows the icon and the wordmark
-// as pictures in logo mode.
-func (p headerPictures) shown(mode string) (icon, logo bool) {
-	if mode == displayengine.LogoText {
+// shown reports which pictures a status bar with the given Logo setting has.
+func (p headerPictures) shown(setting string) (icon, logo bool) {
+	if setting == displayengine.LogoText {
 		return false, false
 	}
 	return p.icon != nil, p.logo != nil && p.logoCols > 0
 }
 
-// key is the part of the preview's cache key the pictures change.
-func (p headerPictures) key() string {
-	return fmt.Sprint(p.logo != nil, p.logoCols, p.icon != nil)
-}
-
-// UseHeaderPictures takes the session's status bar pictures for the
-// preview's bar.
+// UseHeaderPictures takes what the session's status bar has for its pictures.
 func (s *DisplayOptionsScreen) UseHeaderPictures(h *displayengine.HeaderModel) {
-	if h == nil {
-		s.headerPics = headerPictures{}
-		return
-	}
 	logo, cols, icon := h.Pictures()
 	s.headerPics = headerPictures{logo: logo, logoCols: cols, icon: icon, termBG: h.TerminalBackground()}
 }
 
-// HeaderPictures returns the preview bar's pictures placed on screen, in the
-// edited logo mode and the preview theme's colors, for the frame just
-// rendered: none when the preview wasn't drawn or its bar is scrolled away.
+// HeaderPictures returns the pictures of the preview's status bar for the frame just drawn,
+// where they are on the screen: none if that part of the preview doesn't show.
 func (s *DisplayOptionsScreen) HeaderPictures() []tea.Image {
 	at := s.previewAt
 	s.previewAt = nil
-	pc := s.computePreviewContent()
-	if at == nil || pc.invalid || pc.bare {
-		return nil
-	}
-	mode := s.config.Appearance.Ptr(s.editType).Logo
-	iconShown, logoShown := s.headerPics.shown(mode)
-	iconShown = iconShown && pc.iconPicture
-	logoShown = logoShown && pc.logoY >= 0
-	if !iconShown && !logoShown {
+	p := s.preview()
+	if at == nil || p.icon == nil && p.logo == nil {
 		return nil
 	}
 
-	resolve := func(c color.Color) color.Color {
-		c = semstyle.ResolveColorWithDefault(c, s.previewTintKey)
-		if _, unset := c.(lipgloss.NoColor); unset {
-			return nil
-		}
-		return c
-	}
-	// Looked up under the preview's tint, as the preview renders.
-	var bg, letters, fill color.Color
-	console.ActivateTintKey(s.previewTintKey, func() {
-		bg = resolve(displayengine.SemanticRawStyleWithPrefix("StatusBar", "Preview_").GetBackground())
-		letters = resolve(displayengine.SemanticRawStyleWithPrefix("StatusLogo", "Preview_").GetForeground())
-		fill = resolve(displayengine.SemanticRawStyleWithPrefix("StatusLogoFill", "Preview_").GetForeground())
+	var background, letters, fill color.Color
+	s.inPreview(func() {
+		background = s.previewColor(displayengine.SemanticRawStyle("StatusBar").GetBackground())
+		letters = s.previewColor(displayengine.SemanticRawStyle("StatusLogo").GetForeground())
+		fill = s.previewColor(displayengine.SemanticRawStyle("StatusLogoFill").GetForeground())
 	})
-	if bg == nil {
-		bg = s.headerPics.termBG
+	if background == nil {
+		background = s.headerPics.termBG
 	}
 
 	top, rows := s.previewViewport.YOffset(), s.previewViewport.VisibleLineCount()
-	var pics []tea.Image
-	place := func(art *displayengine.LogoArt, x, y, cols int) {
-		if y < top || y >= top+rows {
+	var pictures []tea.Image
+	place := func(art *displayengine.LogoArt, cell *previewCell, cols int) {
+		if cell == nil || cell.y < top || cell.y >= top+rows {
 			return
 		}
-		img, key := displayengine.LogoPicture(art, mode, bg, letters, fill)
-		pics = append(pics, tea.Image{Image: img, Key: key, X: at[0] + x, Y: at[1] + y - top, Width: cols, Height: 1})
+		img, key := displayengine.LogoPicture(art, s.tab().Logo, background, letters, fill)
+		pictures = append(pictures, tea.Image{Image: img, Key: key, X: at.x + cell.x, Y: at.y + cell.y - top, Width: cols, Height: 1})
 	}
-	if iconShown {
-		// After the bar's left border and the spinner's column.
-		place(s.headerPics.icon, 2, 0, displayengine.SettingsIconWidth)
-	}
-	if logoShown {
-		place(s.headerPics.logo, pc.logoX, pc.logoY, s.headerPics.logoCols)
-	}
-	return pics
+	place(s.headerPics.icon, p.icon, displayengine.SettingsIconWidth)
+	place(s.headerPics.logo, p.logo, s.headerPics.logoCols)
+	return pictures
 }
 
-// previewTitle is the Preview box's title: the previewed theme, and the
-// shown element's tint when it has one.
+// previewColor returns the color that c is with the previewed tint, nil if it isn't set.
+func (s *DisplayOptionsScreen) previewColor(c color.Color) color.Color {
+	c = semstyle.ResolveColorWithDefault(c, s.previewTintKey)
+	if _, unset := c.(lipgloss.NoColor); unset {
+		return nil
+	}
+	return c
+}
+
+// previewTitle names the previewed theme and tint.
 func (s *DisplayOptionsScreen) previewTitle() string {
-	name := s.previewTheme
+	setting := s.tab().Theme
+	name := theme.FileStemFromURI(setting)
 	for _, t := range s.themes {
-		if t.ConfigValue == s.previewTheme {
+		if t.ConfigValue == setting {
 			name = t.Name
-			break
 		}
 	}
-	title := "Preview: " + name
-	if el := s.config.Appearance.Ptr(s.editType).AnsiColors.ElementPtr(s.previewElement()); el.TintEnabled && el.Tint != "" {
-		title += " / " + commands.TintRefSlug(el.Tint)
+	title := "Preview: "
+	if s.previewMissing {
+		title += "(missing) "
+	}
+	title += console.Literal(name)
+	if colors := s.colors(); colors.TintEnabled && colors.Tint != "" {
+		title += " / " + console.Literal(commands.TintRefSlug(colors.Tint))
 	}
 	return title
 }

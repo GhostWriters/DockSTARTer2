@@ -400,16 +400,16 @@ func (p *consoleEventProcessor) detailNameLines(label string, entries []depEntry
 	return lines
 }
 
-// detailNameGroup returns a detail line listing entries, which share a status, under
-// label, wrapped to fit termW with continuation lines under the first name, or nil when
-// there are none. Each name takes its state's style; the line's status is the worst of
-// them. A line with a name still pending reads Waiting when compose may be waiting on
-// it, else Pending; one whose names went down after they were met reads Crashed; one
-// whose only problems are optional names, or names that failed only because the run
-// stopped (knockOn), reads Unmet as a warning. With cause, a line of
-// names that went down is the cause of another service's problem, in the cause marker,
-// not a failure. Without all, a line that is Ready with no name showing a problem is
-// left out.
+// detailNameGroup returns the detail lines that list entries, which share a status, under
+// label, wrapped to termW; nil for none. Each name has its own state's style, and the line
+// the worst of them:
+//
+// - Waiting or Pending with a name still to come, by whether compose may be waiting for it
+// - Crashed with one that went down after it was ready
+// - Unmet, a warning, when only optional ones failed, or ones that the run's end stopped
+//
+// With cause, names that are down are marked as the cause of another service's trouble.
+// Without all, a line that's Ready and has no trouble is left out.
 func (p *consoleEventProcessor) detailNameGroup(label string, entries []depEntry, waiting, all, cause bool, termW int) []string {
 	if len(entries) == 0 {
 		return nil
@@ -431,7 +431,7 @@ func (p *consoleEventProcessor) detailNameGroup(label string, entries []depEntry
 		case state == depMet:
 			style = "DockerDependsMet"
 		case state == depFailed && e.required && (cause || e.knockOn):
-			style = "DockerDependsWaiting" // the warning colour: named as the one it blocks, or a knock-on
+			style = "DockerDependsWaiting" // the warning color: named as the one it blocks, or a knock-on
 		case state == depFailed && e.required:
 			style = "DockerDependsFailed"
 		}

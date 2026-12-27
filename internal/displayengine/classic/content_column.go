@@ -7,17 +7,12 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// ContentColumn groups Content items to be stacked vertically as one unit --
-// the vertical counterpart to ContentRow, for pairing with it inside a
-// ContentRow (e.g. a column of stacked sections beside a single section).
-// Width is passed through unchanged to every child; fixed-height children
-// keep their natural height and expandable children split whatever height
-// remains (see SetSize).
+// ContentColumn stacks Content items as one unit, for instance beside another one in a
+// ContentRow. Each gets the column's width; those of a fixed height keep it, and the
+// others share what's left.
 //
-// A child that is itself SubFocusable (looking through ContentWrapper layers)
-// contributes its own Tab stops rather than one, so the column's stops are
-// the flattened list of every child's; SubFocusIndex and Items use that
-// flattened numbering.
+// A child with Tab stops of its own (also inside ContentWrappers) adds all of them, and
+// SubFocusIndex and Items number the stops of all children together.
 type ContentColumn struct {
 	items    []Content
 	heights  []int // last-computed per-item heights, from the most recent SetSize
@@ -303,17 +298,8 @@ func (c *ContentColumn) SetSize(width, height int) {
 	if len(expandable) == 0 {
 		copy(c.heights, natural)
 	} else {
-		// Reserve a floor for each expandable item so it never gets
-		// clamped to zero just because fixed items' combined natural
-		// height alone exceeds the available space (e.g. an Options
-		// section wrapping into many rows at a narrow width would
-		// otherwise starve a theme list entirely). Fixed items give up
-		// space -- shrinking below their own natural height -- before the
-		// floor is touched; a shrunk fixed section stays usable via its
-		// own scroll support (MenuModel's flow-mode auto scroll-cap, see
-		// SetSize in menu_update.go) rather than being silently clipped.
-		// 8 = 2 border rows + room for ~3 theme entries at 2 rows each
-		// (name + wrapped description).
+		// Expandable items keep at least this much, two borders and about three themes of
+		// two rows each, before the fixed ones do: those can scroll.
 		const minExpandableFloor = 8
 		availableForFixed := height - minExpandableFloor*len(expandable)
 		if availableForFixed < 0 {
@@ -402,6 +388,9 @@ func (c *ContentColumn) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if len(c.items) == 0 {
 		return c, nil
 	}
+	if forEverySection(msg) {
+		return c, updateAll(c.items, msg)
+	}
 	var focusCmd tea.Cmd
 	refocus := false
 	switch m := msg.(type) {
@@ -479,6 +468,13 @@ func (c *ContentColumn) SetLockedByOthers(locked bool) {
 	}
 }
 
+// SetCommandLocked propagates to every child.
+func (c *ContentColumn) SetCommandLocked(locked bool) {
+	for _, item := range c.items {
+		item.SetCommandLocked(locked)
+	}
+}
+
 // IsVariableHeight reports true if any child is variable-height, so a
 // ContentColumn nested inside another expandable-aware container (a row, or
 // an outer MenuModel's own section list) is itself treated as expandable.
@@ -510,10 +506,6 @@ func (c *ContentColumn) ID() string {
 	}
 	return "column-" + strings.Join(ids, "-")
 }
-
-// ScrollID returns "" -- a column has no single scrollbar of its own; each
-// child manages its own if it has one.
-func (c *ContentColumn) ScrollID() string { return "" }
 
 // MatchesID reports whether msgID belongs to any child of this column.
 func (c *ContentColumn) MatchesID(msgID string) bool {

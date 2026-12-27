@@ -1,36 +1,44 @@
 package console
 
 import (
+	"sync"
 	"sync/atomic"
 
 	"github.com/GhostWriters/semstyle"
 )
 
-var tuiEnabled atomic.Bool
-var tuiDying atomic.Bool
+var tuiEnabled, tuiDying atomic.Bool
 
-// IsTUIEnabled returns true if the TUI is currently active.
+// IsTUIEnabled reports whether the menus are running.
 func IsTUIEnabled() bool {
 	return tuiEnabled.Load()
 }
 
-// DeferTintsChangedHook is set by the display engine to clear its style
-// caches when tints switch between deferred and direct (see SetTUIEnabled),
-// since a cached style holds whichever form was current when it was built.
-var DeferTintsChangedHook func()
-
-// SetTUIEnabled updates the atomic TUI status. Tints are deferred while the
-// TUI runs (see semstyle.SetDeferTints), so anything rendered for it, in any
-// goroutine, carries tint placeholders that each frame resolves.
+// SetTUIEnabled records whether the menus are running. While they are, colors that a
+// tint can change are rendered as placeholders for it, by any goroutine, which each
+// frame fills in (see ActivateSessionRenderContext).
 func SetTUIEnabled(enabled bool) {
-	tuiEnabled.Store(enabled)
-	if semstyle.DeferTints() == enabled {
-		return
+	switch {
+	case tuiEnabled.Swap(enabled) == enabled:
+	case enabled:
+		deferTints(1)
+	default:
+		deferTints(-1)
 	}
-	semstyle.SetDeferTints(enabled)
-	if DeferTintsChangedHook != nil {
-		DeferTintsChangedHook()
-	}
+}
+
+var (
+	tintDeferralsMu sync.Mutex
+	tintDeferrals   int
+)
+
+// deferTints adds n, 1 or -1, to the number of those who need tints deferred (see
+// semstyle.SetDeferTints). They are while there's any.
+func deferTints(n int) {
+	tintDeferralsMu.Lock()
+	defer tintDeferralsMu.Unlock()
+	tintDeferrals += n
+	semstyle.SetDeferTints(tintDeferrals > 0)
 }
 
 // IsTUIDying returns true if the TUI has entered its emergency shutdown phase.

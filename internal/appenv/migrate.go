@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 
+	"DockSTARTer2/internal/atomicfile"
 	"DockSTARTer2/internal/config"
 	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/constants"
@@ -114,9 +115,9 @@ func EnvMigrate(ctx context.Context, fromVar, toVar string, conf config.AppConfi
 		// makes it eligible to migrate, mirroring env_rename.sh/env_copy.sh
 		// (grep -o -P by name only). An empty value ("") is still a real,
 		// intentional assignment and must migrate like any other.
-		val, err := Get(matchedKey, fromFile)
+		literal, err := GetLiteral(matchedKey, fromFile)
 		if err != nil {
-			continue
+			return err
 		}
 
 		// Check if target already exists -- by presence, not by having a
@@ -129,12 +130,12 @@ func EnvMigrate(ctx context.Context, fromVar, toVar string, conf config.AppConfi
 		logger.Notice(ctx, "Migrating variable {{|Var|}}%s{{[-]}} to {{|Var|}}%s{{[-]}}.", matchedKey, toVar)
 
 		// Set new variable
-		if err := SetLiteral(ctx, toVarResolved, val, toFile); err != nil {
+		if err := SetLiteral(ctx, toVarResolved, literal, toFile); err != nil {
 			return err
 		}
 
 		// Remove old variable
-		if err := unsetVarInFile(ctx, matchedKey, fromFile); err != nil {
+		if err := editLines(ctx, fromFile, func(lines []string) []string { return dropVars(lines, matchedKey) }); err != nil {
 			return err
 		}
 
@@ -149,35 +150,7 @@ func EnvMigrate(ctx context.Context, fromVar, toVar string, conf config.AppConfi
 	return nil
 }
 
-func unsetVarInFile(ctx context.Context, varName, file string) error {
-	content, err := os.ReadFile(file)
-	if err != nil {
-		return err
-	}
-
-	lines := strings.Split(string(content), "\n")
-	var newLines []string
-	pattern := fmt.Sprintf(`^\s*%s\s*=`, regexp.QuoteMeta(varName))
-	re := regexp.MustCompile(pattern)
-
-	found := false
-	for _, line := range lines {
-		if re.MatchString(line) {
-			found = true
-			continue
-		}
-		newLines = append(newLines, line)
-	}
-
-	if found {
-		output := strings.Join(newLines, "\n")
-		if err := os.WriteFile(file, []byte(output), 0644); err != nil {
-			return err
-		}
-		system.SetPermissions(ctx, file)
-	}
-	return nil
-}
+var oldEnabledVar = regexp.MustCompile(`(?m)^\s*([A-Z][A-Z0-9]*)_ENABLED\s*=`)
 
 // MigrateEnabledLines renames old-style APPNAME_ENABLED variables to APPNAME__ENABLED.
 // It mirrors the logic of appvars_migrate_enabled_lines.sh.
@@ -191,8 +164,7 @@ func MigrateEnabledLines(ctx context.Context, conf config.AppConfig) error {
 		return err
 	}
 
-	re := regexp.MustCompile(`(?m)^\s*([A-Z][A-Z0-9]*)_ENABLED\s*=`)
-	matches := re.FindAllSubmatch(content, -1)
+	matches := oldEnabledVar.FindAllSubmatch(content, -1)
 	if len(matches) == 0 {
 		return nil
 	}
@@ -239,7 +211,7 @@ func OverrideVarRename(ctx context.Context, fromVar, toVar string, conf config.A
 		logger.Notice(ctx, "\t{{|Var|}}%s{{[-]}} to {{|Var|}}%s{{[-]}}", fromVar, toVar)
 
 		newContent := re.ReplaceAll(content, []byte(replacement))
-		if err := os.WriteFile(overrideFile, newContent, 0644); err != nil {
+		if err := atomicfile.Write(overrideFile, newContent, 0o644); err != nil {
 			return err
 		}
 		system.SetPermissions(ctx, overrideFile)

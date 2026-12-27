@@ -6,9 +6,10 @@ import (
 	"DockSTARTer2/internal/displayengine"
 )
 
-func TestTintCursorFor(t *testing.T) {
+// TestCursorAfter checks a list that changed keeps the cursor on the same row.
+func TestCursorAfter(t *testing.T) {
 	row := func(tag, ref string) displayengine.MenuItem {
-		return displayengine.MenuItem{Tag: tag, Metadata: map[string]string{"config_value": ref}}
+		return displayengine.MenuItem{Tag: tag, Metadata: map[string]string{rowKey: ref}}
 	}
 	sep := displayengine.MenuItem{Tag: "Repo", IsSeparator: true}
 	// The applied scheme's two rows merged into one, moving later rows up.
@@ -29,8 +30,8 @@ func TestTintCursorFor(t *testing.T) {
 		{"no ref", displayengine.MenuItem{Tag: "x"}, 1, 1},
 	}
 	for _, tt := range tests {
-		if got := tintCursorFor(items, tt.focused, tt.cursor); got != tt.want {
-			t.Errorf("%s: tintCursorFor = %d; want %d", tt.name, got, tt.want)
+		if got := cursorAfter(items, tt.focused, tt.cursor); got != tt.want {
+			t.Errorf("%s: cursorAfter = %d; want %d", tt.name, got, tt.want)
 		}
 	}
 }

@@ -608,12 +608,12 @@ func TestLoneRowStandsInForItsHeading(t *testing.T) {
 	row := rowLine("Restarted", "{{|N|}}db{{[-]}}") + colon
 	got, ok := labelRow(row, 1, "service", "services")
 	if want := visibleText(rowLine("Restarted", "1 service: db")); !ok || visibleText(got) != want {
-		t.Errorf("labelRow = %q, %v; want %q: the row labelled, with no colon after db", visibleText(got), ok, want)
+		t.Errorf("labelRow = %q, %v; want %q: the row labeled, with no colon after db", visibleText(got), ok, want)
 	}
 	if !strings.Contains(got, "{{|DockerTitle|}}{{[::U]}}1 service{{[-]}}") {
 		t.Errorf("labelRow = %q, want the label as a folded title, underlined", got)
 	}
-	// A title is its items' colour at high intensity, bold; underlined too when names are
+	// A title is its items' color at high intensity, bold; underlined too when names are
 	// folded onto it.
 	if got := groupHeading("I", "T", "Running", 2, "service", "services"); !strings.Contains(got, "{{|DockerTitle|}}2 services{{[-]}}") || strings.Contains(got, "[::U]") {
 		t.Errorf("groupHeading = %q, want the title style, not underlined", got)
@@ -707,7 +707,7 @@ func TestRowsWithDifferentStatusWordsDontFold(t *testing.T) {
 
 func TestSummaryCountsOfTopLevelKindsShareAStyle(t *testing.T) {
 	// Services, networks, volumes, models, jobs, containers and orphans sit at one level
-	// of the compose file, so their counts share one colour; images are magenta.
+	// of the compose file, so their counts share one color; images are magenta.
 	for _, noun := range []string{"services", "networks", "volumes", "models", "jobs", "containers", "orphans"} {
 		if got, want := countLabel(2, strings.TrimSuffix(noun, "s"), noun), "{{|App|}}2 "+noun+"{{[-]}}"; got != want {
 			t.Errorf("countLabel(%q) = %q, want %q", noun, got, want)

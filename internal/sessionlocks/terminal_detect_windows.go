@@ -4,15 +4,8 @@ package sessionlocks
 
 import "os"
 
-// DetectTerminal returns a terminal identifier string.
-// XTVERSION detection is not supported on Windows; falls back to TERM_PROGRAM/TERM.
-func DetectTerminal() string {
-	term := os.Getenv("TERM")
-	if termProgram := os.Getenv("TERM_PROGRAM"); termProgram != "" {
-		if term != "" {
-			return termProgram + "/" + term
-		}
-		return termProgram
-	}
-	return term
+// detectTerminal returns a terminal identifier string.
+// XTVERSION detection is not supported on Windows; it uses TERM_PROGRAM/TERM.
+func detectTerminal() string {
+	return joinTerminal(os.Getenv("TERM_PROGRAM"))
 }

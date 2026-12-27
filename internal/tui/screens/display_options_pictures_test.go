@@ -8,7 +8,6 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
-	"DockSTARTer2/internal/assets"
 	"DockSTARTer2/internal/displayengine"
 	"DockSTARTer2/internal/displayengine/classic"
 	"DockSTARTer2/internal/theme"
@@ -30,7 +29,7 @@ func picturePreview(t *testing.T, mode string) (*DisplayOptionsScreen, [][]rune)
 	h.SetIcon(classic.NewIconArt(img, 10, 20, classic.SettingsIconWidth))
 
 	s := newDisplayOptionsScreen(false, "local", false)
-	s.config.Appearance.Ptr(s.editType).Logo = mode
+	s.tab().Logo = mode
 	s.UseHeaderPictures(h)
 	s.SetSize(200, 60)
 	var rows [][]rune
@@ -83,7 +82,7 @@ func TestPreviewPictures(t *testing.T) {
 // when one is on.
 func TestPreviewTitle(t *testing.T) {
 	s := newDisplayOptionsScreen(false, "local", false)
-	el := s.config.Appearance.Ptr(s.editType).AnsiColors.ElementPtr(s.previewElement())
+	el := s.colors()
 	el.TintEnabled, el.Tint = false, ""
 	title := s.previewTitle()
 	if !strings.HasPrefix(title, "Preview: ") || strings.Contains(title, " / ") {
@@ -99,21 +98,14 @@ func TestPreviewTitle(t *testing.T) {
 // in the edited logo mode with the staged tint: the DockSTARTer theme's blue
 // StatusLogo, with blue tinted, colors it in theme mode only.
 func TestPreviewPicturesStagedTint(t *testing.T) {
-	reader := theme.EmbeddedThemeReader
-	theme.EmbeddedThemeReader = assets.GetTheme
-	t.Cleanup(func() { theme.EmbeddedThemeReader = reader })
 	keys := map[string]string{}
 	for _, mode := range []string{"original", "autocolor", "theme"} {
 		s, _ := picturePreview(t, mode)
-		s.previewTheme = "DockSTARTer"
-		if _, err := theme.Load(s.previewTheme, "Preview"); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { theme.Unload("Preview") })
-		el := s.config.Appearance.Ptr(s.editType).AnsiColors.ElementPtr("menu")
+		s.tab().Theme = theme.DefaultName
+		s.loadPreview()
+		el := s.colors()
 		el.OverrideEnabled, el.Base0D = true, "#123456"
-		s.refreshPreviewTint()
-		s.previewCacheKey = ""
+		s.sync()
 		s.ViewString()
 		s.GetHitRegions(0, 0)
 		pics := s.HeaderPictures()

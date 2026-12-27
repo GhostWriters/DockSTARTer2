@@ -1,15 +1,17 @@
 package tui
 
 import (
-	"bytes"
 	"context"
+	"fmt"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
 	"DockSTARTer2/internal/console"
+	"DockSTARTer2/internal/logger"
 	"DockSTARTer2/internal/sessionlocks"
 	"DockSTARTer2/internal/update"
 	"DockSTARTer2/internal/version"
@@ -17,361 +19,272 @@ import (
 
 const restartWatchInterval = 3 * time.Second
 
-// registeredExePath is the resolved executable path captured at TUI start,
-// before any binary replacement. Used for version-file polling and re-exec.
-var registeredExePath string
+type (
+	// RestartMsg restarts the program, opening the page shown now, for a setting
+	// that only applies to a new start. It asks first when that loses something.
+	RestartMsg struct{}
 
-// PendingRestartVersion is the version that was installed, displayed in the
-// header indicator and confirmation prompt.
-var PendingRestartVersion string
+	// busyMsg asks a session whether a restart would lose something in it.
+	busyMsg struct{ answer chan<- bool }
+)
 
-// IsRestartSafeLocally reports whether this process is in a safe state to
-// restart — i.e. not editing and not on the vars editor page. Exported for
-// callers (e.g. Display Options screens) that need to restart the program in
-// place to apply a setting requiring re-construction, such as refresh rate.
-func IsRestartSafeLocally() bool {
-	return isRestartSafeLocally()
+// navState is the page a session shows and the options that open it.
+type navState struct {
+	page string
+	args []string
 }
 
-// RestartForConfigChange re-execs the running process immediately, restoring
-// the current page via GetNavArgs. Intended for settings (like refresh rate)
-// that can only take effect at program construction time, not via the live
-// displayengine.ConfigChangedMsg sync path.
-func RestartForConfigChange(ctx context.Context) {
-	var reExecArgs []string
-	if console.IsDaemon {
-		reExecArgs = daemonReExecArgs()
-	} else {
-		reExecArgs = append(reExecArgs, console.CurrentFlags...)
-		reExecArgs = append(reExecArgs, GetNavArgs()...)
-		reExecArgs = append(reExecArgs, console.RestArgs...)
+// pageScreen returns the screen whose page a restart opens again: the active one,
+// or, while the status bar icon's Options or a screen opened from it is up, the
+// one under that Options.
+func (m *AppModel) pageScreen() ScreenModel {
+	if m.iconOptions == nil {
+		return m.activeScreen
 	}
-	_ = update.ReExec(ctx, registeredExePath, reExecArgs)
+	chain := append(slices.Clone(m.screenStack), m.activeScreen)
+	switch i := slices.Index(chain, m.iconOptions); i {
+	case -1:
+		return m.activeScreen
+	case 0:
+		return nil
+	default:
+		return chain[i-1]
+	}
 }
 
-// daemonReExecArgs returns the args to re-exec a --server-daemon process
-// with, preserving whatever it was actually launched with (notably a
-// non-default port override, which only exists in these args, not the
-// shared config file) but always dropping any nav args (--menu/-M/
-// --start-edit-*): those only make sense as a one-time start page for new
-// connections, not something to keep blindly reapplying forever across
-// every subsequent restart (including unattended auto-update restarts).
-// Falls back to a bare --server-daemon if somehow unset, rather than
-// failing to restart at all.
+// pageChanged notes the page shown now for the goroutines that ask for it, and
+// has a pending restart looked at again.
+func (m *AppModel) pageChanged() {
+	nav := navState{args: []string{"--menu"}}
+	if s := m.pageScreen(); s != nil {
+		root := m.root && (len(m.screenStack) == 0 || m.screenStack[0] == s)
+		nav.page = s.MenuName()
+		if opener, ok := s.(interface{ NavArgs(root bool) []string }); ok {
+			nav.args = opener.NavArgs(root)
+		} else if _, ok := screenRegistry[nav.page]; ok {
+			target := nav.page
+			if !root {
+				target = "start-" + target // brings the menus above it back too
+			}
+			nav.args = []string{"--menu", target}
+		}
+	}
+	m.nav.Store(&nav)
+	select {
+	case m.recheckRestart <- struct{}{}:
+	default:
+	}
+}
+
+// page returns the page shown now.
+func (m *AppModel) page() string {
+	if nav := m.nav.Load(); nav != nil {
+		return nav.page
+	}
+	return ""
+}
+
+// navArgs returns the options that open the page shown now.
+func (m *AppModel) navArgs() []string {
+	if nav := m.nav.Load(); nav != nil {
+		return nav.args
+	}
+	return nil
+}
+
+// reExecArgs returns the arguments to restart this process with, nav opening a
+// page: the flags it was started with and the commands it has left to run, or
+// those of the server it is.
+func reExecArgs(nav ...string) []string {
+	if console.IsDaemon {
+		return slices.Concat(daemonReExecArgs(), nav)
+	}
+	return slices.Concat(console.CurrentFlags, nav, console.RestArgs)
+}
+
+// daemonReExecArgs returns the arguments this server was started with, such as
+// its ports, without the page that an earlier restart had it open.
 func daemonReExecArgs() []string {
-	args := console.DaemonArgs
+	var args []string
+	skip := false
+	for _, arg := range console.DaemonArgs {
+		if skip {
+			skip = false
+			if !strings.HasPrefix(arg, "-") {
+				continue
+			}
+		}
+		switch arg {
+		case "--menu", "-M", "--start-edit-app", "--edit-app":
+			skip = true // its value
+		case "--start-edit-global", "--edit-global":
+		default:
+			args = append(args, arg)
+		}
+	}
 	if len(args) == 0 {
 		return []string{"--server-daemon"}
 	}
-	clean := make([]string, 0, len(args))
-	for i := 0; i < len(args); i++ {
-		switch args[i] {
-		case "--menu", "-M", "--start-edit-app":
-			i++ // also skip its value
-			continue
-		case "--start-edit-global":
-			continue
+	return args
+}
+
+// busy asks m whether a restart would lose something in it. An Update must not
+// call it: it would wait for itself.
+func (m *AppModel) busy() bool {
+	answer := make(chan bool, 1)
+	m.Send(busyMsg{answer: answer})
+	select {
+	case busy := <-answer:
+		return busy
+	case <-m.exited:
+		return false
+	}
+}
+
+// losesWork reports whether ending the session now would lose something: a
+// running task or command, or changes that aren't saved.
+func (m *AppModel) losesWork() bool {
+	if m.panel.CommandInProgress() {
+		return true
+	}
+	for _, d := range m.openDialogs() {
+		if box, ok := d.(*ProgramBoxModel); ok && !box.done {
+			return true
 		}
-		clean = append(clean, args[i])
 	}
-	if len(clean) == 0 {
-		return []string{"--server-daemon"}
-	}
-	return clean
+	return m.hasUnsavedChanges()
 }
 
-// isRestartSafeLocally returns true when this process is in a safe state to
-// restart — i.e. not editing and not on the vars editor page.
-func isRestartSafeLocally() bool {
-	if CurrentPageName == "tabbed_vars" {
-		return false
-	}
-	// Page-scoped rather than a bare bool check so a screen that somehow
-	// left without explicitly clearing this (e.g. Back/Exit mid-edit) can
-	// never permanently wedge future restarts once the page changes away.
-	if CurrentPageName == "app-select" && CurrentScreenHasUnsavedEdit {
-		return false
-	}
-	if sessionlocks.Sessions.HoldEditLockLocal() {
-		return false
-	}
-	return true
+// restartLosesWork reports whether restarting this process now would lose
+// something in one of its sessions. An Update must not call it.
+func restartLosesWork() bool {
+	return sessionlocks.Sessions.HoldEditLockLocal() || slices.ContainsFunc(runningSessions(), (*AppModel).busy)
 }
 
-// updateRestartSafeMarker writes or clears the .restartunsafe marker file
-// based on the current local state. Called on every page transition.
-func updateRestartSafeMarker() {
-	if isRestartSafeLocally() {
-		sessionlocks.Sessions.MarkRestartSafe()
-	} else {
-		sessionlocks.Sessions.MarkRestartUnsafe()
-	}
-}
-
-// isRestartSafe returns true when ALL registered processes (including this one)
-// are in a safe state to restart.
-func isRestartSafe() bool {
-	if !isRestartSafeLocally() {
-		return false
-	}
-	return !sessionlocks.Sessions.SelfRestartUnsafe()
-}
-
-// startRestartWatcher starts this session's restart-safety marker and, for a
-// local (non-daemon) process, a background goroutine that polls the
-// installed-version file, sets update.RestartPending when it finds a newer
-// version, and fires the re-exec once safe (or defers to checkPendingRestart
-// until the user navigates to a safe page).
-//
-// Under --server-daemon, StartDaemonRestartWatcher (started once for the
-// whole daemon, not per session) is the sole detector/decision-maker: every
-// connected session shares update.RestartPending/PendingRestartVersion as
-// process-wide state, so a per-session poller here would just duplicate that
-// work and race to be the one that re-execs. A session still needs its own
-// marker kept current (updateRestartSafeMarker, also called on every page
-// transition) since the daemon watcher's safety check aggregates across all
-// connected sessions.
-func startRestartWatcher(ctx context.Context) {
-	updateRestartSafeMarker()
-	if console.IsDaemon {
-		return
-	}
-	go func() {
-		defer sessionlocks.Sessions.MarkRestartSafe()
-		ticker := time.NewTicker(restartWatchInterval)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				if !update.RestartPending {
-					installed := sessionlocks.Sessions.ReadInstalledVersion(registeredExePath)
-					if installed != "" && installed != version.Version {
-						PendingRestartVersion = installed
-						update.RestartPending = true
-						Send(UpdateHeaderMsg{})
-					}
-				}
-				if update.RestartPending && isRestartSafe() {
-					if triggerPendingRestart(ctx) {
-						return
-					}
-				}
+// watchForRestart restarts into a version that another process installed, once
+// that loses nothing. recheck, if not nil, has it look again right away; nav
+// returns the options that open the page shown now. It ends with ctx.
+func watchForRestart(ctx context.Context, recheck <-chan struct{}, nav func() []string) {
+	defer logger.Recover(ctx)
+	ticker := time.NewTicker(restartWatchInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		case <-recheck:
+		}
+		if update.PendingRestart() == "" {
+			installed := sessionlocks.Sessions.ReadInstalledVersion(sessionlocks.ResolvedExePath())
+			if installed == "" || installed == version.Version {
+				continue
 			}
+			update.SetPendingRestart(installed)
+			sendAll(UpdateHeaderMsg{})
 		}
-	}()
+		if restartLosesWork() {
+			continue
+		}
+		if restarting, _ := restartIntoInstalled(ctx, nav()...); restarting {
+			return
+		}
+	}
 }
 
-// StartDaemonRestartWatcher launches a background poller at the daemon's own
-// top level, independent of any connected session, so an update is picked up
-// even while nobody is connected -- and, per startRestartWatcher's doc
-// comment, is the sole restart detector/decision-maker for every session
-// connected to this daemon. Sets update.RestartPending/PendingRestartVersion
-// as soon as a newer version is found (visible to every connected session's
-// header on its next render), then defers the actual restart until no
-// connected session is mid-edit (sessionlocks.Sessions.SelfRestartUnsafe(),
-// which aggregates every session sharing this daemon process's PID -- it
-// deliberately does not check other, unrelated processes, e.g. a different
-// --server-daemon instance on another port, since restarting this one has no
-// effect on them; there's no local page state to check here since this isn't
-// a session). Stops when ctx is cancelled.
+// StartDaemonRestartWatcher watches for a server's restart, for all of its
+// sessions and also while there are none.
 func StartDaemonRestartWatcher(ctx context.Context) {
-	exePath := sessionlocks.ResolvedExePath()
-	go func() {
-		ticker := time.NewTicker(restartWatchInterval)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				if !update.RestartPending {
-					installed := sessionlocks.Sessions.ReadInstalledVersion(exePath)
-					if installed != "" && installed != version.Version {
-						PendingRestartVersion = installed
-						update.RestartPending = true
-						Send(UpdateHeaderMsg{})
-					}
-				}
-				if update.RestartPending && !sessionlocks.Sessions.SelfRestartUnsafe() {
-					if triggerDaemonRestart(ctx, exePath) {
-						return
-					}
-				}
-			}
-		}
-	}()
+	go watchForRestart(ctx, nil, func() []string { return nil })
 }
 
-// triggerDaemonRestart is StartDaemonRestartWatcher's equivalent of
-// triggerPendingRestart, using an explicit exePath since there's no
-// per-session registeredExePath here. restarted reports whether it actually
-// called update.ReExec -- false means the installed-version file was stale
-// (the on-disk binary hadn't really changed), so the caller's poll loop
-// should keep running rather than treat this as the daemon's one restart
-// for its whole lifetime.
-func triggerDaemonRestart(ctx context.Context, exePath string) (restarted bool) {
-	update.RestartPending = false
-
-	onDiskVer := binaryVersionAt(exePath)
-	if onDiskVer != "" {
-		if onDiskVer == version.Version {
-			_ = sessionlocks.Sessions.WriteInstalledVersion(exePath, onDiskVer)
-			Send(UpdateHeaderMsg{})
-			return false
-		}
-		_ = sessionlocks.Sessions.WriteInstalledVersion(exePath, onDiskVer)
+// restartIntoInstalled restarts into the program installed now, unless that is
+// the version already running. nav opens a page. An Update must not call it: it
+// ends the sessions.
+func restartIntoInstalled(ctx context.Context, nav ...string) (restarting bool, err error) {
+	exe := sessionlocks.ResolvedExePath()
+	// The version noted for it can be out of date, and it may be broken.
+	out, err := exec.CommandContext(ctx, exe, "--print-version").Output()
+	if err != nil {
+		return false, fmt.Errorf("the installed program doesn't run: %w", err)
 	}
-
-	_ = update.ReExec(ctx, exePath, daemonReExecArgs())
-	return true
-}
-
-// checkPendingRestart is called whenever the active screen changes. Under
-// --server-daemon, StartDaemonRestartWatcher is the sole restart trigger (see
-// startRestartWatcher's doc comment), so this only matters for a local
-// (non-daemon) process: if a restart is pending and the new page is safe, it
-// fires the re-exec immediately rather than waiting for the next poll cycle.
-//
-// triggerPendingRestart is dispatched on its own goroutine, not called
-// directly: this runs inside Bubble Tea's Update() call chain, but
-// triggerPendingRestart ends in Shutdown(), which calls p.Quit() and blocks
-// waiting for p.Run() to return -- which can't happen while still waiting on
-// this very Update() call, so calling it inline would deadlock. A separate
-// goroutine lets Update() return immediately so Run()'s loop can process
-// the pending Quit().
-func checkPendingRestart(ctx context.Context) {
-	if console.IsDaemon {
-		return
+	installed := strings.TrimSpace(string(out))
+	if installed == "" {
+		return false, fmt.Errorf("the installed program doesn't tell its version")
 	}
-	if update.RestartPending && isRestartSafe() {
-		go triggerPendingRestart(ctx)
+	_ = sessionlocks.Sessions.WriteInstalledVersion(exe, installed)
+	if installed == version.Version {
+		update.SetPendingRestart("")
+		sendAll(UpdateHeaderMsg{})
+		return false, nil
 	}
-}
-
-// binaryVersion runs registeredExePath --print-version and returns the trimmed
-// output, or "" on failure.
-func binaryVersion() string {
-	return binaryVersionAt(registeredExePath)
-}
-
-// binaryVersionAt runs exePath --print-version and returns the trimmed
-// output, or "" on failure.
-func binaryVersionAt(exePath string) string {
-	var buf bytes.Buffer
-	cmd := exec.Command(exePath, "--print-version")
-	cmd.Stdout = &buf
-	if err := cmd.Run(); err != nil {
-		return ""
+	if err := update.ReExec(ctx, exe, reExecArgs(nav...)); err != nil {
+		return false, err
 	}
-	return strings.TrimSpace(buf.String())
+	return true, nil
 }
 
-// triggerPendingRestart verifies the on-disk binary version before re-execing.
-// If the binary reports the same version we are already running, the version
-// file was stale — clear the pending flag and update the file instead of
-// restarting. restarted reports whether it actually called update.ReExec;
-// see StartDaemonRestartWatcher's matching call for why its own poll loop
-// needs this instead of treating any call here as its one restart for the
-// whole process lifetime.
-func triggerPendingRestart(ctx context.Context) (restarted bool) {
-	update.RestartPending = false
-
-	// Double-check what the binary on disk actually reports.
-	onDiskVer := binaryVersion()
-	if onDiskVer != "" {
-		if onDiskVer == version.Version {
-			// Binary is actually the same version — stale version file, no restart needed.
-			_ = sessionlocks.Sessions.WriteInstalledVersion(registeredExePath, onDiskVer)
-			Send(UpdateHeaderMsg{})
-			return false
-		}
-		// Update the file to what the binary actually reports in case it drifted.
-		_ = sessionlocks.Sessions.WriteInstalledVersion(registeredExePath, onDiskVer)
-		PendingRestartVersion = onDiskVer
-	}
-
-	var reExecArgs []string
-	if console.IsDaemon {
-		reExecArgs = daemonReExecArgs()
-	} else {
-		reExecArgs = append(reExecArgs, console.CurrentFlags...)
-		reExecArgs = append(reExecArgs, GetNavArgs()...)
-		reExecArgs = append(reExecArgs, console.RestArgs...)
-	}
-
-	_ = update.ReExec(ctx, registeredExePath, reExecArgs)
-	return true
-}
-
-// captureExePath captures the resolved exe path at TUI start before any
-// binary replacement can occur. Registration is handled by main().
-func captureExePath() {
-	registeredExePath = sessionlocks.ResolvedExePath()
-}
-
-// showPendingRestartDialog returns a tea.Cmd that shows the appropriate dialog
-// when the user clicks the app version block while a restart is pending.
-//   - This session unsafe (mid-edit locally): warn about unsaved changes.
-//   - This session safe, but another session sharing this process (e.g.
-//     another connection to the same --server-daemon) is unsafe: identify
-//     that session (same detail used for edit-lock warnings elsewhere) and
-//     offer to disconnect it before restarting.
-//   - Otherwise: plain confirm.
-func showPendingRestartDialog(ctx context.Context) tea.Cmd {
+// askRestart returns a command that asks whether to restart into the installed
+// version now, telling what that loses.
+func (m *AppModel) askRestart() tea.Cmd {
 	return func() tea.Msg {
-		ver := PendingRestartVersion
-		verSuffix := ""
-		if ver != "" {
-			verSuffix = " to " + ver
-		}
-
-		localUnsafe := !isRestartSafeLocally()
-		otherUnsafe := !localUnsafe && sessionlocks.Sessions.SelfRestartUnsafe()
-
-		var question string
-		var onConfirm func()
+		question := "The application was updated to " + console.Literal(update.PendingRestart()) + "."
+		loses := true
+		info := sessionlocks.Sessions.ReadEditInfo()
 		switch {
-		case localUnsafe:
-			question = "The application was updated" + verSuffix + ". You have unsaved changes — restart anyway and lose them?"
-			onConfirm = func() { triggerPendingRestart(ctx) }
-		case otherUnsafe:
-			detail := "Another connection"
-			if lines, _ := sessionlocks.EditLockDetail(sessionlocks.Sessions.ReadEditInfo()); len(lines) > 0 {
-				detail = strings.Join(lines, "\n")
-			}
-			question = "The application was updated" + verSuffix + ". " + detail +
-				"\n\nDisconnecting it will lose its unsaved changes. Disconnect and restart?"
-			onConfirm = func() {
-				_ = sessionlocks.Sessions.Disconnect(ctx, true)
-				if !console.IsDaemon {
-					// No separate daemon watcher to fall back to locally --
-					// finish the restart ourselves.
-					triggerPendingRestart(ctx)
-				}
-				// Under --server-daemon, StartDaemonRestartWatcher notices
-				// the now-cleared unsafe state on its next poll and restarts
-				// on its own (the sole restart trigger for daemon sessions).
-			}
+		case sessionlocks.Sessions.HoldEditLockLocal() && info.SessionID != m.sessionKey:
+			lines, _ := sessionlocks.EditLockDetail(info)
+			question += "\n\n" + strings.Join(lines, "\n") + "\n\nRestarting ends that session and loses its unsaved changes. Restart anyway?"
+		case restartLosesWork():
+			question += " Restarting now loses unsaved changes and stops what is still running. Restart anyway?"
 		default:
-			question = "The application was updated" + verSuffix + ". Restart now to use the new version?"
-			onConfirm = func() { triggerPendingRestart(ctx) }
+			question += " Restart now to use the new version?"
+			loses = false
 		}
-
-		resultChan := make(chan bool, 1)
-		go func() {
-			confirmed := <-resultChan
-			if confirmed {
-				onConfirm()
-			}
-		}()
-
 		return ShowConfirmDialogMsg{
 			Title:      "Restart Pending",
 			Question:   question,
-			DefaultYes: !localUnsafe && !otherUnsafe,
-			ResultChan: resultChan,
+			DefaultYes: !loses,
+			OnResult: func(yes bool) tea.Cmd {
+				if !yes {
+					return nil
+				}
+				return func() tea.Msg {
+					_, err := restartIntoInstalled(m.ctx, m.navArgs()...)
+					return restartFailed(err)
+				}
+			},
 		}
 	}
+}
+
+// restart returns a command that restarts the running version, asking first
+// when that loses something (see RestartMsg).
+func (m *AppModel) restart() tea.Cmd {
+	restart := func() tea.Msg {
+		return restartFailed(update.ReExec(m.ctx, sessionlocks.ResolvedExePath(), reExecArgs(m.navArgs()...)))
+	}
+	return func() tea.Msg {
+		if !restartLosesWork() {
+			return restart()
+		}
+		return ShowConfirmDialogMsg{
+			Title:    "Restart Required",
+			Question: "The change applies after a restart, which loses unsaved changes and stops what is still running. Restart now, or have it apply the next time?",
+			OnResult: func(yes bool) tea.Cmd {
+				if !yes {
+					return nil
+				}
+				return restart
+			},
+		}
+	}
+}
+
+// restartFailed returns the message that tells about err, if there is one.
+func restartFailed(err error) tea.Msg {
+	if err == nil {
+		return nil
+	}
+	return ShowMessageDialogMsg{Title: "Restart Failed", Message: console.Literal(err.Error()), Type: MessageError}
 }

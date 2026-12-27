@@ -11,7 +11,11 @@ import (
 	"DockSTARTer2/internal/theme"
 )
 
+// vIdxBorderFlag marks a border of an instance list in lastItemMappings.
 const vIdxBorderFlag = 0x40000000
+
+// rowPadding is the space between a row's gutter and its box or tag.
+const rowPadding = 1
 
 // bracketGlyphs returns the open/close glyphs for the focused-row bracket
 // indicator (App Select's [AppName], Menu Brackets), following the same
@@ -21,6 +25,19 @@ func bracketGlyphs(ctx StyleContext) (open, closeCh string) {
 		return tagBracketOpen, tagBracketClose
 	}
 	return tagBracketOpenAscii, tagBracketCloseAscii
+}
+
+// tagBrackets returns the brackets around what has the focus in a row. They start from a
+// reset, so the attributes of the text beside them don't carry into them.
+func tagBrackets(ctx StyleContext, style lipgloss.Style) (open, closeCh string) {
+	o, c := bracketGlyphs(ctx)
+	return RenderThemeText("{{[-]}}{{|TagBrackets|}}"+o+"{{[-]}}", style), RenderThemeText("{{[-]}}{{|TagBrackets|}}"+c+"{{[-]}}", style)
+}
+
+// columnCheckbox renders a box of App Select's Add or Enable column.
+func (m *MenuModel) columnCheckbox(checked, focused, disabled bool, ctx StyleContext) string {
+	content, bracket := checkboxStylePair(false, checked, focused, disabled)
+	return renderCheckbox(false, checked, ctx.LineCharacters, focused, ctx.CheckboxBrackets, content, bracket)
 }
 
 // tagDescGap returns the columns between a label's text and its
@@ -96,7 +113,7 @@ func boxBracketSlots(show bool, ctx StyleContext, style lipgloss.Style) (open, c
 	if !show || !ctx.MenuBrackets {
 		return style.Render(strutil.Repeat(" ", lipgloss.Width(o))), style.Render(strutil.Repeat(" ", lipgloss.Width(c)))
 	}
-	return RenderThemeText("{{[-]}}{{|TagBrackets|}}"+o+"{{[-]}}", style), RenderThemeText("{{[-]}}{{|TagBrackets|}}"+c+"{{[-]}}", style)
+	return tagBrackets(ctx, style)
 }
 
 // spinSlots returns the spinner's frame for a pair of menu bracket slots,
@@ -123,13 +140,11 @@ func (m *MenuModel) renderVariableHeightList() string {
 	// whose frame isn't part of the key.
 	if m.lastListView != "" &&
 		m.processingItemIdx < 0 &&
-		m.lastStyleGen == StyleGeneration() &&
-		m.lastScope == StylesScopeKey() &&
+		m.lastStyles == ActiveStylesKey() &&
 		m.lastViewportHeight == m.Layout.ViewportHeight &&
 		m.lastWidth == m.width &&
 		m.lastHeight == m.height &&
 		m.lastIndex == m.list.Index() &&
-		m.lastFilter == m.list.FilterValue() &&
 		m.lastActive == m.IsActive() &&
 		m.lastListActive == m.IsListActive() &&
 		m.lastLineChars == ctx.LineCharacters &&
@@ -156,23 +171,12 @@ func (m *MenuModel) renderVariableHeightList() string {
 		listContentWidth = 1
 	}
 
-	filter := m.list.FilterValue()
-	var visibleItems []MenuItem
-	var selectedVisibleIndex = -1
-
-	filteredCount := 0
-	for _, item := range m.items {
-		if filter != "" && !strings.Contains(strings.ToLower(item.Tag), strings.ToLower(filter)) {
-			continue
-		}
-		visibleItems = append(visibleItems, item)
-		if filteredCount == m.list.Index() {
-			selectedVisibleIndex = len(visibleItems) - 1
-		}
-		filteredCount++
+	selectedIndex := m.list.Index()
+	if selectedIndex >= len(m.items) {
+		selectedIndex = -1
 	}
 
-	if len(visibleItems) == 0 {
+	if len(m.items) == 0 {
 		return lipgloss.NewStyle().
 			Background(dialogBG).
 			Height(maxHeight).
@@ -207,7 +211,7 @@ func (m *MenuModel) renderVariableHeightList() string {
 	neutralStyle := lipgloss.NewStyle().Background(dialogBG)
 
 	var mainItems []MenuItem
-	for _, item := range visibleItems {
+	for _, item := range m.items {
 		if !item.IsEditing && !item.IsSeparator {
 			mainItems = append(mainItems, item)
 		}
@@ -223,33 +227,38 @@ func (m *MenuModel) renderVariableHeightList() string {
 	savedTag := m.savedRadioTag()
 	// Any checkbox-like row, or SetCheckboxColumn, gives every row a checkbox-width prefix.
 	hasAnyCheckboxes := m.checkboxColumn
-	for _, it := range visibleItems {
+	for _, it := range m.items {
 		if it.IsCheckbox || it.IsRadioButton || it.IsGroupHeader {
 			hasAnyCheckboxes = true
 			break
 		}
 	}
 	allValues := m.allValueDescs()
-	cacheRows := !m.rowCacheOff && m.processingItemIdx < 0
-	if stamp := fmt.Sprint(m.width, m.variableHeight, StyleGeneration(), StylesScopeKey(), ActiveAppearance(), ctx.LineCharacters,
-		m.activeColumn, m.itemPaddingWidth, m.showLockGutter, m.activityGutterWidth, m.disabled, filter, maxTagLen,
+	cacheRows := m.processingItemIdx < 0
+	if stamp := fmt.Sprint(m.width, m.variableHeight, ActiveStylesKey(),
+		m.activeColumn, m.showLockGutter, m.activityGutterWidth, m.disabled, maxTagLen,
 		m.IsListActive(), savedTag, hasAnyCheckboxes, m.marksChanges(), allValues); stamp != m.rowCacheStamp || m.rowCache == nil || len(m.rowCache) > rowCacheLimit {
 		m.rowCache = map[string]cachedRow{}
 		m.rowCacheStamp = stamp
 	}
 
-	for i := 0; i < len(visibleItems); i++ {
-		item := visibleItems[i]
+	// fill pads a row to the list's width.
+	fill := func(row string) string {
+		return row + neutralStyle.Render(strutil.Repeat(" ", max(maxWidth-lipgloss.Width(row), 0)))
+	}
+
+	for i := 0; i < len(m.items); i++ {
+		item := m.items[i]
 		// Only a marking list shows changed markers (see SetChangeMarks).
 		item.Changed = m.rowChanged(item, savedTag)
 		isAppSelect := m.id == "app-select"
-		isSelected := i == selectedVisibleIndex && m.IsListActive()
+		isSelected := i == selectedIndex && m.IsListActive()
 
 		// Highlight the parent header if a child item is selected
 		isParentOfSelected := false
-		paddingStr := neutralStyle.Render(strutil.Repeat(" ", m.itemPaddingWidth))
-		if item.IsGroupHeader && selectedVisibleIndex != -1 {
-			selItem := visibleItems[selectedVisibleIndex]
+		paddingStr := neutralStyle.Render(" ")
+		if item.IsGroupHeader && selectedIndex != -1 {
+			selItem := m.items[selectedIndex]
 			if (selItem.IsSubItem || selItem.IsAddInstance || selItem.IsEditing) && selItem.BaseApp == item.BaseApp {
 				isParentOfSelected = true
 			}
@@ -284,18 +293,18 @@ func (m *MenuModel) renderVariableHeightList() string {
 			var subItems []MenuItem
 			subGroupHasCursor := false
 			j := i
-			for j < len(visibleItems) && (visibleItems[j].IsSubItem || visibleItems[j].IsAddInstance) {
-				subItems = append(subItems, visibleItems[j])
-				if j == selectedVisibleIndex {
+			for j < len(m.items) && (m.items[j].IsSubItem || m.items[j].IsAddInstance) {
+				subItems = append(subItems, m.items[j])
+				if j == selectedIndex {
 					subGroupHasCursor = true
 				}
 				j++
 			}
 
-			subLines, subH, subM := m.renderSubListSequence(subItems, i, selectedVisibleIndex, maxWidth, subGroupHasCursor, ctx)
+			subLines, subH, subM := m.renderSubListSequence(subItems, i, selectedIndex, maxWidth, subGroupHasCursor, ctx)
 
 			for k := 0; k < len(subLines); k++ {
-				renderedItems = append(renderedItems, subLines[k])
+				renderedItems = append(renderedItems, fill(subLines[k]))
 				itemHeights = append(itemHeights, subH[k])
 				itemMappings = append(itemMappings, subM[k])
 			}
@@ -328,7 +337,7 @@ func (m *MenuModel) renderVariableHeightList() string {
 				fill := max(sepWidth-lead-lipgloss.Width(label), 0)
 				line = lineStyle.Render(strutil.Repeat(sepChar, lead) + label + strutil.Repeat(sepChar, fill))
 			}
-			renderedItems = append(renderedItems, line)
+			renderedItems = append(renderedItems, fill(line))
 			itemHeights = append(itemHeights, 1)
 			itemMappings = append(itemMappings, i)
 			continue
@@ -391,11 +400,6 @@ func (m *MenuModel) renderVariableHeightList() string {
 			} else if i == m.processingItemIdx && m.processingColumn == ColEnable {
 				enableOpen, enableClose = m.spinSlots(ctx, neutralStyle)
 			}
-			cbXStyle := neutralStyle
-			if isSelected && m.activeColumn == ColExpand {
-				cbXStyle = checkboxStyleSel
-			}
-
 			// Expandable rows are the plain (collapsed) base-app row and the
 			// group-header (expanded) row -- never sub-items or the "+ Add
 			// instance..." row, which have no arrow of their own.
@@ -406,124 +410,39 @@ func (m *MenuModel) renderVariableHeightList() string {
 			expandFocused := isSelected && m.activeColumn == ColExpand
 
 			if item.IsGroupHeader {
-				// Expanded: the header's own Add/Enable columns are inert (toggling
-				// them here does nothing -- the real, actionable checkboxes
-				// are the sub-item rows below), so showing a bracketed
-				// checkbox would be misleading. An unstyled "-" makes that
-				// explicit; a blank glyph would be ambiguous with "unchecked"
-				// under ui.checkbox_brackets = "never"/"selected". The
-				// focused column still gets the same bracket+color treatment
-				// as the expand arrow, so cursor position stays visible.
-				aStyle := neutralStyle
-				if addFocused {
-					aStyle = checkboxStyleSel
+				// The boxes that count are its instances', so a "-" stands for
+				// these, bracketed like a box when focused.
+				dash := func(focused bool) string {
+					if focused {
+						return checkboxStyleSel.Render("[-]")
+					}
+					return neutralStyle.Render(" - ")
 				}
-				eStyle := neutralStyle
-				if enableFocused {
-					eStyle = checkboxStyleSel
-				}
-				if addFocused {
-					cbAdd3 = aStyle.Render("[-]")
-				} else {
-					cbAdd3 = neutralStyle.Render(" - ")
-				}
-				if enableFocused {
-					cbEnabled3 = eStyle.Render("[-]")
-				} else {
-					cbEnabled3 = neutralStyle.Render(" - ")
-				}
+				cbAdd3, cbEnabled3 = dash(addFocused), dash(enableFocused)
 			} else {
-				addColFocused := isSelected && m.activeColumn == ColAdd
-				enableColFocused := isSelected && m.activeColumn == ColEnable
-				cAContent, cABracket := checkboxStylePair(false, item.Checked, addColFocused, isDisabled)
-				cEContent, cEBracket := checkboxStylePair(false, item.Enabled, enableColFocused, isDisabled)
-
-				// The checkbox columns respect the user's ui.checkbox_brackets
-				// setting (App Select has no radio columns), with the
-				// focused column always bracketed regardless.
-				addBrackets := addFocused || ctx.CheckboxBrackets == "always" || (ctx.CheckboxBrackets == "selected" && item.Checked)
-				enableBrackets := enableFocused || ctx.CheckboxBrackets == "always" || (ctx.CheckboxBrackets == "selected" && item.Enabled)
-
-				if ctx.LineCharacters {
-					ca, ce := checkOffBare, checkOffBare
-					if item.Checked {
-						ca = checkOnBare
-					}
-					if item.Enabled {
-						ce = checkOnBare
-					}
-					if addBrackets {
-						ca = checkOff
-						if item.Checked {
-							ca = checkOn
-						}
-					}
-					if enableBrackets {
-						ce = checkOff
-						if item.Enabled {
-							ce = checkOn
-						}
-					}
-					cbAdd3 = renderCheckboxGlyphSplit(ca, cAContent, cABracket)
-					cbEnabled3 = renderCheckboxGlyphSplit(ce, cEContent, cEBracket)
-				} else {
-					caText, ceText := checkOffBareAscii, checkOffBareAscii
-					if item.Checked {
-						caText = checkOnBareAscii
-					}
-					if item.Enabled {
-						ceText = checkOnBareAscii
-					}
-					if addBrackets {
-						caText = checkOffAscii
-						if item.Checked {
-							caText = checkOnAscii
-						}
-					}
-					if enableBrackets {
-						ceText = checkOffAscii
-						if item.Enabled {
-							ceText = checkOnAscii
-						}
-					}
-					cbAdd3 = renderCheckboxGlyphSplit(caText, cAContent, cABracket)
-					cbEnabled3 = renderCheckboxGlyphSplit(ceText, cEContent, cEBracket)
-				}
+				cbAdd3 = m.columnCheckbox(item.Checked, addFocused, isDisabled, ctx)
+				cbEnabled3 = m.columnCheckbox(item.Enabled, enableFocused, isDisabled, ctx)
 			}
 
-			// The Expand arrow isn't a checkbox -- it's the same kind of
-			// focus/navigate indicator as the Name column's [AppName] and
-			// rename brackets, so it uses TagBrackets (bracketGlyphs) rather
-			// than the checkbox bracket styling used by Add/Enable.
-			expandOpen, expandClose := bracketGlyphs(ctx)
-			if ctx.LineCharacters {
-				if canExpand {
-					arrow := subMenuCollapsed
-					if item.IsGroupHeader {
-						arrow = subMenuExpanded
-					}
-					if expandFocused {
-						cbExpand3 = RenderThemeText("{{[-]}}{{|TagBrackets|}}"+expandOpen+"{{[-]}}", neutralStyle) + cbXStyle.Render(arrow) + RenderThemeText("{{[-]}}{{|TagBrackets|}}"+expandClose+"{{[-]}}", neutralStyle)
-					} else {
-						cbExpand3 = neutralStyle.Render(" ") + cbXStyle.Render(arrow) + neutralStyle.Render(" ")
-					}
-				} else {
-					cbExpand3 = neutralStyle.Render("   ")
+			// The arrow is bracketed as the name is, not as a checkbox.
+			cbExpand3 = neutralStyle.Render("   ")
+			if canExpand {
+				arrow := subMenuCollapsed
+				switch {
+				case item.IsGroupHeader && ctx.LineCharacters:
+					arrow = subMenuExpanded
+				case item.IsGroupHeader:
+					arrow = subMenuExpandedAscii
+				case !ctx.LineCharacters:
+					arrow = subMenuCollapsedAscii
 				}
-			} else {
-				if canExpand {
-					arrow := subMenuCollapsedAscii
-					if item.IsGroupHeader {
-						arrow = subMenuExpandedAscii
-					}
-					if expandFocused {
-						cbExpand3 = RenderThemeText("{{[-]}}{{|TagBrackets|}}"+expandOpen+"{{[-]}}", neutralStyle) + cbXStyle.Render(arrow) + RenderThemeText("{{[-]}}{{|TagBrackets|}}"+expandClose+"{{[-]}}", neutralStyle)
-					} else {
-						cbExpand3 = neutralStyle.Render(" ") + cbXStyle.Render(arrow) + neutralStyle.Render(" ")
-					}
-				} else {
-					cbExpand3 = neutralStyle.Render("   ")
+				open, closeCh := neutralStyle.Render(" "), neutralStyle.Render(" ")
+				style := neutralStyle
+				if expandFocused {
+					open, closeCh = tagBrackets(ctx, neutralStyle)
+					style = checkboxStyleSel
 				}
+				cbExpand3 = open + style.Render(arrow) + closeCh
 			}
 		}
 
@@ -555,10 +474,6 @@ func (m *MenuModel) renderVariableHeightList() string {
 		dropdownRow := menuBracketsShown && isDropdown
 		if len(item.Tag) > 0 {
 			runes := []rune(item.Tag)
-			letterIdx := 0
-			if strings.HasPrefix(item.Tag, "[") && len(runes) > 1 {
-				letterIdx = 1
-			}
 			// App-select rows with a docs URL render the tag as a clickable
 			// hyperlink (two adjacent OSC8 spans -- hotkey-letter style and
 			// rest-of-name style -- both pointing at the same URL, since a
@@ -567,18 +482,10 @@ func (m *MenuModel) renderVariableHeightList() string {
 			if isAppSelect {
 				linkURL = item.Metadata["docsURL"]
 			}
-			if letterIdx < len(runes) {
-				if linkURL != "" {
-					tagStr = tStyle.Render(string(runes[:letterIdx])) +
-						kStyle.Hyperlink(linkURL).Render(string(runes[letterIdx])) +
-						tStyle.Hyperlink(linkURL).Render(string(runes[letterIdx+1:]))
-				} else {
-					tagStr = tStyle.Render(string(runes[:letterIdx])) + kStyle.Render(string(runes[letterIdx])) + RenderThemeText(string(runes[letterIdx+1:]), tStyle)
-				}
-			} else if linkURL != "" {
-				tagStr = tStyle.Hyperlink(linkURL).Render(item.Tag)
+			if linkURL != "" {
+				tagStr = kStyle.Hyperlink(linkURL).Render(string(runes[0])) + tStyle.Hyperlink(linkURL).Render(string(runes[1:]))
 			} else {
-				tagStr = RenderThemeText(item.Tag, tStyle)
+				tagStr = styledTag(item.Tag, tStyle, kStyle)
 			}
 			if spinHeader {
 				spinL, spinR := m.titleSpinner.Indicators()
@@ -591,13 +498,8 @@ func (m *MenuModel) renderVariableHeightList() string {
 				}
 			}
 			if menuBracketsShown {
-				// Same reserved slots the spinner uses above: the leading
-				// "sep" character becomes the open bracket, and the close
-				// bracket takes the reserved minGap's first column the same way
-				// spinR does (ASCII glyphs are 1 cell, a no-op shift; the
-				// fullwidth Unicode variant is 2 cells, see spinTagExtra
-				// below). Reset ({{[-]}}) before the tag so bold/dim from
-				// adjacent text doesn't leak through a raw Style.Render() call.
+				// The open bracket takes the space before the tag, the close
+				// bracket the first column of the gap after it (see spinTagExtra).
 				openB, closeB := slots(true)
 				// A dropdown row is bracketed whole: its close bracket follows
 				// the value (see lines below).
@@ -608,9 +510,7 @@ func (m *MenuModel) renderVariableHeightList() string {
 			}
 		}
 
-		// Prefix width calculation (Left of the Tag)
-		var gutterWidth int
-
+		// menuPrefixWidth is what's between the gutter and the tag.
 		menuPrefixWidth := 0
 		if isAppSelect {
 			menuPrefixWidth = aeRowPrefixWidth
@@ -625,10 +525,7 @@ func (m *MenuModel) renderVariableHeightList() string {
 			minGap = 1 // see descGap
 		}
 
-		// Gutter width is already lock + activity.
-		// We use StatusGutterWidth() as the definitive source.
-		gutterWidth = m.StatusGutterWidth()
-		totalGutterWidth := gutterWidth + m.itemPaddingWidth
+		totalGutterWidth := m.StatusGutterWidth() + rowPadding
 		availableWidth := listContentWidth - totalGutterWidth - menuPrefixWidth - (maxTagLen + minGap)
 		if availableWidth < 0 {
 			availableWidth = 0
@@ -636,23 +533,10 @@ func (m *MenuModel) renderVariableHeightList() string {
 
 		var descStr string
 		if (isSelected || isParentOfSelected) && item.Desc != "" {
-			focused, isTagged := focusedItemDesc(item.Desc)
-			switch {
-			case isTagged:
-				// Swap to the focused variant instead of stripping the tag,
-				// so the user-defined/user-template/deprecated distinction
-				// survives focus instead of collapsing to the generic
-				// selected-row style.
+			if focused, ok := focusedItemDesc(item.Desc); ok {
 				descStr = RenderThemeText(focused, dStyle)
-			default:
-				// item.Desc is normally pre-wrapped in its own semstyle tag (e.g.
-				// "{{|ItemList|}}..."), which overrides dStyle entirely -- strip
-				// tags here so dStyle (itemStyleSel) actually takes effect, same
-				// as the plain isSelected case already did. Routed through
-				// RenderThemeText rather than dStyle.Render directly so a
-				// dStyle resolving to a hard reset ("~") still gets an active
-				// ANSI reset injected (MaintainBackground's job) instead of
-				// silently emitting nothing.
+			} else {
+				// Its own style tags would win over dStyle.
 				descStr = RenderThemeText(GetPlainText(item.Desc), dStyle)
 			}
 		} else {
@@ -692,13 +576,11 @@ func (m *MenuModel) renderVariableHeightList() string {
 			lines = append([]string{""}, lines...)
 		}
 
-		// When VariableHeight is false (Uniform mode), strictly enforce 1-line per item.
-		// This keeps the scrollbar math (which uses item indices) in sync with the renderer.
+		// A list of uniform rows scrolls by item.
 		if !m.variableHeight {
 			lines = lines[:1]
 		}
 
-		// Gutter: Use unified helper which respects StatusGutterWidth
 		itemGutter := m.RenderItemGutter(item, neutralStyle, "")
 
 		// Name-column focus indicator: "[AppName]", with the "[" replacing the
@@ -714,18 +596,14 @@ func (m *MenuModel) renderVariableHeightList() string {
 			// The spinner takes the name's bracket slots.
 			nameSep, nameClose = m.spinSlots(ctx, neutralStyle)
 			open, closeCh := bracketGlyphs(ctx)
-			nameCloseWidth = (lipgloss.Width(open) - m.itemPaddingWidth) + lipgloss.Width(closeCh)
+			nameCloseWidth = (lipgloss.Width(open) - rowPadding) + lipgloss.Width(closeCh)
 		} else if nameFocused {
-			// Reset ({{[-]}}) before applying the tag -- a raw Style.Render()
-			// call doesn't emit a leading full reset, so bold/dim attributes
-			// from the adjacent tag text can otherwise leak through.
+			nameSep, nameClose = tagBrackets(ctx, neutralStyle)
 			open, closeCh := bracketGlyphs(ctx)
-			nameSep = RenderThemeText("{{[-]}}{{|TagBrackets|}}"+open+"{{[-]}}", neutralStyle)
-			nameClose = RenderThemeText("{{[-]}}{{|TagBrackets|}}"+closeCh+"{{[-]}}", neutralStyle)
 			// Net extra width beyond the tag's own footprint: the open
 			// bracket replaces the reserved 1-char sep (extra only if wider
 			// than that), plus the full width of the close bracket.
-			nameCloseWidth = (lipgloss.Width(open) - m.itemPaddingWidth) + lipgloss.Width(closeCh)
+			nameCloseWidth = (lipgloss.Width(open) - rowPadding) + lipgloss.Width(closeCh)
 		}
 
 		prefixPadding := ""
@@ -747,11 +625,6 @@ func (m *MenuModel) renderVariableHeightList() string {
 				// The gap and trail let each column header center over its
 				// checkbox; the lead, the gap's ends and the trail's start hold
 				// the focused checkbox's menu brackets, under its label's indicators.
-				// No separator between Slot2 and Slot3 -- the Expand slot's own
-				// leading character (a blank when unfocused, "[" when focused)
-				// already acts as that gap, matching the single space everywhere
-				// else instead of doubling up.
-				// This MUST match menuPrefixWidth above to align with standard app-select rows.
 				prefixPadding = addOpen + cbAdd3 + addClose + neutralStyle.Render(strutil.Repeat(" ", aeColumnGap-2)) + enableOpen +
 					cbEnabled3 + enableClose + neutralStyle.Render(strutil.Repeat(" ", aeEnableTrail-1)) + cbExpand3 + nameSep
 			} else {
@@ -774,13 +647,8 @@ func (m *MenuModel) renderVariableHeightList() string {
 			// Net extra chars = +2 spinners - 1 sep = +1; shrink gap by 1 to keep desc aligned.
 			spinTagExtra = 1
 		} else if menuBracketsShown {
-			// Same accounting as the spinner case above: the open bracket
-			// replaces the 1-char sep (blanked below), and the close bracket
-			// is offset by shrinking the gap -- width-aware so the fullwidth
-			// Unicode variant (2 cells) shrinks the gap correctly too, not
-			// just the 1-cell ASCII glyphs.
 			open, closeCh := bracketGlyphs(ctx)
-			spinTagExtra = lipgloss.Width(open) - m.itemPaddingWidth
+			spinTagExtra = lipgloss.Width(open) - rowPadding
 			if !dropdownRow {
 				spinTagExtra += lipgloss.Width(closeCh)
 			}
@@ -810,18 +678,16 @@ func (m *MenuModel) renderVariableHeightList() string {
 		}
 
 		finalItem := ""
-		// m.itemPaddingWidth is typically 1. gutterWidth(1) + 1 = 2 indent.
-		// This results in the requested "|! Tag" or "|! X Tag" layout.
 		rowStyle := neutralStyle.Width(maxWidth)
 		gutterSpaces := neutralStyle.Render(strutil.Repeat(" ", m.StatusGutterWidth()))
 
 		sep := paddingStr
 		if isAppSelect || spinHeader || menuBracketsShown {
 			sep = ""
-		} else if boxShown && m.itemPaddingWidth > 0 {
-			sep = neutralStyle.Render(strutil.Repeat(" ", m.itemPaddingWidth-1)) + boxOpen
-		} else if marks && m.itemPaddingWidth > 0 {
-			sep = neutralStyle.Render(strutil.Repeat(" ", m.itemPaddingWidth-1)) + rowOpen
+		} else if boxShown {
+			sep = boxOpen
+		} else if marks {
+			sep = rowOpen
 		}
 		// Continuation lines always use the normal separator width so they align
 		// with the description column on line 0 (the spinner only affects line 0).
@@ -858,269 +724,92 @@ func (m *MenuModel) renderVariableHeightList() string {
 	m.lastItemHeights = itemHeights
 	m.lastItemMappings = itemMappings
 
-	for i, item := range renderedItems {
-		linesRows := strings.Split(item, "\n")
-		for j, line := range linesRows {
-			w := lipgloss.Width(GetPlainText(line))
-			if w < maxWidth {
-				linesRows[j] = line + neutralStyle.Render(strutil.Repeat(" ", maxWidth-w))
+	scrolls := totalContentHeight > maxHeight
+	if scrolls {
+		// The cursor's row stays in view, except while the scrollbar is dragged.
+		if !m.Scroll.Drag.Dragging {
+			y, h := 0, 1
+			for i, vIdx := range itemMappings {
+				if vIdx == selectedIndex {
+					h = itemHeights[i]
+					break
+				}
+				y += itemHeights[i]
+			}
+			if selectedIndex < 0 {
+				y = 0
+			}
+			if y < m.ViewStartY {
+				m.ViewStartY = y
+			} else if y+h > m.ViewStartY+maxHeight {
+				m.ViewStartY = y + h - maxHeight
 			}
 		}
-		renderedItems[i] = strings.Join(linesRows, "\n")
+		m.ViewStartY = min(max(m.ViewStartY, 0), totalContentHeight-maxHeight)
+	}
+	viewStart := 0
+	if scrolls {
+		viewStart = m.ViewStartY
 	}
 
-	if totalContentHeight <= maxHeight {
-		var newHitRegions []HitRegion
-		aggY := 0
-		searchFrom := 0
-		for i, h := range itemHeights {
-			vIdx := itemMappings[i]
-			isBorder := (vIdx & vIdxBorderFlag) != 0
-			if vIdx >= 0 && vIdx < len(visibleItems) && !visibleItems[vIdx].IsSeparator {
-				cleanVIdx := vIdx & ^vIdxBorderFlag
-				actualIndex := -1
-				for actIdx := searchFrom; actIdx < len(m.items); actIdx++ {
-					mi := m.items[actIdx]
-					if mi.Tag == visibleItems[cleanVIdx].Tag && mi.Desc == visibleItems[cleanVIdx].Desc && mi.BaseApp == visibleItems[cleanVIdx].BaseApp {
-						actualIndex = actIdx
-						if !isBorder {
-							searchFrom = actIdx + 1
-						}
-						break
-					}
-				}
-				if actualIndex >= 0 {
-					itemID := GetMenuItemID(m.id, actualIndex)
-					if isBorder {
-						itemID += "-parent" // Clicks on group borders jump to parent
-					}
-					item := m.items[actualIndex]
-					if m.groupedMode && (item.IsCheckbox || item.IsSubItem || item.IsGroupHeader || item.IsAddInstance) && !isBorder {
-						// Row Margin Catch-all: Registered FIRST so specific regions on top take priority
-						newHitRegions = append(newHitRegions, HitRegion{
-							ID:     itemID + "-border",
-							X:      0,
-							Y:      aggY,
-							Width:  listContentWidth,
-							Height: h,
-						})
-
-						// Sub-items and add-instance rows are indented by SubItemOffset
-						baseShift := 0
-						if item.IsSubItem || item.IsAddInstance || item.IsEditing {
-							baseShift = layout.SubItemOffset()
-						}
-
-						// Specific Regions (Add, Enable, Expand)
-						newHitRegions = append(newHitRegions, HitRegion{
-							ID:     itemID + "-add",
-							X:      baseShift + layout.SingleBorder()*2 + aeAddLead,
-							Y:      aggY,
-							Width:  layout.CheckboxWidth(),
-							Height: h,
-						})
-						newHitRegions = append(newHitRegions, HitRegion{
-							ID:     itemID + "-enable",
-							X:      baseShift + layout.SingleBorder()*2 + aeAddLead + layout.CheckboxWidth() + aeColumnGap,
-							Y:      aggY,
-							Width:  layout.CheckboxWidth(),
-							Height: h,
-						})
-						tagX := baseShift + layout.SingleBorder()*2 + aeAddLead + layout.CheckboxWidth()*2 + aeColumnGap + aeEnableTrail
-						// Simple rows and group headers have a dedicated 3-char-wide arrow
-						// column at tagX. Clicks past it (the app name / description) fall
-						// through to "-border" so the name's own hyperlink hit region
-						// (registered separately, higher ZOrder) and plain row-selection
-						// both work. Sub-items and "+ Add instance..." rows have no arrow
-						// column, so they keep the wide region for rename/add-instance clicks.
-						expandX, expandWidth := tagX, 3
-						if item.IsSubItem || item.IsAddInstance {
-							expandX, expandWidth = tagX, listContentWidth-tagX
-						}
-						newHitRegions = append(newHitRegions, HitRegion{
-							ID:     itemID + "-expand",
-							X:      max(0, expandX),
-							Y:      aggY,
-							Width:  max(1, expandWidth),
-							Height: h,
-						})
-					} else {
-						// Standard single-hit region or border hit region
-						newHitRegions = append(newHitRegions, HitRegion{
-							ID:     itemID,
-							X:      0,
-							Y:      aggY,
-							Width:  listContentWidth,
-							Height: h,
-						})
-					}
-				}
-			}
-			aggY += h
-		}
-
-		var viewLines []string
-		for _, item := range renderedItems {
-			viewLines = append(viewLines, strings.Split(item, "\n")...)
-		}
-		// Concatenate all lines to form the final visible list view
-		result := strings.Join(viewLines, "\n")
-		m.lastListView = result
-		m.lastHitRegions = newHitRegions
-		m.recordListMemo(ctx)
-		return result
-	}
-
-	currentY := 0
-	aggY_scroll := 0
-	selectedY := 0
-	for i, h := range itemHeights {
-		if itemMappings[i] == selectedVisibleIndex {
-			selectedY = aggY_scroll
-			break
-		}
-		aggY_scroll += h
-	}
-	currentY = selectedY
-
-	selectedHeight := 1
-	for i, h := range itemHeights {
-		if itemMappings[i] == selectedVisibleIndex {
-			selectedHeight = h
-			break
-		}
-	}
-
-	// When dragging the scrollbar, viewStartY is set explicitly by Scrollbar.Update —
-	// skip the cursor-visibility snap so it doesn't fight the drag position.
-	if !m.Scroll.Drag.Dragging {
-		if currentY < m.ViewStartY {
-			m.ViewStartY = currentY
-		} else if currentY+selectedHeight > m.ViewStartY+maxHeight {
-			m.ViewStartY = currentY + selectedHeight - maxHeight
-		}
-	}
-	if m.ViewStartY < 0 {
-		m.ViewStartY = 0
-	}
-	if m.ViewStartY+maxHeight > totalContentHeight {
-		m.ViewStartY = totalContentHeight - maxHeight
-	}
-
-	viewStart := m.ViewStartY
 	var viewLines []string
-	var newHitRegions []HitRegion
-	aggY := 0
-	searchFrom := 0
-	for i, item := range renderedItems {
-		h := itemHeights[i]
-		vIdx := itemMappings[i]
-		isBorder := (vIdx & vIdxBorderFlag) != 0
-		if aggY+h > viewStart && aggY < viewStart+maxHeight {
-			if vIdx >= 0 && !visibleItems[vIdx & ^vIdxBorderFlag].IsSeparator {
-				cleanVIdx := vIdx & ^vIdxBorderFlag
-				y := aggY - viewStart
-				itemH := h
-				if aggY < viewStart {
-					itemH -= (viewStart - aggY)
-					y = 0
-				}
-				if aggY+h > viewStart+maxHeight {
-					itemH -= (aggY + h - (viewStart + maxHeight))
-				}
-				actualIndex := -1
-				for actIdx := searchFrom; actIdx < len(m.items); actIdx++ {
-					mi := m.items[actIdx]
-					if mi.Tag == visibleItems[cleanVIdx].Tag && mi.Desc == visibleItems[cleanVIdx].Desc && mi.BaseApp == visibleItems[cleanVIdx].BaseApp {
-						actualIndex = actIdx
-						if !isBorder {
-							searchFrom = actIdx + 1
-						}
-						break
-					}
-				}
-				if actualIndex >= 0 {
-					itemID := GetMenuItemID(m.id, actualIndex)
-					if isBorder {
-						itemID += "-parent" // Clicks on group borders jump to parent
-					}
-					item := m.items[actualIndex]
-					if m.groupedMode && (item.IsCheckbox || item.IsSubItem || item.IsGroupHeader || item.IsAddInstance) && !isBorder {
-						// Row Margin Catch-all: Registered FIRST so specific regions on top take priority
-						newHitRegions = append(newHitRegions, HitRegion{
-							ID:     itemID + "-border",
-							X:      0,
-							Y:      y,
-							Width:  listContentWidth,
-							Height: itemH,
-						})
-
-						// Sub-items and add-instance rows are indented by SubItemOffset
-						baseShift := 0
-						if item.IsSubItem || item.IsAddInstance || item.IsEditing {
-							baseShift = layout.SubItemOffset()
-						}
-
-						// Specific Regions (Add, Enable, Expand)
-						newHitRegions = append(newHitRegions, HitRegion{
-							ID:     itemID + "-add",
-							X:      baseShift + layout.SingleBorder()*2 + aeAddLead,
-							Y:      y,
-							Width:  layout.CheckboxWidth(),
-							Height: itemH,
-						})
-						newHitRegions = append(newHitRegions, HitRegion{
-							ID:     itemID + "-enable",
-							X:      baseShift + layout.SingleBorder()*2 + aeAddLead + layout.CheckboxWidth() + aeColumnGap,
-							Y:      y,
-							Width:  layout.CheckboxWidth(),
-							Height: itemH,
-						})
-						tagX := baseShift + layout.SingleBorder()*2 + aeAddLead + layout.CheckboxWidth()*2 + aeColumnGap + aeEnableTrail
-						// See the corresponding comment in the non-scrolled render path above:
-						// widen the arrow's hit region by 1 char on each side for easier clicking.
-						expandX, expandWidth := tagX-1, 3
-						if item.IsSubItem || item.IsAddInstance {
-							expandX, expandWidth = tagX, listContentWidth-tagX
-						}
-						newHitRegions = append(newHitRegions, HitRegion{
-							ID:     itemID + "-expand",
-							X:      max(0, expandX),
-							Y:      y,
-							Width:  max(1, expandWidth),
-							Height: itemH,
-						})
-					} else {
-						// Standard single-hit region or border hit region
-						newHitRegions = append(newHitRegions, HitRegion{
-							ID:     itemID,
-							X:      0,
-							Y:      y,
-							Width:  listContentWidth,
-							Height: itemH,
-						})
-					}
-				}
-			}
-			parts := strings.Split(item, "\n")
-			for j, p := range parts {
-				lineY := aggY + j
-				if lineY >= viewStart && lineY < viewStart+maxHeight {
-					viewLines = append(viewLines, p)
-				}
-			}
+	m.lastHitRegions = nil
+	top := 0
+	for i, text := range renderedItems {
+		first, last := max(top, viewStart), min(top+itemHeights[i], viewStart+maxHeight)
+		if first < last {
+			m.lastHitRegions = append(m.lastHitRegions, m.rowHitRegions(itemMappings[i], first-viewStart, last-first, listContentWidth)...)
+			viewLines = append(viewLines, strings.Split(text, "\n")[first-top:last-top]...)
 		}
-		aggY += h
+		top += itemHeights[i]
 	}
-	// Concatenate all lines to form the final visible list view
-	finalResult := strings.Join(viewLines, "\n")
-	m.lastListView = finalResult
-	m.lastHitRegions = newHitRegions
+	m.lastListView = strings.Join(viewLines, "\n")
 	m.recordListMemo(ctx)
-	return finalResult
+	return m.lastListView
 }
 
-// cachedRowKey is the per-row state a cached row rendering depends on.
+// rowHitRegions returns the hit regions, within a list width wide, of the row that
+// mapping says (see lastItemMappings), drawn at y and h high.
+func (m *MenuModel) rowHitRegions(mapping, y, h, width int) []HitRegion {
+	idx := mapping &^ vIdxBorderFlag
+	item := m.items[idx]
+	if item.IsSeparator {
+		return nil
+	}
+	id := GetMenuItemID(m.id, idx)
+	region := func(suffix string, x, w int) HitRegion {
+		return HitRegion{ID: id + suffix, X: x, Y: y, Width: w, Height: h}
+	}
+	if mapping&vIdxBorderFlag != 0 {
+		return []HitRegion{region("-parent", 0, width)} // an instance list's border
+	}
+	if !m.groupedMode || (!item.IsCheckbox && !item.IsSubItem && !item.IsGroupHeader && !item.IsAddInstance) {
+		return []HitRegion{region("", 0, width)}
+	}
+
+	layout := GetLayout()
+	box := layout.CheckboxWidth()
+	x := layout.StatusGutterWidth() + aeAddLead
+	instance := item.IsSubItem || item.IsAddInstance
+	if instance {
+		x += layout.SubItemOffset()
+	}
+	enableX := x + box + aeColumnGap
+	expandX := enableX + box + aeEnableTrail
+	// An app has the expand arrow there, with its name after it; an instance has its
+	// name.
+	expandWidth := 3
+	if instance {
+		expandWidth = max(width-expandX, 1)
+	}
+	return []HitRegion{
+		region("-border", 0, width), // the rest of the row, under the others
+		region("-add", x, box),
+		region("-enable", enableX, box),
+		region("-expand", expandX, expandWidth),
+	}
+}
+
 // rowCacheLimit bounds the row cache; past it, the cache starts over.
 const rowCacheLimit = 4096
 
@@ -1131,6 +820,7 @@ func rowContentKey(item MenuItem) string {
 	return fmt.Sprintf("%+v", item)
 }
 
+// cachedRowKey is the per-row state a cached row rendering depends on.
 type cachedRowKey struct {
 	selected, parentOfSelected, disabled bool
 }
@@ -1148,15 +838,13 @@ func (m *MenuModel) recordListMemo(ctx StyleContext) {
 	m.lastWidth = m.width
 	m.lastHeight = m.height
 	m.lastIndex = m.list.Index()
-	m.lastFilter = m.list.FilterValue()
 	m.lastActive = m.IsActive()
 	m.lastListActive = m.IsListActive()
 	m.lastLineChars = ctx.LineCharacters
 	m.lastViewStartY = m.ViewStartY
 	m.lastVersion = m.renderVersion
 	m.lastColumn = m.ActiveColumn()
-	m.lastStyleGen = StyleGeneration()
-	m.lastScope = StylesScopeKey()
+	m.lastStyles = ActiveStylesKey()
 	m.lastViewportHeight = m.Layout.ViewportHeight
 }
 
@@ -1165,10 +853,6 @@ func (m *MenuModel) renderSubListSequence(items []MenuItem, startVisibleIndex in
 	styles := GetStyles()
 	dialogBG := styles.Dialog.GetBackground()
 	neutralStyle := lipgloss.NewStyle().Background(dialogBG)
-	tagStyleBase := theme.ThemeSemanticStyle("{{|Tag|}}")
-	keyStyleBase := theme.ThemeSemanticStyle("{{|TagKey|}}")
-	tagStyleSel := theme.ThemeSemanticStyle("{{|TagFocused|}}")
-	keyStyleSel := theme.ThemeSemanticStyle("{{|TagKeyFocused|}}")
 
 	var subGroupTagMaxW int
 	for _, item := range items {
@@ -1224,83 +908,14 @@ func (m *MenuModel) renderSubListSequence(items []MenuItem, startVisibleIndex in
 
 	vStyleLight := lipgloss.NewStyle().Foreground(ctx.BorderColor).Background(dialogBG)
 	vStyleDark := lipgloss.NewStyle().Foreground(ctx.Border2Color).Background(dialogBG)
-	var border lipgloss.Border
-	if ctx.LineCharacters {
-		if subFocused {
-			border = ThickRoundedBorder
-		} else {
-			border = lipgloss.RoundedBorder()
-		}
-	} else {
-		if subFocused {
-			border = RoundedThickAsciiBorder
-		} else {
-			border = RoundedAsciiBorder
-		}
-	}
-	vBorderChar := border.Left
+	vBorderChar := roundedBorder(ctx.LineCharacters, subFocused).Left
 
 	for i, item := range items {
 		visibleIdx := startVisibleIndex + i
 		isSelected := visibleIdx == selectedVisibleIndex && m.IsListActive()
 		isDisabled := m.disabled || item.Locked
 
-		tStyle := tagStyleBase
-		kStyle := keyStyleBase
-		if isDisabled && isSelected {
-			tStyle, _ = ResolveDisabledStyle("TagFocused")
-			kStyle, _ = ResolveDisabledStyle("TagKeyFocused")
-		} else if isDisabled {
-			tStyle, _ = ResolveDisabledStyle("Tag")
-			kStyle, _ = ResolveDisabledStyle("TagKey")
-		} else if isSelected {
-			tStyle = tagStyleSel
-			kStyle = keyStyleSel
-		}
-
-		lockMarker := ""
-		if m.showLockGutter {
-			if item.IsInvalid {
-				marker := invalidMarker
-				if !ctx.LineCharacters {
-					marker = invalidMarkerAscii
-				}
-				lockMarker = RenderThemeText("{{|MarkerInvalid|}}"+marker+"{{[-]}}", neutralStyle)
-			} else if item.Locked {
-				marker := lockedMarker
-				if !ctx.LineCharacters {
-					marker = lockedMarkerAscii
-				}
-				lockMarker = RenderThemeText("{{|MarkerLocked|}}"+marker+"{{[-]}}", neutralStyle)
-			} else {
-				lockMarker = neutralStyle.Render(" ")
-			}
-		}
-
-		var g0, g1 string
-		if item.IsReferenced {
-			if item.Checked {
-				g0 = RenderThemeText("{{|MarkerAdded|}}R{{[-]}}", neutralStyle)
-			} else {
-				g0 = RenderThemeText("{{|MarkerModified|}}r{{[-]}}", neutralStyle)
-			}
-		} else if item.Checked && !item.WasAdded {
-			g0 = RenderThemeText("{{|MarkerAdded|}}+{{[-]}}", neutralStyle)
-		} else if !item.Checked && item.WasAdded {
-			g0 = RenderThemeText("{{|MarkerDeleted|}}-{{[-]}}", neutralStyle)
-		} else {
-			g0 = neutralStyle.Render(" ")
-		}
-
-		if m.activityGutterWidth >= 2 {
-			if item.Enabled && !item.WasEnabled {
-				g1 = RenderThemeText("{{|MarkerAdded|}}E{{[-]}}", neutralStyle)
-			} else if !item.Enabled && item.WasEnabled && (item.Checked || !item.WasAdded) {
-				g1 = RenderThemeText("{{|MarkerDeleted|}}D{{[-]}}", neutralStyle)
-			} else {
-				g1 = neutralStyle.Render(" ")
-			}
-		}
+		tStyle, kStyle := rowTagStyles(isSelected, isDisabled)
 
 		tagStr := ""
 		if item.IsEditing {
@@ -1310,14 +925,10 @@ func (m *MenuModel) renderSubListSequence(items []MenuItem, startVisibleIndex in
 			// adding width; the closing bracket is added here with a leading
 			// space so the hardware cursor (AppSelectionScreen.GetInputCursor,
 			// landing right after the typed text) has room to be visible.
-			editTag := GetPlainText(item.Tag)
-			editStyle := theme.ThemeSemanticStyle("{{|ItemFocused|}}")
-			_, closeCh := bracketGlyphs(ctx)
-			closeB := RenderThemeText("{{[-]}}{{|TagBrackets|}}"+closeCh+"{{[-]}}", neutralStyle)
-			tagStr += editStyle.Render(editTag) + neutralStyle.Render(" ") + closeB
-		} else if len(item.Tag) > 0 {
-			runes := []rune(item.Tag)
-			tagStr += kStyle.Render(string(runes[0])) + tStyle.Render(string(runes[1:]))
+			_, closeB := tagBrackets(ctx, neutralStyle)
+			tagStr += RenderThemeText(item.Tag, theme.ThemeSemanticStyle("{{|ItemFocused|}}")) + neutralStyle.Render(" ") + closeB
+		} else {
+			tagStr = styledTag(item.Tag, tStyle, kStyle)
 		}
 
 		// Sub-item Add/Enable columns respect ui.checkbox_brackets, same
@@ -1327,59 +938,14 @@ func (m *MenuModel) renderSubListSequence(items []MenuItem, startVisibleIndex in
 		// was active before editing started.
 		addFocused := isSelected && subFocused && !item.IsEditing && m.activeColumn == ColAdd
 		enableFocused := isSelected && subFocused && !item.IsEditing && m.activeColumn == ColEnable
-		addBrackets := addFocused || ctx.CheckboxBrackets == "always" || (ctx.CheckboxBrackets == "selected" && item.Checked)
-		enableBrackets := enableFocused || ctx.CheckboxBrackets == "always" || (ctx.CheckboxBrackets == "selected" && item.Enabled)
-		cAContent, cABracket := checkboxStylePair(false, item.Checked, addFocused, isDisabled)
-		cEContent, cEBracket := checkboxStylePair(false, item.Enabled, enableFocused, isDisabled)
 		addOpen, addClose := boxBracketSlots(addFocused, ctx, neutralStyle)
 		enableOpen, enableClose := boxBracketSlots(enableFocused, ctx, neutralStyle)
 
-		var checkboxA3, checkboxE3 string
-		if ctx.LineCharacters {
-			cA, cE := checkOffBare, checkOffBare
-			if item.Checked {
-				cA = checkOnBare
-			}
-			if item.Enabled {
-				cE = checkOnBare
-			}
-			if addBrackets {
-				cA = checkOff
-				if item.Checked {
-					cA = checkOn
-				}
-			}
-			if enableBrackets {
-				cE = checkOff
-				if item.Enabled {
-					cE = checkOn
-				}
-			}
-			checkboxA3 = renderCheckboxGlyphSplit(cA, cAContent, cABracket)
-			checkboxE3 = renderCheckboxGlyphSplit(cE, cEContent, cEBracket)
-		} else {
-			caA, ceA := checkOffAscii, checkOffAscii
-			if item.Checked {
-				caA = checkOnAscii
-			}
-			if item.Enabled {
-				ceA = checkOnAscii
-			}
-			if addBrackets {
-				checkboxA3 = cABracket.Render("[") + cAContent.Render(string(caA[1])) + cABracket.Render("]")
-			} else {
-				checkboxA3 = neutralStyle.Render(" ") + cAContent.Render(string(caA[1])) + neutralStyle.Render(" ")
-			}
-			if enableBrackets {
-				checkboxE3 = cEBracket.Render("[") + cEContent.Render(string(ceA[1])) + cEBracket.Render("]")
-			} else {
-				checkboxE3 = neutralStyle.Render(" ") + cEContent.Render(string(ceA[1])) + neutralStyle.Render(" ")
-			}
-		}
+		checkboxA3 := m.columnCheckbox(item.Checked, addFocused, isDisabled, ctx)
+		checkboxE3 := m.columnCheckbox(item.Enabled, enableFocused, isDisabled, ctx)
 
-		// Sub-menus require a SubItemOffset indent to align with the top/bottom borders.
-		// Indent consists of: g0(1) + g1(1) + spaces.
-		indent := neutralStyle.Render(strutil.Repeat(" ", GetLayout().SubItemOffset()-2))
+		// The gutter and the indent reach the left border.
+		indent := neutralStyle.Render(strutil.Repeat(" ", GetLayout().SubItemOffset()-m.StatusGutterWidth()))
 
 		// The rowContent starts with the left border, followed by a mandatory internal space.
 		// The single separator before the tag becomes the open bracket while
@@ -1387,8 +953,7 @@ func (m *MenuModel) renderSubListSequence(items []MenuItem, startVisibleIndex in
 		// top-level Name column's own [AppName] indicator, which does the same.
 		nameSep := neutralStyle.Render(" ")
 		if item.IsEditing {
-			open, _ := bracketGlyphs(ctx)
-			nameSep = RenderThemeText("{{[-]}}{{|TagBrackets|}}"+open+"{{[-]}}", neutralStyle)
+			nameSep, _ = tagBrackets(ctx, neutralStyle)
 		}
 		// The mandatory internal space right after the border doubles as a
 		// transient "you just added this" marker -- same glyph as the
@@ -1408,11 +973,7 @@ func (m *MenuModel) renderSubListSequence(items []MenuItem, startVisibleIndex in
 		rowWidth := subListWidth - 1
 		pContent := rowContent + neutralStyle.Render(strutil.Repeat(" ", max(0, rowWidth-lipgloss.Width(GetPlainText(rowContent)))))
 
-		itemGutter := lockMarker + g0
-		if m.activityGutterWidth >= 2 {
-			itemGutter += g1
-		}
-		line := itemGutter + indent + pContent + vStyleDark.Render(vBorderChar)
+		line := m.RenderItemGutter(item, neutralStyle, "") + indent + pContent + vStyleDark.Render(vBorderChar)
 
 		resLines = append(resLines, line+semstyle.CodeReset)
 		resH = append(resH, 1)

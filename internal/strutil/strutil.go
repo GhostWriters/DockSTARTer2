@@ -1,54 +1,42 @@
+// Package strutil has helpers for text.
 package strutil
 
 import (
-	"net/url"
-	"path/filepath"
+	"fmt"
 	"strings"
 
-	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
-// FileURL builds a well-formed file:// URI for an absolute filesystem path,
-// percent-encoding via net/url rather than naive "file://"+path
-// concatenation. Lives here (not a UI-specific package) so both the
-// CLI/console layer and the TUI's rendering layer can share it.
-//
-// path may use "\" or "/" (DS2 runs on both Windows and Linux); a Windows
-// drive path (e.g. "C:\Users\x") gets a leading "/" added before the drive
-// letter to form "file:///C:/Users/x" -- without it the drive letter would
-// be misread as a URL scheme/host.
-func FileURL(path string) string {
-	p := filepath.ToSlash(path)
-	if !strings.HasPrefix(p, "/") {
-		p = "/" + p
-	}
-	return (&url.URL{Scheme: "file", Path: p}).String()
-}
-
-// Limit truncates a string to a specific width, accounting for ANSI codes
-func Limit(s string, width int) string {
-	if lipgloss.Width(s) <= width {
-		return s
-	}
-
-	// Simple truncation for now, could be improved to handle ANSI better if needed
-	// BUT since RenderThemeText is used AFTER this in some places,
-	// or we are truncating plain text, this is usually safe.
-	// If the string has ANSI, lipgloss.Width(s) will be > width
-	// and we return a truncated version.
-
-	return lipgloss.NewStyle().MaxWidth(width).Render(s)
-}
-
-// Repeat returns a string consisting of n copies of the string s.
-// It's a safer version of strings.Repeat that handles negative counts.
+// Repeat is strings.Repeat, which panics for a negative count, giving "" for that.
 func Repeat(s string, count int) string {
-	if count <= 0 {
-		return ""
+	return strings.Repeat(s, max(count, 0))
+}
+
+// Plural returns one if n is 1, and otherwise many.
+func Plural(n int, one, many string) string {
+	if n == 1 {
+		return one
 	}
-	result := ""
-	for i := 0; i < count; i++ {
-		result += s
+	return many
+}
+
+// Count returns a number of things: "1 file", "2 files".
+func Count(n int, noun string) string {
+	return fmt.Sprintf("%d %s", n, Plural(n, noun, noun+"s"))
+}
+
+// Wrap returns text in lines of at most width columns, broken at spaces. A longer word
+// gets a line of its own. It breaks where DockSTARTer's `fold -s` does, so that both
+// write the same comments to the env files.
+func Wrap(text string, width int) []string {
+	var lines []string
+	for _, word := range strings.Fields(text) {
+		if last := len(lines) - 1; last >= 0 && ansi.StringWidth(lines[last]+" "+word) <= width {
+			lines[last] += " " + word
+		} else {
+			lines = append(lines, word)
+		}
 	}
-	return result
+	return lines
 }

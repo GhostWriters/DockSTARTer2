@@ -1,7 +1,6 @@
 package classic
 
 import (
-	"fmt"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -24,18 +23,10 @@ func renderCheckboxGlyphSplit(cb string, contentStyle, bracketStyle lipgloss.Sty
 		bracketStyle.Render(string(runes[len(runes)-1]))
 }
 
-// checkboxStylePair resolves the content and bracket theme styles for a
-// checkbox/radio glyph, from the state-suffixed tag family a ds2theme may
-// define: Checkbox|Radio + Brackets? + On|Off + Focused?, e.g. "CheckboxOn",
-// "RadioBracketsOffFocused". isRadio picks Checkbox vs Radio; on picks On vs
-// Off; focused appends the Focused suffix. Each tag is optional -- semstyle
-// falls a Radio tag back to its Checkbox equivalent, and any Focused tag
-// back further to the generic TagFocused (see the Checkboxes section of
-// .FALLBACKS.ds2theme, registered once per process), so a theme need not
-// define every combination itself. disabled routes both through ResolveDisabledStyle
-// instead (a whole disabled section, or a single locked item) -- an
-// explicit "<...>Disabled" tag if the theme defines one, else the normal
-// style dimmed.
+// checkboxStylePair returns the styles of a checkbox's or radio button's mark and
+// brackets: the theme's Checkbox or Radio, Brackets, On or Off, and Focused, as in
+// "RadioBracketsOffFocused". Those a theme leaves out fall back to others (see
+// .FALLBACKS.ds2theme). A disabled one has its own style or a dimmed one.
 func checkboxStylePair(isRadio, on, focused, disabled bool) (content, bracket lipgloss.Style) {
 	base := "Checkbox"
 	if isRadio {
@@ -90,26 +81,12 @@ func RenderSomeCheckedGlyph(focused, disabled bool) string {
 	return renderCheckboxGlyphSplit(cb, content, bracket)
 }
 
-// renderCheckbox selects the correct glyph for a checkbox or radio button and renders it.
+// renderCheckbox renders a checkbox or radio button. mode is the checkbox_brackets or
+// radio_brackets setting: "never" has brackets only on the focused row, "selected" also
+// around checked ones, "always" everywhere. Without them the mark has blanks beside it.
 //
-// focused is the row's actual keyboard-focus state; brackets/parens always
-// show when true regardless of mode, otherwise the cursor position would be
-// illegible in "never" mode. mode is the user's ui.checkbox_brackets or
-// ui.radio_brackets setting:
-//
-//	"never"    -- only the focused row is bracketed.
-//	"selected" -- bracketed when focused OR checked (the historical default).
-//	"always"   -- every row is bracketed.
-//
-// When brackets are hidden, the glyph renders "bare" (no brackets/parens,
-// same width, but the checkmark/bullet still shows if checked). Flow/grid
-// lists don't respect the user setting -- pass mode="always" and
-// focused=true to keep them bracketed unconditionally.
-//
-// contentStyle/bracketStyle (typically from checkboxStylePair) are separate
-// so a caller can drive bracket visibility independently of glyph color --
-// e.g. a flow list forces brackets on but still wants color to reflect real
-// keyboard focus, not the forced bracket state.
+// The styles, usually checkboxStylePair's, are apart from focused, as flow lists pass true
+// for that to always have brackets.
 func renderCheckbox(isRadio, checked, lineChars, focused bool, mode string, contentStyle, bracketStyle lipgloss.Style) string {
 	showBrackets := focused
 	if !showBrackets {
@@ -386,15 +363,12 @@ func (m *MenuModel) SetIsDialog(isDialog bool) {
 	m.isDialog = isDialog
 }
 
-// MinHeight returns the minimum content-area height for this menu to remain usable
-// (buttons visible with the viewport at its 3-line clamp floor). Only meaningful for
-// maximized menus; returns 0 for non-maximized so MinDialogHeight applies instead.
-// Used by AppModel to limit log panel expansion.
+// MinHeight returns the least height a maximized menu is usable in: three rows of its
+// list, with flat buttons. 0 for one that isn't maximized. The log panel stops growing
+// there.
 //
-// Derived from the inverse of calculateLayout's maxListHeight formula:
-//
-//	flat-button path: maxListHeight = h - 5 - subtitleH  →  h = 8 + subtitleH at floor=3
-//	no-button path:   maxListHeight = h - 4 - subtitleH  →  h = 7 + subtitleH at floor=3
+// It's calculateLayout's maxListHeight turned around: the list has h - 5 - subtitle rows
+// with buttons and h - 4 - subtitle without.
 func (m *MenuModel) MinHeight() int {
 	if !m.maximized {
 		return 0
@@ -441,7 +415,7 @@ func (m *MenuModel) renderBorderWithTitle(content string, contentWidth int, targ
 			if nextTitleControlStep(c, m.titleControlStep[i]) < 0 {
 				continue
 			}
-			if w := WidthWithoutZones(titleControlLabel(c, m.titleControlStep[i], ctx, false)); w > widestW {
+			if w := CellWidth(titleControlLabel(c, m.titleControlStep[i], ctx, false)); w > widestW {
 				widest, widestW = i, w
 			}
 		}
@@ -493,7 +467,7 @@ func boxTopWidth(box string) int {
 	if nl := strings.IndexByte(box, '\n'); nl >= 0 {
 		box = box[:nl]
 	}
-	return WidthWithoutZones(box)
+	return CellWidth(box)
 }
 
 // renderTitledBox is renderBorderWithTitle at the current titleControlStep.
@@ -566,7 +540,7 @@ func (m *MenuModel) renderTitledBox(content string, contentWidth int, targetHeig
 		rawTitle = m.frameTitle.Render(avail, focused || m.TitleBarFocused(), ctx)
 		titleTag = "RAW"
 	}
-	rendered := renderBorderedBoxCtxImpl(rawTitle, content, contentWidth, targetHeight, focused || m.TitleBarFocused(), true, rounded, align, titleTag, ctx, lineBackgrounds, tbs)
+	rendered := renderBox(rawTitle, content, contentWidth, targetHeight, focused || m.TitleBarFocused(), true, rounded, align, titleTag, ctx, lineBackgrounds, tbs)
 	if m.bottomBorderLabel != "" || m.bottomBorderRightLabel != "" {
 		lines := strings.Split(rendered, "\n")
 		if n := len(lines); n > 0 {
@@ -733,7 +707,7 @@ func (m *MenuModel) viewSubMenu() string {
 	scrolled := (!m.flowMode || m.MaxFlowRows > 0) && m.Scroll.Info.Needed
 	pct := ""
 	if scrolled {
-		pct = fmt.Sprintf("%3d%%", int(m.listScrollPercent()*100))
+		pct = scrollPercentLabel(m.listScrollPercent())
 	}
 	if footer != "" {
 		result = m.joinFooter(result, footer, pct)
@@ -911,14 +885,8 @@ func (m *MenuModel) viewWithSections() string {
 		if v == "" {
 			continue
 		}
-		// marginStyle/noRightMarginStyle always use Dialog's background here,
-		// even for a SectionBackgrounder section -- that margin gutter sits
-		// outside the section's own border and should keep matching the
-		// rest of the dialog's chrome. Only the line-index entries below
-		// (consumed by the outer per-line pass in renderBorderedBoxCtxImpl)
-		// get the section's own background, since v's content already
-		// carries its own correct styling and just needs protecting from
-		// that pass's reprocessing -- the margin itself was never at risk.
+		// The margins are the dialog's, also beside a section with a background of its
+		// own. That one is kept by its lines' entries below.
 		var wrapped string
 		if rms, ok := sec.(RightMarginSuppressor); ok && rms.SuppressRightMargin() {
 			wrapped = noRightMarginStyle.Render(v)

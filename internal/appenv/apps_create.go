@@ -39,7 +39,9 @@ func CreateAll(ctx context.Context, force bool, conf config.AppConfig) error {
 	}
 
 	// 3. Migrate old-style APPNAME_ENABLED vars to APPNAME__ENABLED (parity with appvars_migrate_enabled_lines.sh)
-	_ = MigrateEnabledLines(ctx, conf)
+	if err := MigrateEnabledLines(ctx, conf); err != nil {
+		return err
+	}
 
 	// Re-verify added apps after EnvCreate (which might have sanitized it)
 	added, err := ListAddedApps(ctx, envFile)
@@ -54,13 +56,15 @@ func CreateAll(ctx context.Context, force bool, conf config.AppConfig) error {
 
 		for _, appNameUpper := range added {
 			if err := CreateApp(ctx, appNameUpper, force, conf); err != nil {
-				logger.Error(ctx, "Failed to create variables for %s: %v", appNameUpper, err)
+				_ = logger.Report(ctx, fmt.Errorf("Failed to create variables for %s: %w", appNameUpper, err))
 			}
 		}
 	}
 
 	// Format and sort all environment files
-	_ = Update(ctx, force, envFile)
+	if err := Update(ctx, force); err != nil {
+		return err
+	}
 
 	// Mark as complete by updating timestamps
 	UnsetNeedsCreateAll(ctx, added, conf)
@@ -68,14 +72,20 @@ func CreateAll(ctx context.Context, force bool, conf config.AppConfig) error {
 	return nil
 }
 
-// EnsureEnv runs CreateAll, as -e does, when .env doesn't exist yet: a fresh install.
-func EnsureEnv(ctx context.Context, conf config.AppConfig) {
+// EnsureEnv is for what works with conf's folders: it returns an error if they aren't
+// known (see config.AppConfig's PathsErr), and runs CreateAll, as -e does, if there's no
+// .env yet, as on a fresh install.
+func EnsureEnv(ctx context.Context, conf config.AppConfig) error {
+	if conf.PathsErr != nil {
+		return conf.PathsErr
+	}
 	if _, err := os.Stat(filepath.Join(conf.ComposeDir, constants.EnvFileName)); !os.IsNotExist(err) {
-		return
+		return nil
 	}
 	if err := CreateAll(ctx, false, conf); err != nil {
-		logger.Error(ctx, "Failed to create the environment file: %v", err)
+		_ = logger.Report(ctx, fmt.Errorf("Failed to create the environment file: %w", err))
 	}
+	return nil
 }
 
 // CreateApp generates environment variables for a single application.
@@ -89,13 +99,12 @@ func CreateApp(ctx context.Context, appNameRaw string, force bool, conf config.A
 		appNameUpper = appNameUpper[1:]
 	}
 
-	niceName := GetNiceName(ctx, appNameUpper)
 	if !IsAppNameValid(appNameUpper) {
-		logger.Error(ctx, "'{{|App|}}%s{{[-]}}' is not a valid application name.", niceName)
-		return fmt.Errorf("'{{|App|}}%s{{[-]}}' is not a valid application name", niceName)
+		return logger.Report(ctx, logger.Errorf("'{{|App|}}%s{{[-]}}' is not a valid application name.", console.Literal(appNameRaw)))
 	}
+	niceName := GetNiceName(ctx, appNameUpper)
 
-	envFile := filepath.Join(conf.ComposeDir, ".env")
+	envFile := filepath.Join(conf.ComposeDir, constants.EnvFileName)
 	appName := strings.ToLower(appNameUpper)
 
 	if IsAppBuiltIn(appName) {
@@ -127,18 +136,14 @@ func CreateApp(ctx context.Context, appNameRaw string, force bool, conf config.A
 			}
 		}
 
-		// 3. Get path to App specific .env instance file(s) (.env.app.*) --
-		// the plain file, plus (for a multi-service app) any per-service or
-		// shared/virtual files alongside it.
-		baseApp := strings.ToLower(AppNameToBaseAppName(appNameUpper))
-		for _, pattern := range TemplateAppVarFileSuffixes(baseApp) {
-			targetAppEnv := filepath.Join(conf.ComposeDir, strings.ReplaceAll(pattern, "*", appName))
-			processedAppEnv, err := AppInstanceFile(ctx, appName, pattern)
+		// 3. Do the same for the files of its own.
+		for _, file := range appVarFiles(appName, conf) {
+			template, err := AppInstanceFile(ctx, appName, file.pattern)
 			if err != nil {
-				logger.Debug(ctx, "No app-specific .env template for %s (%s): %v", appNameUpper, pattern, err)
-			} else if processedAppEnv != "" {
-				if _, err := MergeNewOnly(ctx, targetAppEnv, processedAppEnv); err != nil {
-					return fmt.Errorf("failed to merge app env for %s (%s): %w", appNameUpper, pattern, err)
+				logger.Debug(ctx, "No app-specific .env template for %s (%s): %v", appNameUpper, file.pattern, err)
+			} else if template != "" {
+				if _, err := MergeNewOnly(ctx, file.path, template); err != nil {
+					return fmt.Errorf("failed to merge app env for %s (%s): %w", appNameUpper, file.pattern, err)
 				}
 			}
 		}

@@ -27,11 +27,7 @@ func Prune(ctx context.Context, assumeYes bool) error {
 	yesNotice := "Removing unused docker resources."
 	noNotice := "Nothing will be removed."
 
-	printer := func(ctx context.Context, msg any, args ...any) {
-		logger.Notice(ctx, msg, args...)
-	}
-
-	answer, err := console.QuestionPrompt(ctx, printer, "Docker Prune", question, "Y", assumeYes)
+	answer, err := console.QuestionPrompt(ctx, logger.Notice, "Docker Prune", question, "Y", assumeYes)
 	if err != nil {
 		return err
 	}
@@ -102,21 +98,26 @@ func Prune(ctx context.Context, assumeYes bool) error {
 		report.SpaceReclaimed += iRes.Report.SpaceReclaimed
 	}
 
+	// 5. Build cache
+	bRes, err := cli.BuildCachePrune(ctx, client.BuildCachePruneOptions{All: true})
+	report.CacheError = err
+	report.CachesDeleted = len(bRes.Report.CachesDeleted)
+	report.SpaceReclaimed += bRes.Report.SpaceReclaimed
+
 	report.Elapsed = time.Since(start)
 	stopSpinner()
 
-	if report.SpaceReclaimed > 0 || len(report.ImagesDeleted) > 0 ||
-		len(report.NetworksDeleted) > 0 || len(report.VolumesDeleted) > 0 ||
-		len(report.ContainersDeleted) > 0 || report.hasErrors() {
-		LogPruneReport(ctx, report, imageServices)
+	if report.empty() {
+		logger.Notice(ctx, "There was nothing to remove.")
+		return nil
 	}
-
-	return nil
+	LogPruneReport(ctx, report, imageServices)
+	return logger.Reported(report.err())
 }
 
 // imageLayerMap returns each image's ID mapped to its layers (RootFS diff IDs); nil when
 // the images can't be listed. An image that can't be inspected is left out.
-func imageLayerMap(ctx context.Context, cli *client.Client) map[string][]string {
+func imageLayerMap(ctx context.Context, cli client.APIClient) map[string][]string {
 	res, err := cli.ImageList(ctx, client.ImageListOptions{})
 	if err != nil {
 		return nil
@@ -135,7 +136,7 @@ func imageLayerMap(ctx context.Context, cli *client.Client) map[string][]string 
 // containerServiceMap returns a map of container ID (both full and 12-char short forms)
 // to its compose service name and display name, for containers belonging to the current
 // project. Used so prune can display deleted containers under their service.
-func containerServiceMap(ctx context.Context, cli *client.Client) map[string]containerMeta {
+func containerServiceMap(ctx context.Context, cli client.APIClient) map[string]containerMeta {
 	const projectLabel = "com.docker.compose.project"
 	const serviceLabel = "com.docker.compose.service"
 

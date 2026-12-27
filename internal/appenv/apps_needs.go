@@ -24,8 +24,10 @@ func NeedsCreateAll(ctx context.Context, force bool, added []string, conf config
 	envFile := filepath.Join(conf.ComposeDir, constants.EnvFileName)
 	timestampsFolder := filepath.Join(paths.GetTimestampsDir(), "appvars_create")
 
+	state := StateFolder(timestampsFolder)
+
 	// 1. Check Global .env
-	if fileChanged(envFile) {
+	if state.Changed(envFile, constants.EnvFileName) {
 		return true
 	}
 
@@ -53,15 +55,13 @@ func NeedsCreateAll(ctx context.Context, force bool, added []string, conf config
 			// Check every one of the app's .env.app.* files -- the plain
 			// file, plus (for a multi-service app) any per-service or
 			// shared/virtual files alongside it.
-			baseAppName := strings.ToLower(AppNameToBaseAppName(appName))
-			for _, pattern := range TemplateAppVarFileSuffixes(baseAppName) {
-				appEnvFile := filepath.Join(conf.ComposeDir, strings.ReplaceAll(pattern, "*", strings.ToLower(appName)))
-				if fileChanged(appEnvFile) {
+			for _, file := range appVarFiles(appName, conf) {
+				if state.Changed(file.path, filepath.Base(file.path)) {
 					return true
 				}
 			}
 
-			if TemplateSourceChanged(timestampsFolder, appName) || AppTemplateChangedSince(baseAppName, sentinelTime) {
+			if TemplateSourceChanged(timestampsFolder, appName) || AppTemplateChangedSince(appName, sentinelTime) {
 				return true
 			}
 		}
@@ -77,10 +77,8 @@ func NeedsCreateAll(ctx context.Context, force bool, added []string, conf config
 			return true
 		}
 
-		baseAppName := strings.ToLower(AppNameToBaseAppName(appName))
-		for _, pattern := range TemplateAppVarFileSuffixes(baseAppName) {
-			appEnvFile := filepath.Join(conf.ComposeDir, strings.ReplaceAll(pattern, "*", strings.ToLower(appName)))
-			if fileChanged(appEnvFile) {
+		for _, file := range appVarFiles(appName, conf) {
+			if state.Changed(file.path, filepath.Base(file.path)) {
 				return true
 			}
 		}
@@ -104,7 +102,7 @@ func NeedsCreateAll(ctx context.Context, force bool, added []string, conf config
 			return true
 		}
 
-		if TemplateSourceChanged(timestampsFolder, appUpper) || AppTemplateChangedSince(baseAppName, newestSentinelTime) {
+		if TemplateSourceChanged(timestampsFolder, appUpper) || AppTemplateChangedSince(appName, newestSentinelTime) {
 			return true
 		}
 	}
@@ -120,7 +118,7 @@ func UnsetNeedsCreateAll(ctx context.Context, added []string, conf config.AppCon
 
 	// 1. Record global .env state
 	envFile := filepath.Join(conf.ComposeDir, constants.EnvFileName)
-	recordFileState(envFile)
+	StateFolder(timestampsFolder).Record(envFile, constants.EnvFileName)
 
 	// 2. Update AddedApps list record (with trailing newline for Bash printf parity)
 	_ = os.WriteFile(filepath.Join(timestampsFolder, "AddedApps"), []byte(strings.Join(added, "\n")+"\n"), 0644)
@@ -144,7 +142,6 @@ func UnsetNeedsCreateApp(ctx context.Context, appNameRaw string, conf config.App
 	_ = os.MkdirAll(timestampsFolder, 0755)
 
 	appUpper := strings.ToUpper(appNameRaw)
-	appLower := strings.ToLower(appNameRaw)
 
 	// 1. Create individual LastSynced marker, and record which template
 	// folder the app was synced from.
@@ -156,61 +153,9 @@ func UnsetNeedsCreateApp(ctx context.Context, appNameRaw string, conf config.App
 
 	// 2. Record state for every one of the app's .env.app.* files -- the
 	// plain file, plus (for a multi-service app) any per-service or
-	// shared/virtual files -- so fileChanged sees a baseline for each,
+	// shared/virtual files -- so there's a baseline for each,
 	// matching what NeedsCreateAll now checks.
-	baseAppName := strings.ToLower(AppNameToBaseAppName(appUpper))
-	for _, pattern := range TemplateAppVarFileSuffixes(baseAppName) {
-		appEnvFile := filepath.Join(conf.ComposeDir, strings.ReplaceAll(pattern, "*", appLower))
-		recordFileState(appEnvFile)
-	}
-}
-
-func fileChanged(path string) bool {
-	if _, err := os.Stat(path); os.IsNotExist(err) {
-		return true // File missing -> needs creation (or re-check)
-	}
-
-	filename := filepath.Base(path)
-	timestampFile := filepath.Join(paths.GetTimestampsDir(), "appvars_create", filename)
-
-	info, err := os.Stat(path)
-	tsInfo, tsErr := os.Stat(timestampFile)
-
-	if os.IsNotExist(tsErr) {
-		return true
-	}
-
-	if err != nil {
-		return false
-	}
-
-	if !info.ModTime().Equal(tsInfo.ModTime()) {
-		// Compare file contents
-		if CompareFiles(path, timestampFile) {
-			// Contents are same, sync timestamp to avoid re-check
-			_ = os.Chtimes(timestampFile, info.ModTime(), info.ModTime())
-			return false
-		}
-		return true
-	}
-
-	return false
-}
-
-func recordFileState(path string) {
-	if _, err := os.Stat(path); os.IsNotExist(err) {
-		return
-	}
-
-	filename := filepath.Base(path)
-	timestampFile := filepath.Join(paths.GetTimestampsDir(), "appvars_create", filename)
-
-	_ = os.MkdirAll(filepath.Dir(timestampFile), 0755)
-
-	_ = CopyFile(path, timestampFile)
-
-	info, err := os.Stat(path)
-	if err == nil {
-		_ = os.Chtimes(timestampFile, info.ModTime(), info.ModTime())
+	for _, file := range appVarFiles(appUpper, conf) {
+		StateFolder(timestampsFolder).Record(file.path, filepath.Base(file.path))
 	}
 }

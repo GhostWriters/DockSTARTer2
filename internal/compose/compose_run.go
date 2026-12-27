@@ -17,6 +17,7 @@ import (
 	"github.com/docker/compose/v5/pkg/api"
 	composev5 "github.com/docker/compose/v5/pkg/compose"
 
+	"DockSTARTer2/internal/config"
 	"DockSTARTer2/internal/dockerlayout"
 	"DockSTARTer2/internal/logger"
 	"DockSTARTer2/internal/strutil"
@@ -31,7 +32,7 @@ const (
 	jobRunningText   = "Running"
 	jobSucceededText = "Succeeded"
 	jobFailedText    = "Failed"
-	jobCancelledText = "Cancelled"
+	jobCanceledText  = "Canceled"
 	jobTimedOutText  = "Timed Out"
 )
 
@@ -174,7 +175,7 @@ func (p *consoleEventProcessor) addJobOutput(s string) {
 	}
 }
 
-// sgrRegex matches a colour or text-style escape sequence, the only escape
+// sgrRegex matches a color or text-style escape sequence, the only escape
 // sequence the job's output keeps; escRegex matches any.
 var (
 	sgrRegex = regexp.MustCompile(`^\x1b\[[0-9;:]*m$`)
@@ -182,28 +183,28 @@ var (
 )
 
 // cleanOutputLine returns a line of the job's output safe for the display: only
-// its colours as escape sequences (anything else could move the cursor in the
+// its colors as escape sequences (anything else could move the cursor in the
 // live display), what follows its last carriage return (as a terminal shows a
-// progress line), braces that semstyle can't read as a tag, and a colour reset at
+// progress line), braces that semstyle can't read as a tag, and a color reset at
 // its end.
 func cleanOutputLine(line string) string {
 	if i := strings.LastIndex(strings.TrimSuffix(line, "\r"), "\r"); i >= 0 {
 		line = line[i+1:]
 	}
 	var b strings.Builder
-	coloured := false
+	colored := false
 	last := 0
 	for _, m := range escRegex.FindAllStringIndex(line, -1) {
 		b.WriteString(stripControl(line[last:m[0]]))
 		if seq := line[m[0]:m[1]]; sgrRegex.MatchString(seq) {
 			b.WriteString(seq)
-			coloured = true
+			colored = true
 		}
 		last = m[1]
 	}
 	b.WriteString(stripControl(line[last:]))
 	out := strings.ReplaceAll(strings.ReplaceAll(b.String(), "\n", ""), "{{", "{\u2060{")
-	if coloured {
+	if colored {
 		out += "\x1b[0m"
 	}
 	return out
@@ -211,7 +212,7 @@ func cleanOutputLine(line string) string {
 
 // jobOutputLines returns the run job's output under a header, or nothing before it
 // has any. While the job runs, only its last lines show: those that fit under the
-// display's displayLines. The log gets them without their colours.
+// display's displayLines. The log gets them without their colors.
 func (p *consoleEventProcessor) jobOutputLines(displayLines int) []string {
 	if p.runJob == "" || len(p.jobOutLines) == 0 && p.jobOutPartial == "" {
 		return nil
@@ -265,7 +266,7 @@ func (p *consoleEventProcessor) setJobRunStatus(name, text string, status api.Ev
 func jobEnd(name string, code int, err error, started bool) (text string, status api.EventStatus, message string, runErr error) {
 	switch {
 	case code == 130:
-		return jobCancelledText, api.Warning, "", fmt.Errorf("job %q was cancelled", name)
+		return jobCanceledText, api.Warning, "", fmt.Errorf("job %q was canceled", name)
 	case code == 124:
 		return jobTimedOutText, api.Error, "", fmt.Errorf("job %q timed out", name)
 	case code != 0:
@@ -299,7 +300,7 @@ func runJobCommand(ctx, sdkCtx context.Context, srv api.Compose, project *types.
 			if !strings.Contains(err.Error(), "--extension-enable") {
 				logger.Error(ctx, "%s", jobsEngineHint)
 			}
-			return reportedError{err}
+			return logger.Reported(err)
 		}
 		logger.Warn(ctx, "Running job {{|App|}}%s{{[-]}} as a one-off container, since %v.", job.name, err)
 		if !strings.Contains(err.Error(), "--extension-enable") {
@@ -339,8 +340,8 @@ func runJobCommand(ctx, sdkCtx context.Context, srv api.Compose, project *types.
 		return nil
 	}
 	if status == api.Warning {
-		logger.Warn(ctx, "Job {{|App|}}%s{{[-]}} was cancelled.", job.name)
-		return reportedError{runErr}
+		logger.Warn(ctx, "Job {{|App|}}%s{{[-]}} was canceled.", job.name)
+		return logger.Reported(runErr)
 	}
 	return reportFailures(ctx, p, runErr)
 }
@@ -384,8 +385,8 @@ func (p *consoleEventProcessor) setJobRunSummary(name, summary string) {
 
 // checkJob reports whether the compose files as they are declare job name, so
 // -c run can refuse an unknown job before asking; nil when they can't be read yet.
-func checkJob(ctx context.Context, name string) error {
-	project, err := loadComposeProject(ctx)
+func checkJob(ctx context.Context, conf config.AppConfig, name string) error {
+	project, err := loadMergedProject(ctx, conf)
 	if err != nil {
 		return nil
 	}

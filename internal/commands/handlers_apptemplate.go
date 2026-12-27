@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"DockSTARTer2/internal/appenv"
@@ -13,242 +14,131 @@ import (
 	"DockSTARTer2/internal/constants"
 	"DockSTARTer2/internal/logger"
 	"DockSTARTer2/internal/paths"
+	"DockSTARTer2/internal/strutil"
+	"DockSTARTer2/internal/version"
 )
 
-// fileWord returns "file" or "files" to match n.
-func fileWord(n int) string {
-	if n == 1 {
-		return "file"
+// templateArgs returns the app that the arguments of --app-template-extract or
+// --app-template-new name, as it's typed, and the folder for its template: one in the
+// folder of the user's templates, or in a subfolder of that, given as "user:<folder>".
+// DS2 doesn't look for templates anywhere else.
+func templateArgs(args []string) (app, folder string, err error) {
+	app = strings.Trim(strings.TrimSpace(args[0]), ":")
+	if !appenv.IsAppNameValid(app) || strings.Contains(app, "__") {
+		return "", "", logger.Errorf("'{{|UserApp|}}%s{{[-]}}' is not a valid app name.", console.Literal(args[0]))
 	}
-	return "files"
+	folder = paths.GetUserAppsDir()
+	if len(args) > 1 && args[1] != "" {
+		sub, ok := strings.CutPrefix(args[1], "user:")
+		if parts := strings.Split(filepath.ToSlash(sub), "/"); !ok || slices.Contains(parts, "..") || slices.Contains(parts, ".") {
+			return "", "", logger.Errorf("'%s' must be '{{|UsageOption|}}user:<subfolder>{{[-]}}', a folder for apps in '%s'.", console.Literal(args[1]), console.FormatFolderPath(folder))
+		}
+		folder = filepath.Join(folder, appenv.WithDotDSuffix(sub))
+	}
+	return app, filepath.Join(folder, strings.ToLower(app)), nil
 }
 
-// resolveAppDestSubfolder resolves the optional destination-subfolder
-// argument shared by --app-template-extract and --app-template-new. Unlike
-// --theme-extract (which reasonably supports extracting to any arbitrary
-// filesystem path), an app template destination is always somewhere under
-// paths.GetUserAppsDir() -- there's no other place DS2 would ever look for
-// it -- so arg must be given as "user:<subfolder>" (or omitted entirely for
-// the user apps folder root); a bare non-"user:" arg is rejected rather
-// than silently treated as an arbitrary path. Each organizational subfolder
-// segment gets ".d"-suffixed (see appenv.WithDotDSuffix / walkUserAppFolders)
-// so the extracted/scaffolded app is still recognized as a leaf, not
-// swallowed as an ambiguous folder.
-func resolveAppDestSubfolder(arg string) (string, error) {
-	if arg == "" {
-		return paths.GetUserAppsDir(), nil
-	}
-	sub, ok := strings.CutPrefix(arg, "user:")
-	if !ok {
-		return "", fmt.Errorf("destination must be given as user:<subfolder>, e.g. user:mynewapps: %s", arg)
-	}
-	return filepath.Join(paths.GetUserAppsDir(), appenv.WithDotDSuffix(sub)), nil
-}
-
-// HandleAppTemplateExtract copies a whole app template folder (compose
-// snippet, .env defaults, .meta.toml, etc.) from the DockSTARTer-Templates
-// repo to a destination folder -- typically the user apps folder (see
-// internal/appenv/user_templates.go), so a template can be drafted and
-// tested locally before opening a PR against the templates repo. .TEMPLATE
-// is refused: its reference copy is kept in sync automatically.
-func HandleAppTemplateExtract(ctx context.Context, group *CommandGroup) error {
-	if len(group.Args) == 0 {
-		logger.Error(ctx, "Usage: --app-template-extract <appname> [user:<subfolder>]")
-		return fmt.Errorf("missing app name")
-	}
-	if strings.EqualFold(group.Args[0], ".TEMPLATE") {
-		logger.Error(ctx, []string{
-			"The '{{|Folder|}}.TEMPLATE{{[-]}}' reference can't be extracted.",
-			"It is kept up to date in '" + console.FormatFolderPath(filepath.Join(paths.GetUserAppsDir(), ".TEMPLATE")) + "'.",
-			"Use '{{|UserCommand|}}ds2 --app-template-new <appname>{{[-]}}' to start a new template from it.",
-		})
-		return fmt.Errorf(".TEMPLATE can't be extracted")
-	}
-	appName := strings.ToLower(group.Args[0])
-	if !appenv.IsAppNameValid(strings.ToUpper(appName)) || strings.Contains(appName, "__") {
-		logger.Error(ctx, "'{{|UserApp|}}%s{{[-]}}' is not a valid app name.", console.Literal(group.Args[0]))
-		return fmt.Errorf("invalid app name: %s", appName)
-	}
-
-	srcDir := filepath.Join(paths.GetTemplatesDir(), constants.TemplatesDirName, appName)
-	if info, err := os.Stat(srcDir); err != nil || !info.IsDir() {
-		logger.Error(ctx, "App template '%s' not found.", appenv.StyledAppName(ctx, appName))
-		return fmt.Errorf("app template not found: %s", appName)
-	}
-
-	destArg := ""
-	if len(group.Args) >= 2 {
-		destArg = group.Args[1]
-	}
-	destBase, err := resolveAppDestSubfolder(destArg)
-	if err != nil {
-		logger.Error(ctx, "%v", err)
-		return err
-	}
-	destDir := filepath.Join(destBase, appName)
-
-	if _, statErr := os.Stat(destDir); statErr == nil {
-		if !console.ForceFor(ctx) {
-			logger.Error(ctx, "'"+console.FormatFolderPath(destDir)+
-				"' already exists. Use {{|UserCommand|}}-f{{[-]}}/{{|UserCommand|}}--force{{[-]}} to overwrite it.")
-			return fmt.Errorf("destination already exists: %s", destDir)
-		}
-		// Force wipes the folder first rather than overwriting in place, so
-		// a file that existed in an old extraction but no longer exists in
-		// the current source doesn't linger behind.
-		if err := os.RemoveAll(destDir); err != nil {
-			logger.Error(ctx, "Failed to remove existing '%s': %v", console.FormatFolderPath(destDir), err)
-			return err
-		}
-	}
-
-	if err := os.MkdirAll(destDir, 0755); err != nil {
-		logger.Error(ctx, "Failed to create directory '%s': %v", console.FormatFolderPath(destDir), err)
-		return err
-	}
-
-	copied := 0
-	err = filepath.WalkDir(srcDir, func(path string, d fs.DirEntry, err error) error {
+// copyTemplate copies the files of an app template to a folder, with their names changed
+// by rename and their text by edit, and returns how many there are. It replaces a folder
+// that's there already, but not before it has read all the files.
+func copyTemplate(from, to string, rename, edit func(string) string) (int, error) {
+	files := map[string]string{}
+	if err := filepath.WalkDir(from, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		rel, relErr := filepath.Rel(srcDir, path)
-		if relErr != nil {
-			return relErr
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
 		}
-		dst := filepath.Join(destDir, rel)
-		data, readErr := os.ReadFile(path)
-		if readErr != nil {
-			return readErr
+		name, err := filepath.Rel(from, path)
+		files[rename(name)] = edit(string(data))
+		return err
+	}); err != nil {
+		return 0, err
+	}
+	if err := os.RemoveAll(to); err != nil {
+		return 0, err
+	}
+	for name, text := range files {
+		path := filepath.Join(to, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return 0, err
 		}
-		if mkErr := os.MkdirAll(filepath.Dir(dst), 0755); mkErr != nil {
-			return mkErr
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			return 0, err
 		}
-		if writeErr := os.WriteFile(dst, data, 0644); writeErr != nil {
-			return writeErr
-		}
-		copied++
-		return nil
-	})
+	}
+	return len(files), nil
+}
+
+func isFolder(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
+}
+
+// HandleAppTemplateExtract implements --app-template-extract, which copies the template
+// of an app from the templates repo to the user's own, to change it there. The
+// .TEMPLATE folder isn't one: a copy of it is kept up to date there anyway.
+func HandleAppTemplateExtract(ctx context.Context, group *CommandGroup) error {
+	if strings.EqualFold(group.Args[0], ".TEMPLATE") {
+		return logger.Errorf("The '{{|Folder|}}.TEMPLATE{{[-]}}' reference can't be extracted.\n"+
+			"It is kept up to date in '%s'.\n"+
+			"Use '{{|UserCommand|}}%s --app-template-new <appname>{{[-]}}' to start a new template from it.",
+			console.FormatFolderPath(filepath.Join(paths.GetUserAppsDir(), ".TEMPLATE")), version.CommandName)
+	}
+	app, folder, err := templateArgs(group.Args)
 	if err != nil {
-		logger.Error(ctx, "Failed to copy app template: %v", err)
 		return err
 	}
-
-	logger.Notice(ctx, "App template '%s' extracted to '%s' (%d %s).", appenv.StyledAppName(ctx, appName), console.FormatFolderPath(destDir), copied, fileWord(copied))
-	// destBase is always under the user apps folder (resolveAppDestSubfolder
-	// never returns an arbitrary path), so this always applies.
-	logger.Notice(ctx, "Enable and edit this copy to test your changes -- it takes precedence over the bundled template while it exists.")
+	source := filepath.Join(paths.GetTemplatesDir(), constants.TemplatesDirName, strings.ToLower(app))
+	if !isFolder(source) {
+		return logger.Errorf("App template '%s' not found.", appenv.StyledAppName(ctx, app))
+	}
+	if isFolder(folder) && !console.ForceFor(ctx) {
+		return logger.Errorf("'%s' already exists. "+overwriteHint+" it.", console.FormatFolderPath(folder))
+	}
+	same := func(s string) string { return s }
+	count, err := copyTemplate(source, folder, same, same)
 	appenv.InvalidateAppMetaCache()
+	if err != nil {
+		return fmt.Errorf("Failed to copy the app template: %w", err)
+	}
+	logger.Notice(ctx, "App template '%s' extracted to '%s' (%s).", appenv.StyledAppName(ctx, app), console.FormatFolderPath(folder), strutil.Count(count, "file"))
+	logger.Notice(ctx, "Enable and edit this copy to test your changes -- it takes precedence over the bundled template while it exists.")
 	return nil
 }
 
-// HandleAppTemplateNew scaffolds a brand-new user app template by copying
-// the .TEMPLATE reference folder into the user apps folder under a new
-// name. File *contents* use bracket-wrapped tokens -- "<APPNAME>" ->
-// uppercase, "<AppName>" -> the name as typed (see below),
-// "<appname>" -> lowercase -- matching the existing
-// <__instance>/<__INSTANCE>/<__Instance> convention, which avoids
-// mis-renaming any unrelated occurrence of the substring "appname"
-// elsewhere in a file (e.g. inside a URL or example value). File *names*
-// use the bare "appname" prefix instead (e.g. "appname.yml"), with no
-// brackets: "<"/">" are invalid in Windows filenames. The
-// <__instance>/<__INSTANCE>/<__Instance> tokens themselves are deliberately
-// left untouched in both -- those are a separate substitution
-// AppInstanceFile performs later, at app-instance-creation time, not at
-// template-authoring time.
+// HandleAppTemplateNew implements --app-template-new, which starts a user template for a
+// new app from the .TEMPLATE folder. The app's name takes the place of "<APPNAME>",
+// "<appname>" and "<AppName>", which is as it's typed, in the files, and of the same
+// without brackets, which not every system allows there, in their names. The
+// placeholders for an instance's name stay: those are for the files of each instance.
 func HandleAppTemplateNew(ctx context.Context, group *CommandGroup) error {
-	if len(group.Args) == 0 {
-		logger.Error(ctx, "Usage: --app-template-new <appname> [user:<subfolder>]")
-		return fmt.Errorf("missing app name")
-	}
-	lower := strings.ToLower(group.Args[0])
-	if !appenv.IsAppNameValid(strings.ToUpper(lower)) || strings.Contains(lower, "__") {
-		logger.Error(ctx, "'{{|UserApp|}}%s{{[-]}}' is not a valid app name.", console.Literal(group.Args[0]))
-		return fmt.Errorf("invalid app name: %s", lower)
-	}
-	upper := strings.ToUpper(lower)
-	// The nicename/<AppName> token uses the casing typed on the command line
-	// verbatim ("MyApp" stays "MyApp", "nzbfast" stays "nzbfast").
-	niceName := group.Args[0]
-
-	// Prefer the already-synced local copy (kept current by
-	// appenv.SyncUserAppTemplateReference); fall back to reading straight
-	// from the templates repo clone if that hasn't run yet.
-	srcDir := filepath.Join(paths.GetUserAppsDir(), ".TEMPLATE")
-	if info, err := os.Stat(srcDir); err != nil || !info.IsDir() {
-		srcDir = filepath.Join(paths.GetTemplatesDir(), constants.TemplatesDirName, ".TEMPLATE")
-		if info, err := os.Stat(srcDir); err != nil || !info.IsDir() {
-			logger.Error(ctx, "App template reference (.TEMPLATE) not found -- run "+
-				"{{|UserCommand|}}--update-templates{{[-]}} first.")
-			return fmt.Errorf(".TEMPLATE not found")
-		}
-	}
-
-	destArg := ""
-	if len(group.Args) >= 2 {
-		destArg = group.Args[1]
-	}
-	destBase, err := resolveAppDestSubfolder(destArg)
+	app, folder, err := templateArgs(group.Args)
 	if err != nil {
-		logger.Error(ctx, "%v", err)
 		return err
 	}
-	destDir := filepath.Join(destBase, lower)
-	if _, err := os.Stat(destDir); err == nil {
-		logger.Error(ctx, "'"+console.FormatFolderPath(destDir)+"' already exists.")
-		return fmt.Errorf("destination already exists: %s", destDir)
+	source := filepath.Join(paths.GetUserAppsDir(), ".TEMPLATE")
+	if !isFolder(source) {
+		source = filepath.Join(paths.GetTemplatesDir(), constants.TemplatesDirName, ".TEMPLATE")
 	}
-	if err := os.MkdirAll(destDir, 0755); err != nil {
-		logger.Error(ctx, "Failed to create directory '%s': %v", console.FormatFolderPath(destDir), err)
-		return err
+	if !isFolder(source) {
+		return logger.Errorf("App template reference (.TEMPLATE) not found -- run {{|UserCommand|}}--update-templates{{[-]}} first.")
 	}
-
-	renameContent := func(s string) string {
-		s = strings.ReplaceAll(s, "<APPNAME>", upper)
-		s = strings.ReplaceAll(s, "<AppName>", niceName)
-		s = strings.ReplaceAll(s, "<appname>", lower)
-		return s
+	if isFolder(folder) {
+		return logger.Errorf("'%s' already exists.", console.FormatFolderPath(folder))
 	}
-	renameFilename := func(s string) string {
-		s = strings.ReplaceAll(s, "APPNAME", upper)
-		s = strings.ReplaceAll(s, "AppName", niceName)
-		s = strings.ReplaceAll(s, "appname", lower)
-		return s
-	}
-
-	copied := 0
-	err = filepath.WalkDir(srcDir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		rel, relErr := filepath.Rel(srcDir, path)
-		if relErr != nil {
-			return relErr
-		}
-		dst := filepath.Join(destDir, renameFilename(rel))
-		data, readErr := os.ReadFile(path)
-		if readErr != nil {
-			return readErr
-		}
-		if mkErr := os.MkdirAll(filepath.Dir(dst), 0755); mkErr != nil {
-			return mkErr
-		}
-		if writeErr := os.WriteFile(dst, []byte(renameContent(string(data))), 0644); writeErr != nil {
-			return writeErr
-		}
-		copied++
-		return nil
-	})
-	if err != nil {
-		logger.Error(ctx, "Failed to scaffold app template: %v", err)
-		return err
-	}
-
-	// Before the notices, so they name the app by its new nicename.
+	lower, upper := strings.ToLower(app), strings.ToUpper(app)
+	count, err := copyTemplate(source, folder,
+		strings.NewReplacer("APPNAME", upper, "AppName", app, "appname", lower).Replace,
+		strings.NewReplacer("<APPNAME>", upper, "<AppName>", app, "<appname>", lower).Replace)
 	appenv.InvalidateAppMetaCache()
-	logger.Notice(ctx, "New app template '%s' created in '%s' (%d %s).", appenv.StyledAppName(ctx, lower), console.FormatFolderPath(destDir), copied, fileWord(copied))
-	logger.Notice(ctx, "Fill in the compose snippet and defaults, then enable '%s' to test it.", appenv.StyledAppName(ctx, lower))
+	if err != nil {
+		return fmt.Errorf("Failed to create the app template: %w", err)
+	}
+	logger.Notice(ctx, "New app template '%s' created in '%s' (%s).", appenv.StyledAppName(ctx, app), console.FormatFolderPath(folder), strutil.Count(count, "file"))
+	logger.Notice(ctx, "Fill in the compose snippet and defaults, then enable '%s' to test it.", appenv.StyledAppName(ctx, app))
 	return nil
 }
 

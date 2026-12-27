@@ -46,6 +46,7 @@ func TestRepoDisplayPrefix(t *testing.T) {
 		{"empty slug", "", ""},
 		{"same-named fork", "someuser/DockSTARTer-Templates", "someuser@"},
 		{"differently named repo", "someuser/forked-templates", "someuser/forked-templates@"},
+		{"official repo", "GhostWriters/DockSTARTer-Templates", ""},
 		{"malformed slug (no slash)", "someuser", ""},
 	}
 

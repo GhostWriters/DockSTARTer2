@@ -17,7 +17,7 @@ func TestOptionsFromIconNoExit(t *testing.T) {
 		return map[string]*displayengine.MenuModel{
 			"Options":    options,
 			"Appearance": newDisplayOptionsScreen(false, "local", noExit).outerMenu,
-			"Server":     newServerOptionsScreen(false, "local", noExit).outerMenu,
+			"Server":     newServerOptionsScreen(false, noExit).outerMenu,
 		}
 	}
 	for _, noExit := range []bool{false, true} {

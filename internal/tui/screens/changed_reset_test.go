@@ -5,7 +5,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"DockSTARTer2/internal/config"
 	"DockSTARTer2/internal/displayengine"
 )
 
@@ -33,26 +32,6 @@ func TestSetValueReset(t *testing.T) {
 	m.Update(resetSetValueMsg{})
 	if m.input.Value() != "'latest'" || m.hasChanges() {
 		t.Errorf("value %q after Reset; want the original", m.input.Value())
-	}
-}
-
-// TestServerOptionsChangedAndReset checks Server Options marks a changed
-// setting and Reset puts the saved settings back.
-func TestServerOptionsChangedAndReset(t *testing.T) {
-	s := NewServerOptionsScreen(false, "local")
-	if !s.outerMenu.ButtonDisabled("btn-select") {
-		t.Error("Apply enabled with nothing changed")
-	}
-	s.Update(updateServerOptionMsg{func(cfg *config.AppConfig) { cfg.Server.SSH.Port = s.saved.SSH.Port + 1 }})
-	if items := s.settingsMenu.GetItems(); !items[0].Changed || items[1].Changed {
-		t.Errorf("SSH Port changed %v, Web Port changed %v; want only SSH Port marked", items[0].Changed, items[1].Changed)
-	}
-	if s.unchanged() {
-		t.Fatal("unchanged after a new SSH port")
-	}
-	s.Update(resetServerOptionsMsg{})
-	if !s.unchanged() || s.settingsMenu.GetItems()[0].Changed {
-		t.Error("Reset left a change")
 	}
 }
 

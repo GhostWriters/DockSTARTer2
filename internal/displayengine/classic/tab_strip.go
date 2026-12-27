@@ -74,7 +74,7 @@ func (t *TabStrip) Fit(availWidth int, ctx StyleContext) TabStripLayout {
 	}
 	widths := make([]int, n)
 	for i := range t.Labels {
-		widths[i] = WidthOfTitleSegment(t.Labels[i], true, ctx) + 2*WidthWithoutZones(t.marker(i, ctx))
+		widths[i] = WidthOfTitleSegment(t.Labels[i], true, ctx) + 2*CellWidth(t.marker(i, ctx))
 	}
 
 	anchor := min(max(t.scroll, 0), n-1)
@@ -177,7 +177,7 @@ func (t *TabStrip) TitlePlacement(contentWidth int, titleAlign string, widgets [
 	avail = MaxRawTitleWidth(max(contentWidth, 1), false, titleAlign, widgets, ctx)
 	x = 1
 	if titleAlign != "left" {
-		x += max((contentWidth-WidthWithoutZones(t.Render(avail, false, ctx)))/2, 0)
+		x += max((contentWidth-CellWidth(t.Render(avail, false, ctx)))/2, 0)
 	}
 	return x, avail
 }

@@ -9,23 +9,8 @@ import (
 	"syscall"
 )
 
-// checkPermissions reports whether root's tree already has the ownership
-// and/or permission bits SetPermissions/TakeOwnership would apply, letting
-// the caller skip whichever of chown/chmod isn't needed (or skip both).
-// Stat comparisons need no elevated privileges, so this never requires
-// sudo -- only fixing a mismatch does.
-//
-// Non-recursive mode (TakeOwnership) checks just root's own ownership and
-// mode. Recursive mode (SetPermissions) walks the whole tree, stopping once
-// both needsChown and needsChmod are known true. Worst case (both needed)
-// costs a little extra walk time before the same full recursive fix that
-// would run anyway; common case (already correct) skips both sudo calls;
-// partial mismatch now skips the unneeded operation instead of always
-// running both together.
-//
-// Target permissions mirror "chmod -R a=,a+rX,u+w,g+w": directories 0775
-// (rwxrwxr-x), files 0664 (rw-rw-r--). Symlinks are skipped entirely during
-// a recursive check, matching chmod/chown -R's convention.
+// checkPermissions reports whether path's owner and permissions differ from those that
+// fixPermissions sets, in all of the tree if recursive is set. It needs no privileges.
 func checkPermissions(root string, puid, pgid int, recursive bool) (needsChown, needsChmod bool) {
 	if !recursive {
 		info, err := os.Lstat(root)

@@ -260,22 +260,20 @@ func releaseURL(m imageMeta) string {
 // infoPart is one piece of an info line's value, linked to url when it isn't "".
 type infoPart struct{ text, url string }
 
-// imageInfoLines returns the info lines under an image's row: with verbose its version,
-// build date, digest and source; without it, only once a pull changed the image (its
-// digest or version), its build date and, when that changed too, its version, each as
-// "old → new", or once a first pull brought it, its version and build date as "→ new".
-// A container this run brought up shows the version it now runs, as "old → new" (and
-// its build date) when it ran a different image before, e.g. one pulled by an earlier
-// pull, with verbose too. Under status, an image with a newer image for its tag on its
-// registry shows the version it runs and an update line (statusUpdateValue). A version
-// links to its release or tag page when versionURL has one; a version a Docker Hub tag
-// gave its digest (tagVersions) replaces its labels'.
+// imageInfoLines returns the lines under an image's row. With verbose: its version, build
+// date, digest and source. Without: what a pull changed of its version and date, as "old →
+// new", or "→ new" for the first one. A container that now runs another image than before,
+// say one pulled earlier, shows that too.
+//
+// Under status, an image with a newer one in its registry has its version and an update
+// line (statusUpdateValue). Versions link to their release or tag page if there is one
+// (versionURL), and one from Docker Hub's tags (tagVersions) goes before the labels'.
 func (p *consoleEventProcessor) imageInfoLines(imgName string, termW int, verbose bool) []string {
 	before, hadBefore := p.imageMetaBefore[imgName]
 	after, pulled := p.imageMetaAfter[imgName]
-	labelled := before // the current image's details as its labels give them
+	labeled := before // the current image's details as its labels give them
 	if pulled {
-		labelled = after
+		labeled = after
 	}
 	before, after = p.tagVersions(before, after)
 	current := before
@@ -299,7 +297,7 @@ func (p *consoleEventProcessor) imageInfoLines(imgName string, termW int, verbos
 	// when this run's own pull doesn't already show a change.
 	prev, hadPrev, prevGone, brought := p.containerChange(imgName)
 	if hadPrev {
-		prev, _ = p.tagVersions(prev, labelled)
+		prev, _ = p.tagVersions(prev, labeled)
 	}
 	moved := hadPrev && !imageChanged
 	movedVersion := moved && prev.version != "" && current.version != "" && prev.version != current.version

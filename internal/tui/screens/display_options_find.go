@@ -5,277 +5,293 @@ import (
 	"strconv"
 	"strings"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
-	"github.com/GhostWriters/semstyle"
 
 	"DockSTARTer2/internal/displayengine"
-	"DockSTARTer2/internal/theme"
 	"DockSTARTer2/internal/tui"
 	"DockSTARTer2/internal/tui/components/sinput"
 )
 
-// newFindBox builds a list's Find box (see displayengine.NewFooteredList):
-// a search input with id starting with query, its Word option showing
-// partial, calling changed after each message it handles.
-func newFindBox(id, query, help string, partial *bool, changed func()) (*displayengine.MenuModel, *sinput.Model) {
-	box, input := displayengine.NewSinputSection(id, "Find", query)
-	box.SetHelpPageText(help + " Esc stops typing, leaving the box focused so plain keys navigate; Space or F2 types again, where the cursor was.")
-	box.SetDarkBorder(true)
-	box.SetInputControls(func() []displayengine.TitleControl { return []displayengine.TitleControl{wordControl(partial)} })
-	box.SetInputPrompt("Find>")
-	box.SetInsOvrLabel(true)
-	prev := box.Interceptor
-	box.SetUpdateInterceptor(func(msg tea.Msg, menu *displayengine.MenuModel) (tea.Cmd, bool) {
-		cmd, handled := prev(msg, menu)
-		if handled {
-			changed()
+// findList is the Theme or the Tint list with what narrows it: a Find box below its rows,
+// shown by a checkbox in the list's title, and the filters in its footer. The box only
+// counts while it's shown, the filters always do.
+type findList struct {
+	menu   *displayengine.MenuModel
+	box    *displayengine.MenuModel
+	input  *sinput.Model
+	framed *displayengine.HeaderedList // menu with box in its frame
+
+	noun  string // what the list holds: "themes" or "schemes"
+	items func() []displayengine.MenuItem
+	found int // how many of them it shows
+
+	shown   bool // the Find box
+	query   string
+	partial bool // Find matches parts of words too
+
+	filters                     []findFilter
+	variant, base, source, hues string   // what the filters show, "" for all
+	colors                      []string // the colors checked in the Hues filter
+}
+
+// findFilter is one of the filters in a findList's footer.
+type findFilter struct {
+	label, help string
+	letter      rune // of label, drawn as its key
+	key         key.Binding
+	value       *string // the findList's field for it
+	values      []string
+	// The Hues filter also has colors to check. verb says how a theme or scheme relates to
+	// one of them.
+	colors []string
+	verb   string
+}
+
+// What the help of both Find boxes tells about the words that are typed, and about typing.
+const (
+	findWordsHelp = " contains every word typed, comma-separated. Word matches whole words only; turn it off to match part of a word. " +
+		"Turning Find off (alt+f, or its checkbox in the list's title) stops matching the typed words; "
+	findTypingHelp = " Esc stops typing, leaving the box focused so plain keys navigate; Space or F2 types again, where the cursor was."
+)
+
+// newFindList adds a Find box and filters to menu, a list of the noun that items returns.
+// boxID is the box's section ID, and help its help page's text.
+func newFindList(menu *displayengine.MenuModel, noun, boxID, help string, items func() []displayengine.MenuItem) *findList {
+	f := &findList{menu: menu, noun: noun, items: items}
+	f.box, f.input = displayengine.NewSinputSection(boxID, "Find", "")
+	f.box.SetHelpPageText(help + findTypingHelp)
+	f.box.SetDarkBorder(true)
+	f.box.SetInputPrompt("Find>")
+	f.box.SetInsOvrLabel(true)
+	f.box.SetInputControls(func() []displayengine.TitleControl {
+		return []displayengine.TitleControl{{Label: "Word", Key: 'o', Checked: func() bool { return !f.partial },
+			Help: "Match whole words only, or part of a word"}}
+	})
+	update := f.box.Interceptor
+	f.box.SetUpdateInterceptor(func(msg tea.Msg, box *displayengine.MenuModel) (tea.Cmd, bool) {
+		cmd, handled := update(msg, box)
+		if query := f.input.Value(); query != f.query {
+			f.query = query
+			f.narrow()
 		}
 		return cmd, handled
 	})
-	return box, input
+	f.framed = displayengine.NewFooteredList(f.box, menu)
+	f.framed.SetSectionShown(false)
+	menu.SetFooterBar(&displayengine.FooterBar{
+		Status:   func() (label, value string) { return "Found:", strconv.Itoa(f.found) },
+		Controls: f.filterControls,
+	})
+	return f
 }
 
-// findBox is a list's Find box and its field.
-type findBox struct {
-	box   *displayengine.MenuModel
-	input *sinput.Model
+// control is the checkbox for the list's title that shows the Find box. It has to be the
+// title's first control.
+func (f *findList) control() displayengine.TitleControl {
+	return displayengine.TitleControl{Label: "Find", Key: 'f', Checked: func() bool { return f.shown },
+		Help: "Show or hide the " + strings.TrimSuffix(f.noun, "s") + " search box"}
 }
 
-// findBoxes returns the Tint and Theme lists' Find boxes.
-func (s *DisplayOptionsScreen) findBoxes() []findBox {
-	return []findBox{{s.tintSearchMenu, s.tintSearchInput}, {s.themeFindMenu, s.themeFindInput}}
-}
-
-// findInsOvrHit toggles insert/overwrite for the Find box whose INS/OVR
-// label id belongs to.
-func (s *DisplayOptionsScreen) findInsOvrHit(id string) bool {
-	for _, f := range s.findBoxes() {
-		if f.box != nil && id == f.box.ID()+"."+displayengine.IDInsOvr {
-			f.input.ToggleOverwrite()
-			f.box.InvalidateCache()
-			return true
-		}
+// filterControls returns the controls in the list's footer, one for each filter.
+func (f *findList) filterControls() []displayengine.TitleControl {
+	controls := make([]displayengine.TitleControl, len(f.filters))
+	for i, filter := range f.filters {
+		controls[i] = displayengine.TitleControl{Label: filter.label, Key: filter.letter, Help: filter.help, Value: func() string {
+			shows := filterLabel(*filter.value)
+			if len(filter.colors) > 0 && len(f.colors) > 0 {
+				shows += ": " + strings.Join(f.colors, ", ")
+			}
+			return shows
+		}}
 	}
-	return false
+	return controls
 }
 
-// selectingFindBox returns the Find box whose text a mouse drag is
-// selecting, or nil.
-func (s *DisplayOptionsScreen) selectingFindBox() *displayengine.MenuModel {
-	for _, f := range s.findBoxes() {
-		if f.box != nil && f.input != nil && f.input.IsSelecting() {
-			return f.box
-		}
+// words returns what Find looks for, "" while its box is hidden.
+func (f *findList) words() string {
+	if !f.shown {
+		return ""
 	}
-	return nil
+	return f.query
 }
 
-// wordControl is a Find box's Word option: whole words, or part of a word
-// while partial.
-func wordControl(partial *bool) displayengine.TitleControl {
-	return displayengine.TitleControl{Label: "Word", Key: 'o', Checked: func() bool { return !*partial },
-		Help: "Match whole words only, or part of a word"}
+// narrow fills the list again after a change of what it shows, with the cursor on the
+// checked row.
+func (f *findList) narrow() {
+	setRows(f.menu, f.items())
+	selectChecked(f.menu)
 }
 
-// toggleFind expands or collapses a list's Find box, refreshing the list
-// with sync, and focuses the box when expanded or the list when collapsed
-// from the box.
-func (s *DisplayOptionsScreen) toggleFind(shown *bool, list *displayengine.HeaderedList, box, menu *displayengine.MenuModel, sync func()) tea.Cmd {
-	onBox := s.focusedSettingsLeaf() == box
-	*shown = !*shown
-	list.SetSectionShown(*shown)
-	sync()
+// toggleWord switches Find between whole words and parts of words.
+func (f *findList) toggleWord() {
+	f.partial = !f.partial
+	f.narrow()
+}
+
+// toggleFind shows or hides f's Find box. The focus goes to the box, and from a box that
+// goes away to the list.
+func (s *DisplayOptionsScreen) toggleFind(f *findList) tea.Cmd {
+	focused := s.focusedStop() == f.box
+	f.shown = !f.shown
+	f.framed.SetSectionShown(f.shown)
+	if f.query != "" {
+		f.narrow()
+	}
 	s.SetSize(s.width, s.height)
 	switch {
-	case *shown:
-		return s.focusSettingsStop(box.ID())
-	case onBox:
-		return s.focusSettingsStop(menu.ID())
+	case f.shown:
+		return s.focusList(f.box)
+	case focused:
+		return s.focusList(f.menu)
 	}
 	return nil
 }
 
-// focusSettingsStop focuses the settings Tab stop that id belongs to.
-func (s *DisplayOptionsScreen) focusSettingsStop(id string) tea.Cmd {
-	if s.layoutRow == nil || s.outerMenu == nil {
-		return nil
+// findClick handles a click on a control of f's title, footer or Find box.
+func (s *DisplayOptionsScreen) findClick(f *findList, id string) (cmd tea.Cmd, handled bool) {
+	switch id {
+	case f.menu.TitleControlID(0):
+		return s.toggleFind(f), true
+	case f.box.InputControlID(0):
+		f.toggleWord()
+		return nil, true
+	case f.box.ID() + "." + displayengine.IDInsOvr:
+		f.input.ToggleOverwrite()
+		return nil, true
 	}
-	for i, leaf := range s.layoutRow.settings.Items() {
-		if leaf.MatchesID(id) {
-			s.layoutRow.settings.SetSubFocusIndex(i)
-			return s.focusFrame()
+	for i, filter := range f.filters {
+		if id == f.menu.FooterBarControlID(i) {
+			return f.pick(filter), true
+		}
+	}
+	return nil, false
+}
+
+// findKey handles the keys for Find and the filters while f's list or box has the focus.
+func (s *DisplayOptionsScreen) findKey(f *findList, msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool) {
+	switch {
+	case key.Matches(msg, displayengine.Keys.ToggleFilter):
+		return s.toggleFind(f), true
+	case f.shown && key.Matches(msg, displayengine.Keys.SearchWholeWords):
+		f.toggleWord()
+		return nil, true
+	case s.typing() != nil:
+		return nil, false // the filters' keys edit the text
+	}
+	for _, filter := range f.filters {
+		if key.Matches(msg, filter.key) {
+			return f.pick(filter), true
+		}
+	}
+	return nil, false
+}
+
+// focusedFind returns the list with the focus, if it has a Find box, or if the focus is in
+// the box itself.
+func (s *DisplayOptionsScreen) focusedFind() *findList {
+	stop := s.focusedStop()
+	for _, f := range []*findList{s.themeFind, s.tintFind} {
+		if stop == f.menu || stop == f.box {
+			return f
 		}
 	}
 	return nil
 }
 
-// focusedFindBox returns the Find box holding focus and editing (see
-// displayengine.MenuModel.SetInputEditing) and its input, if any.
-func (s *DisplayOptionsScreen) focusedFindBox() (*displayengine.MenuModel, *sinput.Model) {
-	switch leaf := s.focusedSettingsLeaf(); {
-	case leaf == nil:
-	case s.tintSearchMenu != nil && leaf == s.tintSearchMenu && s.tintSearchMenu.InputEditing():
-		return s.tintSearchMenu, s.tintSearchInput
-	case s.themeFindMenu != nil && leaf == s.themeFindMenu && s.themeFindMenu.InputEditing():
-		return s.themeFindMenu, s.themeFindInput
+// typing returns the Find box that's being typed in, or nil.
+func (s *DisplayOptionsScreen) typing() *displayengine.MenuModel {
+	if f := s.focusedFind(); f != nil && s.focusedStop() == f.box && f.box.InputEditing() {
+		return f.box
 	}
-	return nil, nil
-}
-
-// themeFindID is the Theme list's Find box section ID.
-const themeFindID = "theme_find_input"
-
-// themePaneColumn builds the Theme pane's contents: the theme list, with its
-// Find box below its rows when expanded.
-func (s *DisplayOptionsScreen) themePaneColumn() *displayengine.ContentColumn {
-	s.themeFindList = displayengine.NewFooteredList(s.themeFindMenu, s.themeMenu)
-	s.themeFindList.SetSectionShown(s.themeFindShown)
-	return displayengine.NewContentColumn(s.themeFindList)
-}
-
-// themeFrameFocused reports whether focus is inside the Theme pane.
-func (s *DisplayOptionsScreen) themeFrameFocused() bool {
-	leaf := s.focusedSettingsLeaf()
-	return leaf != nil && (leaf == s.themeMenu || leaf == s.themeFindMenu)
-}
-
-// toggleThemeFind expands or collapses the Theme list's Find box.
-func (s *DisplayOptionsScreen) toggleThemeFind() tea.Cmd {
-	return s.toggleFind(&s.themeFindShown, s.themeFindList, s.themeFindMenu, s.themeMenu, s.syncThemeList)
-}
-
-// toggleThemeWholeWords flips the Theme Find box's Word option.
-func (s *DisplayOptionsScreen) toggleThemeWholeWords() tea.Cmd {
-	s.themePartial = !s.themePartial
-	s.syncThemeList()
-	s.themeFindMenu.InvalidateCache()
 	return nil
 }
 
-// applyThemeFind re-filters the theme list when the Find text changed.
-func (s *DisplayOptionsScreen) applyThemeFind() {
-	if s.themeFindInput != nil && s.themeFindInput.Value() != s.themeQuery {
-		s.themeQuery = s.themeFindInput.Value()
-		s.syncThemeList()
+// pick returns a command that asks what filter shows.
+func (f *findList) pick(filter findFilter) tea.Cmd {
+	if len(filter.colors) > 0 {
+		return f.pickHues(filter)
 	}
-}
-
-// syncThemeList rebuilds the theme list from the staged theme and the Find
-// box, keeping the cursor on the checked theme.
-func (s *DisplayOptionsScreen) syncThemeList() {
-	if s.themeMenu == nil {
-		return
-	}
-	s.themeMenu.SetItems(s.themeListItems(s.config.Appearance.ForConnType(s.editType).Theme))
-	s.markSavedTheme()
-	s.themeMenu.Select(0)
-	for i, it := range s.themeMenu.GetItems() {
-		if it.Checked && !it.IsSeparator {
-			s.themeMenu.Select(i)
-			break
-		}
-	}
-	s.markThemeList()
-	s.themeMenu.InvalidateCache()
-}
-
-// themeSearchOptionMsg sets one of the Theme list's filters.
-type themeSearchOptionMsg struct{ apply func(*DisplayOptionsScreen) }
-
-// showThemeVariantPicker and showThemeHuesPicker open the Theme list's
-// Variant and Hues pickers.
-func (s *DisplayOptionsScreen) showThemeVariantPicker() tea.Cmd {
-	return showSearchPicker("theme_search_variant", "Variant", "themes", s.themeVariant,
-		[]string{"", theme.VariantDark, theme.VariantLight, theme.VariantTinted},
-		func(v string) tea.Msg {
-			return themeSearchOptionMsg{func(s *DisplayOptionsScreen) { s.themeVariant = v }}
-		})
-}
-
-// showThemeHuesPicker opens the Theme list's Hues picker, a theme showing
-// when its base colors include any checked one.
-func (s *DisplayOptionsScreen) showThemeHuesPicker() tea.Cmd {
-	return showHuesPicker("theme_search_hues", "themes", "built on",
-		[]string{"", theme.ColorsMonochrome, theme.ColorsSemiMonochrome, theme.ColorsMultiColor}, semstyle.BasicColors[:],
-		s.themeHues, s.themeHueColors, func(kind string, colors []string) tea.Msg {
-			return themeSearchOptionMsg{func(s *DisplayOptionsScreen) { s.themeHues, s.themeHueColors = kind, colors }}
-		})
-}
-
-// showHuesPicker opens a Hues picker: a radio group of kinds ("" for All)
-// and a checkbox for each color, noun naming what the list holds and verb
-// how one relates to a color; picked returns the message storing the
-// marked kind and colors.
-func showHuesPicker(id, noun, verb string, kinds, colors []string, kind string, checked []string, picked func(kind string, colors []string) tea.Msg) tea.Cmd {
-	return func() tea.Msg {
-		items := []displayengine.MenuItem{{Tag: "Kind", IsSeparator: true}}
-		sel := 1
-		for _, k := range kinds {
-			if k == kind {
-				sel = len(items)
+	return tui.RadioPicker{
+		ID:       f.menu.ID() + "_" + strings.ToLower(filter.label),
+		Title:    filter.label,
+		Subtitle: "Show only these " + f.noun,
+		Done:     "Confirm the marked choice.",
+		Choices: func() tui.RadioChoices {
+			var c tui.RadioChoices
+			for _, value := range filter.values {
+				c.Add(f.filterItem(filter, value), displayengine.Do(func() tea.Cmd {
+					*filter.value = value
+					f.narrow()
+					return nil
+				}))
 			}
-			items = append(items, displayengine.MenuItem{Tag: searchOptionLabel(k), Help: "Show " + strings.ToLower(searchOptionLabel(k)) + " " + noun,
-				IsRadioButton: true, Selectable: true, Checked: k == kind, Metadata: map[string]string{"kind": k}})
+			return c
+		},
+	}.Show()
+}
+
+// filterItem is the row to pick value for filter with.
+func (f *findList) filterItem(filter findFilter, value string) displayengine.MenuItem {
+	label := filterLabel(value)
+	return displayengine.MenuItem{Tag: label, Help: "Show " + strings.ToLower(label) + " " + f.noun, Checked: value == *filter.value}
+}
+
+// pickHues returns a command that asks what the Hues filter shows: one of its values, and
+// any of its colors.
+func (f *findList) pickHues(filter findFilter) tea.Cmd {
+	return displayengine.Do(func() tea.Cmd {
+		items := []displayengine.MenuItem{{Tag: "Kind", IsSeparator: true}}
+		kinds := len(items)
+		for _, value := range filter.values {
+			item := f.filterItem(filter, value)
+			item.IsRadioButton, item.Selectable = true, true
+			items = append(items, item)
 		}
 		items = append(items, displayengine.MenuItem{Tag: "Colors", IsSeparator: true})
-		for _, c := range colors {
-			items = append(items, displayengine.MenuItem{Tag: searchOptionLabel(c), Help: "Show " + noun + " " + verb + " " + c + ", with any other checked color",
-				IsCheckbox: true, Selectable: true, Checked: slices.Contains(checked, c), Metadata: map[string]string{"color": c}})
+		colors := len(items)
+		for _, color := range filter.colors {
+			items = append(items, displayengine.MenuItem{Tag: filterLabel(color), IsCheckbox: true, Selectable: true,
+				Checked: slices.Contains(f.colors, color),
+				Help:    "Show " + f.noun + " " + filter.verb + " " + color + ", with any other checked color"})
 		}
-		menu := displayengine.NewMenuModel(id, "Hues", "Show only these "+noun, items)
+
+		id := f.menu.ID() + "_hues"
+		menu := displayengine.NewMenuModel(id, filter.label, "Show only these "+f.noun, items)
 		menu.SetUpdateInterceptor(tui.RadioGroupInterceptor(id))
-		done := func() tea.Msg {
-			kind, colors := "", []string(nil)
-			for _, it := range menu.GetItems() {
-				switch {
-				case it.IsRadioButton && it.Checked:
-					kind = it.Metadata["kind"]
-				case it.IsCheckbox && it.Checked:
-					colors = append(colors, it.Metadata["color"])
+		done := displayengine.Do(func() tea.Cmd {
+			rows := menu.GetItems()
+			for i, value := range filter.values {
+				if rows[kinds+i].Checked {
+					*filter.value = value
 				}
 			}
-			return tui.CloseDialogThen(func() tea.Msg { return picked(kind, colors) })()
-		}
+			f.colors = nil
+			for i, color := range filter.colors {
+				if rows[colors+i].Checked {
+					f.colors = append(f.colors, color)
+				}
+			}
+			f.narrow()
+			return tui.CloseDialog()
+		})
 		menu.SetButtons([]displayengine.ButtonDef{
 			{Label: "Done", ZoneID: "btn-select", Action: done, Disabled: menu.ChecksUnchanged(), Help: "Confirm the marked choices."},
-			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: "Cancel and close."},
+			{Label: "Cancel", ZoneID: "btn-cancel", Action: tui.CloseDialog(), Help: "Cancel and close."},
 		})
 		menu.SetDisabledEnterFallback("btn-cancel")
-		menu.Select(sel)
-		return displayengine.ShowDialogMsg{Dialog: menu}
+		menu.Select(kinds + max(slices.Index(filter.values, *filter.value), 0))
+		return func() tea.Msg { return displayengine.ShowDialogMsg{Dialog: menu} }
+	})
+}
+
+// filterLabel is a filter's value as it's shown, "" being all.
+func filterLabel(value string) string {
+	switch value {
+	case "":
+		return "All"
+	case "embedded":
+		return "Bundled"
 	}
-}
-
-// Theme list Source filter values.
-const (
-	themeSourceBundled = "bundled"
-	themeSourceUser    = "user"
-)
-
-// showThemeSourcePicker opens the Theme list's Source picker.
-func (s *DisplayOptionsScreen) showThemeSourcePicker() tea.Cmd {
-	return showSearchPicker("theme_search_source", "Source", "themes", s.themeSource,
-		[]string{"", themeSourceBundled, themeSourceUser},
-		func(v string) tea.Msg {
-			return themeSearchOptionMsg{func(s *DisplayOptionsScreen) { s.themeSource = v }}
-		})
-}
-
-// foundStatus is a list's count of shown items as its footer bar shows it.
-func foundStatus(n int) (label, value string) { return "Found:", strconv.Itoa(n) }
-
-// huesLabel is a Hues filter as a footer shows it: the kind, then any
-// checked colors.
-func huesLabel(kind string, colors []string) string {
-	label := searchOptionLabel(kind)
-	if len(colors) > 0 {
-		label += ": " + strings.Join(colors, ", ")
-	}
-	return label
-}
-
-// findBoxFocused reports whether a Find box holds focus and is editing.
-func (s *DisplayOptionsScreen) findBoxFocused() bool {
-	box, _ := s.focusedFindBox()
-	return box != nil
+	return strings.ToUpper(value[:1]) + value[1:]
 }

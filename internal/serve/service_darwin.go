@@ -5,48 +5,47 @@ package serve
 import (
 	"bytes"
 	"context"
+	"encoding/xml"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
-	"os/user"
+	"os/exec"
 	"path/filepath"
-	"strconv"
-	"strings"
 	"text/template"
-
-	"github.com/adrg/xdg"
-
-	dsexec "DockSTARTer2/internal/exec"
 )
 
 const launchDaemonLabel = "com.dockstarter2.server"
 const launchDaemonDir = "/Library/LaunchDaemons"
 
-var launchDaemonTemplate = template.Must(template.New("plist").Parse(`<?xml version="1.0" encoding="UTF-8"?>
+var launchDaemonTemplate = template.Must(template.New("plist").Funcs(template.FuncMap{
+	"xml": xmlText,
+}).Parse(`<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
 	<key>Label</key>
-	<string>{{.Label}}</string>
+	<string>{{xml .Label}}</string>
 	<key>UserName</key>
-	<string>{{.Username}}</string>
+	<string>{{xml .Username}}</string>
 	<key>GroupName</key>
-	<string>{{.Group}}</string>
+	<string>{{xml .Group}}</string>
 	<key>WorkingDirectory</key>
-	<string>{{.HomeDir}}</string>
+	<string>{{xml .HomeDir}}</string>
 	<key>EnvironmentVariables</key>
 	<dict>
 		{{- range .Env}}
-		<key>{{.Key}}</key>
-		<string>{{.Value}}</string>
+		<key>{{xml .Key}}</key>
+		<string>{{xml .Value}}</string>
 		{{- end}}
 	</dict>
 	<key>ProgramArguments</key>
 	<array>
-		<string>{{.ExecPath}}</string>
+		<string>{{xml .ExecPath}}</string>
 		<string>--non-interactive</string>
 		<string>--server-daemon</string>
 		{{- range .PortArgs}}
-		<string>{{.}}</string>
+		<string>{{xml .}}</string>
 		{{- end}}
 	</array>
 	<key>RunAtLoad</key>
@@ -57,157 +56,74 @@ var launchDaemonTemplate = template.Must(template.New("plist").Parse(`<?xml vers
 </plist>
 `))
 
-type envPair struct {
-	Key   string
-	Value string
+type launchDaemonData struct {
+	serviceAccount
+	Label    string
+	ExecPath string
+	PortArgs []string // appended after --server-daemon
 }
 
-type launchDaemonData struct {
-	Label    string
-	Username string
-	Group    string
-	HomeDir  string
-	Env      []envPair
-	ExecPath string
-	PortArgs []string // optional port overrides appended after --server-daemon
+// xmlText escapes s for the text of an XML element.
+func xmlText(s string) (string, error) {
+	var buf bytes.Buffer
+	err := xml.EscapeText(&buf, []byte(s))
+	return buf.String(), err
 }
 
 func launchDaemonPath() string {
 	return filepath.Join(launchDaemonDir, launchDaemonLabel+".plist")
 }
 
-func buildDaemonData(execPath string) (launchDaemonData, error) {
-	u, err := user.Current()
-	if err != nil {
-		return launchDaemonData{}, fmt.Errorf("getting current user: %w", err)
-	}
-	grp, err := user.LookupGroupId(u.Gid)
-	groupName := u.Gid
-	if err == nil {
-		groupName = grp.Name
-	}
-
-	envPairs := []envPair{
-		{"HOME", u.HomeDir},
-		{"XDG_CONFIG_HOME", xdg.ConfigHome},
-		{"XDG_DATA_HOME", xdg.DataHome},
-		{"XDG_STATE_HOME", xdg.StateHome},
-		{"XDG_CACHE_HOME", xdg.CacheHome},
-	}
-	for _, key := range []string{"PATH", "DOCKER_HOST", "XDG_RUNTIME_DIR", "LANG", "LC_ALL"} {
-		if val := os.Getenv(key); val != "" {
-			envPairs = append(envPairs, envPair{key, val})
-		}
-	}
-
-	return launchDaemonData{
-		Label:    launchDaemonLabel,
-		Username: u.Username,
-		Group:    groupName,
-		HomeDir:  u.HomeDir,
-		Env:      envPairs,
-		ExecPath: execPath,
-	}, nil
-}
-
-func writePlistFile(ctx context.Context, plistPath string, data launchDaemonData) error {
-	var buf bytes.Buffer
-	if err := launchDaemonTemplate.Execute(&buf, data); err != nil {
-		return fmt.Errorf("rendering plist: %w", err)
-	}
-	tmp, err := os.CreateTemp("", "ds2-plist-*.plist")
-	if err != nil {
-		return fmt.Errorf("creating temp file: %w", err)
-	}
-	tmpPath := tmp.Name()
-	defer os.Remove(tmpPath)
-	if _, err := tmp.Write(buf.Bytes()); err != nil {
-		tmp.Close()
-		return fmt.Errorf("writing temp file: %w", err)
-	}
-	tmp.Close()
-
-	mvCmd, err := dsexec.SudoCommand(ctx, "mv", tmpPath, plistPath)
-	if err != nil {
-		return fmt.Errorf("preparing sudo mv: %w", err)
-	}
-	if out, err := mvCmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("installing plist: %w\n%s", err, out)
-	}
-	return nil
-}
-
-func InstallService(execPath string, sshPort, webPort int) error {
-	ctx := context.Background()
-	data, err := buildDaemonData(execPath)
+// InstallService writes the launchd system daemon plist file.
+// Requires sudo. sshPort/webPort are written into it; -1 leaves one to the
+// config file.
+func InstallService(ctx context.Context, execPath string, sshPort, webPort int) error {
+	account, err := currentAccount()
 	if err != nil {
 		return err
 	}
-	if sshPort > 0 {
-		data.PortArgs = append(data.PortArgs, strconv.Itoa(sshPort))
-		if webPort > 0 {
-			data.PortArgs = append(data.PortArgs, strconv.Itoa(webPort))
-		}
+	var buf bytes.Buffer
+	if err := launchDaemonTemplate.Execute(&buf, launchDaemonData{
+		serviceAccount: account,
+		Label:          launchDaemonLabel,
+		ExecPath:       execPath,
+		PortArgs:       portArgs(sshPort, webPort),
+	}); err != nil {
+		return fmt.Errorf("rendering plist: %w", err)
 	}
-	mkdirCmd, err := dsexec.SudoCommand(ctx, "mkdir", "-p", launchDaemonDir)
-	if err != nil {
-		return fmt.Errorf("preparing sudo mkdir: %w", err)
+	if err := sudo(ctx, "mkdir", "-p", launchDaemonDir); err != nil {
+		return err
 	}
-	if out, err := mkdirCmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("creating LaunchDaemons directory: %w\n%s", err, out)
-	}
-	return writePlistFile(ctx, launchDaemonPath(), data)
+	return installRootFile(ctx, launchDaemonPath(), buf.Bytes())
 }
 
-func UninstallService() error {
-	ctx := context.Background()
-	_ = sudoLaunchctl(ctx, "unload", launchDaemonPath())
-	rmCmd, err := dsexec.SudoCommand(ctx, "rm", "-f", launchDaemonPath())
-	if err != nil {
-		return fmt.Errorf("preparing sudo rm: %w", err)
-	}
-	if out, err := rmCmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("removing plist: %w\n%s", err, out)
-	}
-	return nil
+// UninstallService unloads and removes the launchd daemon plist file.
+func UninstallService(ctx context.Context) error {
+	// It fails for a service that isn't installed or loaded, which is fine.
+	_ = sudo(ctx, "launchctl", "unload", launchDaemonPath())
+	return sudo(ctx, "rm", "-f", launchDaemonPath())
 }
 
-func EnableService() error {
-	return sudoLaunchctl(context.Background(), "load", launchDaemonPath())
+// EnableService loads the launchd daemon, now and at boot (-w).
+func EnableService(ctx context.Context) error {
+	return sudo(ctx, "launchctl", "load", "-w", launchDaemonPath())
 }
 
-func DisableService() error {
-	return sudoLaunchctl(context.Background(), "unload", launchDaemonPath())
+// DisableService unloads the launchd daemon, now and at boot (-w).
+func DisableService(ctx context.Context) error {
+	return sudo(ctx, "launchctl", "unload", "-w", launchDaemonPath())
 }
 
+// ServiceInstalled reports whether the launchd plist file exists.
 func ServiceInstalled() (bool, error) {
 	_, err := os.Stat(launchDaemonPath())
-	if os.IsNotExist(err) {
+	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
 	return err == nil, err
 }
 
-func ServiceEnabled() (bool, error) {
-	ctx := context.Background()
-	cmd, err := dsexec.SudoCommand(ctx, "launchctl", "list", launchDaemonLabel)
-	if err != nil {
-		return false, nil
-	}
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return false, nil
-	}
-	return strings.Contains(string(out), launchDaemonLabel), nil
-}
-
-func sudoLaunchctl(ctx context.Context, args ...string) error {
-	cmd, err := dsexec.SudoCommand(ctx, "launchctl", args...)
-	if err != nil {
-		return fmt.Errorf("preparing launchctl: %w", err)
-	}
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("launchctl %v: %w\n%s", args, err, out)
-	}
-	return nil
+// ServiceEnabled reports whether the launchd daemon is loaded.
+func ServiceEnabled() bool {
+	return exec.Command("launchctl", "print", "system/"+launchDaemonLabel).Run() == nil
 }

@@ -66,7 +66,7 @@ func (m *MenuModel) viewStamp() (stamp string, ok bool) {
 		return "", false
 	}
 	var b strings.Builder
-	fmt.Fprint(&b, m.width, m.height, m.Layout, StyleGeneration(), StylesScopeKey(), ActiveAppearance(),
+	fmt.Fprint(&b, m.width, m.height, m.Layout, ActiveStylesKey(),
 		m.focused, m.focusedItem, m.activeColumn, m.listFocusOverride, m.focusedSub, m.frameFocused, m.disabled,
 		m.cursor, m.list.Index(), m.ViewStartY, m.MaxFlowRows, m.processingItemIdx, m.processingColumn, m.focusedBtnIndex,
 		m.Scroll.Info.Needed, m.Scroll.Info.Height, m.Scroll.Info.ThumbStart, m.Scroll.Info.ThumbEnd,

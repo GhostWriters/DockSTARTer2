@@ -8,22 +8,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 	"syscall"
 
 	dsexec "DockSTARTer2/internal/exec"
 )
 
-// fixPermissions applies ownership (to puid:pgid) and/or DS2's target modes
-// (0775 directories / 0664 regular files, mirroring
-// "chmod -R a=,a+rX,u+w,g+w") to root natively via syscalls in a single tree
-// walk. Entries already correct are left untouched, symlinks are skipped
-// (matching checkPermissions and chown/chmod -R convention), and
-// directories are fixed before their contents are read, so a directory
-// whose old mode blocked traversal becomes readable as the walk descends.
-//
-// Fails fast on the first real error; os.Lchown/os.Chmod errors are
-// *os.PathError values carrying the operation and path.
+// fixPermissions gives root and what's in it the owner puid:pgid, and the permissions 0775
+// for folders and 0664 for files, leaving symlinks and what's right already alone. A
+// folder is fixed before it's read. It stops at the first error.
 func fixPermissions(root string, puid, pgid int, doChown, doChmod, recursive bool) error {
 	if !recursive {
 		info, err := os.Lstat(root)
@@ -68,16 +60,9 @@ func fixEntry(p string, info os.FileInfo, puid, pgid int, doChown, doChmod bool)
 	return nil
 }
 
-// FixOwnerMode makes path owned by uid:gid with exactly the given mode,
-// natively wherever the process's own privileges allow it, falling back to
-// sudo chown/chmod only for whichever piece it can't do natively.
-//
-// Unlike applyPermissionFix (which enforces the PUID/PGID + 0664/0775
-// appdata convention via the --internal-fix-permissions re-exec helper),
-// this takes an explicit owner and mode: it exists for self-update, which
-// needs to restore an executable's ownership/mode (0755, not 0664) after a
-// sudo mv into a system directory, matching the destination directory's
-// owner rather than the app's configured puid:pgid.
+// FixOwnerMode gives path the owner uid:gid and the permissions mode, with sudo for what
+// this process may not do. It's for the updated executable, whose owner and mode aren't
+// those of the apps' files (applyPermissionFix).
 func FixOwnerMode(ctx context.Context, path string, uid, gid int, mode os.FileMode) error {
 	needChown := true
 	needChmod := true
@@ -99,8 +84,8 @@ func FixOwnerMode(ctx context.Context, path string, uid, gid int, mode os.FileMo
 			if err := os.Lchown(path, uid, gid); err != nil {
 				return fmt.Errorf("failed to chown: %w", err)
 			}
-		} else if err := sudoChown(ctx, path, uid, gid); err != nil {
-			return err
+		} else if err := dsexec.Sudo(ctx, "chown", fmt.Sprintf("%d:%d", uid, gid), path); err != nil {
+			return fmt.Errorf("failed to chown: %w", err)
 		}
 	}
 	if needChmod {
@@ -108,31 +93,9 @@ func FixOwnerMode(ctx context.Context, path string, uid, gid int, mode os.FileMo
 			if err := os.Chmod(path, mode); err != nil {
 				return fmt.Errorf("failed to chmod: %w", err)
 			}
-		} else if err := sudoChmod(ctx, path, mode); err != nil {
-			return err
+		} else if err := dsexec.Sudo(ctx, "chmod", fmt.Sprintf("%o", mode.Perm()), path); err != nil {
+			return fmt.Errorf("failed to chmod: %w", err)
 		}
-	}
-	return nil
-}
-
-func sudoChown(ctx context.Context, path string, uid, gid int) error {
-	cmd, err := dsexec.SudoCommand(ctx, "chown", fmt.Sprintf("%d:%d", uid, gid), path)
-	if err != nil {
-		return err
-	}
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("sudo chown failed: %s: %w", strings.TrimSpace(string(out)), err)
-	}
-	return nil
-}
-
-func sudoChmod(ctx context.Context, path string, mode os.FileMode) error {
-	cmd, err := dsexec.SudoCommand(ctx, "chmod", fmt.Sprintf("%o", mode.Perm()), path)
-	if err != nil {
-		return err
-	}
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("sudo chmod failed: %s: %w", strings.TrimSpace(string(out)), err)
 	}
 	return nil
 }

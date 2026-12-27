@@ -7,311 +7,180 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"DockSTARTer2/internal/strutil"
+	"DockSTARTer2/internal/theme"
 )
 
-// BackdropModel represents the shared background for all dialogs
-// It renders the Header, fills the middle space, and shows the helpline
+// BackdropModel is what's behind the screens and dialogs: the status bar, the help line
+// and the background between them.
 type BackdropModel struct {
-	width          int
-	height         int
-	helpText       string
-	connType       string // the session's, for key hints
-	Header         *HeaderModel
-	helpline       *HelplineModel
-	cacheValid     bool
-	cachedHeader   string
-	cachedHelpline string
-	cachedBg       string
-	helplineHeight int // cached measured height of helpline; 0 = not yet measured
+	Header *HeaderModel
+
+	width, height int
+	helpText      string
+	connType      string // the session's, for key hints
+
+	// The parts as last drawn, "" for one that has to be drawn again, and the styles they
+	// were drawn with.
+	header, helpline, background string
+	drawnWith                    StylesKey
 }
 
-// NewBackdropModel creates a new backdrop model
+// NewBackdropModel creates a backdrop with a text for its help line.
 func NewBackdropModel(helpText string) *BackdropModel {
-	return &BackdropModel{
-		helpText: helpText,
-		Header:   NewHeaderModel(),
-		helpline: NewHelplineModel(),
-	}
+	return &BackdropModel{helpText: helpText, Header: NewHeaderModel()}
 }
 
-// SetConnType keeps the connection type for the help line's key hints and
-// passes it to the Header so it can show web-only UI elements (e.g. the
-// Display Settings widget).
-func (m *BackdropModel) SetConnType(ct string) {
-	if ct != m.connType {
-		m.connType = ct
-		m.invalidateCache()
-	}
-	if m.Header != nil {
-		m.Header.SetConnType(ct)
-	}
+// SetConnType sets the session's connection type.
+func (m *BackdropModel) SetConnType(connType string) {
+	m.connType = connType
+	m.Header.SetConnType(connType)
+	m.InvalidateBackdropCache()
 }
 
-func (m *BackdropModel) invalidateCache() {
-	m.cacheValid = false
-	m.cachedHeader = ""
-	m.cachedHelpline = ""
-	m.cachedBg = ""
-	m.helplineHeight = 0
-}
-
-// SetHelpText updates the help text displayed in the helpline.
-// No-ops when the text hasn't changed to avoid dirtying the cache unnecessarily.
+// SetHelpText sets the text of the help line.
 func (m *BackdropModel) SetHelpText(text string) {
-	if text == m.helpText {
-		return
-	}
-	m.helpText = text
-	m.invalidateCache()
-	if m.helpline != nil {
-		m.helpline.SetText(KeyHintsFor(m.connType).Text(text))
+	if text != m.helpText {
+		m.helpText, m.helpline = text, ""
 	}
 }
 
-// InvalidateBackdropCache forces a full re-render on the next Layers() call.
-// Call this after a theme change or any other global state change.
+// InvalidateBackdropCache has all of the backdrop drawn again. It's for calling when
+// something in the status bar has changed.
 func (m *BackdropModel) InvalidateBackdropCache() {
-	m.invalidateCache()
+	m.header, m.helpline, m.background = "", "", ""
 }
 
-// Init implements tea.Model
-func (m *BackdropModel) Init() tea.Cmd {
-	return nil
-}
-
-// Update implements tea.Model
-func (m *BackdropModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if m.Header != nil {
-		prevFocus := m.Header.GetFocus()
-		updated, cmd := m.Header.Update(msg)
-		m.Header = updated.(*HeaderModel)
-		if m.Header.GetFocus() != prevFocus {
-			m.invalidateCache()
-		}
-		// RefreshHeaderMsg (e.g. after the flags dialog applies changes
-		// via SyncFlags) updates the Header's underlying data but doesn't
-		// change focus -- without this, the stale cachedHeader string keeps
-		// rendering until some unrelated event (focus change, resize, theme
-		// change) happens to invalidate the cache for a different reason.
-		if _, ok := msg.(RefreshHeaderMsg); ok {
-			m.invalidateCache()
-		}
-		return m, cmd
+// drawn returns a part as it was drawn before if that still holds, else as draw draws it.
+func (m *BackdropModel) drawn(part *string, draw func() string) string {
+	if key := ActiveStylesKey(); key != m.drawnWith {
+		m.InvalidateBackdropCache()
+		m.drawnWith = key
 	}
-	return m, nil
+	if *part == "" {
+		*part = draw()
+	}
+	return *part
 }
 
-// SetSize updates the backdrop dimensions
+func (m *BackdropModel) Init() tea.Cmd { return nil }
+
+func (m *BackdropModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	focus := m.Header.GetFocus()
+	updated, cmd := m.Header.Update(msg)
+	m.Header = updated.(*HeaderModel)
+	if _, refresh := msg.(RefreshHeaderMsg); refresh || m.Header.GetFocus() != focus {
+		m.header = ""
+	}
+	return m, cmd
+}
+
+// SetSize sets the size of what the backdrop covers.
 func (m *BackdropModel) SetSize(width, height int) {
 	if width == m.width && height == m.height {
 		return
 	}
-	m.width = width
-	m.height = height
-	m.invalidateCache()
-	if m.Header != nil {
-		m.Header.SetWidth(width - 2)
-	}
-	if m.helpline != nil {
-		m.helpline.SetText(KeyHintsFor(m.connType).Text(m.helpText))
+	m.width, m.height = width, height
+	m.Header.SetWidth(width - 2)
+	m.InvalidateBackdropCache()
+}
+
+// SetTerminalHeight sets the height of the whole terminal, which limits how high the
+// status bar gets.
+func (m *BackdropModel) SetTerminalHeight(height int) {
+	if m.Header.termH != height {
+		m.Header.SetTerminalHeight(height)
+		m.header = ""
 	}
 }
 
-// SetTerminalHeight gives the status bar the terminal's whole height, which
-// caps its size. The backdrop's own height can stay the same while it
-// changes, when the log panel takes the difference.
-func (m *BackdropModel) SetTerminalHeight(h int) {
-	if m.Header == nil || m.Header.termH == h {
-		return
-	}
-	m.Header.SetTerminalHeight(h)
-	m.invalidateCache()
-}
+func (m *BackdropModel) View() tea.View { return tea.NewView(m.ViewString()) }
 
-// ViewString returns the solid background box to fill the entire screen
+// ViewString draws the background, as large as the backdrop.
 func (m *BackdropModel) ViewString() string {
 	if m.width == 0 || m.height == 0 {
 		return ""
 	}
-	if m.cacheValid && m.cachedBg != "" {
-		return m.cachedBg
-	}
-	styles := GetStyles()
-	bgStyle := lipgloss.NewStyle().Background(styles.Screen.GetBackground())
-	m.cachedBg = bgStyle.Width(m.width).Height(m.height).Render("")
-	return m.cachedBg
-}
-
-// StatusBarBorderStyle is the status bar frame's style, StatusBarBorder with
-// the bar's own colors for anything it leaves unset.
-func StatusBarBorderStyle() lipgloss.Style {
-	styles := GetStyles()
-	borderFG := styles.StatusBarBorder.GetForeground()
-	if borderFG == (lipgloss.NoColor{}) {
-		borderFG = styles.StatusBar.GetForeground()
-	}
-	borderBG := styles.StatusBarBorder.GetBackground()
-	if borderBG == (lipgloss.NoColor{}) {
-		borderBG = styles.StatusBar.GetBackground()
-	}
-	return lipgloss.NewStyle().Foreground(borderFG).Background(borderBG)
-}
-
-// renderHeader returns the status bar Header with its borders (cached)
-func (m *BackdropModel) renderHeader() string {
-	if m.Header == nil {
-		return ""
-	}
-	if m.cacheValid && m.cachedHeader != "" {
-		return m.cachedHeader
-	}
-
-	styles := GetStyles()
-	var b strings.Builder
-
-	m.Header.SetWidth(m.width - 2)
-	headerContent := m.Header.ViewString()
-
-	lineChars := styles.LineCharacters
-	focused := m.Header.GetFocus() != HeaderFocusNone
-
-	borderStyle := StatusBarBorderStyle()
-
-	var leftChar, rightChar, bottomChar, bottomLeftChar, bottomRightChar string
-	if lineChars {
-		bottomLeftChar = "╰"
-		bottomRightChar = "╯"
-		if focused {
-			leftChar = "┃"
-			rightChar = "┃"
-			bottomChar = "━"
-		} else {
-			leftChar = "│"
-			rightChar = "│"
-			bottomChar = "─"
-		}
-	} else {
-		bottomLeftChar = "'"
-		bottomRightChar = "'"
-		if focused {
-			leftChar = "H"
-			rightChar = "H"
-			bottomChar = "="
-		} else {
-			leftChar = "|"
-			rightChar = "|"
-			bottomChar = "-"
-		}
-	}
-
-	headerLines := strings.Split(headerContent, "\n")
-	for _, line := range headerLines {
-		paddedLine := line
-		if lw := WidthWithoutZones(paddedLine); lw < m.width-2 {
-			paddedLine += strutil.Repeat(" ", m.width-2-lw)
-		}
-		styledContent := styles.StatusBar.Render(paddedLine)
-		b.WriteString(borderStyle.Render(leftChar) + styledContent + borderStyle.Render(rightChar) + "\n")
-	}
-
-	bottom := strutil.Repeat(bottomChar, m.width-2)
-	if x := m.Header.SettingsDividerX(); x >= 0 && x < m.width-2 {
-		_, tee := SettingsDividerChars(lineChars, focused)
-		bottom = strutil.Repeat(bottomChar, x) + tee + strutil.Repeat(bottomChar, m.width-3-x)
-	}
-	bottomBorder := borderStyle.Render(bottomLeftChar + bottom + bottomRightChar)
-	b.WriteString(bottomBorder)
-
-	m.cachedHeader = b.String()
-	return m.cachedHeader
-}
-
-// renderHelpline returns the help text line positioned at the bottom (cached)
-func (m *BackdropModel) renderHelpline() string {
-	if m.helpline == nil {
-		return ""
-	}
-	if m.cacheValid && m.cachedHelpline != "" {
-		return m.cachedHelpline
-	}
-	m.helpline.SetText(KeyHintsFor(m.connType).Text(m.helpText))
-	m.cachedHelpline = m.helpline.ViewString(m.width)
-	m.helplineHeight = lipgloss.Height(m.cachedHelpline)
-	return m.cachedHelpline
-}
-
-// Layers returns the backdrop layers for visual compositing:
-// 1. ZBackdrop: Solid background plane
-// 2. ZHeader: The status bar at the top
-// 3. ZHelpline: The help line at the bottom
-func (m *BackdropModel) Layers() []*lipgloss.Layer {
-	layers := []*lipgloss.Layer{
-		lipgloss.NewLayer(m.ViewString()).Z(ZBackdrop),
-	}
-
-	if headerStr := m.renderHeader(); headerStr != "" {
-		layers = append(layers, lipgloss.NewLayer(headerStr).X(0).Y(0).Z(ZHeader).ID(IDStatusBar))
-	}
-
-	if helpStr := m.renderHelpline(); helpStr != "" {
-		helpY := m.height - m.helplineHeight
-		layers = append(layers, lipgloss.NewLayer(helpStr).X(0).Y(helpY).Z(ZHelpline))
-	}
-
-	// Mark all three sub-renders valid now that Layers() has run through them.
-	m.cacheValid = true
-
-	return layers
-}
-
-// GetHitRegions returns clickable regions for the backdrop (Header version labels)
-func (m *BackdropModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
-	var regions []HitRegion
-
-	// Full status bar background region (lower Z so specific version regions take priority).
-	// Covers the Header content lines + bottom border line.
-	layout := GetLayout()
-	headerH := 1
-	if m.Header != nil {
-		m.Header.SetWidth(m.width - 2)
-		headerH = m.Header.Height()
-	}
-	regions = append(regions, HitRegion{
-		ID:     IDStatusBar,
-		X:      offsetX,
-		Y:      offsetY,
-		Width:  m.width,
-		Height: layout.ChromeHeight(headerH),
-		ZOrder: ZHeader, // Match Header layer
-		Label:  "Status Bar",
+	return m.drawn(&m.background, func() string {
+		return lipgloss.NewStyle().Background(GetStyles().Screen.GetBackground()).Width(m.width).Height(m.height).Render("")
 	})
+}
 
-	if m.Header != nil {
-		// Version click targets are 1 char in from the left border char.
-		regions = append(regions, m.Header.GetHitRegions(offsetX+1, offsetY)...)
-		// The settings icon's box takes in the left border, the divider's
-		// column when it has one, and the bottom border under it when
-		// nothing sits below the icon.
-		for i := range regions {
-			if r := &regions[i]; r.ID == IDHeaderSettings {
-				r.X, r.Width = offsetX, r.Width+1+dividerColW()
-				if r.Y+r.Height == offsetY+headerH {
-					r.Height += layout.SeparatorHeight
-				}
+// renderHeader draws the status bar.
+func (m *BackdropModel) renderHeader() string {
+	return m.drawn(&m.header, func() string {
+		content := m.Header.ViewString()
+		return RenderStatusBar(GetStyles(), content, m.Header.dividerX(), m.Header.GetFocus() != HeaderFocusNone)
+	})
+}
+
+// renderHelpline draws the help line.
+func (m *BackdropModel) renderHelpline() string {
+	return m.drawn(&m.helpline, func() string {
+		return RenderHelpline(GetStyles(), KeyHintsFor(m.connType).Text(m.helpText), m.width)
+	})
+}
+
+// RenderStatusBar draws a status bar with the given rows, which are all as wide, and a
+// frame around them that's open at the top. divider is the column of the line after the
+// settings icon, for the frame to join it, or -1 for none.
+func RenderStatusBar(styles Styles, content string, divider int, focused bool) string {
+	border := roundedBorder(styles.LineCharacters, focused)
+	frame := styles.StatusBarBorder
+	width := lipgloss.Width(content)
+
+	var b strings.Builder
+	for row := range strings.SplitSeq(content, "\n") {
+		b.WriteString(frame.Render(border.Left) + styles.StatusBar.Render(row) + frame.Render(border.Right) + "\n")
+	}
+	bottom := strutil.Repeat(border.Bottom, width)
+	if divider >= 0 && divider < width {
+		_, tee := SettingsDividerChars(styles.LineCharacters, focused)
+		bottom = strutil.Repeat(border.Bottom, divider) + tee + strutil.Repeat(border.Bottom, width-divider-1)
+	}
+	b.WriteString(frame.Render(border.BottomLeft + bottom + border.BottomRight))
+	return b.String()
+}
+
+// RenderHelpline draws the help line, centered. It takes more than one row if text is too
+// long for that.
+func RenderHelpline(styles Styles, text string, width int) string {
+	line := styles.HelpLine.Width(width).Align(lipgloss.Center).Render(theme.ToANSI(text, ""))
+	return MaintainBackground(line, styles.HelpLine)
+}
+
+// Layers returns the backdrop's parts as layers.
+func (m *BackdropModel) Layers() []*lipgloss.Layer {
+	return []*lipgloss.Layer{
+		lipgloss.NewLayer(m.ViewString()).Z(ZBackdrop),
+		lipgloss.NewLayer(m.renderHeader()).Z(ZHeader).ID(IDStatusBar),
+		lipgloss.NewLayer(m.renderHelpline()).Y(m.height - m.HelplineActualHeight()).Z(ZHelpline),
+	}
+}
+
+// GetHitRegions returns the regions of the status bar, with what's in it, and of the help
+// line.
+func (m *BackdropModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
+	chromeHeight := m.ChromeHeight()
+	regions := []HitRegion{{
+		ID: IDStatusBar, Label: "Status Bar",
+		X: offsetX, Y: offsetY, Width: m.width, Height: chromeHeight, ZOrder: ZHeader,
+	}}
+	for _, r := range m.Header.GetHitRegions(offsetX+1, offsetY) { // after the frame
+		if r.ID == IDHeaderSettings {
+			// The icon's region has the frame beside it too, the divider's column if there's
+			// one, and the frame below unless there's something else between.
+			r.X, r.Width = offsetX, r.Width+1+dividerColW()
+			if r.Y+r.Height == offsetY+chromeHeight-1 {
+				r.Height++
 			}
 		}
+		regions = append(regions, r)
 	}
 
-	// Helpline
-	helplineH := m.HelplineActualHeight()
-	regions = append(regions, HitRegion{
-		ID:     IDHelpline,
-		X:      offsetX,
-		Y:      offsetY + m.height - helplineH,
-		Width:  m.width,
-		Height: helplineH,
-		ZOrder: ZHelpline,
-		Label:  "Help Line",
+	helplineHeight := m.HelplineActualHeight()
+	return append(regions, HitRegion{
+		ID: IDHelpline, Label: "Help Line",
+		X: offsetX, Y: offsetY + m.height - helplineHeight, Width: m.width, Height: helplineHeight, ZOrder: ZHelpline,
 		Help: &HelpContext{
 			ScreenName: "Help Line",
 			PageTitle:  "Navigation Info",
@@ -319,61 +188,15 @@ func (m *BackdropModel) GetHitRegions(offsetX, offsetY int) []HitRegion {
 			ItemText:   "Right-click for global options or press F1 for detailed help.",
 		},
 	})
-
-	return regions
 }
 
-// View implements tea.Model
-// Matches AppModel.View() rendering approach for consistent spacing
-func (m *BackdropModel) View() tea.View {
-	return tea.NewView(m.ViewString())
-}
+// ChromeHeight returns the height of the status bar with its frame.
+func (m *BackdropModel) ChromeHeight() int { return lipgloss.Height(m.renderHeader()) }
 
-// ChromeHeight returns the total rendered height of the status bar chrome:
-// Header content lines + bottom border line.
-func (m *BackdropModel) ChromeHeight() int {
-	layout := GetLayout()
-	headerH := 0
-	if m.Header != nil {
-		m.Header.SetWidth(m.width - 2)
-		headerH = m.Header.Height()
-	}
-	return layout.ChromeHeight(headerH)
-}
-
-// HelplineActualHeight returns the actual rendered height of the helpline.
-// Uses a cached value when available to avoid re-rendering just for measurement.
+// HelplineActualHeight returns the height of the help line, which wraps.
 func (m *BackdropModel) HelplineActualHeight() int {
-	if m.helplineHeight > 0 {
-		return m.helplineHeight
-	}
-	if m.helpline == nil || m.width == 0 {
+	if m.width == 0 {
 		return GetLayout().HelplineHeight
 	}
-	// Render and cache
-	m.helpline.SetText(KeyHintsFor(m.connType).Text(m.helpText))
-	m.cachedHelpline = m.helpline.ViewString(m.width)
-	if h := lipgloss.Height(m.cachedHelpline); h > 0 {
-		m.helplineHeight = h
-		return h
-	}
-	return GetLayout().HelplineHeight
-}
-
-// GetContentArea returns the dimensions available for overlay content
-// This is the space between the Header/separator and the helpline, accounting for shadow
-func (m *BackdropModel) GetContentArea() (width, height int) {
-	if m.width == 0 || m.height == 0 {
-		return 0, 0
-	}
-
-	// Use Layout helpers for consistent calculations
-	layout := GetLayout()
-	hasShadow := ActiveAppearance().Shadow
-	headerH := 1
-	if m.Header != nil {
-		headerH = m.Header.Height()
-	}
-
-	return layout.ContentArea(m.width, m.height, hasShadow, false, headerH, m.HelplineActualHeight())
+	return lipgloss.Height(m.renderHelpline())
 }

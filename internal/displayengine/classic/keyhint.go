@@ -26,9 +26,7 @@ type KeyHints struct {
 // ctrl keys before DS2 sees them. It reads connType's own setting, so it's
 // right outside that session's render scope too.
 func KeyHintsFor(connType string) KeyHints {
-	stylesMu.Lock()
-	lineChars := currentConfig.Appearance.ForConnType(connType).LineCharacters
-	stylesMu.Unlock()
+	lineChars := CurrentConfig().Appearance.ForConnType(connType).LineCharacters
 	return KeyHints{Mods: lineChars && connType != "web", Arrows: lineChars}
 }
 

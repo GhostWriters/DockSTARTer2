@@ -2,18 +2,16 @@ package commands
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"DockSTARTer2/internal/appenv"
 	"DockSTARTer2/internal/config"
 	"DockSTARTer2/internal/console"
-	"DockSTARTer2/internal/constants"
 	"DockSTARTer2/internal/logger"
 	"DockSTARTer2/internal/paths"
-	"DockSTARTer2/internal/sessionlocks"
 	"DockSTARTer2/internal/update"
 	"DockSTARTer2/internal/version"
 )
@@ -55,200 +53,175 @@ func printRaw(ctx context.Context, s string) {
 	fmt.Fprintln(console.SpinnerSafeWriter(os.Stdout), s)
 }
 
-func HandleVersion(ctx context.Context) error {
-	logger.Display(ctx, update.GetAppVersionDisplay())
-	logger.Display(ctx, update.GetTmplVersionDisplay())
-	logger.Display(ctx, update.GetComposeSdkVersionDisplay())
-	logger.Display(ctx, update.GetDockerDaemonVersionDisplay(ctx))
-	logger.Display(ctx, update.GetDockerAPIVersionDisplay(ctx))
+// HandleVersion implements --version. Its arguments are what --update takes, a version or
+// channel of the program and a branch of the templates: it then shows only what those are
+// at.
+func HandleVersion(ctx context.Context, group *CommandGroup) error {
+	app, templates := update.GetAppVersionDisplay(), update.GetTmplVersionDisplay()
+	if len(group.Args) == 0 {
+		logger.Display(ctx, app)
+		logger.Display(ctx, templates)
+		logger.Display(ctx, update.GetComposeSdkVersionDisplay())
+		logger.Display(ctx, update.GetDockerDaemonVersionDisplay(ctx))
+		logger.Display(ctx, update.GetDockerAPIVersionDisplay(ctx))
+		return nil
+	}
+	var err error
+	if spec := group.Args[0]; spec != "" {
+		if app, err = update.FindAppVersionDisplay(ctx, spec); err != nil {
+			return fmt.Errorf("Failed to look up the version of %s: %w", version.ApplicationName, err)
+		}
+	}
+	if len(group.Args) > 1 {
+		if templates, err = update.FindTmplVersionDisplay(ctx, group.Args[1]); err != nil {
+			return fmt.Errorf("Failed to look up the version of the templates: %w", err)
+		}
+	}
+	logger.Display(ctx, app)
+	logger.Display(ctx, templates)
 	return nil
 }
 
-// HandleSysInfo prints the same diagnostic system info shown in a
-// fatal-crash report, for troubleshooting issues that don't produce an
-// actual crash -- a user can be asked to run `ds2 --sysinfo` and paste the
-// output.
+// HandleSysInfo implements --sysinfo. It shows the same as the report of a fatal error
+// has, for problems that don't end in one.
 func HandleSysInfo(ctx context.Context) error {
 	logger.PrintSystemInfo(ctx)
 	return nil
 }
 
+// HandleInstall implements --install, which did more in DockSTARTer (DS1).
 func HandleInstall(ctx context.Context, group *CommandGroup, state *CmdState) error {
-	logger.Warn(ctx, fmt.Sprintf("The '{{|UserCommand|}}%s{{[-]}}' command is deprecated. The only dependency is '{{|UserCommand|}}docker{{[-]}}'.", group.Command))
+	logger.Warn(ctx, "The '{{|UserCommand|}}%s{{[-]}}' command is deprecated. The only dependency is '{{|UserCommand|}}docker{{[-]}}'.", group.Command)
 	if state.Force {
 		logger.Notice(ctx, "Force flag ignored.")
 	}
 	return nil
 }
 
+// HandleConfigPm implements the --config-pm commands, which only did something in
+// DockSTARTer (DS1).
 func HandleConfigPm(ctx context.Context, group *CommandGroup) error {
-	logger.Warn(ctx, fmt.Sprintf("The '{{|UserCommand|}}%s{{[-]}}' command is deprecated. Package manager configuration is no longer needed.", group.Command))
+	logger.Warn(ctx, "The '{{|UserCommand|}}%s{{[-]}}' command is deprecated. Package manager configuration is no longer needed.", group.Command)
 	return nil
 }
 
 func HandleUpdate(ctx context.Context, group *CommandGroup, state *CmdState, restArgs []string) error {
-	switch group.Command {
-	case "-u", "--update":
-		appVer := ""
-		templBranch := ""
-		if len(group.Args) > 0 {
-			appVer = group.Args[0]
+	arg := func(i int) string {
+		if i < len(group.Args) {
+			return group.Args[i]
 		}
-		if len(group.Args) > 1 {
-			templBranch = group.Args[1]
-		}
-		templInfo, err := update.CheckTemplatesUpdate(ctx, state.Force, templBranch)
-		if err != nil {
-			logger.Error(ctx, "Failed to check for template updates: %v", err)
-		} else if templInfo.HasUpdate && sessionlocks.Sessions.IsEditLocked() {
-			info := sessionlocks.Sessions.ReadEditInfo()
-			closing := fmt.Sprintf("Skipping template update from '%s' to '%s' while configuration is being edited.", update.TmplVersionLinkForRepo(templInfo.CurrentDisplay, templInfo.CurrentRepoSlug), update.TmplVersionLinkForRepo(templInfo.RemoteDisplay, templInfo.RemoteRepoSlug))
-			logger.Warn(ctx, sessionlocks.EditLockLines(info, closing))
-		} else if err := update.ApplyTemplatesUpdate(ctx, templInfo, state.Yes); err != nil {
-			logger.Error(ctx, "Failed to apply template update: %v", err)
-		}
-		if err := update.SelfUpdate(ctx, state.Force, state.Yes, appVer, restArgs); err != nil {
-			logger.Error(ctx, "Failed to update %s: %v", version.ApplicationName, err)
-		}
-	case "--update-app":
-		appVer := ""
-		if len(group.Args) > 0 {
-			appVer = group.Args[0]
-		}
-		if err := update.SelfUpdate(ctx, state.Force, state.Yes, appVer, restArgs); err != nil {
-			logger.Error(ctx, "Failed to update %s: %v", version.ApplicationName, err)
-		}
-	case "--update-templates":
-		templBranch := ""
-		if len(group.Args) > 0 {
-			templBranch = group.Args[0]
-		}
-		if sessionlocks.Sessions.IsEditLocked() {
-			info := sessionlocks.Sessions.ReadEditInfo()
-			logger.Warn(ctx, sessionlocks.EditLockLines(info, "Skipping template update while configuration is being edited."))
-		} else if err := update.UpdateTemplates(ctx, state.Force, state.Yes, templBranch); err != nil {
-			logger.Error(ctx, "Failed to update templates: %v", err)
-		}
+		return ""
 	}
-	// Server restart after update is handled by the cmd-layer caller (which has access to serve).
-	return nil
+	templates := func(spec string) error {
+		if err := update.UpdateTemplates(ctx, state.Force, state.Yes, spec); err != nil {
+			return logger.Report(ctx, fmt.Errorf("Failed to update the templates: %w", err))
+		}
+		return nil
+	}
+	app := func(spec string) error {
+		if err := update.SelfUpdate(ctx, state.Force, state.Yes, spec, restArgs); err != nil {
+			return logger.Report(ctx, fmt.Errorf("Failed to update %s: %w", version.ApplicationName, err))
+		}
+		return nil
+	}
+	switch group.Command {
+	case "--update-app":
+		return app(arg(0))
+	case "--update-templates":
+		return templates(arg(0))
+	}
+	return errors.Join(templates(arg(1)), app(arg(0)))
 }
 
+// HandleStatus implements --status.
 func HandleStatus(ctx context.Context, group *CommandGroup) error {
 	conf := config.LoadAppConfig()
-	if len(group.Args) == 0 {
-		logger.Error(ctx, "The '{{|UserCommand|}}%s{{[-]}}' command requires at least one application name.", group.Command)
-		return fmt.Errorf("no application name provided")
-	}
-
-	for _, arg := range group.Args {
-		status := appenv.Status(ctx, arg, conf)
-		logger.Display(ctx, status)
+	for _, app := range group.Args {
+		logger.Display(ctx, appenv.Status(ctx, app, conf))
 	}
 	return nil
 }
 
+// updateEnv sorts the variables of the env files into place after a command changed them.
+func updateEnv(ctx context.Context, conf config.AppConfig, force bool) error {
+	err := appenv.Update(ctx, force)
+	if err != nil {
+		logger.Warn(ctx, "Failed to update env usage: %v", err)
+	}
+	return err
+}
+
+// HandleStatusChange implements --status-enable and --status-disable.
 func HandleStatusChange(ctx context.Context, group *CommandGroup) error {
 	conf := config.LoadAppConfig()
-	if len(group.Args) == 0 {
-		logger.Error(ctx, "The '{{|UserCommand|}}%s{{[-]}}' command requires at least one application name.", group.Command)
-		return fmt.Errorf("no application name provided")
+	change := appenv.Enable
+	if group.Command == "--status-disable" {
+		change = appenv.Disable
 	}
-
-	var err error
-	switch group.Command {
-	case "--status-enable":
-		err = appenv.Enable(ctx, group.Args, conf)
-	case "--status-disable":
-		err = appenv.Disable(ctx, group.Args, conf)
+	if err := change(ctx, group.Args, conf); err != nil {
+		return fmt.Errorf("Failed to change app status: %w", err)
 	}
-
-	if err != nil {
-		logger.Error(ctx, "Failed to change app status: %v", err)
-		return err
-	}
-	if err := appenv.Update(ctx, false, filepath.Join(conf.ComposeDir, constants.EnvFileName)); err != nil {
-		logger.Warn(ctx, "Failed to update env usage: %v", err)
-	}
+	_ = updateEnv(ctx, conf, false)
 	return nil
 }
 
+// HandleRemove implements --remove. Without arguments it's about every disabled app.
 func HandleRemove(ctx context.Context, group *CommandGroup, state *CmdState) error {
 	conf := config.LoadAppConfig()
-
-	err := appenv.Remove(ctx, group.Args, conf, state.Yes)
-
-	if err != nil {
-		logger.Error(ctx, "Failed to remove app variables: %v", err)
-		return err
+	if err := appenv.Remove(ctx, group.Args, conf, state.Yes); err != nil {
+		return fmt.Errorf("Failed to remove app variables: %w", err)
 	}
-	if err := appenv.Update(ctx, false, filepath.Join(conf.ComposeDir, constants.EnvFileName)); err != nil {
-		logger.Warn(ctx, "Failed to update env usage: %v", err)
-	}
+	_ = updateEnv(ctx, conf, false)
 	return nil
 }
 
+// HandleAppVarsCreate implements --add.
 func HandleAppVarsCreate(ctx context.Context, group *CommandGroup, state *CmdState) error {
 	conf := config.LoadAppConfig()
-	if len(group.Args) == 0 {
-		logger.Error(ctx, "The '{{|UserCommand|}}%s{{[-]}}' command requires at least one application name.", group.Command)
-		return fmt.Errorf("no application name provided")
-	}
-
-	envFile := filepath.Join(conf.ComposeDir, constants.EnvFileName)
-	if err := appenv.Create(ctx, envFile); err != nil {
-		logger.Debug(ctx, "Ensure env file error: %v", err)
-	}
-
-	var validArgs []string
+	var apps []string
 	for _, arg := range group.Args {
-		upper := strings.ToUpper(strings.TrimSpace(arg))
-		if !appenv.IsAppBuiltIn(upper) {
-			logger.Warn(ctx, "Application '{{|App|}}%s{{[-]}}' does not exist.", appenv.GetNiceName(ctx, upper))
+		app := strings.ToUpper(strings.TrimSpace(arg))
+		if !appenv.IsAppBuiltIn(app) {
+			logger.Warn(ctx, "Application '{{|App|}}%s{{[-]}}' does not exist.", console.Literal(appenv.GetNiceName(ctx, app)))
 			continue
 		}
-		validArgs = append(validArgs, arg)
+		apps = append(apps, app)
 	}
-	if len(validArgs) == 0 {
+	if len(apps) == 0 {
 		return nil
 	}
 
-	_ = appenv.MigrateEnabledLines(ctx, conf)
-
-	if err := appenv.Enable(ctx, validArgs, conf); err != nil {
-		logger.Error(ctx, "Failed to enable apps: %v", err)
-		return err
+	if err := appenv.MigrateEnabledLines(ctx, conf); err != nil {
+		return fmt.Errorf("Failed to update the old variables: %w", err)
 	}
-
-	for _, arg := range validArgs {
-		if err := appenv.CreateApp(ctx, arg, state.Force, conf); err != nil {
-			logger.Error(ctx, "%v", err)
+	if err := appenv.Enable(ctx, apps, conf); err != nil {
+		return fmt.Errorf("Failed to enable apps: %w", err)
+	}
+	for _, app := range apps {
+		if err := appenv.CreateApp(ctx, app, state.Force, conf); err != nil {
 			return err
 		}
 	}
-
-	if err := appenv.Update(ctx, state.Force, envFile); err != nil {
-		logger.Warn(ctx, "Failed to update env usage: %v", err)
-	} else {
-		for _, arg := range group.Args {
-			appenv.UnsetNeedsCreateApp(ctx, strings.ToUpper(arg), conf)
+	if updateEnv(ctx, conf, state.Force) == nil {
+		for _, app := range apps {
+			appenv.UnsetNeedsCreateApp(ctx, app, conf)
 		}
 	}
 	return nil
 }
 
+// HandleAppVarsCreateAll implements --env.
 func HandleAppVarsCreateAll(ctx context.Context, _group *CommandGroup, state *CmdState) error {
 	conf := config.LoadAppConfig()
 	if err := appenv.CreateAll(ctx, state.Force, conf); err != nil {
-		logger.Error(ctx, "Failed to create app variables: %v", err)
-		return err
+		return fmt.Errorf("Failed to create app variables: %w", err)
 	}
 	return nil
 }
 
 func init() {
 	Handle(withGroup(HandleHelp), "-h", "--help")
-	Handle(withCtx(HandleVersion), "-V", "--version")
+	Handle(withGroup(HandleVersion), "-V", "--version")
 	Handle(withCtx(HandleSysInfo), "--sysinfo")
 	Handle(withCtx(HandlePrintVersion), "--print-version")
 	Handle(withCtx(HandlePrintTemplatesVersion), "--print-templates-version")

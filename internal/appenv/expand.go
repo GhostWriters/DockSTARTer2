@@ -1,7 +1,8 @@
 package appenv
 
 import (
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -39,34 +40,19 @@ func ExpandVars(s string, vars map[string]string) string {
 	return s
 }
 
-// ReplaceWithVars replaces occurrences of specified variables in the string.
-// It mimics the Bash replace_with_vars function but ensures deterministic replacement order.
-// Keys are sorted by the length of their values (descending) to ensure specific paths
-// are replaced before their parent paths (e.g., replace DOCKER_CONFIG_FOLDER before HOME).
-func ReplaceWithVars(s string, vars map[string]string) string {
-	type kv struct {
-		Key string
-		Val string
-	}
-
-	var sorted []kv
-	for k, v := range vars {
-		if v != "" {
-			sorted = append(sorted, kv{Key: k, Val: v})
+// ReplaceWithVars returns path with the folder that it starts with written as the one of
+// vars that has that value, as "${NAME?}". The longest value that fits is used.
+func ReplaceWithVars(path string, vars map[string]string) string {
+	best := ""
+	for _, name := range slices.Sorted(maps.Keys(vars)) {
+		folder := vars[name]
+		fits := folder != "" && folder != "/" && (path == folder || strings.HasPrefix(path, folder+"/"))
+		if fits && (best == "" || len(folder) > len(vars[best])) {
+			best = name
 		}
 	}
-
-	// Sort by value length descending. If lengths equal, sort by key ascending for stability.
-	sort.Slice(sorted, func(i, j int) bool {
-		if len(sorted[i].Val) != len(sorted[j].Val) {
-			return len(sorted[i].Val) > len(sorted[j].Val)
-		}
-		return sorted[i].Key < sorted[j].Key
-	})
-
-	for _, item := range sorted {
-		replacement := "${" + item.Key + "?}"
-		s = strings.ReplaceAll(s, item.Val, replacement)
+	if best == "" {
+		return path
 	}
-	return s
+	return "${" + best + "?}" + path[len(vars[best]):]
 }

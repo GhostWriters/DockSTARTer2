@@ -2,7 +2,6 @@ package compose
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -13,8 +12,6 @@ import (
 	"strings"
 
 	"github.com/GhostWriters/semstyle"
-	"github.com/compose-spec/compose-go/v2/dotenv"
-	"github.com/compose-spec/compose-go/v2/loader"
 	"github.com/compose-spec/compose-go/v2/types"
 	dockercommand "github.com/docker/cli/cli/command"
 	cliflags "github.com/docker/cli/cli/flags"
@@ -30,7 +27,7 @@ import (
 	"DockSTARTer2/internal/dockercheck"
 	"DockSTARTer2/internal/dockerlayout"
 	"DockSTARTer2/internal/logger"
-	"DockSTARTer2/internal/version"
+	"DockSTARTer2/internal/strutil"
 )
 
 // setPullPolicy sets the pull policy on all services in the project.
@@ -38,81 +35,6 @@ func setPullPolicy(project *types.Project, policy string) {
 	for name, svc := range project.Services {
 		svc.PullPolicy = policy
 		project.Services[name] = svc
-	}
-}
-
-// YesNotice returns the human-readable notice string for a compose action,
-// given the sub-command and an already-joined, display-ready app name string.
-// Matches the yesNotice values used inside ExecuteCompose.
-func YesNotice(command, appNamesJoined string) string {
-	switch command {
-	case "create":
-		if appNamesJoined != "" {
-			return fmt.Sprintf("Creating containers for: %s.", appNamesJoined)
-		}
-		return "Creating containers for all enabled services."
-	case "rm":
-		if appNamesJoined != "" {
-			return fmt.Sprintf("Removing stopped containers for: %s.", appNamesJoined)
-		}
-		return "Removing stopped containers."
-	case "down":
-		if appNamesJoined != "" {
-			return fmt.Sprintf("Stopping and removing %s.", appNamesJoined)
-		}
-		return "Stopping and removing containers, networks, volumes, and images created by " + version.ApplicationName + "."
-	case "kill":
-		if appNamesJoined != "" {
-			return fmt.Sprintf("Force stopping: %s.", appNamesJoined)
-		}
-		return "Force stopping all running containers."
-	case "pause":
-		if appNamesJoined != "" {
-			return fmt.Sprintf("Pausing: %s.", appNamesJoined)
-		}
-		return "Pausing all running containers."
-	case "pull":
-		if appNamesJoined != "" {
-			return fmt.Sprintf("Pulling the latest images for: %s.", appNamesJoined)
-		}
-		return "Pulling the latest images for all enabled services."
-	case "restart":
-		if appNamesJoined != "" {
-			return fmt.Sprintf("Restarting: %s.", appNamesJoined)
-		}
-		return "Restarting all stopped and running containers."
-	case "stop":
-		if appNamesJoined != "" {
-			return fmt.Sprintf("Stopping: %s.", appNamesJoined)
-		}
-		return "Stopping all running services."
-	case "start":
-		if appNamesJoined != "" {
-			return fmt.Sprintf("Starting: %s.", appNamesJoined)
-		}
-		return "Starting all stopped containers."
-	case "unpause":
-		if appNamesJoined != "" {
-			return fmt.Sprintf("Unpausing: %s.", appNamesJoined)
-		}
-		return "Unpausing all paused containers."
-	case "up":
-		if appNamesJoined != "" {
-			return fmt.Sprintf("Starting: %s.", appNamesJoined)
-		}
-		return "Starting containers for all enabled services."
-	case statusCommand:
-		if appNamesJoined != "" {
-			return fmt.Sprintf("Checking the status of: %s.", appNamesJoined)
-		}
-		return "Checking the status of all enabled services."
-	case "generate", "merge":
-		return "Merging enabled app templates to 'docker-compose.yml'."
-	default: // update
-		if appNamesJoined != "" {
-			return fmt.Sprintf("Updating and starting: %s.", appNamesJoined)
-		}
-		return "Updating and starting containers for all enabled services."
 	}
 }
 
@@ -129,10 +51,12 @@ const (
 func ExecuteCompose(ctx context.Context, yes bool, force bool, deps DepsMode, command string, appNames ...string) error {
 	conf := config.LoadAppConfig()
 
+	composeFile := filepath.Join(conf.ComposeDir, constants.ComposeFileName)
+	merge := command == "merge" || command == "generate"
+
 	// For merge/generate: do an upfront read-only check before prompting
-	if command == "merge" || command == "generate" {
+	if merge {
 		if !force && !NeedsYMLMerge(ctx, false) {
-			composeFile := filepath.Join(conf.ComposeDir, constants.ComposeFileName)
 			logger.Notice(ctx, "Enabled app templates already merged to '"+console.FormatFilePath(composeFile)+"'.")
 			return nil
 		}
@@ -148,10 +72,9 @@ func ExecuteCompose(ctx context.Context, yes bool, force bool, deps DepsMode, co
 
 	// Filter words (see filter.go) become the services they leave, before anything
 	// below sees the names.
-	if command != "merge" && command != "generate" && hasFilterWords(appNames) {
+	if !merge && hasFilterWords(appNames) {
 		if command == "run" {
-			logger.Error(ctx, "{{|UsageCommand|}}-c run{{[-]}} takes a job name, not a filter.")
-			return reportedError{errors.New("-c run takes a job name, not a filter")}
+			return logger.Errorf("{{|UsageCommand|}}-c run{{[-]}} takes a job name, not a filter.")
 		}
 		names, err := applyServiceFilter(ctx, command, deps, appNames)
 		if err != nil {
@@ -163,11 +86,10 @@ func ExecuteCompose(ctx context.Context, yes bool, force bool, deps DepsMode, co
 	// Build nice names for display
 	var appNamesJoined string
 	if command == "run" {
-		if err := checkJob(ctx, appNames[0]); err != nil {
-			logger.Error(ctx, "Can't run job {{|App|}}%s{{[-]}}: %v", appNames[0], err)
-			return reportedError{err}
+		if err := checkJob(ctx, conf, appNames[0]); err != nil {
+			return cannotRunJob(appNames[0], err)
 		}
-		appNamesJoined = strings.Join(appNames, ", ") // a job, not an app
+		appNamesJoined = console.Literal(appNames[0]) // a job, not an app
 	} else if len(appNames) > 0 {
 		var niceNames []string
 		for _, appName := range appNames {
@@ -176,7 +98,7 @@ func ExecuteCompose(ctx context.Context, yes bool, force bool, deps DepsMode, co
 		appNamesJoined = strings.Join(niceNames, ", ")
 		// Name the services beyond the requested ones that the command will act on too,
 		// from the depends_on the next merge will produce (nothing is written yet).
-		if command != "merge" && command != "generate" && command != statusCommand {
+		if !merge && command != statusCommand {
 			project, err := previewDependencies(ctx)
 			switch {
 			case err != nil:
@@ -187,150 +109,10 @@ func ExecuteCompose(ctx context.Context, yes bool, force bool, deps DepsMode, co
 		}
 	}
 
-	// Build question and notice strings
-	var question, yesNotice, noNotice string
-
-	switch command {
-	case "create":
-		if appNamesJoined != "" {
-			question = fmt.Sprintf("Create containers for: {{|App|}}%s{{[-]}}?", appNamesJoined)
-			yesNotice = fmt.Sprintf("Creating containers for: {{|App|}}%s{{[-]}}.", appNamesJoined)
-			noNotice = fmt.Sprintf("Not creating containers for: {{|App|}}%s{{[-]}}.", appNamesJoined)
-		} else {
-			question = "Create containers for all enabled services?"
-			yesNotice = "Creating containers for all enabled services."
-			noNotice = "Not creating containers for all enabled services."
-		}
-	case "rm":
-		if appNamesJoined != "" {
-			question = fmt.Sprintf("Remove stopped containers for: {{|App|}}%s{{[-]}}?", appNamesJoined)
-			yesNotice = fmt.Sprintf("Removing stopped containers for: {{|App|}}%s{{[-]}}.", appNamesJoined)
-			noNotice = fmt.Sprintf("Not removing stopped containers for: {{|App|}}%s{{[-]}}.", appNamesJoined)
-		} else {
-			question = "Remove stopped containers?"
-			yesNotice = "Removing stopped containers."
-			noNotice = "Not removing stopped containers."
-		}
-	case "kill":
-		if appNamesJoined != "" {
-			question = fmt.Sprintf("Force stop: {{|App|}}%s{{[-]}}?", appNamesJoined)
-			yesNotice = fmt.Sprintf("Force stopping: {{|App|}}%s{{[-]}}.", appNamesJoined)
-			noNotice = fmt.Sprintf("Not force stopping: {{|App|}}%s{{[-]}}.", appNamesJoined)
-		} else {
-			question = "Force stop all running containers?"
-			yesNotice = "Force stopping all running containers."
-			noNotice = "Not force stopping all running containers."
-		}
-	case "start":
-		if appNamesJoined != "" {
-			question = fmt.Sprintf("Start: {{|App|}}%s{{[-]}}?", appNamesJoined)
-			yesNotice = fmt.Sprintf("Starting: {{|App|}}%s{{[-]}}.", appNamesJoined)
-			noNotice = fmt.Sprintf("Not starting: {{|App|}}%s{{[-]}}.", appNamesJoined)
-		} else {
-			question = "Start all stopped containers?"
-			yesNotice = "Starting all stopped containers."
-			noNotice = "Not starting all stopped containers."
-		}
-	case "down":
-		if appNamesJoined != "" {
-			question = fmt.Sprintf("Stop and remove: {{|App|}}%s{{[-]}}?", appNamesJoined)
-			yesNotice = fmt.Sprintf("Stopping and removing {{|App|}}%s{{[-]}}.", appNamesJoined)
-			noNotice = fmt.Sprintf("Not stopping and removing: {{|App|}}%s{{[-]}}.", appNamesJoined)
-		} else {
-			question = "Stop and remove containers, networks, volumes, and images created by {{|ApplicationName|}}" + version.ApplicationName + "{{[-]}}?"
-			yesNotice = "Stopping and removing containers, networks, volumes, and images created by {{|ApplicationName|}}" + version.ApplicationName + "{{[-]}}."
-			noNotice = "Not stopping and removing containers, networks, volumes, and images created by {{|ApplicationName|}}" + version.ApplicationName + "{{[-]}}."
-		}
-	case "pause":
-		if appNamesJoined != "" {
-			question = fmt.Sprintf("Pause: {{|App|}}%s{{[-]}}?", appNamesJoined)
-			yesNotice = fmt.Sprintf("Pausing: {{|App|}}%s{{[-]}}.", appNamesJoined)
-			noNotice = fmt.Sprintf("Not pausing: {{|App|}}%s{{[-]}}.", appNamesJoined)
-		} else {
-			question = "Pause all running containers?"
-			yesNotice = "Pausing all running containers."
-			noNotice = "Not pausing all running containers."
-		}
-	case "pull":
-		if appNamesJoined != "" {
-			question = fmt.Sprintf("Pull the latest images for: {{|App|}}%s{{[-]}}?", appNamesJoined)
-			yesNotice = fmt.Sprintf("Pulling the latest images for: {{|App|}}%s{{[-]}}.", appNamesJoined)
-			noNotice = fmt.Sprintf("Not pulling the latest images for: {{|App|}}%s{{[-]}}.", appNamesJoined)
-		} else {
-			question = "Pull the latest images for all enabled services?"
-			yesNotice = "Pulling the latest images for all enabled services."
-			noNotice = "Not pulling the latest images for all enabled services."
-		}
-	case "restart":
-		if appNamesJoined != "" {
-			question = fmt.Sprintf("Restart: {{|App|}}%s{{[-]}}?", appNamesJoined)
-			yesNotice = fmt.Sprintf("Restarting: {{|App|}}%s{{[-]}}.", appNamesJoined)
-			noNotice = fmt.Sprintf("Not restarting: {{|App|}}%s{{[-]}}.", appNamesJoined)
-		} else {
-			question = "Restart all stopped and running containers?"
-			yesNotice = "Restarting all stopped and running containers."
-			noNotice = "Not restarting all stopped and running containers."
-		}
-	case "stop":
-		if appNamesJoined != "" {
-			question = fmt.Sprintf("Stop: {{|App|}}%s{{[-]}}?", appNamesJoined)
-			yesNotice = fmt.Sprintf("Stopping: {{|App|}}%s{{[-]}}.", appNamesJoined)
-			noNotice = fmt.Sprintf("Not stopping: {{|App|}}%s{{[-]}}.", appNamesJoined)
-		} else {
-			question = "Stop all running services?"
-			yesNotice = "Stopping all running services."
-			noNotice = "Not stopping all running services."
-		}
-	case "unpause":
-		if appNamesJoined != "" {
-			question = fmt.Sprintf("Unpause: {{|App|}}%s{{[-]}}?", appNamesJoined)
-			yesNotice = fmt.Sprintf("Unpausing: {{|App|}}%s{{[-]}}.", appNamesJoined)
-			noNotice = fmt.Sprintf("Not unpausing: {{|App|}}%s{{[-]}}.", appNamesJoined)
-		} else {
-			question = "Unpause all paused containers?"
-			yesNotice = "Unpausing all paused containers."
-			noNotice = "Not unpausing all paused containers."
-		}
-	case "update":
-		if appNamesJoined != "" {
-			question = fmt.Sprintf("Update and start: {{|App|}}%s{{[-]}}?", appNamesJoined)
-			yesNotice = fmt.Sprintf("Updating and starting: {{|App|}}%s{{[-]}}.", appNamesJoined)
-			noNotice = fmt.Sprintf("Not updating and starting: {{|App|}}%s{{[-]}}.", appNamesJoined)
-		} else {
-			question = "Update and start containers for all enabled services?"
-			yesNotice = "Updating and starting containers for all enabled services."
-			noNotice = "Not updating and starting containers for all enabled services."
-		}
-	case "up":
-		if appNamesJoined != "" {
-			question = fmt.Sprintf("Start: {{|App|}}%s{{[-]}}?", appNamesJoined)
-			yesNotice = fmt.Sprintf("Starting: {{|App|}}%s{{[-]}}.", appNamesJoined)
-			noNotice = fmt.Sprintf("Not starting: {{|App|}}%s{{[-]}}.", appNamesJoined)
-		} else {
-			question = "Start containers for all enabled services?"
-			yesNotice = "Starting containers for all enabled services."
-			noNotice = "Not starting containers for all enabled services."
-		}
-	case statusCommand:
-		if appNamesJoined != "" {
-			yesNotice = fmt.Sprintf("Checking the status of: {{|App|}}%s{{[-]}}.", appNamesJoined)
-		} else {
-			yesNotice = "Checking the status of all enabled services."
-		}
-	case "run":
-		question = fmt.Sprintf("Run job: {{|App|}}%s{{[-]}}?", appNamesJoined)
-		yesNotice = fmt.Sprintf("Running job: {{|App|}}%s{{[-]}}.", appNamesJoined)
-		noNotice = fmt.Sprintf("Not running job: {{|App|}}%s{{[-]}}.", appNamesJoined)
-	case "generate", "merge":
-		composeFile := filepath.Join(conf.ComposeDir, constants.ComposeFileName)
-		question = "Merge enabled app templates to '" + console.FormatFilePath(composeFile) + "'?"
-		yesNotice = "Merging enabled app templates to '" + console.FormatFilePath(composeFile) + "'."
-		noNotice = "Not merging enabled app templates to '" + console.FormatFilePath(composeFile) + "'."
-	default:
-		question = "Update and start containers for all enabled services?"
-		yesNotice = "Updating and starting containers for all enabled services."
-		noNotice = "Not updating and starting containers for all enabled services."
+	if appNamesJoined != "" {
+		appNamesJoined = "{{|App|}}" + appNamesJoined + "{{[-]}}"
 	}
+	question, yesNotice, noNotice := commandTextFor(command, appNamesJoined, console.FormatFilePath(composeFile))
 
 	// --- PROMPT FIRST — no file modifications until user confirms ---
 	// Status changes nothing, so it doesn't ask.
@@ -348,7 +130,7 @@ func ExecuteCompose(ctx context.Context, yes bool, force bool, deps DepsMode, co
 	logger.Notice(ctx, yesNotice)
 
 	// For merge/generate: just run MergeYML and return
-	if command == "merge" || command == "generate" {
+	if merge {
 		return MergeYML(ctx, force)
 	}
 
@@ -360,49 +142,9 @@ func ExecuteCompose(ctx context.Context, yes bool, force bool, deps DepsMode, co
 		}
 	}
 
-	// Load the merged docker-compose.yml as a Project
-	composePath := filepath.Join(conf.ComposeDir, constants.ComposeFileName)
-	envFile := filepath.Join(conf.ComposeDir, constants.EnvFileName)
-
-	envMap := make(map[string]string)
-	if vars, err := dotenv.GetEnvFromFile(make(map[string]string), []string{envFile}); err == nil {
-		for k, v := range vars {
-			envMap[strings.Clone(k)] = strings.Clone(v)
-		}
-	}
-
-	configFiles := []types.ConfigFile{{Filename: composePath}}
-	overridePath := filepath.Join(conf.ComposeDir, constants.ComposeOverrideFileName)
-	if _, err := os.Stat(overridePath); err == nil {
-		configFiles = append(configFiles, types.ConfigFile{Filename: overridePath})
-	}
-
-	configDetails := types.ConfigDetails{
-		WorkingDir:  conf.ComposeDir,
-		ConfigFiles: configFiles,
-		Environment: envMap,
-	}
-
-	projectName := envMap["COMPOSE_PROJECT_NAME"]
-	override := true
-	if projectName == "" {
-		projectName = loader.NormalizeProjectName(filepath.Base(conf.ComposeDir))
-		override = false
-	}
-
-	project, err := loader.LoadWithContext(ctx, configDetails, func(options *loader.Options) {
-		options.SetProjectName(projectName, override)
-		options.SkipInterpolation = false
-	})
+	project, err := loadMergedProject(ctx, conf)
 	if err != nil {
-		logger.Error(ctx, "Failed to load merged compose file for execution: %v", err)
-		return fmt.Errorf("failed to load compose file: %w", err)
-	}
-	// The loader leaves the file list empty; the CLI fills it, and compose labels each
-	// container and job with it. The engine refuses a job whose spec, labels included,
-	// differs from the one registered, so it must match what the CLI sends.
-	for _, f := range configFiles {
-		project.ComposeFiles = append(project.ComposeFiles, f.Filename)
+		return fmt.Errorf("Can't load the compose files: %w", err)
 	}
 
 	// Add infrastructure labels required by the compose SDK
@@ -421,8 +163,7 @@ func ExecuteCompose(ctx context.Context, yes bool, force bool, deps DepsMode, co
 	var job *jobRun
 	if command == "run" {
 		if project, job, err = prepareJobRun(project, appNames[0]); err != nil {
-			logger.Error(ctx, "Can't run job {{|App|}}%s{{[-]}}: %v", appNames[0], err)
-			return reportedError{err}
+			return cannotRunJob(appNames[0], err)
 		}
 	}
 
@@ -450,10 +191,7 @@ func ExecuteCompose(ctx context.Context, yes bool, force bool, deps DepsMode, co
 		}
 	}
 
-	var serviceNames []string
-	for name := range project.Services {
-		serviceNames = append(serviceNames, name)
-	}
+	serviceNames := slices.Sorted(maps.Keys(project.Services))
 	// targets are the services pause, unpause and kill act on, from their containers'
 	// states (filtered); without those, compose picks them itself.
 	var targets []string
@@ -555,8 +293,7 @@ func ExecuteCompose(ctx context.Context, yes bool, force bool, deps DepsMode, co
 		} else if command == statusCommand {
 			// A run goes ahead without the states; status would show every service as having
 			// no container, so it can't report anything.
-			logger.Error(ctx, "Can't read the containers' states from Docker: %v", err)
-			return reportedError{err}
+			return fmt.Errorf("Can't read the containers' states from Docker: %w", err)
 		}
 		imageOrder := make([]string, 0, len(imageServices))
 		for img, svcs := range imageServices {
@@ -570,9 +307,6 @@ func ExecuteCompose(ctx context.Context, yes bool, force bool, deps DepsMode, co
 		var updateFn func([]string)
 		if hasTUIWriter {
 			updateFn = console.ReplaceOutputFuncFromContext(ctx)
-			if updateFn == nil {
-				updateFn = console.ReplaceOutputLinesFn
-			}
 		}
 		bus = NewConsoleEventProcessor(ctx, outStream, command, imageServices, imageOrder, containerToService, project.Name, !conf.Appearance.ForConnType(console.ConnTypeFromContext(ctx)).LineCharacters, console.VerboseLevelFor(ctx), staticOut, updateFn, dockerCLI.Client())
 		if p, ok := bus.(*consoleEventProcessor); ok {
@@ -683,8 +417,8 @@ func ExecuteCompose(ctx context.Context, yes bool, force bool, deps DepsMode, co
 	// interleave with the compose display. logRunning above uses ctx (unsuppressed)
 	// so the "Running:" line still appears before the display takes over.
 	sdkCtx := ctx
-	if w, ok := ctx.Value(console.TUIWriterKey).(io.Writer); ok {
-		sdkCtx = logger.WithSuppressWriter(ctx, w)
+	if hasTUIWriter {
+		sdkCtx = logger.AlreadyShown(ctx)
 	}
 	// nothingToDo opens and closes operation op on the display, as compose would, for a
 	// command left with no service to act on: the display shows each in its group.
@@ -703,68 +437,52 @@ func ExecuteCompose(ctx context.Context, yes bool, force bool, deps DepsMode, co
 		display.ctx = sdkCtx
 		return runJobCommand(ctx, sdkCtx, srv, project, job, display, jobOut, hasTUIWriter || console.IsTUIEnabled())
 	}
+	// requested has the services the command was asked for, none for all of them, and
+	// acting those that kill, pause and unpause act on.
+	var requested []string
+	if len(appNames) > 0 {
+		requested = serviceNames
+	}
+	acting := requested
+	if filtered {
+		acting = targets
+	}
 	run := func() error {
 		switch command {
 		case "create":
 			logRunning("create", "--remove-orphans")
-			createOpts := api.CreateOptions{RemoveOrphans: true}
-			if len(appNames) > 0 {
-				createOpts.Services = serviceNames
-			}
-			return srv.Create(sdkCtx, project, createOpts)
+			return srv.Create(sdkCtx, project, api.CreateOptions{RemoveOrphans: true, Services: requested})
 		case "kill":
 			if filtered && len(targets) == 0 {
 				return nothingToDo("kill")
 			}
 			logRunning("kill")
-			killOpts := api.KillOptions{Project: project}
-			if filtered {
-				killOpts.Services = targets
-			} else if len(appNames) > 0 {
-				killOpts.Services = serviceNames
-			}
-			return srv.Kill(sdkCtx, project.Name, killOpts)
+			return srv.Kill(sdkCtx, project.Name, api.KillOptions{Project: project, Services: acting})
 		case "start":
 			logRunning("start")
-			startOpts := api.StartOptions{Project: project}
-			if len(appNames) > 0 {
-				startOpts.AttachTo = serviceNames
-			}
-			return srv.Start(sdkCtx, project.Name, startOpts)
+			return srv.Start(sdkCtx, project.Name, api.StartOptions{Project: project, AttachTo: requested})
 		case "rm":
 			// DS2 has already asked; Force skips compose's own confirmation, as rm -f does.
 			logRunning("rm", "-f")
-			rmOpts := api.RemoveOptions{Project: project, Force: true}
-			if len(appNames) > 0 {
-				rmOpts.Services = serviceNames
-			}
-			return srv.Remove(sdkCtx, project.Name, rmOpts)
+			return srv.Remove(sdkCtx, project.Name, api.RemoveOptions{Project: project, Force: true, Services: requested})
 		case "down":
 			// The requested services' project keeps compose from also taking down their
 			// dependents, which without it it finds from container labels. Orphans go
 			// only on a full down, so taking down one app never removes another's
 			// container.
-			downOpts := api.DownOptions{Project: project}
-			if len(appNames) > 0 {
-				logRunning("down")
-				downOpts.Services = serviceNames
-			} else {
+			all := len(appNames) == 0
+			if all {
 				logRunning("down", "--remove-orphans")
-				downOpts.RemoveOrphans = true
+			} else {
+				logRunning("down")
 			}
-			return srv.Down(sdkCtx, project.Name, downOpts)
+			return srv.Down(sdkCtx, project.Name, api.DownOptions{Project: project, Services: requested, RemoveOrphans: all})
 		case "pause":
 			if filtered && len(targets) == 0 {
 				return nothingToDo("pause")
 			}
 			logRunning("pause")
-			pauseOpts := api.PauseOptions{}
-			if filtered {
-				pauseOpts.Services = targets
-			} else if len(appNames) > 0 {
-				pauseOpts.Services = serviceNames
-			}
-			return srv.Pause(sdkCtx, project.Name, pauseOpts)
+			return srv.Pause(sdkCtx, project.Name, api.PauseOptions{Services: acting})
 		case "pull":
 			if includesDependencies(command, deps) {
 				logRunning("pull", "--include-deps")
@@ -776,50 +494,26 @@ func ExecuteCompose(ctx context.Context, yes bool, force bool, deps DepsMode, co
 			return nothingToDo(statusCommand) // no compose operation: the display's checks are the status
 		case "restart":
 			logRunning("restart")
-			restartOpts := api.RestartOptions{Project: fullProject, NoDeps: deps == DepsNone}
-			if len(appNames) > 0 {
-				restartOpts.Services = serviceNames
-			}
-			return srv.Restart(sdkCtx, project.Name, restartOpts)
+			return srv.Restart(sdkCtx, project.Name, api.RestartOptions{Project: fullProject, NoDeps: deps == DepsNone, Services: requested})
 		case "stop":
 			logRunning("stop")
-			stopOpts := api.StopOptions{}
-			if len(appNames) > 0 {
-				stopOpts.Services = serviceNames
-			}
-			return srv.Stop(sdkCtx, project.Name, stopOpts)
+			return srv.Stop(sdkCtx, project.Name, api.StopOptions{Services: requested})
 		case "unpause":
 			if filtered && len(targets) == 0 {
 				return nothingToDo("unpause")
 			}
 			logRunning("unpause")
-			unpauseOpts := api.PauseOptions{}
-			if filtered {
-				unpauseOpts.Services = targets
-			} else if len(appNames) > 0 {
-				unpauseOpts.Services = serviceNames
+			return srv.UnPause(sdkCtx, project.Name, api.PauseOptions{Services: acting})
+		default: // up and update
+			pull := types.PullPolicyAlways
+			if command == "up" {
+				pull = types.PullPolicyMissing
 			}
-			return srv.UnPause(sdkCtx, project.Name, unpauseOpts)
-		case "update":
-			logRunning("up", "-d", "--remove-orphans", "--pull", "always")
-			setPullPolicy(project, types.PullPolicyAlways)
+			logRunning("up", "-d", "--remove-orphans", "--pull", pull)
+			setPullPolicy(project, pull)
 			return srv.Up(sdkCtx, project, api.UpOptions{
 				Create: api.CreateOptions{RemoveOrphans: true},
-				Start:  api.StartOptions{Attach: nil, Project: project},
-			})
-		case "up":
-			logRunning("up", "-d", "--remove-orphans", "--pull", "missing")
-			setPullPolicy(project, types.PullPolicyMissing)
-			return srv.Up(sdkCtx, project, api.UpOptions{
-				Create: api.CreateOptions{RemoveOrphans: true},
-				Start:  api.StartOptions{Attach: nil, Project: project},
-			})
-		default: // unknown commands
-			logRunning("up", "-d", "--remove-orphans", "--pull", "always")
-			setPullPolicy(project, types.PullPolicyAlways)
-			return srv.Up(sdkCtx, project, api.UpOptions{
-				Create: api.CreateOptions{RemoveOrphans: true},
-				Start:  api.StartOptions{Attach: nil, Project: project},
+				Start:  api.StartOptions{Project: project},
 			})
 		}
 	}
@@ -835,11 +529,15 @@ func ExecuteCompose(ctx context.Context, yes bool, force bool, deps DepsMode, co
 			return ExecuteCompose(context.WithValue(ctx, jobsReregisteredKey{}, true), true, force, deps, command, appNames...)
 		}
 		if rerr != nil {
-			logger.Error(ctx, "Can't remove the jobs registered with different settings: %v", rerr)
-			return reportedError{rerr}
+			return fmt.Errorf("Can't remove the jobs registered with different settings: %w", rerr)
 		}
 	}
 	return reportFailures(ctx, bus, err)
+}
+
+// cannotRunJob says why the job a user named can't be run.
+func cannotRunJob(name string, err error) error {
+	return logger.Errorf("Can't run job {{|App|}}%s{{[-]}}: %s", console.Literal(name), logger.ErrorText(err))
 }
 
 // heldDone passes compose's events on, holding back its Done, the call's last
@@ -999,7 +697,7 @@ func reportUnhealthy(ctx context.Context, bus api.EventProcessor) {
 	if len(svcs) == 0 {
 		return
 	}
-	logger.Warn(ctx, "%s %d unhealthy %s:", p.recapLead(), len(svcs), plural(len(svcs), "container", "containers"))
+	logger.Warn(ctx, "%s %d unhealthy %s:", p.recapLead(), len(svcs), strutil.Plural(len(svcs), "container", "containers"))
 	for _, svc := range svcs {
 		logger.Warn(ctx, "  %s{{|DockerColon|}}:{{[-]}} health check failing", dockerlayout.StyleServiceName(svc))
 	}
@@ -1014,7 +712,7 @@ func reportDown(ctx context.Context, bus api.EventProcessor) {
 		return
 	}
 	const logPrefixW = len("2006-01-02 15:04:05 [WARN  ] ")
-	for _, line := range p.downSummaryLines(max(outputWidth()-logPrefixW-4, minDetailW)) {
+	for _, line := range p.downSummaryLines(max(outputWidth(ctx)-logPrefixW-4, minDetailW)) {
 		logger.Warn(ctx, "%s", line)
 	}
 }
@@ -1037,7 +735,7 @@ func reportUpdates(ctx context.Context, bus api.EventProcessor) {
 
 // reportFailures logs the rows compose gave up on as warnings, under each reason, then
 // every failed row of err's operation as errors (err itself when no row failed), and
-// returns err wrapped in ErrReported, so callers don't log it again. It returns err
+// returns err marked with logger.Reported, so callers don't log it again. It returns err
 // unchanged when no row failed or was given up on.
 func reportFailures(ctx context.Context, bus api.EventProcessor, err error) error {
 	p, ok := bus.(*consoleEventProcessor)
@@ -1052,7 +750,7 @@ func reportFailures(ctx context.Context, bus api.EventProcessor, err error) erro
 	// Each message goes under its name, indented and wrapped to the output width less
 	// the log line's "yyyy-mm-dd hh:mm:ss [LEVEL ] " prefix.
 	const logPrefixW = len("2006-01-02 15:04:05 [ERROR ] ")
-	wrapW := max(outputWidth()-logPrefixW-4, minDetailW)
+	wrapW := max(outputWidth(ctx)-logPrefixW-4, minDetailW)
 	// The rows compose gave up on come first, as warnings like in the display, under
 	// their own heading, so the errors end the output. Rows given up on for one reason
 	// share an entry: the reason, then their names.
@@ -1062,7 +760,7 @@ func reportFailures(ctx context.Context, bus api.EventProcessor, err error) erro
 		for _, g := range interrupted {
 			n += len(g.labels)
 		}
-		logger.Warn(ctx, "Compose interrupted %d %s:", n, plural(n, "service", "services"))
+		logger.Warn(ctx, "Compose interrupted %s:", strutil.Count(n, "service"))
 	}
 	for _, g := range interrupted {
 		reason := wrapStyled(p.styleReason(g.message), wrapW+2)
@@ -1085,9 +783,9 @@ func reportFailures(ctx context.Context, bus api.EventProcessor, err error) erro
 			logger.Error(ctx, "  %s", line)
 		}
 		reportJobsHint(ctx, err, wrapW+2)
-		return reportedError{err}
+		return logger.Reported(err)
 	}
-	logger.Error(ctx, "Compose failed with %d %s:", len(fails), plural(len(fails), "error", "errors"))
+	logger.Error(ctx, "Compose failed with %s:", strutil.Count(len(fails), "error"))
 	for _, f := range fails {
 		logger.Error(ctx, "  %s{{|DockerColon|}}:{{[-]}}", f.label)
 		for _, line := range wrapStyled(f.message, wrapW) {
@@ -1102,93 +800,5 @@ func reportFailures(ctx context.Context, bus api.EventProcessor, err error) erro
 		}
 	}
 	reportJobsHint(ctx, err, wrapW+2)
-	return reportedError{err}
-}
-
-// ErrReported marks a compose error whose failures ExecuteCompose already logged;
-// test for it with errors.Is.
-var ErrReported = errors.New("compose failures reported")
-
-// reportedError is an error ExecuteCompose already logged. It reads as the
-// original error and matches ErrReported.
-type reportedError struct{ err error }
-
-func (e reportedError) Error() string        { return e.err.Error() }
-func (e reportedError) Unwrap() error        { return e.err }
-func (e reportedError) Is(target error) bool { return target == ErrReported }
-
-// LoadImageServices loads the compose project and returns a map of image ref → []service names.
-// Returns an empty map (not an error) if the compose file cannot be read.
-// ProjectName returns the compose project name (from COMPOSE_PROJECT_NAME or the
-// normalized compose dir basename), matching what the SDK labels containers with.
-func ProjectName() string {
-	conf := config.LoadAppConfig()
-	envFile := filepath.Join(conf.ComposeDir, constants.EnvFileName)
-	envMap := make(map[string]string)
-	if vars, err := dotenv.GetEnvFromFile(make(map[string]string), []string{envFile}); err == nil {
-		for k, v := range vars {
-			envMap[strings.Clone(k)] = strings.Clone(v)
-		}
-	}
-	if pn := envMap["COMPOSE_PROJECT_NAME"]; pn != "" {
-		return pn
-	}
-	return loader.NormalizeProjectName(filepath.Base(conf.ComposeDir))
-}
-
-func LoadImageServices(ctx context.Context) map[string][]string {
-	project, err := loadComposeProject(ctx)
-	if err != nil {
-		return map[string][]string{}
-	}
-
-	result := make(map[string][]string)
-	for name, svc := range project.Services {
-		if svc.Image != "" {
-			result[svc.Image] = append(result[svc.Image], name)
-		}
-	}
-	for img := range result {
-		sort.Strings(result[img])
-	}
-	return result
-}
-
-// loadComposeProject loads the compose project from the compose files as they are on
-// disk, without merging or changing anything.
-func loadComposeProject(ctx context.Context) (*types.Project, error) {
-	conf := config.LoadAppConfig()
-	composePath := filepath.Join(conf.ComposeDir, constants.ComposeFileName)
-	envFile := filepath.Join(conf.ComposeDir, constants.EnvFileName)
-
-	envMap := make(map[string]string)
-	if vars, err := dotenv.GetEnvFromFile(make(map[string]string), []string{envFile}); err == nil {
-		for k, v := range vars {
-			envMap[strings.Clone(k)] = strings.Clone(v)
-		}
-	}
-
-	configFiles := []types.ConfigFile{{Filename: composePath}}
-	overridePath := filepath.Join(conf.ComposeDir, constants.ComposeOverrideFileName)
-	if _, err := os.Stat(overridePath); err == nil {
-		configFiles = append(configFiles, types.ConfigFile{Filename: overridePath})
-	}
-
-	configDetails := types.ConfigDetails{
-		WorkingDir:  conf.ComposeDir,
-		ConfigFiles: configFiles,
-		Environment: envMap,
-	}
-
-	projectName := envMap["COMPOSE_PROJECT_NAME"]
-	override := true
-	if projectName == "" {
-		projectName = loader.NormalizeProjectName(filepath.Base(conf.ComposeDir))
-		override = false
-	}
-
-	return loader.LoadWithContext(ctx, configDetails, func(options *loader.Options) {
-		options.SetProjectName(projectName, override)
-		options.SkipInterpolation = false
-	})
+	return logger.Reported(err)
 }

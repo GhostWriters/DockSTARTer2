@@ -2,123 +2,79 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
-
-	tea "charm.land/bubbletea/v2"
+	"slices"
 
 	"DockSTARTer2/internal/commands"
 	"DockSTARTer2/internal/console"
 )
 
-// bridgeSend delivers msg via ctx's session-scoped callback (see
-// console.WithSendFunc) if present, falling back to the global program var --
-// the same reason TextPrompt/QuestionPrompt prefer their own ctx-scoped
-// callbacks over TUIPrompt/TUIConfirm.
-func bridgeSend(ctx context.Context, msg tea.Msg) bool {
-	if fn := console.SendFuncFromContext(ctx); fn != nil {
-		fn(msg)
-		return true
-	}
-	if program != nil {
-		program.Send(msg)
-		return true
-	}
-	return false
+// bridge has console commands open their screens and program boxes in the session
+// that their ctx is from.
+type bridge struct{}
+
+func init() {
+	commands.SetUIProvider(bridge{})
 }
 
-// TUIBridge implements commands.UIProvider to allow the TUI Console
-// to trigger real TUI dialogs and screens.
-type TUIBridge struct{}
-
-// Prompt shows a TUI confirmation dialog and waits for the result. Prefers
-// ctx's session-scoped confirm callback (see console.WithConfirmFunc) over
-// the global program var, for the same reason bridgeSend does.
-func (b *TUIBridge) Prompt(ctx context.Context, title, message string, defaultVal bool) (bool, error) {
-	if fn := console.ConfirmFuncFromContext(ctx); fn != nil {
-		return fn(title, message, defaultVal), nil
+// open opens the screen that create makes, over the one that's shown.
+func open(ctx context.Context, create func(m *AppModel) ScreenModel) error {
+	m := sessionFrom(ctx)
+	if m == nil {
+		return errors.New("the menus are not running")
 	}
-	if program == nil {
-		return defaultVal, nil
-	}
+	m.Send(openScreenMsg{create: create})
+	return nil
+}
 
-	resultChan := make(chan bool)
-	program.Send(UniversalPromptMsg{
-		Title:      title,
-		Question:   message,
-		DefaultYes: defaultVal,
-		ResultChan: resultChan,
-		Type:       PromptTypeConfirm,
+// AppSelect opens the App Selection screen.
+func (b bridge) AppSelect(ctx context.Context) error { return b.Navigate(ctx, "app-select") }
+
+// EditVars opens the variable editor on appName's variables, or on the global ones
+// for "".
+func (bridge) EditVars(ctx context.Context, appName string) error {
+	return open(ctx, func(m *AppModel) ScreenModel {
+		return editorFactory(appName, navigateBack, true, m.connType)
 	})
-
-	select {
-	case res := <-resultChan:
-		return res, nil
-	case <-ctx.Done():
-		return false, ctx.Err()
-	}
 }
 
-// AppSelect jumps to the interactive App Selection screen.
-func (b *TUIBridge) AppSelect(ctx context.Context) error {
-	// Normal Start() inside TUI loop doesn't work as it tries to run a new tea.Program.
-	// Instead we send a navigation message.
-	return b.Navigate(ctx, "app-select")
+// EditValue opens the Set Value screen for varName in file.
+func (bridge) EditValue(ctx context.Context, appName, varName, file string) error {
+	return open(ctx, func(m *AppModel) ScreenModel {
+		return newVarValueScreen(m.ctx, appName, varName, file, navigateBack)
+	})
 }
 
-// ValueEdit jumps to the interactive Variable Editor screen.
-func (b *TUIBridge) ValueEdit(ctx context.Context, appName, varName, file, mode string) error {
-	onClose := func() tea.Msg { return NavigateBackMsg{} }
-
-	// If mode is "global", jump to global editor.
-	// If appName is set, jump to that app's editor.
-	if mode == "global" {
-		appName = ""
-	}
-
-	// We use the editorFactory which is registered by the screens package
-	screen := editorFactory(appName, onClose, true, GetConnType())
-	if !bridgeSend(ctx, NavigateMsg{Screen: screen}) {
-		return fmt.Errorf("TUI program is not running")
-	}
-	return nil
-}
-
-// EditValue opens the Set Value screen for varName in file over the current screen,
-// going back to it when the value is saved or the edit cancelled.
-func (b *TUIBridge) EditValue(ctx context.Context, appName, varName, file string) error {
-	back := func() tea.Msg { return NavigateBackMsg{} }
-	if !bridgeSend(ctx, NavigateMsg{Screen: newVarValueScreen(ctx, appName, varName, file, back)}) {
-		return fmt.Errorf("TUI program is not running")
-	}
-	return nil
-}
-
-// RunCommand wraps a task in a TUI Program Box.
-func (b *TUIBridge) RunCommand(ctx context.Context, title, subtitle, command string, task func(context.Context) error) error {
+// RunCommand runs task in a program box.
+func (bridge) RunCommand(ctx context.Context, title, subtitle, command string, task func(context.Context) error) error {
 	return RunCommand(ctx, title, subtitle, command, task)
 }
 
-// Navigate switches the active TUI screen to the specified target.
-func (b *TUIBridge) Navigate(ctx context.Context, target string) error {
-	pageName, _ := resolveMenuTarget(target)
-	if pageName == CurrentPageName {
-		// Already on this screen, do nothing
-		return nil
-	}
-
-	entry, ok := screenRegistry[pageName]
+// Navigate opens the page that target names, unless it's shown already.
+func (bridge) Navigate(ctx context.Context, target string) error {
+	page, _ := resolveMenuTarget(target)
+	entry, ok := screenRegistry[page]
 	if !ok {
 		return fmt.Errorf("screen '%s' not found", target)
 	}
-
-	// create(false) ensures we get a Back button.
-	// NavigateMsg ensures the current screen is pushed to the stack.
-	if !bridgeSend(ctx, NavigateMsg{Screen: entry.create(false, GetConnType())}) {
-		return fmt.Errorf("TUI program is not running")
-	}
-	return nil
+	return open(ctx, func(m *AppModel) ScreenModel {
+		if m.page() == page {
+			return nil
+		}
+		return entry.create(false, m.connType)
+	})
 }
 
-func init() {
-	commands.SetUIProvider(&TUIBridge{})
+// ReExecArgs runs the commands left to run, then opens the page shown now. A server
+// only starts again.
+func (bridge) ReExecArgs(ctx context.Context, rest []string) []string {
+	if console.IsDaemon {
+		return reExecArgs()
+	}
+	var page []string
+	if m := sessionFrom(ctx); m != nil {
+		page = m.navArgs()
+	}
+	return slices.Concat(rest, reExecArgs(page...))
 }

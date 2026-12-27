@@ -1,30 +1,22 @@
 package system
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"os/user"
 	"runtime"
 	"slices"
-	"strings"
 
 	"DockSTARTer2/internal/console"
 	dsexec "DockSTARTer2/internal/exec"
 	"DockSTARTer2/internal/logger"
 )
 
-// OfferDockerGroupFix handles permission-denied-on-docker-socket when caused
-// specifically by the invoking user not being in the "docker" group:
-// explains the cause and offers to fix it. Returns true when it produced
-// user-facing messaging (offer shown, fixed, declined, or fix failed) so
-// the caller skips the generic permission warning; false when the situation
-// doesn't match (no docker group, already a member, lookup failure,
-// non-Unix) and the generic warning should run instead.
+// OfferDockerGroupFix explains that the user isn't in the "docker" group, if that's why
+// Docker refuses access, and offers to add them. It reports whether it said anything; if
+// not, the caller warns in general.
 //
-// Group membership changes only apply to NEW login sessions -- the running
-// process (and the user's current shell) cannot pick it up, not even via
-// re-exec -- so a successful fix tells the user to log out and back in.
+// A new group only counts from the next login on, which the user is told.
 func OfferDockerGroupFix(ctx context.Context) bool {
 	if runtime.GOOS == "windows" {
 		return false
@@ -85,17 +77,5 @@ func addUserToDockerGroup(ctx context.Context, userName string) error {
 		cmdName = "usermod"
 		args = []string{"-aG", "docker", userName}
 	}
-	cmd, err := dsexec.SudoCommand(ctx, cmdName, args...)
-	if err != nil {
-		return err
-	}
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		if msg := strings.TrimSpace(stderr.String()); msg != "" {
-			return fmt.Errorf("%s", msg)
-		}
-		return err
-	}
-	return nil
+	return dsexec.Sudo(ctx, cmdName, args...)
 }

@@ -2,208 +2,162 @@ package screens
 
 import (
 	"context"
-	"io"
-	"path/filepath"
+	"errors"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
 	"DockSTARTer2/internal/appenv"
 	"DockSTARTer2/internal/console"
-	"DockSTARTer2/internal/constants"
 	"DockSTARTer2/internal/displayengine"
+	"DockSTARTer2/internal/logger"
+	"DockSTARTer2/internal/strutil"
 	"DockSTARTer2/internal/tui"
 	"DockSTARTer2/internal/version"
 )
 
-type changeSet struct {
-	toRemove  []string
-	toEnable  []string
-	toDisable []string
-	niceNames map[string]string
-}
+// appChanges is what applying the list does, each app's name with its label.
+type appChanges struct{ remove, disable, enable []changedApp }
 
-func (s *AppSelectionScreen) computeChanges() changeSet {
-	envFile := filepath.Join(s.conf.ComposeDir, constants.EnvFileName)
-	niceNames := make(map[string]string)
-	originalAdded, err := appenv.ListAddedApps(context.Background(), envFile)
-	if err != nil {
-		originalAdded = []string{}
-	}
-	originalMap := make(map[string]bool)
-	for _, a := range originalAdded {
-		originalMap[a] = true
-	}
-	originalEnabled, err := appenv.ListEnabledApps(s.conf)
-	if err != nil {
-		originalEnabled = []string{}
-	}
-	originalEnabledMap := make(map[string]bool)
-	for _, a := range originalEnabled {
-		originalEnabledMap[a] = true
-	}
-	var toRemove, toEnable, toDisable []string
-	for _, item := range s.menu.GetItems() {
-		if item.IsGroupHeader || item.IsSeparator || item.IsEditing {
+type changedApp struct{ name, label string }
+
+func (c appChanges) empty() bool { return len(c.remove)+len(c.disable)+len(c.enable) == 0 }
+
+// changes returns what was ticked and unticked since the list loaded. It runs on
+// every redraw.
+func (s *AppSelectionScreen) changes() appChanges {
+	var c appChanges
+	for _, it := range s.GetItems() {
+		if !it.IsCheckbox || it.IsEditing {
 			continue
 		}
-		appName := item.Metadata["appName"]
-		if appName == "" {
-			continue
-		}
-		niceNames[appName] = item.Tag
-		// Remove logic: was added, now unchecked.
-		if !item.Checked && originalMap[appName] {
-			toRemove = append(toRemove, appName)
-		}
-		// Enable/Disable logic for apps that are "Added" (Checked):
-		if item.Checked {
-			isNew := !originalMap[appName]
-			if item.Enabled != originalEnabledMap[appName] || isNew {
-				if item.Enabled {
-					toEnable = append(toEnable, appName)
-				} else {
-					toDisable = append(toDisable, appName)
-				}
+		name := it.Metadata["appName"]
+		app := changedApp{name: name, label: it.Tag}
+		switch was := s.apps[name]; {
+		case !it.Checked:
+			if was.added {
+				c.remove = append(c.remove, app)
 			}
+		case was.added && it.Enabled == was.enabled:
+		case it.Enabled:
+			c.enable = append(c.enable, app)
+		default:
+			c.disable = append(c.disable, app)
 		}
 	}
-	return changeSet{toRemove: toRemove, toEnable: toEnable, toDisable: toDisable, niceNames: niceNames}
+	return c
 }
 
-func (s *AppSelectionScreen) buildChangeSummary(cs changeSet) string {
-	if len(cs.toRemove) == 0 && len(cs.toEnable) == 0 && len(cs.toDisable) == 0 {
-		return "No changes pending."
-	}
-	// Align app names under the longest label ("Disable: " = 9 chars).
-	const indent = "         " // 9 spaces
+// HasUnsavedChanges reports whether leaving loses something.
+func (s *AppSelectionScreen) HasUnsavedChanges() bool { return s.edit != nil || !s.changes().empty() }
+
+// summary lists the changes, a line for each app.
+func (c appChanges) summary() string {
 	var lines []string
-	if len(cs.toRemove) > 0 {
-		for i, app := range cs.toRemove {
-			name := "{{|ProgressWaiting|}}" + cs.niceNames[app] + "{{[-]}}"
-			if i == 0 {
-				lines = append(lines, "{{|ProgressWaiting|}}Remove:{{[-]}}  "+name)
-			} else {
-				lines = append(lines, indent+name)
+	for _, kind := range []struct {
+		label string
+		apps  []changedApp
+	}{{"Remove:  ", c.remove}, {"Disable: ", c.disable}, {"Enable:  ", c.enable}} {
+		for i, app := range kind.apps {
+			label := kind.label
+			if i > 0 {
+				label = strutil.Repeat(" ", len(kind.label))
 			}
-		}
-	}
-	if len(cs.toEnable) > 0 {
-		for i, app := range cs.toEnable {
-			name := "{{|ProgressWaiting|}}" + cs.niceNames[app] + "{{[-]}}"
-			if i == 0 {
-				lines = append(lines, "{{|ProgressWaiting|}}Enable:{{[-]}}  "+name)
-			} else {
-				lines = append(lines, indent+name)
-			}
-		}
-	}
-	if len(cs.toDisable) > 0 {
-		for i, app := range cs.toDisable {
-			name := "{{|ProgressWaiting|}}" + cs.niceNames[app] + "{{[-]}}"
-			if i == 0 {
-				lines = append(lines, "{{|ProgressWaiting|}}Disable:{{[-]}} "+name)
-			} else {
-				lines = append(lines, indent+name)
-			}
+			lines = append(lines, "{{|ProgressWaiting|}}"+label+app.label+"{{[-]}}")
 		}
 	}
 	return strings.Join(lines, "\n")
 }
 
-func (s *AppSelectionScreen) handleSave() tea.Msg {
-	cs := s.computeChanges()
-	toRemove := cs.toRemove
-	toEnable := cs.toEnable
-	toDisable := cs.toDisable
-	niceNames := cs.niceNames
-
-	if len(toRemove) == 0 && len(toEnable) == 0 && len(toDisable) == 0 {
-		return tui.NavigateBackMsg{}
+// leave asks whether to go back, telling what that loses.
+func (s *AppSelectionScreen) leave() tea.Cmd {
+	question := "Go back?"
+	if c := s.changes(); !c.empty() {
+		question = c.summary() + "\n\nGo back and discard these changes?"
 	}
-
-	var toRemoveNice []string
-	for _, app := range toRemove {
-		toRemoveNice = append(toRemoveNice, niceNames[app])
-	}
-	var toEnableNice []string
-	for _, app := range toEnable {
-		toEnableNice = append(toEnableNice, niceNames[app])
-	}
-	var toDisableNice []string
-	for _, app := range toDisable {
-		toDisableNice = append(toDisableNice, niceNames[app])
-	}
-
-	dialog := tui.NewProgramBoxModel("Applying Changes", "Applying the application changes.\n"+tui.CmdLine("--select"), "").WithDialogType(displayengine.DialogTypeSuccess)
-	dialog.SetIsDialog(true)
-	dialog.SetMaximized(true)
-	dialog.SetAutoClose(false, 0)
-	dialog.AutoExit = false
-	dialog.SuccessMsg = tui.NavigateBackMsg{}
-
-	if len(toRemove) > 0 {
-		dialog.AddTask("Removing applications", version.CommandName+" --remove", toRemoveNice)
-	}
-	if len(toDisable) > 0 {
-		dialog.AddTask("Disabling applications", version.CommandName+" --disable", toDisableNice)
-	}
-	if len(toEnable) > 0 {
-		dialog.AddTask("Enabling applications", version.CommandName+" --enable", toEnableNice)
-	}
-	dialog.AddTask("Updating variable files", "", nil)
-
-	task := func(ctx context.Context, w io.Writer) error {
-		ctx = console.WithTUIWriter(ctx, w)
-		totalSteps := len(toRemove) + len(toEnable) + len(toDisable) + 1
-		completedSteps := 0
-
-		updateProgress := func() {
-			tui.Send(tui.UpdatePercentMsg{Percent: float64(completedSteps) / float64(totalSteps)})
+	return func() tea.Msg {
+		return tui.ShowConfirmDialogMsg{
+			Title:    "Go Back",
+			Question: question,
+			OnResult: func(yes bool) tea.Cmd {
+				if yes {
+					return navigateBack()
+				}
+				return nil
+			},
 		}
+	}
+}
 
-		if len(toRemove) > 0 {
-			tui.Send(tui.UpdateTaskMsg{Label: "Removing applications", Status: tui.StatusInProgress, ActiveApp: ""})
-			for _, app := range toRemove {
-				tui.Send(tui.UpdateTaskMsg{Label: "Removing applications", Status: tui.StatusInProgress, ActiveApp: niceNames[app]})
-				_ = appenv.Remove(ctx, []string{app}, s.conf, true)
-				completedSteps++
-				updateProgress()
+// apply makes the changes in a program box, which goes back once that worked. If
+// something didn't, the list shows what the files have now.
+func (s *AppSelectionScreen) apply() tea.Cmd {
+	c := s.changes()
+	if c.empty() {
+		return navigateBack()
+	}
+
+	conf := s.conf
+	type step struct {
+		label, option string
+		apps          []changedApp
+		do            func(ctx context.Context, app string) error
+	}
+	steps := slices.DeleteFunc([]step{
+		{"Removing applications", "--remove", c.remove, func(ctx context.Context, app string) error {
+			return appenv.Remove(ctx, []string{app}, conf, true)
+		}},
+		{"Disabling applications", "--disable", c.disable, func(ctx context.Context, app string) error {
+			return appenv.Disable(ctx, []string{app}, conf)
+		}},
+		{"Enabling applications", "--enable", c.enable, func(ctx context.Context, app string) error {
+			return appenv.Enable(ctx, []string{app}, conf)
+		}},
+	}, func(st step) bool { return len(st.apps) == 0 })
+	const updating = "Updating variable files"
+
+	box := tui.NewProgramBoxModel("Applying Changes", "Applying the application changes.\n"+tui.CmdLine("--select"), "").
+		WithDialogType(displayengine.DialogTypeSuccess)
+	box.SuccessMsg = tui.NavigateBackMsg{Refresh: true}
+	box.FailureMsg = displayengine.DoMsg(s.loadApps)
+	total := 1 // the variable files
+	for _, st := range steps {
+		var labels []string
+		for _, app := range st.apps {
+			labels = append(labels, app.label)
+		}
+		box.AddTask(st.label, version.CommandName+" "+st.option, labels)
+		total += len(st.apps)
+	}
+	box.AddTask(updating, "", nil)
+
+	box.SetTask(func(ctx context.Context) error {
+		done := 0
+		finished := func() {
+			done++
+			box.Send(tui.UpdatePercentMsg{Percent: float64(done) / float64(total)})
+		}
+		var failed []error
+		for _, st := range steps {
+			for _, app := range st.apps {
+				box.Send(tui.UpdateTaskMsg{Label: st.label, Status: tui.StatusInProgress, ActiveApp: app.label})
+				// One that fails doesn't keep the others from being done.
+				if err := st.do(ctx, app.name); err != nil {
+					failed = append(failed, logger.Report(ctx, err))
+				}
+				if ctx.Err() != nil {
+					return errors.Join(append(failed, console.ErrUserAborted)...)
+				}
+				finished()
 			}
-			tui.Send(tui.UpdateTaskMsg{Label: "Removing applications", Status: tui.StatusCompleted, ActiveApp: ""})
+			box.Send(tui.UpdateTaskMsg{Label: st.label, Status: tui.StatusCompleted})
 		}
-
-		if len(toDisable) > 0 {
-			tui.Send(tui.UpdateTaskMsg{Label: "Disabling applications", Status: tui.StatusInProgress, ActiveApp: ""})
-			for _, app := range toDisable {
-				tui.Send(tui.UpdateTaskMsg{Label: "Disabling applications", Status: tui.StatusInProgress, ActiveApp: niceNames[app]})
-				_ = appenv.Disable(ctx, []string{app}, s.conf)
-				completedSteps++
-				updateProgress()
-			}
-			tui.Send(tui.UpdateTaskMsg{Label: "Disabling applications", Status: tui.StatusCompleted, ActiveApp: ""})
-		}
-
-		if len(toEnable) > 0 {
-			tui.Send(tui.UpdateTaskMsg{Label: "Enabling applications", Status: tui.StatusInProgress, ActiveApp: ""})
-			for _, app := range toEnable {
-				tui.Send(tui.UpdateTaskMsg{Label: "Enabling applications", Status: tui.StatusInProgress, ActiveApp: niceNames[app]})
-				_ = appenv.Enable(ctx, []string{app}, s.conf)
-				completedSteps++
-				updateProgress()
-			}
-			tui.Send(tui.UpdateTaskMsg{Label: "Enabling applications", Status: tui.StatusCompleted, ActiveApp: ""})
-		}
-
-		tui.Send(tui.UpdateTaskMsg{Label: "Updating variable files", Status: tui.StatusInProgress, ActiveApp: ""})
-		_ = appenv.CreateAll(ctx, console.ForceFor(ctx), s.conf)
-		completedSteps++
-		tui.Send(tui.UpdateTaskMsg{Label: "Updating variable files", Status: tui.StatusCompleted, ActiveApp: ""})
-		updateProgress()
-
-		return nil
-	}
-	dialog.SetTask(task)
-
-	return displayengine.ShowDialogMsg{Dialog: dialog}
+		box.Send(tui.UpdateTaskMsg{Label: updating, Status: tui.StatusInProgress})
+		failed = append(failed, logger.Report(ctx, appenv.CreateAll(ctx, console.ForceFor(ctx), conf)))
+		box.Send(tui.UpdateTaskMsg{Label: updating, Status: tui.StatusCompleted})
+		finished()
+		return errors.Join(failed...)
+	})
+	return func() tea.Msg { return displayengine.ShowDialogMsg{Dialog: box} }
 }

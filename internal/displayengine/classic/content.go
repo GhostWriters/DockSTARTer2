@@ -16,14 +16,9 @@ type Sizer interface {
 	SectionNaturalWidth(maxWidth int) int
 }
 
-// Content is a sizeable, renderable, focusable unit that can be placed inside
-// a dialog's content area -- either directly (one section = one row) or
-// grouped into a ContentRow for horizontal placement. *MenuModel implements
-// this today for all existing kinds (plain list, checklist, flow-grid,
-// sinput); ContentRow implements it by fanning out to whichever child has
-// row-internal focus, so calculateSectionLayout/viewWithSections/hit-regions/
-// updateSections never need to special-case "is this a row or a single
-// section" -- a row is just another Content.
+// Content is a part of a dialog's content area that has a size, a look, and maybe the
+// focus: a section on its own (MenuModel), or several of them (ContentRow, ContentColumn,
+// ContentWrapper).
 type Content interface {
 	Sizer
 	SetSize(width, height int)
@@ -33,13 +28,10 @@ type Content interface {
 	SetSubFocused(focused bool) tea.Cmd
 	SetIsDialog(isDialog bool)
 	SetLockedByOthers(locked bool)
+	SetCommandLocked(locked bool)
 	IsVariableHeight() bool
 	Height() int
 	ID() string
-	// ScrollID returns the scrollbar ID this Content owns for ScrollDoneMsg
-	// routing, or "" if it has none (e.g. a ContentRow with no single
-	// scrollbar of its own).
-	ScrollID() string
 	// MatchesID reports whether the given hit-region/message ID belongs to
 	// this Content (or, for a ContentRow, to any of its children). Used by
 	// updateSections to find which section a LayerHitMsg/LayerWheelMsg
@@ -67,14 +59,9 @@ type Content interface {
 	// display line Tab/Shift-Tab must skip); every other kind reports true.
 	// A ContentRow reports true if any child is focusable.
 	Focusable() bool
-	// AbsorbMessage lets a Content section observe its own deferred-action
-	// messages (button-row clicks, list-item Action clicks scheduled via
-	// deferAction) without participating in general Update() dispatch.
-	// Returns nil if msg doesn't belong to this section. updateSections calls
-	// this for every section on every message, not just the focused one, so
-	// a section's deferred action still fires after focus has moved
-	// elsewhere by the time the tick arrives. A ContentRow delegates to each
-	// child.
+	// AbsorbMessage takes the messages with which a pressed button's or item's action
+	// starts. Every section gets every message, whichever has the focus. nil if msg isn't
+	// its own.
 	AbsorbMessage(msg tea.Msg) tea.Cmd
 	// IsProcessing reports whether this section has an in-flight item/button
 	// action (spinner visible). updateSections uses this to detect when a
@@ -85,6 +72,30 @@ type Content interface {
 }
 
 var _ Content = (*MenuModel)(nil)
+
+// forEverySection reports whether msg is for the scrollbar or the title bar it comes
+// from, whichever section that's in: the ones that hold others pass it on to all of
+// them, instead of the one that has the focus.
+func forEverySection(msg tea.Msg) bool {
+	switch msg.(type) {
+	case ScrollDoneMsg, WidgetClearPressMsg:
+		return true
+	}
+	return false
+}
+
+// updateAll passes msg on to each of items.
+func updateAll(items []Content, msg tea.Msg) tea.Cmd {
+	cmds := make([]tea.Cmd, len(items))
+	for i := range items {
+		var updated tea.Model
+		updated, cmds[i] = items[i].Update(msg)
+		if c, ok := updated.(Content); ok {
+			items[i] = c
+		}
+	}
+	return tea.Batch(cmds...)
+}
 
 // ContentWrapper is a Content that decorates another one (e.g. adding a
 // frame around it). Lookups that need the underlying section, such as
@@ -122,15 +133,9 @@ var (
 	_ SubFocusable = (*ContentColumn)(nil)
 )
 
-// resolveSubFocusHit finds which of items has a LayerHitMsg/LayerWheelMsg
-// target (via MatchesID), points *subFocus at it, and calls setSubFocused to
-// re-apply the highlight immediately -- the outer dialog's own focus
-// propagation runs before a section's own Update, using whatever subFocus was
-// in effect before this click, so a click that changes which child is active
-// would otherwise leave the stale child highlighted until some later
-// interaction. Shared by ContentRow and ContentColumn's otherwise-identical
-// Update logic; returns nil if msg isn't a hit/wheel message or matches
-// nothing.
+// resolveSubFocusHit makes the item that a click or the wheel hit the one with the focus
+// in its container, and has setSubFocused redraw it so. nil for another message, or when
+// it hit none of items.
 func resolveSubFocusHit(items []Content, subFocus *int, msg tea.Msg, setSubFocused func(bool) tea.Cmd) tea.Cmd {
 	var id string
 	switch m := msg.(type) {

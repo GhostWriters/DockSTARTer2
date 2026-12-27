@@ -4,13 +4,15 @@ package update
 
 import (
 	"context"
-	"fmt"
+	"errors"
 )
 
-func SelfUpdate(ctx context.Context, force bool, yes bool, requestedVersion string, restArgs []string) error {
-	return fmt.Errorf("self-update is not supported on Windows")
+// SelfUpdate isn't supported on Windows, which has no releases.
+func SelfUpdate(_ context.Context, _, _ bool, _ string, _ []string) error {
+	return errors.New("self-update is not supported on Windows")
 }
 
-func ReExec(ctx context.Context, exePath string, args []string) error {
-	return fmt.Errorf("re-exec is not supported on Windows")
+// ReExec isn't supported on Windows, which can't replace a running process.
+func ReExec(_ context.Context, _ string, _ []string) error {
+	return errors.New("restarting is not supported on Windows")
 }

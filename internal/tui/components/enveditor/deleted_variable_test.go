@@ -65,8 +65,8 @@ func TestDeletedVariableQueries(t *testing.T) {
 	if m.HasKeptVariable("APP__HOSTNAME") {
 		t.Error("HOSTNAME kept after deleting")
 	}
-	if !m.HasVariable("APP__HOSTNAME") {
-		t.Error("HasVariable lost the struck line")
+	if m.findVar("APP__HOSTNAME", nil) < 0 {
+		t.Error("the struck line is gone")
 	}
 	if v, ok := m.DeletedVariableValue("APP__HOSTNAME"); !ok || v != "'Old'" {
 		t.Errorf("DeletedVariableValue = %q, %v; want 'Old', true", v, ok)

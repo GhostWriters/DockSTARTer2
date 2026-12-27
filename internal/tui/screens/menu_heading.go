@@ -35,18 +35,13 @@ type MenuHeadingParams struct {
 // menuLabelW is the fixed label column width — the maximum across ALL possible
 // labels ("Original Value: " = 16). Using a constant keeps values aligned at the
 // same column regardless of which fields are shown, so headings remain visually
-// stable when navigating between screens (matches bash menu_heading.sh behaviour).
+// stable when navigating between screens (matches bash menu_heading.sh behavior).
 const menuLabelW = 16
 
-// FormatMenuHeading formats a context heading block for the F1 help panel and
-// value-editing dialogs. contentWidth is the available display width, used to
-// word-wrap AppDescription.
-//
-// Returns a string with {{|...|}} theme tags (not ANSI) — callers resolve colours.
-//
-// Colour cascade (matches bash menu_heading.sh behaviour):
-// The highest-priority present field (CurrentValue > OriginalValue > VarName >
-// FilePath > AppName) gets HeadingValue; all others get Heading.
+// FormatMenuHeading returns the heading of the help and of dialogs about a variable, with
+// style tags, its description wrapped to contentWidth. The last of its lines about the
+// app, file, variable, original and current value gets HeadingValue, the others Heading,
+// as in DS1's menu_heading.sh.
 func FormatMenuHeading(p MenuHeadingParams, contentWidth int) string {
 	labelW := menuLabelW
 
@@ -107,7 +102,7 @@ func FormatMenuHeading(p MenuHeadingParams, contentWidth int) string {
 			if valueW < 10 {
 				valueW = 10
 			}
-			for _, dl := range strutil.WordWrapToSlice(p.AppDescription, valueW) {
+			for _, dl := range strutil.Wrap(p.AppDescription, valueW) {
 				sb.WriteString(indent)
 				sb.WriteString("{{|HeadingAppDescription|}}")
 				sb.WriteString(dl)

@@ -19,21 +19,21 @@ var (
 	SpinnerFramesTitleASCII   = []string{"|", "/", "-", "\\"}
 	SpinnerFramesUnicode      = []string{"⣷", "⣯", "⣟", "⡿", "⢿", "⣻", "⣽", "⣾"}
 	SpinnerFramesTitleUnicode = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
-	cliSpinnerFPS             = time.Second / 4 // fallback; StartSpinner uses SpinnerSpeed if set
 	cliSpinnerStyle           = lipgloss.NewStyle().Foreground(SpinnerColor)
 )
 
-// termMu serialises all terminal writes (spinner goroutine + log output path).
-// Every caller that writes to stderr must hold this while doing clear+write+show
-// as a single atomic unit, preventing the goroutine from interleaving.
+// termMu keeps the writers to the terminal, the spinner among them, from mixing their
+// output. It also guards spinner.
 var termMu sync.Mutex
 
-var activeSpinner struct {
-	mu      sync.Mutex
-	paused  bool
-	visible bool // true if a spinner frame is currently on the line
-	active  bool // true while the spinner is running
-	frame   int
+// spinner is the terminal's.
+var spinner struct {
+	users  int           // the StartSpinner calls not stopped
+	done   chan struct{} // closed by the last one's stop
+	paused bool
+	frame  int
+	shown  bool // a frame is on the current line
+	inLine bool // SpinnerSafeWriter's output stands in the middle of a line
 }
 
 // TitleSpinnerFrames returns the left (clockwise) and right (counter-clockwise) frame
@@ -170,190 +170,129 @@ func AdvanceTitleSpinnerFrame(frame int, lastSpinner, now time.Time, lineCharact
 	return (frame + 1) % len(frames), now, true
 }
 
-// spinnerFrames returns the correct frame set based on config.
-func spinnerFrames() []string {
-	if LineCharacters() {
-		return SpinnerFramesUnicode
-	}
-	return SpinnerFramesASCII
-}
+// LockTerminal takes the terminal for writing. The caller clears the spinner's line
+// (ClearSpinnerLine) before its output and draws it again after (ShowSpinnerFrame).
+func LockTerminal() { termMu.Lock() }
 
-// LockTerminal acquires the terminal write lock. The caller must write to
-// stderr and then call UnlockTerminal. This prevents the spinner goroutine
-// from interleaving with log output.
-func LockTerminal() {
-	termMu.Lock()
-}
+// UnlockTerminal gives the terminal back.
+func UnlockTerminal() { termMu.Unlock() }
 
-// UnlockTerminal releases the terminal write lock.
-func UnlockTerminal() {
-	termMu.Unlock()
-}
-
-// PauseSpinner stops the spinner from drawing and clears the current line.
-// Call before writing output or prompting for input. Resume with ResumeSpinner.
-func PauseSpinner() {
-	termMu.Lock()
-	defer termMu.Unlock()
-	activeSpinner.mu.Lock()
-	defer activeSpinner.mu.Unlock()
-	activeSpinner.paused = true
-	if activeSpinner.visible {
-		fmt.Fprintf(os.Stderr, "\r\033[K\033[?25h") // clear line and restore cursor
-		activeSpinner.visible = false
-	}
-}
-
-// ResumeSpinner re-enables spinner drawing after a PauseSpinner call.
-func ResumeSpinner() {
-	activeSpinner.mu.Lock()
-	defer activeSpinner.mu.Unlock()
-	activeSpinner.paused = false
-}
-
-// RestoreCursor unconditionally shows the terminal cursor. Call on exit or
-// signal to ensure the cursor is never left hidden.
-func RestoreCursor() {
-	fmt.Fprintf(os.Stderr, "\033[?25h")
-}
-
-// ClearSpinnerLine erases the spinner character from the current line if one
-// is visible. Must be called while holding termMu (via LockTerminal).
+// ClearSpinnerLine takes the spinner off its line. The caller holds the terminal.
 func ClearSpinnerLine() {
-	activeSpinner.mu.Lock()
-	defer activeSpinner.mu.Unlock()
-	if activeSpinner.visible {
-		fmt.Fprintf(os.Stderr, "\r\033[K\033[?25h") // clear line and restore cursor
-		activeSpinner.visible = false
+	if spinner.shown {
+		fmt.Fprint(os.Stderr, "\r\033[K\033[?25h")
+		spinner.shown = false
 	}
 }
 
-// Println renders semantic/direct tags in a and prints the line, routing to the active
-// viewport when present and otherwise writing to the terminal around the spinner. This is
-// the app-level I/O wrapper over the styling engine (semstyle owns the rendering).
-func Println(a ...any) {
-	msg := ForTerminal(semstyle.ToANSI(fmt.Sprint(a...)))
-	if GlobalViewport != nil && GlobalViewport.active {
-		GlobalViewport.Append(msg)
+// ShowSpinnerFrame draws the spinner if it runs. The caller holds the terminal, its
+// cursor at the start of an empty line.
+func ShowSpinnerFrame() {
+	if spinner.users == 0 || spinner.paused || spinner.inLine || IsTUIEnabled() || GlobalViewport.IsActive() {
+		return
+	}
+	frames := SpinnerFramesASCII
+	if LineCharacters() {
+		frames = SpinnerFramesUnicode
+	}
+	fmt.Fprint(os.Stderr, "\033[?25l\r"+cliSpinnerStyle.Render(frames[spinner.frame%len(frames)]))
+	spinner.shown = true
+}
+
+// StartSpinner shows the spinner until stop is called, if the terminal and the settings
+// have it.
+func StartSpinner() (stop func()) {
+	if !IsTTY() || IsTUIEnabled() || !SpinnerEnabled() {
+		return func() {}
+	}
+	LockTerminal()
+	defer UnlockTerminal()
+	spinner.users++
+	if spinner.users == 1 {
+		spinner.paused, spinner.frame, spinner.done = false, 0, make(chan struct{})
+		go runSpinner(spinner.done, time.Duration(max(SpinnerSpeed(), 1))*time.Millisecond)
+	}
+	return sync.OnceFunc(func() {
+		LockTerminal()
+		defer UnlockTerminal()
+		spinner.users--
+		if spinner.users == 0 {
+			close(spinner.done)
+			ClearSpinnerLine()
+			spinner.inLine = false
+		}
+	})
+}
+
+// runSpinner moves the spinner on at each interval until done.
+func runSpinner(done <-chan struct{}, interval time.Duration) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-done:
+			return
+		case <-ticker.C:
+			LockTerminal()
+			spinner.frame++
+			ShowSpinnerFrame()
+			UnlockTerminal()
+		}
+	}
+}
+
+// PauseSpinner hides the spinner until ResumeSpinner, for a question or output that
+// can't share the terminal with it.
+func PauseSpinner() {
+	LockTerminal()
+	defer UnlockTerminal()
+	spinner.paused = true
+	ClearSpinnerLine()
+}
+
+// ResumeSpinner shows the spinner again after PauseSpinner.
+func ResumeSpinner() {
+	LockTerminal()
+	defer UnlockTerminal()
+	spinner.paused = false
+}
+
+// RestoreCursor shows the terminal's cursor, which the spinner hides.
+func RestoreCursor() {
+	if IsTTY() {
+		fmt.Fprint(os.Stderr, "\033[?25h")
+	}
+}
+
+// Println prints a line of styled text: in the viewport while it's open, otherwise on
+// stdout.
+func Println(line string) {
+	text := ForTerminal(semstyle.ToANSI(line))
+	if GlobalViewport.add([]string{text}) {
 		return
 	}
 	LockTerminal()
+	defer UnlockTerminal()
 	ClearSpinnerLine()
-	fmt.Println(msg)
+	fmt.Println(text)
 	ShowSpinnerFrame()
-	UnlockTerminal()
 }
 
-// ShowSpinnerFrame draws the current spinner frame. Must be called while
-// holding termMu (via LockTerminal), after the log line has been written.
-func ShowSpinnerFrame() {
-	if !isTTYGlobal || TUIMode || IsTUIEnabled() || !SpinnerEnabled() {
-		return
-	}
-	activeSpinner.mu.Lock()
-	defer activeSpinner.mu.Unlock()
-	if !activeSpinner.active || activeSpinner.paused {
-		return
-	}
-	frames := spinnerFrames()
-	fmt.Fprintf(os.Stderr, "\033[?25l\r%s", cliSpinnerStyle.Render(frames[activeSpinner.frame%len(frames)]))
-	activeSpinner.visible = true
-	activeSpinner.frame++
-}
-
-// spinnerSafeWriter wraps an io.Writer so each Write clears the spinner
-// frame first and redraws it after, the same clear/write/show sequence
-// Println already uses -- for callers that stream raw, line-unaware output
-// (e.g. a piped docker logs stream) directly to stdout/stderr alongside an
-// active spinner, where interleaved writes would otherwise garble the line.
-type spinnerSafeWriter struct {
-	w io.Writer
-}
+// spinnerSafeWriter is SpinnerSafeWriter's.
+type spinnerSafeWriter struct{ w io.Writer }
 
 func (s spinnerSafeWriter) Write(p []byte) (int, error) {
 	LockTerminal()
+	defer UnlockTerminal()
 	ClearSpinnerLine()
 	n, err := s.w.Write(p)
+	if n > 0 {
+		spinner.inLine = p[n-1] != '\n'
+	}
 	ShowSpinnerFrame()
-	UnlockTerminal()
 	return n, err
 }
 
-// SpinnerSafeWriter returns an io.Writer wrapping w so its writes never
-// interleave with the CLI spinner's frame redraws. Safe to use even when no
-// spinner is currently active (ClearSpinnerLine/ShowSpinnerFrame are no-ops
-// in that case).
-func SpinnerSafeWriter(w io.Writer) io.Writer {
-	return spinnerSafeWriter{w: w}
-}
-
-// StartSpinner marks the spinner as active and starts the background tick.
-// When the viewport is active the spinner renders inside the viewport's
-// reserved region (bottom row) using the same spinnerLine pattern as streamvp.
-// Otherwise it writes directly to stderr on the current line.
-// Returns a stop function that clears the spinner.
-func StartSpinner() func() {
-	if !isTTYGlobal || TUIMode || IsTUIEnabled() || !SpinnerEnabled() {
-		return func() {}
-	}
-
-	activeSpinner.mu.Lock()
-	activeSpinner.active = true
-	activeSpinner.frame = 0
-	activeSpinner.paused = false
-	activeSpinner.visible = false
-	activeSpinner.mu.Unlock()
-
-	fps := cliSpinnerFPS
-	if ms := SpinnerSpeed(); ms > 0 {
-		fps = time.Duration(ms) * time.Millisecond
-	}
-
-	done := make(chan struct{})
-	go func() {
-		for {
-			select {
-			case <-done:
-				return
-			case <-time.After(fps):
-				activeSpinner.mu.Lock()
-				if !activeSpinner.active || activeSpinner.paused {
-					activeSpinner.mu.Unlock()
-					continue
-				}
-				frames := spinnerFrames()
-				frame := cliSpinnerStyle.Render(frames[activeSpinner.frame%len(frames)])
-				activeSpinner.frame++
-				activeSpinner.mu.Unlock()
-
-				if vp := GlobalViewport; vp != nil && vp.IsActive() {
-					vp.SetSpinnerLine(frame)
-				} else if !TUIMode && !IsTUIEnabled() {
-					termMu.Lock()
-					fmt.Fprintf(os.Stderr, "\033[?25l\r%s", frame)
-					activeSpinner.mu.Lock()
-					activeSpinner.visible = true
-					activeSpinner.mu.Unlock()
-					termMu.Unlock()
-				}
-			}
-		}
-	}()
-
-	return func() {
-		close(done)
-		activeSpinner.mu.Lock()
-		activeSpinner.active = false
-		activeSpinner.visible = false
-		activeSpinner.paused = false
-		activeSpinner.mu.Unlock()
-
-		if vp := GlobalViewport; vp != nil && vp.IsActive() {
-			vp.ClearSpinnerLine()
-		} else if !TUIMode {
-			termMu.Lock()
-			fmt.Fprintf(os.Stderr, "\r\033[K\033[?25h") // clear line and restore cursor
-			termMu.Unlock()
-		}
-	}
-}
+// SpinnerSafeWriter returns a writer to w, standard output or error, that keeps the
+// spinner out of what's written.
+func SpinnerSafeWriter(w io.Writer) io.Writer { return spinnerSafeWriter{w} }

@@ -19,8 +19,3 @@ var CurrentFlags []string
 // RestArgs holds the remaining command line arguments and commands that haven't been processed yet,
 // mirroring Bash's REST_OF_ARGS_ARRAY.
 var RestArgs []string
-
-// GUI returns true if the --gui flag is set.
-func GUI() bool {
-	return GlobalGUI
-}

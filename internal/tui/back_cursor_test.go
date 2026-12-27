@@ -3,6 +3,8 @@ package tui
 import (
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"DockSTARTer2/internal/displayengine"
 )
 
@@ -11,6 +13,8 @@ type menuScreen struct {
 	fakeScreen
 	menu *displayengine.MenuModel
 }
+
+func (s *menuScreen) Update(tea.Msg) (tea.Model, tea.Cmd) { return s, nil }
 
 // TestBackKeepsCursor checks going back shows the dialog kept in the stack,
 // on the item it was left on.

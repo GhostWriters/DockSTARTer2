@@ -3,6 +3,8 @@ package tui
 import (
 	"context"
 	"image/color"
+	"slices"
+	"sync/atomic"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -10,24 +12,11 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 
-	"DockSTARTer2/internal/appenv"
 	"DockSTARTer2/internal/config"
 	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/displayengine"
 	"DockSTARTer2/internal/graphics"
 	"DockSTARTer2/internal/logger"
-)
-
-// ScreenType identifies different screens in the TUI
-type ScreenType int
-
-const (
-	ScreenMainMenu ScreenType = iota
-	ScreenConfigMenu
-	ScreenOptionsMenu
-	ScreenAppSelect
-	ScreenThemeSelect
-	ScreenDisplayOptions
 )
 
 // ScreenModel is the interface for all screen models
@@ -37,7 +26,6 @@ type ScreenModel interface {
 	HelpText() string
 	SetSize(width, height int)
 	IsMaximized() bool
-	HasDialog() bool
 	MenuName() string    // Returns the name used for --menu or -M to return to this screen
 	IsDestructive() bool // Returns true if this screen modifies data and needs an edit lock
 }
@@ -99,24 +87,25 @@ type (
 		Refresh bool
 	}
 
-	// HideDialogsMsg temporarily hides all open dialogs without closing them.
-	// Use UnhideDialogsMsg to restore them.
-	HideDialogsMsg struct{}
+	// openScreenMsg opens the screen that create makes, if any. It's for opening one
+	// from outside of an Update: making it can take the session's colors.
+	openScreenMsg struct{ create func(m *AppModel) ScreenModel }
 
-	// UnhideDialogsMsg restores dialogs previously hidden by HideDialogsMsg.
-	UnhideDialogsMsg struct{}
+	// ScreenMsg gives Msg to Screen, wherever that is by now: active, under a
+	// dialog, or under another screen. It's for what a screen has running in the
+	// background to come back with.
+	ScreenMsg struct {
+		Screen ScreenModel
+		Msg    tea.Msg
+	}
 
-	// FreezeDisplayMsg clears the terminal then suppresses all rendering until
-	// ThawDisplayMsg arrives. Used when an external event (e.g. font change) will
-	// cause the browser to reflow and send a WindowSizeMsg.
+	// FreezeDisplayMsg blanks the terminal until ThawDisplayMsg arrives, for when
+	// something that's about to happen (e.g. a font change) has the browser lay it
+	// out again and send a new size.
 	FreezeDisplayMsg struct{}
 
-	// ThawDisplayMsg invalidates all caches and resumes rendering in one clean frame.
+	// ThawDisplayMsg draws everything again after FreezeDisplayMsg.
 	ThawDisplayMsg struct{}
-
-	// ForceRepaintMsg sends a synthetic WindowSizeMsg with current dimensions
-	// after a short delay, triggering BubbleTea's full repaint path.
-	ForceRepaintMsg struct{}
 
 	// UpdateHeaderMsg triggers a header refresh
 	UpdateHeaderMsg struct{}
@@ -124,117 +113,9 @@ type (
 	// RefreshAppsListMsg requests a refresh of the application configuration menu list
 	RefreshAppsListMsg struct{}
 
-	// QuitMsg requests application exit
-	QuitMsg struct{}
-
-	// TemplateUpdateSuccessMsg indicates that templates have been successfully updated
-	TemplateUpdateSuccessMsg struct{}
-
-	// FinalizeSelectionMsg combines navigation and dialog display for atomic transitions
-	FinalizeSelectionMsg struct {
-		Dialog tea.Model
-	}
-
-	// ConfirmQuitMsg requests a "Do you want to exit?" confirm dialog.
-	// On Yes the AppModel sends tea.Quit; on No it simply closes the dialog.
-	// Use this instead of calling Confirm() inside a tea.Cmd (which deadlocks).
-	ConfirmQuitMsg struct{}
-
-	// ShowConfirmDialogMsg shows a confirmation dialog. Prefer OnResult over
-	// ResultChan for a follow-up tea.Msg: since this message (and the dialog's
-	// eventual result) is always handled within the issuing session's own
-	// AppModel.Update loop, OnResult's returned Cmd is guaranteed to land back
-	// in the same session -- unlike tui.Confirm/PromptChoice, which resolve via
-	// the process-wide global program var and can route to the wrong session
-	// when multiple are connected to one --server-daemon. ResultChan is still
-	// useful for a caller that only needs the answer as a plain value (e.g. a
-	// side effect with no further tea.Msg to dispatch), not a next message.
-	ShowConfirmDialogMsg struct {
-		Title      string
-		Question   string
-		DefaultYes bool
-		ResultChan chan bool
-		OnResult   func(confirmed bool) tea.Cmd
-	}
-
-	// ShowMessageDialogMsg shows a message dialog (info/success/warning/error)
-	ShowMessageDialogMsg struct {
-		Title   string
-		Message string
-		Type    MessageType
-	}
-
-	// ShowPromptDialogMsg shows a text prompt dialog with a result channel
-	ShowPromptDialogMsg struct {
-		Title      string
-		Question   string
-		Sensitive  bool
-		Value      console.PromptValue
-		ResultChan chan promptResultMsg
-	}
-
-	// SubDialogMsg signals a request to show a sub-dialog and blocks the task
-	SubDialogMsg struct {
-		Model tea.Model
-		Chan  any
-	}
-
-	// SubDialogResultMsg signals the completion of a sub-dialog
-	SubDialogResultMsg struct {
-		Result any
-	}
-
 	// globalTickMsg is the single shared ticker that drives all spinner advances
 	// and triggers the periodic screen repaint. Fired at RefreshRate ms.
 	globalTickMsg struct{ time time.Time }
-
-	// outputDoneMsg signals that output is complete
-	outputDoneMsg struct {
-		err error
-	}
-
-	// EnvLoadDoneMsg is a message sent when environment metadata and variables have been loaded.
-	EnvLoadDoneMsg struct {
-		Tabs []EnvTabData
-	}
-
-	EnvTabData struct {
-		Index           int
-		Content         string
-		DefaultFilePath string
-		DefaultLines    []string
-		ComposeEnvPath  string
-		ReadOnlyVars    []string
-		InitialVars     map[string]string
-		NiceName        string
-		Description     string
-		EnvFilePath     string
-		DefaultFunc     func(string) string
-		AddPrefix       string
-		ValidationType  string
-		ValidationApp   string
-		IsGlobal        bool
-		AppMeta         *appenv.AppMeta
-	}
-
-	// UniversalPromptMsg is a generic message for triggering a prompt
-	// that can be routing to either a global dialog or a sub-dialog.
-	UniversalPromptMsg struct {
-		Title      string
-		Question   string
-		DefaultYes bool                // For Confirm
-		Sensitive  bool                // For Prompt
-		Value      console.PromptValue // For Text prompts: pre-filled and saved values
-		ResultChan any                 // chan bool or chan promptResultMsg
-		Type       UniversalPromptType
-	}
-)
-
-type UniversalPromptType int
-
-const (
-	PromptTypeConfirm UniversalPromptType = iota
-	PromptTypeText
 )
 
 // AppModel is the root Bubble Tea model
@@ -245,25 +126,13 @@ type AppModel struct {
 	connType   string
 	sessionKey string // identifies this session for edit-lock re-entry (see sessionlocks.SessionManager.localSessionKey)
 
-	// colorProfile is this session's own color profile (see
-	// resolveColorProfile), applied around every Update/View call (see
-	// ActivateTintFor's call sites) so semstyle's own ANSI generation
-	// (logger output, ProgramBox content, etc. -- separate from Bubble
-	// Tea's own per-program renderer, which already gets this right via
-	// tea.WithEnvironment) matches what this specific session's terminal
-	// can actually render, not whatever the process happened to detect
-	// from its own launch environment.
+	// colorProfile is what this session's terminal can show (see resolveColorProfile).
+	// Text made for it while it's updated or drawn uses it instead of the process's own.
 	colorProfile colorprofile.Profile
 
-	// graphicsSupported reports whether this session's terminal listed Sixel
-	// in its reply to the Primary Device Attributes (DA1) query sent from
-	// Init() (see model_update.go's uv.PrimaryDeviceAttributesEvent case).
-	// Starts false and flips true if/when the terminal answers -- most
-	// terminals respond within a frame or two of startup, but an unsupported
-	// one may never respond, so false is also the permanent answer in that
-	// case. "web" sessions skip the query and count as supported (the
-	// browser frontend is sip's WebGL terminal, which draws Sixel and Kitty
-	// images, placeholders included).
+	// graphicsSupported is whether the terminal listed Sixel in its answer to the DA1
+	// query from Init, false until then. A web session isn't asked: sip's terminal draws
+	// Sixel and Kitty images.
 	graphicsSupported bool
 
 	// kittyImages reports whether this session's terminal answered the
@@ -282,15 +151,28 @@ type AppModel struct {
 	// active for the length of each Update (displayengine.SetKeyTracker).
 	keys displayengine.KeyTracker
 
-	// program is this session's own *tea.Program, set via SetProgram once it
-	// exists (AppModel is constructed before NewProgram(model, ...) returns
-	// it, so this can't be captured at construction time -- same two-phase
-	// pattern as PanelModel.SetConfirmFunc/SetPromptFunc). Given to dialogs
-	// that need to deliver a tea.Msg back from an external goroutine (e.g.
-	// ProgramBoxModel's task-output streaming), instead of them reaching for
-	// the process-wide global program var, which can point at the wrong
-	// session in a --server-daemon serving multiple concurrent sessions.
+	// program runs this session, nil until it's made.
 	program *tea.Program
+	// cancel ends ctx, which what the session has running in the background
+	// lives by, and exited closes when the program has ended.
+	cancel context.CancelFunc
+	exited chan struct{}
+	// ownTerminal: the session is in this process's own terminal.
+	ownTerminal bool
+	// root: the session started at a page of its own, which has no Back.
+	root bool
+	// startMsg, if set, is sent once the program runs.
+	startMsg tea.Msg
+
+	// webOutbound takes messages for the browser of a web session, nil when it
+	// takes none, and webToken finds what the browser has set.
+	webOutbound chan<- []byte
+	webToken    string
+
+	// nav is the page shown now, for other goroutines, and recheckRestart has the
+	// session's watchForRestart look again (see pageChanged).
+	nav            atomic.Pointer[navState]
+	recheckRestart chan struct{}
 
 	// lockedByOthers indicates if the configuration is locked by another session
 	lockedByOthers bool
@@ -319,12 +201,8 @@ type AppModel struct {
 	iconFlags      tea.Model
 	iconFlagsShown bool
 
-	// needsInit tracks screens pushed onto screenStack via
-	// NavigateMsg.PushStack that haven't been made active (and therefore
-	// haven't had Init() called) yet -- calling Init() while still buried in
-	// the stack would strand its result message, since messages route only
-	// to m.activeScreen. NavigateBackMsg calls Init() (and clears the entry)
-	// when a pushed screen actually becomes active.
+	// needsInit has the screens in screenStack whose Init hasn't run: those put
+	// there without having been active. It runs once they are.
 	needsInit map[ScreenModel]bool
 
 	// Persistent backdrop (header + separator + helpline)
@@ -343,13 +221,7 @@ type AppModel struct {
 	dialog      tea.Model
 	dialogStack []tea.Model
 
-	// Stashed dialogs while hidden (see HideDialogsMsg / UnhideDialogsMsg)
-	hiddenDialog      tea.Model
-	hiddenDialogStack []tea.Model
-
-	// suppressRender, when true, causes View() to return the last rendered frame
-	// unchanged. Used during hide/unhide to prevent spinner ticks or other async
-	// msgs from painting a partial frame between hide and reflow settling.
+	// suppressRender has View draw a blank screen (see FreezeDisplayMsg).
 	suppressRender bool
 
 	// lastInteractionRender is when a mouse motion/wheel event last triggered
@@ -383,22 +255,13 @@ type AppModel struct {
 	lastPanelInteraction  time.Time
 	lastDialogInteraction time.Time
 
-	// lastTextInputActive tracks whether the hardware cursor (see View's
-	// InputCursorProvider checks) was showing on the last frame, so web
-	// sessions only get a text-input-focus message on an actual transition,
-	// not every render.
+	// lastTextInputActive is what the browser of a web session was last told about
+	// a text field having the focus.
 	lastTextInputActive bool
 
-	// Channel for receiving confirmation result from a modal dialog
-	pendingConfirm chan bool
-
-	// Optional follow-up, set alongside pendingConfirm from
-	// ShowConfirmDialogMsg.OnResult -- invoked with the result when the
-	// dialog resolves, its returned Cmd added to that Update() call's batch.
-	pendingConfirmOnResult func(confirmed bool) tea.Cmd
-
-	// Channel for receiving prompt result from a modal dialog
-	pendingPrompt chan promptResultMsg
+	// answers holds what to do with the result of each open dialog that was asked
+	// for one (see openDialog).
+	answers map[tea.Model]func(result any) tea.Cmd
 
 	// headerOriginDepth is how many dialogs were open beneath the one a
 	// header item opened (see bindHeaderOrigin).
@@ -414,63 +277,59 @@ type AppModel struct {
 	// Fatal indicates if the program should exit with a fatal error message
 	Fatal bool
 
-	// Hit regions for mouse click detection (simpler than compositor hit testing)
+	// hitRegions are what can be clicked where, and frame is where things are, in
+	// the last View.
 	hitRegions displayengine.HitRegions
+	frame      frameLayout
 }
 
-// NewAppModel creates a new application model.
-// initialStack is optional; pass parent screens (outermost first) to pre-populate
-// the navigation stack so that Back navigates to the parent rather than quitting.
+// NewAppModel creates a session's model, opening startScreen. initialStack holds
+// the screens under it for Back to go to, outermost first.
 func NewAppModel(ctx context.Context, cfg config.AppConfig, clientIP, connType, sessionKey string, environ []string, startScreen ScreenModel, initialStack ...ScreenModel) *AppModel {
-	// Get initial help text from screen if available
 	helpText := ""
 	if startScreen != nil {
 		helpText = startScreen.HelpText()
-		CurrentPageName = startScreen.MenuName()
 	}
-
-	stack := make([]ScreenModel, len(initialStack))
-	copy(stack, initialStack)
-
-	bd := displayengine.NewBackdropModel(helpText)
-	bd.SetConnType(connType)
-	m := &AppModel{
-		ctx:          ctx,
-		config:       cfg,
-		clientIP:     clientIP,
-		connType:     connType,
-		sessionKey:   sessionKey,
-		colorProfile: resolveColorProfile(connType, environ),
-		activeScreen: startScreen,
-		screenStack:  stack,
-		needsInit:    make(map[ScreenModel]bool),
-		backdrop:     bd,
-		panel:        displayengine.NewPanelModel(displayengine.EffectivePanelMode(cfg, connType), connType, clientIP, sessionKey),
+	m := newAppModel(ctx, cfg, clientIP, connType, sessionKey, environ, helpText)
+	m.activeScreen = startScreen
+	m.screenStack = slices.Clone(initialStack)
+	for _, s := range initialStack {
+		m.needsInit[s] = true
 	}
-	m.useSessionFlags()
 	// Focus the start screen as NavigateMsg does an opened one, so keys work
 	// before any mouse event.
 	m.updateComponentFocus()
 	return m
 }
 
-// NewAppModelStandalone creates a new application model that starts with a modal dialog only
-func NewAppModelStandalone(ctx context.Context, cfg config.AppConfig, clientIP, connType, sessionKey string, environ []string, dialog tea.Model) *AppModel {
-	bd := displayengine.NewBackdropModel("")
+// NewAppModelStandalone creates a session's model with only a program box, whose
+// closing ends it.
+func NewAppModelStandalone(ctx context.Context, cfg config.AppConfig, clientIP, connType, sessionKey string, environ []string, box *ProgramBoxModel) *AppModel {
+	m := newAppModel(ctx, cfg, clientIP, connType, sessionKey, environ, "")
+	m.dialog = box
+	box.useSession(m)
+	return m
+}
+
+func newAppModel(ctx context.Context, cfg config.AppConfig, clientIP, connType, sessionKey string, environ []string, helpText string) *AppModel {
+	bd := displayengine.NewBackdropModel(helpText)
 	bd.SetConnType(connType)
 	m := &AppModel{
-		ctx:          ctx,
-		config:       cfg,
-		clientIP:     clientIP,
-		connType:     connType,
-		sessionKey:   sessionKey,
-		colorProfile: resolveColorProfile(connType, environ),
-		needsInit:    make(map[ScreenModel]bool),
-		backdrop:     bd,
-		panel:        displayengine.NewPanelModel(displayengine.EffectivePanelMode(cfg, connType), connType, clientIP, sessionKey),
-		dialog:       dialog,
+		ctx:            ctx,
+		config:         cfg,
+		clientIP:       clientIP,
+		connType:       connType,
+		sessionKey:     sessionKey,
+		colorProfile:   resolveColorProfile(connType, environ),
+		needsInit:      make(map[ScreenModel]bool),
+		answers:        make(map[tea.Model]func(any) tea.Cmd),
+		exited:         make(chan struct{}),
+		recheckRestart: make(chan struct{}, 1),
+		backdrop:       bd,
+		panel:          displayengine.NewPanelModel(displayengine.EffectivePanelMode(cfg, connType), connType, clientIP, sessionKey),
 	}
 	m.useSessionFlags()
+	m.panel.SetSessionContext(m.inSession)
 	return m
 }
 
@@ -481,27 +340,16 @@ func (m *AppModel) useSessionFlags() {
 	m.flags = console.NewSessionFlags()
 	m.ctx = console.WithSessionFlags(m.ctx, m.flags)
 	m.backdrop.Header.SetSessionFlags(m.flags)
-	m.panel.SetSessionFlags(m.flags)
 }
 
-// Cleanup releases per-session resources that would otherwise leak for the
-// lifetime of a long-running server-daemon process (e.g. this session's log
-// subscription channel and its blocked reader goroutine). Call once after
-// this AppModel's Program.Run() returns.
+// Cleanup releases what would otherwise stay for as long as a server runs. Call it
+// once the session's program has ended.
 func (m *AppModel) Cleanup() {
-	m.panel.UnsubscribeLog()
+	m.panel.Close()
 }
 
-// SetProgram sets this session's own *tea.Program (see the program field's
-// doc comment). Called once by the tui package after NewProgram returns it.
-func (m *AppModel) SetProgram(p *tea.Program) {
-	m.program = p
-}
-
-// Send delivers msg to this session's own Program, safe to call from any
-// goroutine (Bubble Tea's Program.Send is designed for exactly this). Used
-// by dialogs this session owns (see ProgramBoxModel.SetSendFunc) instead of
-// the process-wide global program var.
+// Send gives msg to this session, from any goroutine but its own Update, which
+// would wait for itself. A session that has ended ignores it.
 func (m *AppModel) Send(msg tea.Msg) {
 	if m.program != nil {
 		m.program.Send(msg)
@@ -511,11 +359,14 @@ func (m *AppModel) Send(msg tea.Msg) {
 // Init implements tea.Model
 func (m *AppModel) Init() tea.Cmd {
 	cmds := []tea.Cmd{
-		globalTickCmd(m.connType),
+		globalTickCmd(m.connType, m.webToken),
 		m.backdrop.Init(),
 		m.panel.Init(),
 		tea.RequestImageSupport,
 		tea.RequestBackgroundColor,
+	}
+	if start := m.startMsg; start != nil {
+		cmds = append(cmds, func() tea.Msg { return start })
 	}
 	if m.activeScreen != nil {
 		cmds = append(cmds, m.activeScreen.Init())
@@ -528,7 +379,5 @@ func (m *AppModel) Init() tea.Cmd {
 		// querying it too would be harmless but pointless.
 		cmds = append(cmds, tea.Raw(ansi.RequestPrimaryDeviceAttributes), tea.Raw(graphics.KittyProbe), tea.RequestTerminalVersion)
 	}
-	RegisterConnTypeTints(m.ctx, m.connType, m.config.Appearance.ForConnType(m.connType).AnsiColors)
-	RegisterConnTypeTheme(m.ctx, m.connType, m.config)
-	return logger.BatchRecoverTUI(m.ctx, cmds...)
+	return logger.RecoverTUI(m.ctx, tea.Batch(cmds...))
 }

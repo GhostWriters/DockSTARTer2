@@ -1,6 +1,7 @@
 package classic
 
 import (
+	"strconv"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
@@ -10,160 +11,152 @@ import (
 // Update implements tea.Model.
 func (m *ContextMenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.screenW = msg.Width
-		m.screenH = msg.Height
-		m.recalculate()
-		if m.subMenu != nil {
-			m.subMenu.screenW = msg.Width
-			m.subMenu.screenH = msg.Height
-			m.placeSubMenu()
-		}
-
 	case tea.KeyPressMsg:
-		// Route keyboard to submenu when open
 		if m.subMenu != nil {
 			return m, m.routeToSub(msg)
 		}
-		switch {
-		case key.Matches(msg, Keys.Up):
-			m.moveCursor(-1)
-		case key.Matches(msg, Keys.Down):
-			m.moveCursor(1)
-		case key.Matches(msg, Keys.Enter), key.Matches(msg, Keys.Space):
-			return m, m.executeSelected()
-		case key.Matches(msg, Keys.Right):
-			// Right arrow opens a submenu if the focused item has one.
-			m.openSubMenu()
-		case key.Matches(msg, Keys.Esc), key.Matches(msg, Keys.Left):
-			m.isClosed = true
-			return m, func() tea.Msg { return CloseDialogMsg{} }
-		case len([]rune(msg.Text)) == 1:
-			m.jumpToLetter(msg.Text)
-		}
+		return m, m.handleKey(msg)
 
 	case LayerHitMsg:
-		// Route prefixed hits to submenu
-		if m.subMenu != nil && strings.HasPrefix(msg.ID, "ctxmenu.sub.") {
-			subMsg := msg
-			subMsg.ID = strings.TrimPrefix(msg.ID, "ctxmenu.sub.")
-			return m, m.routeToSub(subMsg)
-		}
-		if msg.ID == ctxCloseHitID {
-			// The close icon does what Esc does here.
-			m.isClosed = true
-			return m, func() tea.Msg { return CloseDialogMsg{} }
-		}
-		// Middle click selects the focused item (cursor), not the item under the mouse.
-		if msg.Button == tea.MouseMiddle {
-			if m.subMenu != nil {
-				return m, m.routeToSub(msg)
-			}
-			if m.cursor >= 0 && m.cursor < len(m.items) && !m.items[m.cursor].IsSeparator && !m.items[m.cursor].IsHeader && !m.items[m.cursor].Disabled {
-				return m, m.executeSelected()
-			}
-			return m, nil
-		}
-		if msg.ID == "ctxmenu.bg" {
-			// The box outside its items: a line, a header or the border.
-			// With a submenu open, a click here closes just the submenu;
-			// otherwise it does nothing.
-			m.subMenu = nil
-			return m, nil
-		}
-		// Per-item hit: "ctxmenu.item-N", or a split row's arrow:
-		// "ctxmenu.arrow-N". A left- or right-click selects the item, as
-		// with the menu opened by a right-click it's the button at hand;
-		// on a split row a right-click, like its arrow, opens the submenu.
-		arrow := strings.HasPrefix(msg.ID, "ctxmenu.arrow-")
-		if arrow || strings.HasPrefix(msg.ID, "ctxmenu.item-") {
-			idx := parseIntSafe(msg.ID[strings.LastIndex(msg.ID, "-")+1:])
-			if idx >= 0 && idx < len(m.items) && !m.items[idx].IsSeparator && !m.items[idx].IsHeader && !m.items[idx].Disabled {
-				// A click that would open the row's submenu closes it when
-				// it's open, as the arrow, then pointing down, shows.
-				wasOpen := m.subMenu != nil && m.cursor == idx
-				m.subMenu = nil // clicking a parent item closes any open submenu
-				m.cursor = idx
-				item := m.items[idx]
-				switch {
-				case arrow, msg.Button == tea.MouseRight && item.split():
-					if !wasOpen {
-						m.openSubMenu()
-					}
-				case msg.Button == tea.MouseLeft, msg.Button == tea.MouseRight:
-					if wasOpen && !item.split() {
-						return m, nil
-					}
-					return m, m.executeSelected()
-				}
-			}
-		}
+		return m, m.handleHit(msg)
 
 	case LayerWheelMsg:
-		if msg.Button == tea.MouseWheelDown {
-			m.scrollBy(1)
-		} else {
-			m.scrollBy(-1)
-		}
-
+		m.scrollBy(wheelDelta(msg.Button))
 	case tea.MouseWheelMsg:
-		if msg.Button == tea.MouseWheelDown {
-			m.scrollBy(1)
-		} else {
-			m.scrollBy(-1)
-		}
+		m.scrollBy(wheelDelta(msg.Button))
 
 	case tea.MouseMotionMsg:
-		// Update the highlighted item on mouse hover so HelpText() reflects the
-		// item under the cursor. model_update.go calls h.HelpText() after every
-		// dialog Update(), so the helpline updates automatically.
-		idx := m.itemIndexAt(msg.X, msg.Y)
-		if idx >= 0 && idx < len(m.items) && !m.items[idx].IsSeparator && !m.items[idx].IsHeader && !m.items[idx].Disabled {
-			m.cursor = idx
+		// Highlights what's under the mouse, in the innermost menu.
+		if m.subMenu != nil {
+			return m, m.routeToSub(msg)
+		}
+		if i := m.itemIndexAt(msg.X, msg.Y); m.selectable(i) {
+			m.cursor = i
 		}
 	}
-
 	return m, nil
+}
+
+func wheelDelta(button tea.MouseButton) int {
+	if button == tea.MouseWheelDown {
+		return 1
+	}
+	return -1
+}
+
+func (m *ContextMenuModel) handleKey(msg tea.KeyPressMsg) tea.Cmd {
+	switch {
+	case key.Matches(msg, Keys.Up):
+		m.moveCursor(-1)
+	case key.Matches(msg, Keys.Down):
+		m.moveCursor(1)
+	case key.Matches(msg, Keys.Home):
+		m.moveToEnd(1)
+	case key.Matches(msg, Keys.End):
+		m.moveToEnd(-1)
+	case key.Matches(msg, Keys.PageUp):
+		m.scrollBy(m.offset - m.shownEnd())
+	case key.Matches(msg, Keys.PageDown):
+		m.scrollBy(m.shownEnd() - m.offset)
+	case key.Matches(msg, Keys.Enter), key.Matches(msg, Keys.Space):
+		return m.executeSelected()
+	case key.Matches(msg, Keys.Right):
+		m.openSubMenu()
+	case key.Matches(msg, Keys.Esc), key.Matches(msg, Keys.Left):
+		return m.close()
+	case len([]rune(msg.Text)) == 1:
+		m.jumpToLetter(msg.Text)
+	}
+	return nil
+}
+
+// close closes the menu, or just the submenu that it is.
+func (m *ContextMenuModel) close() tea.Cmd {
+	m.isClosed = true
+	return closeContextMenu
+}
+
+func (m *ContextMenuModel) handleHit(msg LayerHitMsg) tea.Cmd {
+	if id, ok := strings.CutPrefix(msg.ID, "ctxmenu.sub."); ok && m.subMenu != nil {
+		msg.ID = id
+		return m.routeToSub(msg)
+	}
+	switch {
+	case msg.ID == ctxCloseHitID:
+		return m.close()
+	case msg.Button == tea.MouseMiddle:
+		// Runs what's highlighted, wherever the mouse is.
+		if m.subMenu != nil {
+			return m.routeToSub(msg)
+		}
+		return m.executeSelected()
+	case msg.ID == "ctxmenu.bg":
+		// The box outside its items: a line, a header or the border. It closes an open
+		// submenu, and nothing else.
+		m.subMenu = nil
+		return nil
+	}
+
+	// A row, "ctxmenu.item-N", or the arrow of a split one, "ctxmenu.arrow-N". A right-click
+	// selects as a left-click does, being the button at hand in a menu that a right-click
+	// opened, but on a split row it opens the submenu, like its arrow.
+	number, arrow := strings.CutPrefix(msg.ID, "ctxmenu.arrow-")
+	if !arrow {
+		var item bool
+		if number, item = strings.CutPrefix(msg.ID, "ctxmenu.item-"); !item {
+			return nil
+		}
+	}
+	i, err := strconv.Atoi(number)
+	if err != nil || !m.selectable(i) {
+		return nil
+	}
+	// A click that would open the row's submenu closes it when it's open, as the arrow,
+	// then pointing down, shows.
+	wasOpen := m.subMenu != nil && m.cursor == i
+	m.subMenu = nil
+	m.cursor = i
+	split := m.items[i].split()
+	switch {
+	case arrow, msg.Button == tea.MouseRight && split:
+		if !wasOpen {
+			m.openSubMenu()
+		}
+	case msg.Button == tea.MouseLeft, msg.Button == tea.MouseRight:
+		if !wasOpen || split {
+			return m.executeSelected()
+		}
+	}
+	return nil
 }
 
 // routeToSub passes msg to the open submenu. When that closes, it's
 // dropped, and its command runs only if a pick closed it: an Esc or Left
 // that closes it closes nothing else.
 func (m *ContextMenuModel) routeToSub(msg tea.Msg) tea.Cmd {
-	updated, cmd := m.subMenu.Update(msg)
-	sub, ok := updated.(*ContextMenuModel)
-	if !ok {
-		return cmd
-	}
+	sub := m.subMenu
+	_, cmd := sub.Update(msg)
 	if sub.isClosed {
 		m.subMenu = nil
-		if sub.picked {
-			return cmd
+		if !sub.picked {
+			return nil
 		}
-		return nil
 	}
-	m.subMenu = sub
 	return cmd
 }
 
-// itemIndexAt returns the absolute item index at screen coordinates (x, y),
-// or -1 if the coordinates are outside the menu content area.
+// itemIndexAt returns the item at screen coordinates (x, y), or -1 if there's none.
 func (m *ContextMenuModel) itemIndexAt(x, y int) int {
-	// Content rows begin below the top border and any large title bar.
+	if x <= m.menuX || x >= m.menuX+m.menuW+ctxChromeW-1 {
+		return -1
+	}
 	rowY := m.menuY + m.topRows()
-	pinned := m.pinnedCount()
-	for vi, item := range m.visibleItems() {
-		var absIdx int
-		if vi < pinned {
-			absIdx = vi
-		} else {
-			absIdx = pinned + m.offset + (vi - pinned)
+	for i := m.offset; i < m.shownEnd(); i++ {
+		next := rowY + m.itemHeight(m.items[i])
+		if y >= rowY && y < next {
+			return i
 		}
-		h := m.itemHeight(item)
-		if y >= rowY && y < rowY+h && x >= m.menuX+1 && x < m.menuX+m.menuW+ctxChromeW-1 {
-			return absIdx
-		}
-		rowY += h
+		rowY = next
 	}
 	return -1
 }

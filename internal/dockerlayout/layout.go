@@ -1,6 +1,7 @@
 package dockerlayout
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -41,7 +42,7 @@ func KindStyle(noun string) string {
 	return "App"
 }
 
-// TitleStyle returns the style tag name of a kind's titles: its items' colour at high
+// TitleStyle returns the style tag name of a kind's titles: its items' color at high
 // intensity and bold, so a title differs from items that are bold themselves.
 func TitleStyle(noun string) string {
 	if KindStyle(noun) == "DockerImage" {
@@ -84,13 +85,13 @@ const (
 	ImageLabelW         = 2*SectionChildIndentW + ImageLabelTextW
 )
 
-// Indent strings derived from layout constants.
 // Verbosity levels for the compose and prune displays (console.VerboseLevel).
 const (
 	VerboseDetails = 1 // -v: image details, and every dependency and health check line
 	VerboseLayers  = 2 // -vv: image layers too
 )
 
+// Indents of those widths.
 var (
 	GlobalIndent       = strutil.Repeat(" ", GlobalIndentW)
 	SectionChildIndent = strutil.Repeat(" ", SectionChildIndentW)
@@ -108,131 +109,84 @@ func AbbreviateStatus(text string) string {
 		return "Cached"
 	case "Verifying Checksum":
 		return "Verifying"
-	case "Extracting":
-		return "Extracting"
-	// Prune statuses — pass-through for now, centralised for easy renaming.
-	case "Removed", "Kept", "Error", "Failed":
-		return text
 	}
 	return text
 }
 
-// Plural returns singular or pluralForm based on n.
-func Plural(n int, singular, pluralForm string) string {
-	if n == 1 {
-		return singular
+// imageRegistries are those whose images have a page at the image's own address.
+var imageRegistries = []string{"ghcr.io", "lscr.io", "mcr.microsoft.com", "quay.io", "registry.k8s.io"}
+
+// splitImage splits an image's name into its registry, "" for Docker Hub, and the rest.
+func splitImage(name string) (registry, path string) {
+	first, rest, ok := strings.Cut(name, "/")
+	if !ok || !strings.ContainsAny(first, ".:") && first != "localhost" {
+		return "", name
 	}
-	return pluralForm
+	if first == "docker.io" || first == "index.docker.io" {
+		return "", rest
+	}
+	return first, rest
 }
 
-// imageRefURL builds a browser URL for a Docker image reference (without tag).
-// Supports ghcr.io, lscr.io, and Docker Hub (official and namespaced images).
+// imageRefURL returns the address of the page for an image, without a tag, or "" if its
+// registry isn't one that is known to have them.
 func imageRefURL(name string) string {
-	// LinuxServer images: map to their docs page.
-	if rest, ok := strings.CutPrefix(name, "lscr.io/linuxserver/"); ok {
+	registry, path := splitImage(name)
+	if rest, ok := strings.CutPrefix(path, "linuxserver/"); ok && registry == "lscr.io" {
 		return "https://docs.linuxserver.io/images/docker-" + rest + "/"
 	}
-	// Hotio images: map to their containers doc page, regardless of registry.
-	bare := strings.TrimPrefix(name, "docker.io/")
-	for _, registry := range []string{"ghcr.io/", "lscr.io/", "quay.io/", ""} {
-		if rest, ok := strings.CutPrefix(bare, registry+"hotio/"); ok {
-			return "https://hotio.dev/containers/" + rest
-		}
+	if rest, ok := strings.CutPrefix(path, "hotio/"); ok {
+		return "https://hotio.dev/containers/" + rest
 	}
-	// Known third-party registries: use https:// directly.
-	for _, registry := range []string{"ghcr.io/", "lscr.io/", "mcr.microsoft.com/", "quay.io/", "registry.k8s.io/"} {
-		if strings.HasPrefix(name, registry) {
-			return "https://" + name
-		}
-	}
-	// Docker Hub: strip optional "docker.io/" prefix.
-	if strings.Contains(bare, "/") {
-		return "https://hub.docker.com/r/" + bare
-	}
-	return "https://hub.docker.com/_/" + bare
-}
-
-// ImageTagURL returns imageTagURL's link for tag of image name, or "" when the registry
-// can't link one.
-func ImageTagURL(name, tag string) string {
-	return imageTagURL(name, tag)
-}
-
-// imageTagURL builds a browser URL for a specific tag of a Docker image
-// reference, when the registry's web UI supports deep-linking to one.
-// Returns "" only when it genuinely can't -- imageRefURL redirects
-// LinuxServer/hotio images to their doc pages (general image docs, not
-// tag browsers) for the name link, but both still publish real,
-// tag-linkable images elsewhere: LinuxServer to Docker Hub under the same
-// name (linuxserver/<rest>), hotio to ghcr.io/lscr.io/quay.io (it moved
-// off Docker Hub entirely -- verified a hotio image 404s there, so that
-// specific case still returns "").
-//
-// GHCR-family registries (ghcr.io, lscr.io as a generic mirror, quay.io,
-// mcr.microsoft.com, registry.k8s.io) all resolve through GitHub's
-// container package page, which reads a "tag" query param client-side to
-// jump to that tag -- unofficial (GitHub doesn't document it) but
-// confirmed working. Docker Hub's own "layers" page (also undocumented)
-// is even more direct: it's normally shown with a "/images/sha256-<digest>"
-// suffix for the tag's current manifest, but the plain "/layers/<owner>/
-// <image>/<tag>" URL still resolves the same page client-side, so no
-// registry lookup is needed to build it -- just owner/image/tag, same as
-// everything else here.
-func imageTagURL(name, tag string) string {
-	if rest, ok := strings.CutPrefix(name, "lscr.io/linuxserver/"); ok {
-		return "https://hub.docker.com/layers/linuxserver/" + rest + "/" + tag
-	}
-	// Hotio moved off Docker Hub entirely (verified: a hotio image 404s
-	// there) but does publish to ghcr.io/lscr.io/quay.io, which -- unlike
-	// the name link's redirect to hotio.dev's general docs -- can still
-	// deep-link a tag on whichever of those the image actually came from.
-	bare := strings.TrimPrefix(name, "docker.io/")
-	for _, registry := range []string{"ghcr.io/", "lscr.io/", "quay.io/"} {
-		if strings.HasPrefix(bare, registry+"hotio/") {
-			return "https://" + bare + "?tag=" + tag
-		}
-	}
-	if strings.HasPrefix(bare, "hotio/") {
+	switch {
+	case slices.Contains(imageRegistries, registry):
+		return "https://" + name
+	case registry != "":
 		return ""
 	}
-	for _, registry := range []string{"ghcr.io/", "lscr.io/", "mcr.microsoft.com/", "quay.io/", "registry.k8s.io/"} {
-		if strings.HasPrefix(name, registry) {
-			return "https://" + name + "?tag=" + tag
-		}
+	if official, ok := strings.CutPrefix(path, "library/"); ok || !strings.Contains(path, "/") {
+		return "https://hub.docker.com/_/" + official
 	}
-	if strings.Contains(bare, "/") {
-		return "https://hub.docker.com/layers/" + bare + "/" + tag
-	}
-	return "https://hub.docker.com/layers/library/" + bare + "/" + tag
+	return "https://hub.docker.com/r/" + path
 }
 
-// StyleImageRef styles an image reference with DockerImage/DockerTag tags,
-// returning a semstyle tag string (callers convert to ANSI with
-// semstyle.ToANSI when ready to output). When the terminal supports
-// hyperlinks, the image name becomes a clickable link to its registry
-// page, and the tag (when the registry supports deep-linking to one --
-// see imageTagURL) becomes a clickable link to that specific tag. Handles
-// three forms:
-//   - "registry/name:tag" → name styled as DockerImage (linked), ":tag" as DockerTag (linked if possible)
-//   - "sha256:digest"     → "sha256:" as DockerTag (dim), digest as DockerImage (no link)
-//   - "name" (no colon)   → entire string as DockerImage (linked)
+// ImageTagURL returns the address of the page for a tag of an image, or "" if there's
+// none. For the registries in imageRegistries it's GitHub's package page, which takes a
+// tag, though that isn't documented; nor is Docker Hub's page for a tag's layers.
+func ImageTagURL(name, tag string) string {
+	registry, path := splitImage(name)
+	switch {
+	case registry == "lscr.io" && strings.HasPrefix(path, "linuxserver/"):
+		return "https://hub.docker.com/layers/" + path + "/" + tag
+	case slices.Contains(imageRegistries, registry):
+		return "https://" + name + "?tag=" + tag
+	case registry != "" || strings.HasPrefix(path, "hotio/"):
+		// Hotio's images aren't on Docker Hub.
+		return ""
+	case !strings.Contains(path, "/"):
+		path = "library/" + path
+	}
+	return "https://hub.docker.com/layers/" + path + "/" + tag
+}
+
+// StyleImageRef returns an image reference with style tags: its name and its tag in the
+// colors for those, each a link to its page if there's one. In a digest the hash is what
+// stands out.
 func StyleImageRef(ref string) string {
-	if strings.HasPrefix(ref, "sha256:") {
-		return "{{|DockerTag|}}sha256:{{[-]}}{{|DockerImage|}}" + ref[7:] + "{{[-]}}"
+	if digest, ok := strings.CutPrefix(ref, "sha256:"); ok {
+		return "{{|DockerTag|}}sha256:{{[-]}}{{|DockerImage|}}" + digest + "{{[-]}}"
 	}
 	if name, digest, ok := strings.Cut(ref, "@"); ok {
 		return StyleImageRef(name) + "{{|DockerColon|}}@{{[-]}}" + StyleImageRef(digest)
 	}
-	if idx := strings.LastIndex(ref, ":"); idx >= 0 {
-		name, tag := ref[:idx], ref[idx+1:]
-		nameURL := imageRefURL(name)
-		nameLink := console.FormatLink("DockerImage", name, nameURL)
-		tagText := "{{|DockerTag|}}" + tag + "{{[-]}}"
-		if tagURL := imageTagURL(name, tag); tagURL != "" {
-			tagText = console.FormatLink("DockerTag", tag, tagURL)
-		}
-		return nameLink + "{{|DockerColon|}}:{{[-]}}" + tagText
+	// A colon before a slash is that of the registry's port.
+	name, tag := ref, ""
+	if i := strings.LastIndex(ref, ":"); i > strings.LastIndex(ref, "/") {
+		name, tag = ref[:i], ref[i+1:]
 	}
-	url := imageRefURL(ref)
-	return console.FormatLink("DockerImage", ref, url)
+	styled := console.FormatLink("DockerImage", name, imageRefURL(name))
+	if tag != "" {
+		styled += "{{|DockerColon|}}:{{[-]}}" + console.FormatLink("DockerTag", tag, ImageTagURL(name, tag))
+	}
+	return styled
 }

@@ -76,7 +76,7 @@ func (m *AppModel) applyImageSupport(msg tea.ImageSupportMsg) {
 }
 
 // applyTerminalBackground passes the terminal's own background to the status
-// bar logo, which outlines or recolours itself to stand out from it.
+// bar logo, which outlines or recolors itself to stand out from it.
 func (m *AppModel) applyTerminalBackground(msg tea.BackgroundColorMsg) {
 	if m.backdrop == nil || m.backdrop.Header == nil {
 		return

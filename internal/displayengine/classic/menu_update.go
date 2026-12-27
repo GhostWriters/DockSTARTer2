@@ -9,25 +9,9 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// PromptTextHook displays a blocking text prompt dialog and returns the
-// entered value. Panel's sudo-password interception (see panel_update.go)
-// needs this real app-integrated prompt (routes through the running
-// tea.Program or a standalone dialog); app wiring (internal/tui) overrides
-// this at startup. Defaults to an immediate cancel so classic still builds
-// standalone.
-var PromptTextHook func(title, question string, sensitive bool) (string, error) = func(title, question string, sensitive bool) (string, error) {
-	return "", nil
-}
-
-// ConfirmExitFallback is the tea.Cmd invoked when Esc/exit-button handling
-// falls back to a generic "exit the program" action because the menu has no
-// explicit btn-back/btn-cancel/btn-exit. Defaults to a plain tea.Quit; app
-// wiring (internal/tui) overrides this at startup to show a real "confirm
-// exit?" dialog instead, keeping classic decoupled from app-navigation
-// message types.
-var ConfirmExitFallback func() tea.Cmd = func() tea.Cmd {
-	return tea.Quit
-}
+// ConfirmExitFallback returns what Esc does in a menu without a button that leaves
+// it. The program has it ask whether to exit.
+var ConfirmExitFallback = func() tea.Cmd { return tea.Quit }
 
 // MenuDeferredActionMsg carries an action to execute after one render cycle,
 // allowing the spinner to appear before any synchronous work in the action blocks.
@@ -108,17 +92,8 @@ func (m *MenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.SetProcessingBtnDeferred(IDResetButton, m.savedResetAction())
 	}
 
-	// 1. Centralized scrollbar processing (Throttling, Clicks, Dragging)
-	// For cursor-driven lists, don't let the scrollbar handle wheel — the cursor
-	// code below calls scrollLineUp/Down which also update viewStartY via the list
-	// component's own pagination. Column-scroll mode (variableHeight + flow columns)
-	// drives viewStartY directly so wheel is allowed there. Wrap-mode flow
-	// content squeezed into a scroll cap (isFlowWrapScroll) still wants wheel
-	// to move the cursor one item at a time, same as Up/Down -- so unlike
-	// column-scroll, it does NOT skip scrollbar-wheel handling here; it falls
-	// through to the plain scrollLineUp/Down path below instead. Scrollbar
-	// drag/click (any other message type) still goes through Scroll.Update
-	// regardless, since skipScrollbarWheel only ever gates wheel messages.
+	// The scrollbar first. In a list where the cursor moves, the wheel is for the cursor
+	// below, also with wrapped items that scroll; only a grid's scrolls the rows.
 	isColumnScroll := m.FlowColumns >= 2 && m.MaxFlowRows > 0
 	isFlowWrapScroll := m.flowMode && m.FlowColumns < 2 && m.MaxFlowRows > 0
 	skipScrollbarWheel := false
@@ -204,7 +179,7 @@ func (m *MenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.KeyPressMsg:
 		// Title bar focus: intercept all keys before normal list handling.
-		if handled, cmd := m.HandleTitleBarKey(msg, m.menuTitleBarCloseCmd()); handled {
+		if handled, cmd := m.HandleTitleBarKey(msg, m.pressCloseButton()); handled {
 			return m, cmd
 		}
 		switch {
@@ -212,7 +187,7 @@ func (m *MenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// Only block on a locked list item when the list (not a button) has focus.
 			// Buttons like Exit and Back must remain responsive even when destructive
 			// items are locked by another session.
-			if m.focusedItem == FocusList || m.focusedItem == FocusSelectBtn {
+			if m.focusedItem == FocusList || m.focusedItem == FocusBtn {
 				if sel := m.list.SelectedItem(); sel != nil {
 					if item, ok := sel.(MenuItem); ok && item.Locked {
 						return m, nil // Block interaction for locked items
@@ -222,17 +197,8 @@ func (m *MenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 
-	// Route messages to content sections when present. Title bar widget hits
-	// that belong to THIS menu (e.g. our own submenu Close button, see
-	// SetSubmenuWidgetsEnabled) are excluded: a content section's ID can be a
-	// substring match against "<menuID>.<widgetID>" hit IDs (e.g. a section
-	// sharing the parent's own ID for scrollbar-hit-region purposes), which
-	// would otherwise swallow the click into the section's own
-	// routing/interceptor before it ever reaches the widget switch below.
-	// Must check the ID actually belongs to m (not just "looks like" a
-	// widget ID) -- a nested child's own title-widget hit (e.g. the preview
-	// mockup's Close button, nested inside a content section here) still
-	// needs to route through updateSections to reach that child at all.
+	// Sections get what's for them, but not a click on this menu's own title icons: a
+	// section can have the same ID as the menu, and would take it.
 	if len(m.contentSections) > 0 {
 		skipSections := false
 		if hitMsg, ok := msg.(LayerHitMsg); ok && strings.HasPrefix(hitMsg.ID, m.id+".") && IsTitleWidgetID(hitMsg.ID) {
@@ -312,7 +278,7 @@ func (m *MenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 
-		// Handle button clicks (matches both direct and prefixed IDs e.g. "menuID.btn-back")
+		// Handle button clicks (matches both direct and prefixed IDs e.g. "menuID.btn-select")
 		buttonID := msg.ID
 		if strings.Contains(buttonID, ".") {
 			parts := strings.Split(buttonID, ".")
@@ -326,7 +292,7 @@ func (m *MenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		switch buttonID {
 		case IDTitleWidgetHelp, IDTitleWidgetClose, IDTitleWidgetRefresh, IDTitleWidgetReset:
-			if handled, cmd := m.HandleTitleBarHit(msg, m.menuTitleBarCloseCmd()); handled {
+			if handled, cmd := m.HandleTitleBarHit(msg, m.pressCloseButton()); handled {
 				return m, cmd
 			}
 		case IDListPanel:
@@ -423,10 +389,8 @@ func (m *MenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		keyMsg := msg
 		switch {
 
-		// Tab / ShiftTab: switch between screen-level elements
-		// (e.g., menu dialog ↔ header version widget in the future)
-		// A whole dialog/window is one screen element; buttons/list within it are not.
-		// Does nothing until multi-element screens are implemented.
+		// These move between the screen, the log panel and the status bar, which the
+		// session does: here they aren't letters that pick a row.
 		case key.Matches(keyMsg, Keys.Tab), key.Matches(keyMsg, Keys.ShiftTab):
 			return m, nil
 
@@ -467,17 +431,16 @@ func (m *MenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		// Right: move to next button (wraps within button row)
 		case key.Matches(keyMsg, Keys.Right):
-			if m.focusedItem == FocusList && (m.groupedMode || m.checkboxMode) {
+			if m.focusedItem == FocusList && m.groupedMode {
 				m.activeColumn = ColEnable
 				return m, nil
 			}
 			m.focusedItem = m.nextButtonFocus()
-			m.updateDelegate()
 			return m, nil
 
 		// Left: move to prev button (wraps within button row)
 		case key.Matches(keyMsg, Keys.Left):
-			if m.focusedItem == FocusList && (m.groupedMode || m.checkboxMode) {
+			if m.focusedItem == FocusList && m.groupedMode {
 				m.activeColumn = ColAdd
 				return m, nil
 			}
@@ -488,14 +451,12 @@ func (m *MenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case key.Matches(keyMsg, Keys.EnvNextTab):
 			m.activeColumn = ColEnable
 			m.focusedItem = FocusList
-			m.updateDelegate()
 			return m, nil
 
 		// Ctrl+Left / Alt+Left: column navigation
 		case key.Matches(keyMsg, Keys.EnvPrevTab):
 			m.activeColumn = ColAdd
 			m.focusedItem = FocusList
-			m.updateDelegate()
 			return m, nil
 
 		// Enter: select/confirm current focused element
@@ -506,27 +467,10 @@ func (m *MenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case key.Matches(keyMsg, Keys.Space):
 			return m.handleSpace()
 
-		// Esc: back if available, else exit, else fall back to whatever
-		// single button this dialog has (e.g. a ProgramBox's "OK" button,
-		// which is neither a back/cancel nor an exit action).
+		// Esc leaves the menu, the focus staying where it is.
 		case key.Matches(keyMsg, Keys.Esc):
-			// Esc presses Back/Cancel (else Exit, else the only button),
-			// leaving focus where it is.
-			for _, btn := range m.buttons {
-				if (btn.ZoneID == "btn-back" || btn.ZoneID == "btn-cancel" || btn.ZoneID == IDBackButton) && btn.Action != nil {
-					action := btn.Action
-					return m, m.SetProcessingBtnDeferred(btn.ZoneID, func() tea.Msg { return action() })
-				}
-			}
-			for _, btn := range m.buttons {
-				if (btn.ZoneID == "btn-exit" || btn.ZoneID == IDExitButton) && btn.Action != nil {
-					action := btn.Action
-					return m, m.SetProcessingBtnDeferred(btn.ZoneID, func() tea.Msg { return action() })
-				}
-			}
-			if len(m.buttons) == 1 && m.buttons[0].Action != nil {
-				btn := m.buttons[0]
-				return m, m.SetProcessingBtnDeferred(btn.ZoneID, func() tea.Msg { return btn.Action() })
+			if id := m.closeButton(); id != "" {
+				return m, m.pressButton(id)
 			}
 			return m, m.SetProcessingBtnDeferred(IDExitButton, ConfirmExitFallback())
 
@@ -555,7 +499,6 @@ func (m *MenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 								m.list.Select(idx)
 								m.cursor = idx
 								m.focusedItem = FocusList
-								m.updateDelegate()
 								// NAVIGATION ONLY: Move cursor, do not execute Action.
 								return m, nil
 							}
@@ -569,7 +512,6 @@ func (m *MenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					if idx < len(m.buttons) {
 						m.focusedItem = FocusBtn
 						m.focusedBtnIndex = idx
-						m.updateDelegate()
 					}
 					// NAVIGATION ONLY: Move focus to button, do not execute Action automatically
 					// for single-character letter keys.
@@ -580,52 +522,6 @@ func (m *MenuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	return m, nil
-}
-
-// nextButtonFocus, prevButtonFocus → menu_buttons.go
-// ViewString, Layers, renderBorderWithTitle, viewSubMenu → menu_render.go
-// getButtonSpecs, renderSimpleButtons, renderButtons, renderButtonBox → menu_buttons.go
-// GetHitRegions → menu_hit_regions.go
-// renderFlow, GetFlowHeight → menu_render_flow.go
-// renderVariableHeightList → menu_render_list.go
-
-// menuTitleBarCloseCmd returns the action to run when the title bar's Close
-// widget activates: fire the first back/cancel button if present, otherwise
-// the first exit button, with its spinner but leaving focus where it is.
-// Returns nil if no matching button exists (Close then just blurs the title
-// bar).
-//
-// Passed as the closeCmd argument to HandleTitleBarKey/HandleTitleBarHit,
-// which evaluate it eagerly regardless of which key was pressed -- the
-// button search (and its spinner) must not run until Bubble Tea actually
-// invokes the returned tea.Cmd, hence the closure.
-func (m *MenuModel) menuTitleBarCloseCmd() tea.Cmd {
-	return func() tea.Msg {
-		for _, btn := range m.buttons {
-			if (btn.ZoneID == "btn-back" || btn.ZoneID == "btn-cancel" || btn.ZoneID == IDBackButton) && btn.Action != nil {
-				action := btn.Action
-				cmd := m.SetProcessingBtnDeferred(btn.ZoneID, func() tea.Msg { return action() })
-				return cmd()
-			}
-		}
-		for _, btn := range m.buttons {
-			if (btn.ZoneID == "btn-exit" || btn.ZoneID == IDExitButton) && btn.Action != nil {
-				action := btn.Action
-				cmd := m.SetProcessingBtnDeferred(btn.ZoneID, func() tea.Msg { return action() })
-				return cmd()
-			}
-		}
-		// Fall back to whatever single button this dialog has (e.g. a
-		// ProgramBox's "OK" button, which is neither a back/cancel nor an
-		// exit action) so the title-bar [x] widget always has something to
-		// close with.
-		if len(m.buttons) == 1 && m.buttons[0].Action != nil {
-			btn := m.buttons[0]
-			cmd := m.SetProcessingBtnDeferred(btn.ZoneID, func() tea.Msg { return btn.Action() })
-			return cmd()
-		}
-		return nil
-	}
 }
 
 func (m *MenuModel) handleEnter() (tea.Model, tea.Cmd) {
@@ -639,7 +535,7 @@ func (m *MenuModel) handleEnter() (tea.Model, tea.Cmd) {
 			}
 		}
 		// Button has no action (inert) — also check if it's the first button (Select-role)
-		// and try item action / enterAction as a fallback.
+		// and try the item's action as a fallback.
 		if m.focusedBtnIndex == 0 {
 			selectedItem := m.list.SelectedItem()
 			if item, ok := selectedItem.(MenuItem); ok {
@@ -654,22 +550,12 @@ func (m *MenuModel) handleEnter() (tea.Model, tea.Cmd) {
 					return m, m.deferAction(item.Action)
 				}
 			}
-			if m.enterAction != nil {
-				if m.btnRow.DisabledAt(0) {
-					return m, nil // the Select-role button is disabled
-				}
-				if len(m.buttons) > 0 {
-					m.btnRow.MarkProcessing(m.buttons[0].ZoneID)
-				}
-				m.InvalidateCache()
-				return m, m.deferAction(m.enterAction)
-			}
 		}
 		return m, nil
 	}
 
 	switch m.focusedItem {
-	case FocusList, FocusSelectBtn:
+	case FocusList, FocusBtn:
 		// 1. Try list item action first (for navigation menus)
 		// This is the primary function for navigation menus, and also applies
 		// if "Select" is used as a proxy for Enter on the list.
@@ -694,17 +580,7 @@ func (m *MenuModel) handleEnter() (tea.Model, tea.Cmd) {
 			return m, m.pressButton(m.disabledEnterFallback)
 		}
 
-		// 2. Fall back to model-level enter action (for "Done" buttons on selection screens)
-		if m.enterAction != nil {
-			if m.btnRow.IsDisabled("btn-select") {
-				return m, nil // the Select button it stands for is disabled
-			}
-			m.btnRow.MarkProcessing("btn-select")
-			m.InvalidateCache()
-			return m, m.deferAction(m.enterAction)
-		}
-
-		// 3. Fall back to the btn-select button's own explicit Action.
+		// 2. Fall back to the btn-select button's own explicit Action.
 		for _, btn := range m.buttons {
 			if btn.ZoneID == "btn-select" && btn.Action != nil {
 				action := btn.Action
@@ -740,11 +616,6 @@ func (m *MenuModel) activateRow(idx int) (tea.Model, tea.Cmd) {
 }
 
 func (m *MenuModel) handleSpace() (tea.Model, tea.Cmd) {
-	if m.checkboxMode {
-		m.ToggleSelectedItem()
-		return m, nil
-	}
-
 	// Always prioritize checkbox toggle if item is one
 	selectedItem := m.list.SelectedItem()
 	if item, ok := selectedItem.(MenuItem); ok {
@@ -764,7 +635,6 @@ func (m *MenuModel) handleSpace() (tea.Model, tea.Cmd) {
 				item.Enabled = !item.Enabled
 				if item.Enabled {
 					item.Checked = true // Auto-add if user enables
-					item.ShowEnabledGutter = true
 				}
 			case m.groupedMode && (m.activeColumn == ColExpand || m.activeColumn == ColName):
 				// Neither the Expand nor Name column has Checked/Enabled state of
@@ -786,13 +656,7 @@ func (m *MenuModel) handleSpace() (tea.Model, tea.Cmd) {
 					item.Checked = !item.Checked
 				}
 				item.Selected = item.Checked
-				if item.Checked {
-					item.Enabled = true
-					item.ShowEnabledGutter = true
-				} else {
-					item.Enabled = false
-					item.ShowEnabledGutter = false
-				}
+				item.Enabled = item.Checked
 			}
 			// Update the item in our internal list too so state persists
 			if idx >= 0 && idx < len(m.items) {
@@ -846,8 +710,9 @@ func (m *MenuModel) handleSpace() (tea.Model, tea.Cmd) {
 		}
 	}
 
-	if m.spaceAction != nil {
-		return m, m.spaceAction
+	// With no list, Space presses the focused button.
+	if len(m.items) == 0 && m.focusedItem == FocusBtn {
+		return m.handleEnter()
 	}
 	return m, nil
 }
@@ -875,14 +740,8 @@ func (m *MenuModel) SetSize(width, height int) {
 		}
 		m.lastFlowWidth = flowMaxW
 		if m.FlowColumns < 2 {
-			// Auto-derive a scroll cap purely from the height actually given.
-			// Unlike FlowColumns>=2 (whose callers cap explicitly via
-			// SetMaxFlowRows for their own paging reasons -- left untouched
-			// here), wrap-mode content has no existing convention for this,
-			// so recompute fresh every call rather than trusting a stale cap
-			// from a previous, possibly narrower/shorter SetSize -- without
-			// that, a section squeezed once would stay capped even after
-			// later regaining enough room to show everything uncapped again.
+			// Wrapped items scroll when they don't fit the height. A grid's rows are
+			// capped by its owner (SetMaxFlowRows).
 			m.MaxFlowRows = 0
 			natural := m.GetFlowHeight(flowMaxW)
 			available := height - layout.BorderHeight()
@@ -1055,7 +914,7 @@ func (m *MenuModel) calculateLayout() {
 		// Full dialog overhead: borders, subtitle, buttons, shadow.
 		// DialogContentHeight uses DialogButtonHeight (3) as the constant button budget;
 		// if the width-based check dropped borders (buttonHeight = 1), add back the 2 freed lines.
-		maxListHeight = layout.DialogContentHeight(m.height, subtitleHeight, m.showButtons, false) // Do not subtract shadow from inner box
+		maxListHeight = layout.DialogContentHeight(m.height, subtitleHeight, m.showButtons)
 		if m.showButtons && buttonHeight != DialogButtonHeight {
 			maxListHeight += DialogButtonHeight - buttonHeight
 		}
@@ -1087,16 +946,9 @@ func (m *MenuModel) calculateLayout() {
 	}
 
 	// 5. Calculate intrinsic list height based on items
-	itemHeight := 1
-	spacing := 0
-	totalItemHeight := len(m.items) * itemHeight
-	if len(m.items) > 1 && spacing > 0 {
-		totalItemHeight += (len(m.items) - 1) * spacing
-	}
-
 	// Final list height is whichever is smaller: intrinsic or maximum.
 	// When maximized is true, we force the full height.
-	listHeight = totalItemHeight
+	listHeight = len(m.items)
 	if listHeight > maxListHeight || m.maximized {
 		listHeight = maxListHeight
 	}
@@ -1168,22 +1020,6 @@ func (m *MenuModel) scrollPageUp() {
 	m.cursor = m.list.Index()
 }
 
-func (m *MenuModel) scrollHalfPageUp() { //nolint:unused
-	pageHeight := m.list.Height() / 2
-	if pageHeight < 1 {
-		pageHeight = 1
-	}
-	newIndex := m.list.Index() - pageHeight
-	if newIndex < 0 {
-		newIndex = 0
-	}
-	m.list.Select(newIndex)
-	for m.list.Index() >= 0 && m.list.Index() < len(m.items) && m.items[m.list.Index()].IsSeparator && m.list.Index() < len(m.items)-1 {
-		m.list.CursorDown()
-	}
-	m.cursor = m.list.Index()
-}
-
 func (m *MenuModel) scrollPageDown() {
 	// Keep cursor at the same visual row: advance one page forward, same row within page.
 	perPage := m.list.Paginator.PerPage
@@ -1209,54 +1045,24 @@ func (m *MenuModel) scrollPageDown() {
 	m.cursor = m.list.Index()
 }
 
-func (m *MenuModel) scrollHalfPageDown() { //nolint:unused
-	pageHeight := m.list.Height() / 2
-	if pageHeight < 1 {
-		pageHeight = 1
-	}
-	newIndex := m.list.Index() + pageHeight
-	if newIndex >= len(m.items) {
-		newIndex = len(m.items) - 1
-	}
-	m.list.Select(newIndex)
-	for m.list.Index() >= 0 && m.list.Index() < len(m.items) && m.items[m.list.Index()].IsSeparator && m.list.Index() > 0 {
-		m.list.CursorUp()
-	}
-	m.cursor = m.list.Index()
-}
-
-// EscapeAction implements EscapeActioner: runs back/cancel action if present, otherwise prompts to exit.
+// EscapeAction implements EscapeActioner: it does what the button that leaves the
+// menu does, or asks whether to exit without one.
 func (m *MenuModel) EscapeAction() tea.Cmd {
+	id := m.closeButton()
 	for _, btn := range m.buttons {
-		if (btn.ZoneID == "btn-back" || btn.ZoneID == "btn-cancel" || btn.ZoneID == IDBackButton) && btn.Action != nil {
-			action := btn.Action
-			return func() tea.Msg { return action() }
-		}
-	}
-	for _, btn := range m.buttons {
-		if (btn.ZoneID == "btn-exit" || btn.ZoneID == IDExitButton) && btn.Action != nil {
-			action := btn.Action
-			return func() tea.Msg { return action() }
+		if id != "" && btn.ZoneID == id {
+			return btn.Action
 		}
 	}
 	return ConfirmExitFallback()
 }
 
-// SetHeaderVisibility toggles background/title for sub-menus
-func (m *MenuModel) SetHeaderVisibility(visible bool) {
-	m.list.SetShowTitle(visible)
-}
-
-// HelpText returns the current item's help text. When content sections are
-// in use, the focused section's own HelpText (if any) takes priority --
-// this is how sinput-only sections (no MenuItem list of their own) surface
-// a SectionHelp string.
+// HelpText returns the help of the current item, of the section that has the focus if
+// there are sections. A section without items has its SectionHelp.
 func (m *MenuModel) HelpText() string {
-	if len(m.contentSections) > 0 && m.focusedSection >= 0 && m.focusedSection < len(m.contentSections) {
-		if h, ok := m.contentSections[m.focusedSection].(interface{ HelpText() string }); ok {
-			if t := h.HelpText(); t != "" {
-				return t
-			}
+	if section := m.focusedSectionMenu(); section != m {
+		if t := section.HelpText(); t != "" {
+			return t
 		}
 	}
 	if m.cursor >= 0 && m.cursor < len(m.items) {

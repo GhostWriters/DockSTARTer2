@@ -3,9 +3,9 @@ package appenv
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	"github.com/adrg/xdg"
@@ -26,30 +26,11 @@ import (
 // override defines no services. Sanitization sets platform-specific defaults
 // for PUID, PGID, TZ, HOME, and Docker paths.
 func EnvCreate(ctx context.Context, conf config.AppConfig) error {
-	// 1. Ensure ComposeFolder exists
-	if info, err := os.Stat(conf.Paths.ComposeFolder); err == nil && !info.IsDir() {
-		logger.Info(ctx, "Removing existing file '"+console.FormatFilePath(conf.Paths.ComposeFolder)+"' before folder can be created.")
-		if err := os.Remove(conf.Paths.ComposeFolder); err != nil {
-			logger.FatalWithStack(ctx, []string{
-				"Failed to remove existing file.",
-				"Failing command: {{|FailingCommand|}}rm -f \"%s\"{{[-]}}",
-			}, conf.Paths.ComposeFolder)
-		}
-	}
-	if _, err := os.Stat(conf.Paths.ComposeFolder); os.IsNotExist(err) {
-		logger.Notice(ctx, "Creating folder '"+console.FormatFolderPath(conf.Paths.ComposeFolder)+"'.")
-		if err := os.MkdirAll(conf.Paths.ComposeFolder, 0755); err != nil {
-			logger.FatalWithStack(ctx, []string{
-				"Failed to create folder.",
-				"Failing command: {{|FailingCommand|}}mkdir -p \"%s\"{{[-]}}",
-			}, conf.Paths.ComposeFolder)
-		}
-		system.SetPermissions(ctx, conf.Paths.ComposeFolder)
-	} else if err != nil {
-		return err
+	if system.MakeFolder(ctx, conf.ComposeDir, 0o755) {
+		system.SetPermissions(ctx, conf.ComposeDir)
 	}
 
-	mainEnvPath := filepath.Join(conf.Paths.ComposeFolder, constants.EnvFileName)
+	mainEnvPath := filepath.Join(conf.ComposeDir, constants.EnvFileName)
 
 	// 2. Backup pre-existing state (smartly)
 	if err := BackupEnv(ctx, mainEnvPath, conf); err != nil {
@@ -97,261 +78,106 @@ func EnvCreate(ctx context.Context, conf config.AppConfig) error {
 		}
 	}
 
-	// 6. Cleanup orphaned env files
-	if err := CleanupOrphanedEnvFiles(ctx, conf); err != nil {
-		logger.Warn(ctx, "Failed to cleanup orphaned env files: %v", err)
-	}
-
 	return nil
 }
 
-// SanitizeEnv sanitizes the environment file by setting default values
+// SanitizeEnv adds the global variables that file, the .env file, doesn't have, corrects
+// those that depend on the system, and removes the apps' files that aren't used any more.
+// It mirrors env_sanitize.sh.
 func SanitizeEnv(ctx context.Context, file string, conf config.AppConfig) error {
-	// 1. Merge default values (if keys missing)
-	tmpDefault := filepath.Join(os.TempDir(), "ds2_default.env")
-	defaultContent, err := os.ReadFile(paths.GetTemplatesEnvFile())
-	if err != nil {
-		return fmt.Errorf("failed to load default env for sanitization: %w", err)
+	template := paths.GetTemplatesEnvFile()
+	if _, err := os.Stat(template); err != nil {
+		return fmt.Errorf("failed to load the default variables: %w", err)
 	}
-	if err := os.WriteFile(tmpDefault, defaultContent, 0644); err != nil {
-		return err
+	if _, err := MergeNewOnly(ctx, file, template); err != nil {
+		return fmt.Errorf("failed to add the default variables: %w", err)
 	}
-	defer os.Remove(tmpDefault)
-
-	if _, err := MergeNewOnly(ctx, file, tmpDefault); err != nil {
-		logger.Error(ctx, "Failed to merge defaults: %v", err)
-	}
-
-	// 2. Load all variables for expansion context
 	vars, err := ListVars(file)
 	if err != nil {
-		return fmt.Errorf("failed to read env vars: %w", err)
+		return fmt.Errorf("failed to read the variables: %w", err)
 	}
 
-	expansionContext := make(map[string]string)
-	for _, e := range os.Environ() {
-		pair := strings.SplitN(e, "=", 2)
-		if len(pair) == 2 {
-			expansionContext[pair[0]] = pair[1]
+	type change struct{ name, literal string }
+	var changes []change
+	set := func(name, literal string) {
+		changes = append(changes, change{name, literal})
+		vars[name] = ParseValue(literal)
+	}
+
+	home, err := os.UserHomeDir()
+	if err != nil {
+		home = vars["HOME"]
+	}
+	if vars["HOME"] != home {
+		set("HOME", home)
+	}
+	home = filepath.ToSlash(filepath.Clean(home))
+	configFolder := filepath.ToSlash(filepath.Clean(conf.ConfigDir))
+	composeFolder := filepath.ToSlash(filepath.Clean(conf.ComposeDir))
+	folders := map[string]string{"HOME": home}
+	if folder := ReplaceWithVars(configFolder, folders); vars["DOCKER_CONFIG_FOLDER"] != folder {
+		set("DOCKER_CONFIG_FOLDER", folder)
+	}
+	folders["DOCKER_CONFIG_FOLDER"] = configFolder
+	if folder := ReplaceWithVars(composeFolder, folders); vars["DOCKER_COMPOSE_FOLDER"] != folder {
+		set("DOCKER_COMPOSE_FOLDER", folder)
+	}
+
+	for _, name := range []string{"DOCKER_HOSTNAME", "TZ"} {
+		if vars[name] == "" {
+			set(name, VarDefaultValue(ctx, name, conf))
+		}
+	}
+	// The template's values of these have an "x" in them.
+	for _, name := range []string{"GLOBAL_LAN_NETWORK", "DOCKER_GID", "PGID", "PUID"} {
+		if vars[name] == "" || strings.Contains(vars[name], "x") {
+			set(name, VarDefaultValue(ctx, name, conf))
 		}
 	}
 
-	// Inject XDG variables if missing
-	if _, ok := expansionContext["XDG_CONFIG_HOME"]; !ok {
-		expansionContext["XDG_CONFIG_HOME"] = xdg.ConfigHome
-	}
-	if _, ok := expansionContext["XDG_DATA_HOME"]; !ok {
-		expansionContext["XDG_DATA_HOME"] = xdg.DataHome
-	}
-	if _, ok := expansionContext["XDG_CACHE_HOME"]; !ok {
-		expansionContext["XDG_CACHE_HOME"] = xdg.CacheHome
-	}
-	if _, ok := expansionContext["XDG_STATE_HOME"]; !ok {
-		expansionContext["XDG_STATE_HOME"] = xdg.StateHome
-	}
-
-	for k, v := range vars {
-		expansionContext[k] = v
-	}
-
-	getExpanded := func(key string) string {
-		val := vars[key]
-		return ExpandVars(val, expansionContext)
-	}
-
-	// 2. Collect Updates
-	var updatedVars []string
-	updates := make(map[string]string)
-
-	detectedHome, _ := os.UserHomeDir()
-
-	addUpdate := func(key, value string) {
-		updatedVars = append(updatedVars, key)
-		updates[key] = value
-		expansionContext[key] = value // Update context with potential literal? Or value?
-		// For Sanitization loop, we assume value is what we want to use.
-		// If explicit quotes are needed, 'value' should have them.
-	}
-
-	// HOME
-	// Bash: HOME="${DETECTED_HOMEDIR}" (No quotes added by env_sanitize)
-	currentHomeExpanded := getExpanded("HOME")
-	if currentHomeExpanded != detectedHome {
-		addUpdate("HOME", detectedHome)
-	}
-
-	// DOCKER_CONFIG_FOLDER
-	rawConfig := conf.Paths.ConfigFolder
-
-	// Create strict context for config expansion as per global_variables.sh
-	configExpansionContext := map[string]string{
+	// The volumes' folders are written with the variables for the folders they're in.
+	known := map[string]string{
 		"XDG_CONFIG_HOME": xdg.ConfigHome,
-		"HOME":            detectedHome,
+		"XDG_DATA_HOME":   xdg.DataHome,
+		"XDG_CACHE_HOME":  xdg.CacheHome,
+		"XDG_STATE_HOME":  xdg.StateHome,
 	}
-
-	expandedConfig := ExpandVars(rawConfig, configExpansionContext)
-	expandedConfig = filepath.Clean(expandedConfig)
-	if runtime.GOOS == "windows" {
-		expandedConfig = filepath.ToSlash(expandedConfig)
+	for _, entry := range os.Environ() {
+		if name, value, _ := strings.Cut(entry, "="); name != "" {
+			known[name] = value
+		}
 	}
-
-	// Normalize detectedHome for replacement matching
-	replHome := filepath.Clean(detectedHome)
-	if runtime.GOOS == "windows" {
-		replHome = filepath.ToSlash(replHome)
-	}
-
-	homeMap := map[string]string{"HOME": replHome}
-	targetConfigLiteral := ReplaceWithVars(expandedConfig, homeMap)
-
-	currentConfigLiteral := vars["DOCKER_CONFIG_FOLDER"]
-	if currentConfigLiteral != targetConfigLiteral {
-		addUpdate("DOCKER_CONFIG_FOLDER", targetConfigLiteral)
-	}
-
-	// DOCKER_COMPOSE_FOLDER
-	rawCompose := conf.Paths.ComposeFolder
-
-	// Strict context for compose expansion
-	composeExpansionContext := map[string]string{
-		"ConfigFolder":         expandedConfig,
-		"DOCKER_CONFIG_FOLDER": expandedConfig,
-		"XDG_CONFIG_HOME":      xdg.ConfigHome,
-		"HOME":                 detectedHome,
-	}
-
-	expandedCompose := ExpandVars(rawCompose, composeExpansionContext)
-	expandedCompose = filepath.Clean(expandedCompose)
-	if runtime.GOOS == "windows" {
-		expandedCompose = filepath.ToSlash(expandedCompose)
-	}
-
-	composeMap := map[string]string{
-		"DOCKER_CONFIG_FOLDER": expandedConfig, // Use expanded path for replacement matching
-		"HOME":                 replHome,
-	}
-
-	targetComposeLiteral := ReplaceWithVars(expandedCompose, composeMap)
-
-	currentComposeLiteral := vars["DOCKER_COMPOSE_FOLDER"]
-	if currentComposeLiteral != targetComposeLiteral {
-		addUpdate("DOCKER_COMPOSE_FOLDER", targetComposeLiteral)
-	}
-
-	// Apply defaults using VarDefaultValue (Global variables)
-	defaultsList1 := []string{"DOCKER_HOSTNAME", "TZ"}
-	for _, key := range defaultsList1 {
-		val := vars[key]
-		if val == "" {
-			def := VarDefaultValue(ctx, key, conf)
-			if def != "" {
-				addUpdate(key, def)
-			}
+	maps.Copy(known, vars)
+	for _, name := range []string{"DOCKER_VOLUME_CONFIG", "DOCKER_VOLUME_STORAGE", "DOCKER_VOLUME_STORAGE2", "DOCKER_VOLUME_STORAGE3", "DOCKER_VOLUME_STORAGE4"} {
+		folder := ExpandVars(sanitizePath(vars[name]), known)
+		if folder == "" {
+			continue
+		}
+		folder = ReplaceWithVars(filepath.ToSlash(filepath.Clean(folder)), folders)
+		if vars[name] != folder {
+			set(name, `"`+folder+`"`)
 		}
 	}
 
-	defaultsList2 := []string{"GLOBAL_LAN_NETWORK", "DOCKER_GID", "PGID", "PUID"}
-	for _, key := range defaultsList2 {
-		val := vars[key]
-		if val == "" || strings.Contains(val, "x") {
-			def := VarDefaultValue(ctx, key, conf)
-			if def != "" {
-				addUpdate(key, def)
-			}
-		}
-	}
-
-	// Volumes - ReplaceWithVars Logic
-	volumeVars := []string{
-		"DOCKER_VOLUME_CONFIG",
-		"DOCKER_VOLUME_STORAGE",
-		"DOCKER_VOLUME_STORAGE2",
-		"DOCKER_VOLUME_STORAGE3",
-		"DOCKER_VOLUME_STORAGE4",
-	}
-
-	// Normalize specific paths for volume replacements
-	replHomeVol := filepath.Clean(detectedHome)
-	if runtime.GOOS == "windows" {
-		replHomeVol = filepath.ToSlash(replHomeVol)
-	}
-	replacements := map[string]string{
-		"DOCKER_CONFIG_FOLDER": expandedConfig,
-		"HOME":                 replHomeVol,
-	}
-
-	for _, vVar := range volumeVars {
-		currentValExpanded := getExpanded(vVar)
-		sanitized := filepath.Clean(currentValExpanded)
-		if runtime.GOOS == "windows" {
-			sanitized = filepath.ToSlash(sanitized)
-		}
-
-		restored := ReplaceWithVars(sanitized, replacements)
-
-		// In Bash: UpdatedValue like "${HOME}/storage"
-		// Logic: VarsToUpdate+=("${VarName}")
-		// UpdatedVarValue["${VarName}"]="\"${UpdatedValue}\""
-		// It EXPLICITLY quotes the restored value with double quotes.
-
-		// Check overlap with current literal
-		currentLiteral := vars[vVar]
-
-		// Bash checks if ${Value} (expanded/current) != ${UpdatedValue} (restored)
-		// Wait, Bash check: if [[ ${Value} != "${UpdatedValue}" ]]; then
-		// Value is get_env (literal? or expanded?). env_get returns value.
-		// If env_get returns literal, then we compare Literal vs Restored.
-		// If env_get returns expanded (vars expanded?), then we compare Expanded vs Restored.
-
-		// Actually env_get source simply sources the file and echoes the var.
-		// So `env_get` returns the EXPANDED value if the file has `VAR=${OTHER}`.
-
-		// So Bash compares EXPANDED vs RESTORED.
-		// Example: File has `STORAGE=/home/user/storage`.
-		// Expanded: `/home/user/storage`.
-		// Restored: `${HOME}/storage`.
-		// Are they equal? NO.
-		// So strict equality fails -> Update.
-		// Update set to `"\"${UpdatedValue}\""` => `"${HOME}/storage"`.
-
-		// If File has `STORAGE="${HOME}/storage"`.
-		// Expanded: `/home/user/storage`.
-		// Restored: `${HOME}/storage`.
-		// Equality fails -> Update.
-		// Update set to `"${HOME}/storage"`. (Same literal).
-
-		// If `vars[vVar]` (literal) is same as `"${restored}"` (quoted restored), skipping?
-		// But Bash logic seems to force update if expanded != restored.
-		// Which means it effectively enforces standard variable syntax?
-
-		// FIX: ListVars returns cleaned values (unquoted). targetVal is quoted.
-		// Comparing cleaned vs quoted causes infinite loop.
-		// Compare current cleaned value vs restored (unquoted) value.
-		targetVal := fmt.Sprintf("\"%s\"", restored)
-		if currentLiteral != restored {
-			addUpdate(vVar, targetVal)
-		}
-	}
-
-	// 3. Log and Apply Updates
-	if len(updatedVars) > 0 {
+	if len(changes) > 0 {
 		logger.Notice(ctx, "Setting variables in '"+console.FormatFilePath(file)+"':")
-		for _, key := range updatedVars {
-			val := updates[key]
-			logger.Notice(ctx, "\t{{|Var|}}%s=%s{{[-]}}", key, console.Literal(val))
-			if err := SetLiteral(ctx, key, val, file); err != nil {
-				return err
+		for _, c := range changes {
+			logger.Notice(ctx, "\t{{|Var|}}%s=%s{{[-]}}", c.name, console.Literal(c.literal))
+		}
+		err := editLines(ctx, file, func(lines []string) []string {
+			for _, c := range changes {
+				lines = setLine(lines, c.name, c.literal)
 			}
+			return lines
+		})
+		if err != nil {
+			return err
 		}
 	}
 
-	// 4. Cleanup orphaned env files (if this was the global .env being sanitized)
-	if filepath.Base(file) == constants.EnvFileName {
-		if err := CleanupOrphanedEnvFiles(ctx, conf); err != nil {
-			logger.Warn(ctx, "Failed to cleanup orphaned env files: %v", err)
-		}
+	if err := CleanupOrphanedEnvFiles(ctx, conf); err != nil {
+		logger.Warn(ctx, "Failed to cleanup orphaned env files: %v", err)
 	}
-
 	return nil
 }
 
@@ -365,14 +191,7 @@ func CleanupOrphanedEnvFiles(ctx context.Context, conf config.AppConfig) error {
 	for _, entry := range entries {
 		if !entry.IsDir() && strings.HasPrefix(entry.Name(), constants.AppEnvFileNamePrefix) {
 			appName := strings.TrimPrefix(entry.Name(), constants.AppEnvFileNamePrefix)
-			// Orphan status is decided at the app level, not the individual
-			// file's -- a per-service/shared file (e.g. "immich-database")
-			// has no variable interpolation or override-file reference of
-			// its own to find; it's referenced by the compose template
-			// wiring it into a service's env_file: list, which
-			// IsAppReferenced can't see. Strip the service suffix so the
-			// base app's own referencedness (still added, has vars in
-			// .env, etc.) governs every file belonging to it.
+			// The file of a service goes with its app.
 			baseApp := stripServiceSuffix(strings.ToUpper(appName))
 			if !IsAppReferenced(ctx, baseApp, conf) {
 				targetFile := filepath.Join(conf.ComposeDir, entry.Name())

@@ -73,7 +73,7 @@ func TestApplyInspectResultMapsDownloadsInOrder(t *testing.T) {
 }
 
 func TestApplyInspectResultKeepsDownloadsWhenAmbiguous(t *testing.T) {
-	// sha:e is cached but unrecognised, so three slots face two downloads.
+	// sha:e is cached but unrecognized, so three slots face two downloads.
 	p := newLayerTestProcessor([]string{"sha:a"}, []string{"r1", "r2"})
 	p.applyInspectResult(testImg, []string{"sha:a", "sha:c", "sha:d", "sha:e"})
 

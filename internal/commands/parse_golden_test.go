@@ -81,7 +81,7 @@ func parseGolden() string {
 		var pe *ParseError
 		switch {
 		case errors.As(err, &pe):
-			fmt.Fprintf(&sb, "error at %d, command %q: %s\n", pe.Index, pe.FailingCommand, pe.Message)
+			fmt.Fprintf(&sb, "error at %d, command %q: %s\n", pe.Index, pe.FailingCommand, pe.message())
 		case err != nil:
 			sb.WriteString("error: " + err.Error() + "\n")
 		}

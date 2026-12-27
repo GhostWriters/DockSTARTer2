@@ -9,7 +9,7 @@ import (
 	"github.com/atotto/clipboard"
 
 	"DockSTARTer2/internal/appenv"
-	"DockSTARTer2/internal/console"
+	"DockSTARTer2/internal/clip"
 	"DockSTARTer2/internal/constants"
 	"DockSTARTer2/internal/displayengine"
 	"DockSTARTer2/internal/tui"
@@ -19,109 +19,19 @@ import (
 func (m *TabbedVarsEditorModel) GetHitRegions(offsetX, offsetY int) []displayengine.HitRegion {
 	var regions []displayengine.HitRegion
 
-	// lastOffsetX/Y is the active pane's own origin (dialog origin + its pane
-	// offset when split) -- every formula below and elsewhere measuring from
-	// it stays correct for whichever pane is active. dialogOffsetX/Y keeps
-	// the raw origin too, for paneBoxAt/editorRelCoords.
 	m.dialogOffsetX = offsetX
 	m.dialogOffsetY = offsetY
-	m.lastOffsetX = offsetX + m.activePaneOffsetX
-	m.lastOffsetY = offsetY + m.activePaneOffsetY
 
 	layout := displayengine.GetLayout()
 
-	// Tabs hit regions. In Maximized mode, the tab strip lives in the single
-	// pane's own top border row. When tiled, it's the middle "tab list"
-	// box's own title, on that box's top border row -- clicking a tab
-	// there jumps focus to that pane, same as clicking the pane itself.
 	if len(m.tabs) > 0 {
-		ctx := displayengine.GetActiveContext()
-		availWidth := m.tabStripAvailWidth()
-		fit := m.tabStripFit(availWidth)
-
-		// Total rendered width of the visible window (arrows + tab segments),
-		// for the same RenderBorderedBoxCtx centering replication as before --
-		// now over just what's actually shown, matching renderTabs exactly.
-		totalTitleWidth := 0
-		for i := fit.first; i <= fit.last; i++ {
-			totalTitleWidth += displayengine.WidthOfTitleSegment(m.tabs[i].spec.Title, true, ctx)
-		}
-		if fit.showLeftArrow {
-			totalTitleWidth += fit.arrowWidth
-		}
-		if fit.showRightArrow {
-			totalTitleWidth += fit.arrowWidth
-		}
-
-		actualWidth := availWidth
-		if totalTitleWidth > actualWidth {
-			actualWidth = totalTitleWidth
-		}
-
-		leftPad := 0
-		if ctx.SubmenuTitleAlign != "left" {
-			leftPad = (actualWidth - totalTitleWidth) / 2
-		}
-
-		tabY := offsetY + 1 + m.largeTitleOverhead + m.subtitleHeight // outer border + large title + subtitle
-		// Tabs are in the top border of whichever box owns them -- +1 to
-		// skip that box's own inner TopLeft corner, whether that's the
-		// single pane (Maximized) or the middle box (tiled). Same formula
-		// either way: outer border + margin + leftPad + corner.
-		stripX := offsetX + 1 + layout.ContentSideMargin + leftPad + 1
-
-		x := stripX
-		if fit.showLeftArrow {
-			regions = append(regions, displayengine.HitRegion{
-				ID:     "tabbed_vars.tabscroll-left",
-				X:      x,
-				Y:      tabY,
-				Width:  fit.arrowWidth,
-				Height: 1,
-				ZOrder: displayengine.ZDialog + 10,
-				Label:  "Scroll tabs left",
-				Help: &displayengine.HelpContext{
-					ScreenName: m.title,
-					ItemTitle:  "Scroll tabs left",
-					ItemText:   "Click to scroll the tab strip left by one tab.",
-				},
-			})
-			x += fit.arrowWidth
-		}
-		for i := fit.first; i <= fit.last; i++ {
-			tabWidth := displayengine.WidthOfTitleSegment(m.tabs[i].spec.Title, true, ctx)
-			regions = append(regions, displayengine.HitRegion{
-				ID:     "tabbed_vars.tab-" + strconv.Itoa(i),
-				X:      x,
-				Y:      tabY,
-				Width:  tabWidth,
-				Height: 1,
-				ZOrder: displayengine.ZDialog + 10,
-				Label:  m.tabs[i].spec.Title,
-				Help: &displayengine.HelpContext{
-					ScreenName: m.title,
-					ItemTitle:  m.tabs[i].spec.Title,
-					ItemText:   "Tab: " + m.tabs[i].spec.Title + ". Click to switch to this category of variables.",
-				},
-			})
-			x += tabWidth
-		}
-		if fit.showRightArrow {
-			regions = append(regions, displayengine.HitRegion{
-				ID:     "tabbed_vars.tabscroll-right",
-				X:      x,
-				Y:      tabY,
-				Width:  fit.arrowWidth,
-				Height: 1,
-				ZOrder: displayengine.ZDialog + 10,
-				Label:  "Scroll tabs right",
-				Help: &displayengine.HelpContext{
-					ScreenName: m.title,
-					ItemTitle:  "Scroll tabs right",
-					ItemText:   "Click to scroll the tab strip right by one tab.",
-				},
-			})
-		}
+		x, avail := m.tabStripPlace()
+		boxX := offsetX + 1 + layout.ContentSideMargin
+		boxY := offsetY + 1 + m.largeTitleOverhead + m.subtitleHeight
+		regions = append(regions, m.tabStrip().HitRegions(boxX+x, boxY, avail, displayengine.ZDialog+10, displayengine.GetActiveContext(), func(i int) *displayengine.HelpContext {
+			title := m.tabs[i].spec.Title
+			return &displayengine.HelpContext{ScreenName: m.title, ItemTitle: title, ItemText: "Tab: " + title + ". Click to switch to this category of variables."}
+		})...)
 	}
 
 	// Editor hit region (active pane only -- every other visible pane, when
@@ -131,13 +41,11 @@ func (m *TabbedVarsEditorModel) GetHitRegions(offsetX, offsetY int) []displayeng
 	// Right-selected-but-still-closed one (tiled mode only) -- nothing is
 	// rendered there to click until Space opens it.
 	if activeSlot, ok := m.paneSlotFor(m.activeTab); ok || !m.splitMode {
-		if !ok {
-			activeSlot = 0 // uniform array when !splitMode -- see SetSize
-		}
+		textX, textY := m.editorOrigin(m.activeTab)
 		regions = append(regions, displayengine.HitRegion{
 			ID:     "tabbed_vars.editor",
-			X:      m.lastOffsetX + layout.NestedLeftOffset(),
-			Y:      m.lastOffsetY + layout.NestedTopOffset() + m.largeTitleOverhead + m.subtitleHeight,
+			X:      textX,
+			Y:      textY,
 			Width:  m.paneContentWidth[activeSlot] - layout.BorderWidth(), // inner box content width
 			Height: m.paneEditorHeight[activeSlot],
 			ZOrder: displayengine.ZDialog + 5,
@@ -157,12 +65,11 @@ func (m *TabbedVarsEditorModel) GetHitRegions(offsetX, offsetY int) []displayeng
 		// Inner editor box bottom border = NestedTopOffset + largeTitleOverhead + subtitleHeight + editorHeight
 		// (NestedTopOffset already accounts for outer border + inner top border/tab row)
 		if !m.splitMode {
-			insOvrY := m.lastOffsetY + layout.NestedTopOffset() + m.largeTitleOverhead + m.subtitleHeight + m.paneEditorHeight[activeSlot]
 			lx, lw := displayengine.LabeledBottomBorderSpan("INS")
 			regions = append(regions, displayengine.HitRegion{
 				ID:     "tabbed_vars." + displayengine.IDInsOvr,
-				X:      m.lastOffsetX + layout.NestedLeftOffset() - 1 + lx, // from the inner box's corner
-				Y:      insOvrY,
+				X:      textX - 1 + lx, // from the box's corner
+				Y:      textY + m.paneEditorHeight[activeSlot],
 				Width:  lw,
 				Height: 1,
 				ZOrder: displayengine.ZDialog + 15,
@@ -172,17 +79,8 @@ func (m *TabbedVarsEditorModel) GetHitRegions(offsetX, offsetY int) []displayeng
 		}
 	}
 
-	// Click-to-focus background for every visible pane, when tiled -- a
-	// click anywhere in one switches which tab is active (see Update's
-	// "tabbed_vars.pane-" case). Registered for the active pane too, not
-	// just the unfocused ones: its content is already claimed by the
-	// higher-Z "tabbed_vars.editor" region above, but nothing else covers
-	// its own border, which is where this region's double-click-to-maximize
-	// handling lives -- omitting it here would leave the active pane as the
-	// one pane whose border can never be double-clicked. X/Y match every
-	// other pane-box formula in this file (boxX/boxTop below, paneBoxAt in
-	// tabbed_vars_editor.go): outer border + margin for X, m.paneBoxTop for
-	// Y, before the pane's own box begins.
+	// Each pane, below its text's region: a click makes its tab the active one, and a
+	// double-click on its border maximizes it.
 	if m.splitMode {
 		paneLeft := m.paneBoxLeft(offsetX)
 		paneTop := m.paneBoxTop(offsetY)
@@ -343,10 +241,7 @@ func (m *TabbedVarsEditorModel) showContextMenuForClick(x, y int) tea.Cmd {
 	tab := &m.tabs[m.activeTab]
 	editor := tab.editor
 
-	layout := displayengine.GetLayout()
-	// Compute which editor row was clicked.
-	// Editor content starts at: lastOffsetY + layout.NestedTopOffset() + largeTitleOverhead + m.subtitleHeight
-	editorTopY := m.lastOffsetY + layout.NestedTopOffset() + m.largeTitleOverhead + m.subtitleHeight
+	_, editorTopY := m.editorOrigin(m.activeTab)
 	clickedVisualRow := (y - editorTopY) + editor.YOffset()
 
 	// Convert visual (screen) row to logical line index to handle wrapped lines correctly.
@@ -365,10 +260,7 @@ func (m *TabbedVarsEditorModel) showContextMenuForClick(x, y int) tea.Cmd {
 	var varName, currentVal string
 	var opts []appenv.VarOption
 	if isVarLine {
-		varName = meta.Text
-		if idx := strings.Index(varName, "="); idx > 0 {
-			varName = strings.TrimSpace(varName[:idx])
-		}
+		varName = editor.VariableNameAt(clickedRow)
 		if varName == "" {
 			isVarLine = false
 		} else {
@@ -414,46 +306,17 @@ func (m *TabbedVarsEditorModel) showContextMenuForClick(x, y int) tea.Cmd {
 			SubItems: subItems,
 		})
 
-		// Edit Value
-		evVarName := varName
-		evOrigVal := currentVal
-		evOpts := make([]appenv.VarOption, len(opts)+1)
-		evOpts[0] = appenv.VarOption{Display: "Original Value", Value: evOrigVal, Help: "Restore the value from before editing."}
-		copy(evOpts[1:], opts)
-		evTab := tab
-
-		varHelp := ""
-		if desc := appenv.GetVarHelpText(evVarName); desc != "" {
-			varHelp = desc
-		} else if vm, ok := evTab.appMeta.GetVarMeta(evVarName, evTab.spec.App); ok && vm.HelpText != "" {
-			varHelp = vm.HelpText
-		}
-
 		items = append(items, displayengine.ContextMenuItem{
 			Label: "Edit Value",
 			Help:  "Open the value editor for this variable.",
 			Action: func() tea.Msg {
-				docMarkdown, docAppName := "", ""
-				if evTab.spec.App != "" {
-					ctx := context.Background()
-					if !appenv.IsAppUserDefined(ctx, evTab.spec.App, evTab.composeEnvPath) {
-						doc, err := appenv.GetAppMarkdown(ctx, evTab.spec.App)
-						if err == nil {
-							docMarkdown = doc
-							docAppName = evTab.niceName
-						}
-					}
-				}
-				dlg := newSetValueDialog(evVarName, evTab.niceName, evTab.description, evTab.envFilePath, evOrigVal, evOpts, varHelp, docMarkdown, docAppName, nil, nil)
-				dlg.exitAction = m.confirmExitAction
-				dlg.restores = !evTab.editor.HasKeptVariable(evVarName)
-				return displayengine.CloseDialogMsg{Result: displayengine.ShowDialogMsg{Dialog: dlg}}
+				return displayengine.CloseDialogMsg{Result: displayengine.Do(func() tea.Cmd { return m.editValue(varName) })}
 			},
 		})
 	}
 
 	// Copy / Cut / Paste / Delete variables
-	selectedText := editor.GetSelectedText()
+	selectedText := editor.SelectedText()
 	copyText := selectedText
 	if copyText == "" && isVarLine {
 		copyText = currentVal
@@ -475,8 +338,7 @@ func (m *TabbedVarsEditorModel) showContextMenuForClick(x, y int) tea.Cmd {
 			Label: copyLabel,
 			Help:  "Copy to clipboard.",
 			Action: func() tea.Msg {
-				_ = clipboard.WriteAll(ct)
-				return displayengine.CloseDialogMsg{}
+				return displayengine.CloseDialogMsg{Result: clip.Copy(ct)}
 			},
 		})
 		if isVarLine || selectedText != "" {
@@ -486,11 +348,11 @@ func (m *TabbedVarsEditorModel) showContextMenuForClick(x, y int) tea.Cmd {
 				Label: cutLabel,
 				Help:  cutHelp,
 				Action: func() tea.Msg {
-					_ = clipboard.WriteAll(ct)
+					var cut tea.Msg = deleteVarMsg{VarName: cutVarName}
 					if hasSelection {
-						return displayengine.CloseDialogMsg{Result: cutSelectionMsg{}}
+						cut = cutSelectionMsg{}
 					}
-					return displayengine.CloseDialogMsg{Result: deleteVarMsg{VarName: cutVarName}}
+					return displayengine.CloseDialogMsg{Result: tea.Batch(clip.Copy(ct), func() tea.Msg { return cut })}
 				},
 			})
 		}
@@ -511,20 +373,11 @@ func (m *TabbedVarsEditorModel) showContextMenuForClick(x, y int) tea.Cmd {
 		})
 	}
 
-	addM := m
 	items = append(items, displayengine.ContextMenuItem{
 		Label: "Add Variable",
 		Help:  "Add a new variable to this file.",
 		Action: func() tea.Msg {
-			cmd := addM.showAddVarDialog()
-			if cmd == nil {
-				return displayengine.CloseDialogMsg{}
-			}
-			msg := cmd()
-			if msg == nil {
-				return displayengine.CloseDialogMsg{}
-			}
-			return displayengine.CloseDialogMsg{Result: msg}
+			return displayengine.CloseDialogMsg{Result: displayengine.Do(m.showAddVarDialog)}
 		},
 	})
 
@@ -579,21 +432,25 @@ func (m *TabbedVarsEditorModel) showContextMenuForClick(x, y int) tea.Cmd {
 }
 
 // showAddVarDialog opens the Add Variable dialog (ctrl+a) for the active app tab.
-// Falls back to the free-form PromptText for non-app tabs.
+// Other tabs ask for a name.
 func (m *TabbedVarsEditorModel) showAddVarDialog() tea.Cmd {
 	if len(m.tabs) == 0 {
 		return nil
 	}
 	tab := &m.tabs[m.activeTab]
 
-	// Non-app tabs: free-form name prompt.
 	if tab.spec.App == "" || !tab.spec.IsGlobal {
 		return func() tea.Msg {
-			keyName, err := tui.PromptText("Add Variable", "Enter new variable name:", false, console.PromptValue{})
-			if err == nil && keyName != "" {
-				return envAddVarMsg{key: strings.TrimSpace(keyName)}
+			return tui.ShowPromptDialogMsg{
+				Title:    "Add Variable",
+				Question: "Enter new variable name:",
+				OnResult: func(name string, confirmed bool) tea.Cmd {
+					if !confirmed {
+						return nil
+					}
+					return m.addNamed(strings.TrimSpace(name))
+				},
 			}
-			return nil
 		}
 	}
 
@@ -679,62 +536,42 @@ func (m *TabbedVarsEditorModel) showAddVarDialog() tea.Cmd {
 	dlg := newAddVarDialog(tab.niceName, tab.description, templates, stockItems, addAllVars)
 	dlg.exists = editor.HasKeptVariable // the editor can't change while the dialog is open
 	dlg.validName = editor.ValidVarName
-	dlg.exitAction = m.confirmExitAction
 	return func() tea.Msg {
 		return displayengine.ShowDialogMsg{Dialog: dlg}
 	}
 }
 
-// showSetValueDialog opens the Set Value dialog (F2) for the current variable row.
+// showSetValueDialog opens the Set Value dialog for the variable with the cursor.
 func (m *TabbedVarsEditorModel) showSetValueDialog() tea.Cmd {
-	if len(m.tabs) == 0 {
+	return m.editValue(m.tabs[m.activeTab].editor.CurrentVariableName())
+}
+
+// editValue opens the Set Value dialog for the active tab's variable name.
+func (m *TabbedVarsEditorModel) editValue(name string) tea.Cmd {
+	if name == "" {
 		return nil
 	}
 	tab := &m.tabs[m.activeTab]
-	editor := tab.editor
-	meta, ok := editor.CurrentLineMeta()
-	if !ok || !meta.IsVariable {
-		return nil
-	}
-	varName := meta.Text
-	if idx := strings.Index(varName, "="); idx > 0 {
-		varName = strings.TrimSpace(varName[:idx])
-	}
-	if varName == "" {
-		return nil
-	}
-	origVal := editor.GetVariableValue(varName)
-	appUpper := strings.ToUpper(tab.spec.App)
-	opts := appenv.GetVarOptions(varName, appUpper, tab.defaultVal(varName), tab.appMeta)
-	// Always offer "Original Value" first so the user can revert.
-	opts = append([]appenv.VarOption{{
+	value := tab.editor.GetVariableValue(name)
+	opts := append([]appenv.VarOption{{
 		Display: "Original Value",
-		Value:   origVal,
+		Value:   value,
 		Help:    "Restore the value from before editing.",
-	}}, opts...)
-	varHelp := ""
-	if desc := appenv.GetVarHelpText(varName); desc != "" {
-		varHelp = desc
-	} else if vm, ok := tab.appMeta.GetVarMeta(varName, tab.spec.App); ok && vm.HelpText != "" {
-		varHelp = vm.HelpText
-	}
+	}}, appenv.GetVarOptions(name, strings.ToUpper(tab.spec.App), tab.defaultVal(name), tab.appMeta)...)
 
-	docMarkdown, docAppName := "", ""
-	if tab.spec.App != "" {
-		ctx := context.Background()
-		if !appenv.IsAppUserDefined(ctx, tab.spec.App, tab.composeEnvPath) {
-			doc, err := appenv.GetAppMarkdown(ctx, tab.spec.App)
-			if err == nil {
-				docMarkdown = doc
-				docAppName = tab.niceName
-			}
+	help := appenv.GetVarHelpText(name)
+	if vm, ok := tab.appMeta.GetVarMeta(name, tab.spec.App); ok && help == "" {
+		help = vm.HelpText
+	}
+	doc, docApp := "", ""
+	ctx := context.Background()
+	if tab.spec.App != "" && !appenv.IsAppUserDefined(ctx, tab.spec.App, tab.composeEnvPath) {
+		if text, err := appenv.GetAppMarkdown(ctx, tab.spec.App); err == nil {
+			doc, docApp = text, tab.niceName
 		}
 	}
 
-	dlg := newSetValueDialog(varName, tab.niceName, tab.description, tab.envFilePath, origVal, opts, varHelp, docMarkdown, docAppName, nil, nil)
-	dlg.exitAction = m.confirmExitAction
-	dlg.restores = !tab.editor.HasKeptVariable(varName)
-	return func() tea.Msg {
-		return displayengine.ShowDialogMsg{Dialog: dlg}
-	}
+	dlg := newSetValueDialog(name, tab.niceName, tab.description, tab.envFilePath, value, opts, help, doc, docApp, nil, nil)
+	dlg.restores = !tab.editor.HasKeptVariable(name)
+	return func() tea.Msg { return displayengine.ShowDialogMsg{Dialog: dlg} }
 }

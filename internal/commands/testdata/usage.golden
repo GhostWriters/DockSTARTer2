@@ -96,10 +96,12 @@ CLI Commands:
 {{|UsageCommand|}}--config-show{{[-]}}
 {{|UsageCommand|}}--show-config{{[-]}}
 	Shows the current configuration options
-{{|UsageCommand|}}--config-folder{{[-]}} {{|UsageFile|}}<path>{{[-]}}
-	Sets the folder where application variables are stored.
-{{|UsageCommand|}}--config-compose-folder{{[-]}} {{|UsageFile|}}<path>{{[-]}}
-	Sets the folder where the docker-compose.yml file is stored.
+{{|UsageCommand|}}--config-folder{{[-]}} [{{|UsageFile|}}<path>{{[-]}}]
+	Sets the folder where application variables are stored; no argument
+	shows it.
+{{|UsageCommand|}}--config-compose-folder{{[-]}} [{{|UsageFile|}}<path>{{[-]}}]
+	Sets the folder where the docker-compose.yml file is stored; no argument
+	shows it.
 {{|UsageCommand|}}--config-panel{{[-]}} {{|UsageOption|}}<log|console|none>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Sets which panel shows below the menus (see {{|UsageCommand|}}-T{{[-]}} for connection types).
 {{|UsageCommand|}}--config-web-ancestors{{[-]}} [{{|UsageVar|}}<site>{{[-]}} ...|{{|UsageOption|}}none{{[-]}}]
@@ -117,10 +119,12 @@ CLI Commands:
 	{{|UsageOption|}}none{{[-]}} allows only those; no argument shows them. Takes effect when the
 	server restarts.
 {{|UsageCommand|}}--disconnect{{[-]}}
-	Release the active editor session edit lock (graceful, waits up to 10s).
-{{|UsageCommand|}}--disconnect{{[-]}} [{{|UsageOption|}}all{{[-]}}|{{|UsageOption|}}web{{[-]}}|{{|UsageOption|}}ssh{{[-]}}|{{|UsageVar|}}<port>{{[-]}}|{{|UsageVar|}}<ip:port>{{[-]}}]
-	Disconnect sessions matching the target. A bare port number (SSH or web)
-	disconnects all sessions on the server instance using that port.
+	Close the session that is editing the configuration, waiting up to 10
+	seconds for it. With {{|UsageCommand|}}-f{{[-]}}, the program it runs in is stopped if it doesn't
+	close; for a server, that ends every session.
+{{|UsageCommand|}}--disconnect{{[-]}} {{|UsageOption|}}all{{[-]}}|{{|UsageOption|}}web{{[-]}}|{{|UsageOption|}}ssh{{[-]}}|{{|UsageVar|}}<port>{{[-]}}|{{|UsageVar|}}<ip>{{[-]}}
+	Disconnect server sessions: all of them, those of the web or the SSH
+	server, those of the server using a port, or those from an IP address.
 {{|UsageCommand|}}-e --env{{[-]}}
 	Update your '{{|UsageFile|}}.env{{[-]}}' files with new variables
 {{|UsageCommand|}}--env-appvars{{[-]}} {{|UsageApp|}}<app>{{[-]}} [{{|UsageApp|}}<app>{{[-]}} ...]{{[-]}}
@@ -190,13 +194,13 @@ CLI Commands:
 	List non-deprecated apps
 {{|UsageCommand|}}--list-referenced{{[-]}}
 	List referenced apps
-{{|UsageCommand|}}--app-template-extract{{[-]}} {{|UsageApp|}}<appname>{{[-]}} {{|UsageOption|}}user:<subfolder>{{[-]}}
+{{|UsageCommand|}}--app-template-extract{{[-]}} {{|UsageApp|}}<appname>{{[-]}} [{{|UsageOption|}}user:<subfolder>{{[-]}}]
 	Extract a bundled app template's folder into the user app templates
 	folder (optional subfolder is purely organizational, auto-suffixed
 	".d"). A user copy takes precedence over the bundled template while it
 	exists -- useful for drafting/testing changes before a PR. Fails if the
 	destination already exists; add {{|UsageOption|}}-f{{[-]}}/{{|UsageOption|}}--force{{[-]}} to wipe and re-extract it.
-{{|UsageCommand|}}--app-template-new{{[-]}} {{|UsageApp|}}<appname>{{[-]}} {{|UsageOption|}}user:<subfolder>{{[-]}}
+{{|UsageCommand|}}--app-template-new{{[-]}} {{|UsageApp|}}<appname>{{[-]}} [{{|UsageOption|}}user:<subfolder>{{[-]}}]
 	Scaffold a brand-new app template in the user app templates folder from
 	the .TEMPLATE reference. The optional subfolder is purely organizational
 	(its segments are auto-suffixed ".d"); the app is still identified by
@@ -212,21 +216,25 @@ CLI Commands:
 	not needed unless you have modified application templates yourself.
 {{|UsageCommand|}}--uninstall{{[-]}}
 	Uninstall {{|ApplicationName|}}DockSTARTer2{{[-]}}
-{{|UsageCommand|}}--server{{[-]}}
-	Show the server status (default when no subcommand is given).
+{{|UsageCommand|}}--server{{[-]}} [{{|UsageOption|}}status{{[-]}}]
+	Show the server status.
 {{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}start{{[-]}} [{{|UsageVar|}}<sshPort>{{[-]}} [{{|UsageVar|}}<webPort>{{[-]}}]]
 	Start the server daemon in the background. Port args override the config
-	file.
+	file; 0 leaves that server off.
+{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}start-ssh{{[-]}} [{{|UsageVar|}}<sshPort>{{[-]}}]
+{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}start-web{{[-]}} [{{|UsageVar|}}<webPort>{{[-]}}]
+	Start the server daemon with only its SSH or its web server, whatever
+	the config file says.
 {{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}stop{{[-]}} [{{|UsageVar|}}<port>{{[-]}}]
 	Stop the running server daemon. Specify a port (SSH or web) to stop a
 	specific instance.
 {{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}restart{{[-]}} [{{|UsageVar|}}<port>{{[-]}} [{{|UsageVar|}}<newSshPort>{{[-]}} [{{|UsageVar|}}<newWebPort>{{[-]}}]]]
-	Stop and restart the server daemon. Optionally target a specific
-	instance by port (SSH or web) and override ports for the new instance.
-	Use 0 or "" to target the single running instance when changing ports
-	without specifying a target port.
-{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}disconnect{{[-]}} [{{|UsageOption|}}all{{[-]}}|{{|UsageOption|}}web{{[-]}}|{{|UsageOption|}}ssh{{[-]}}|{{|UsageVar|}}<port>{{[-]}}|{{|UsageVar|}}<ip:port>{{[-]}}]
-	Alias for --disconnect. See --disconnect for full details.
+	Stop and restart the server daemon, or start it if it isn't running.
+	Optionally target a specific instance by port (SSH or web) and override
+	ports for the new instance. Use 0 or "" to target the single running
+	instance when changing ports without specifying a target port.
+{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}disconnect{{[-]}} [{{|UsageOption|}}all{{[-]}}|{{|UsageOption|}}web{{[-]}}|{{|UsageOption|}}ssh{{[-]}}|{{|UsageVar|}}<port>{{[-]}}|{{|UsageVar|}}<ip>{{[-]}}]
+	Same as {{|UsageCommand|}}--disconnect{{[-]}}.
 {{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}install{{[-]}} [{{|UsageVar|}}<sshPort>{{[-]}} [{{|UsageVar|}}<webPort>{{[-]}}]]
 	Install the OS service unit for the server daemon. Port args are written
 	into the service unit and override the config file.
@@ -247,7 +255,8 @@ CLI Commands:
 {{|UsageCommand|}}--status-enable{{[-]}} {{|UsageApp|}}<app>{{[-]}} [{{|UsageApp|}}<app>{{[-]}} ...]{{[-]}}
 	Enable the app specified
 {{|UsageCommand|}}-t --test{{[-]}} {{|UsageFile|}}<test_name>{{[-]}}
-	Run tests to check the program
+	For developers: run the Go tests with that name, in the source folder
+	this is started in
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
 	  {{|UsageTheme|}}<themename>{{[-]}}: embedded theme   {{|UsageTheme|}}user:<themename>{{[-]}}: user themes folder
@@ -315,12 +324,13 @@ CLI Commands:
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 {{|UsageCommand|}}--tint{{[-]}}
 	Show the current ANSI palette tint status for local/ssh/web
 {{|UsageCommand|}}--tint{{[-]}} {{|UsageOption|}}<ref>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}] [{{|UsageOption|}}<menu|programbox|cli|a,b,c>{{[-]}}]
@@ -363,12 +373,15 @@ CLI Commands:
 {{|UsageCommand|}}--theme-no-tint{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}] [{{|UsageOption|}}<menu|programbox|cli|a,b,c>{{[-]}}]
 	Disable an already-configured ANSI palette tint without discarding it.
 	Same optional, either-order args as --theme-tint.
-{{|UsageCommand|}}--ansi-override{{[-]}} {{|UsageOption|}}<slot>{{[-]}} {{|UsageOption|}}<value>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
-	Override one of the 16 standard ANSI colors directly, independent of any
-	tint. <value> "none" clears it. No connection type means all.
-	  <slot>: black, red, green, yellow, blue, magenta, cyan, white, or
-	  bright-<one of those>; or the equivalent base16/base24 slot name
-	  (base08 for red, etc.)
+{{|UsageCommand|}}--ansi-override{{[-]}} {{|UsageOption|}}<slot>{{[-]}} {{|UsageOption|}}<value>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}] [{{|UsageOption|}}<menu|programbox|cli|a,b,c>{{[-]}}]
+	Override one of the palette's colors directly, independent of any tint.
+	Connection type and element may be given in either order; no connection
+	type means all, and no element means {{|UsageOption|}}menu{{[-]}}.
+	  {{|UsageOption|}}<slot>{{[-]}}: black, red, green, yellow, blue, magenta, cyan, white, or
+	  bright-<one of those>; or a base16/base24 slot name (base08 for red,
+	  etc.)
+	  {{|UsageOption|}}<value>{{[-]}}: a color name, a hex color such as {{|UsageOption|}}ff8800{{[-]}} (with its #, put it
+	  in quotes for the shell), or {{|UsageOption|}}none{{[-]}} to clear it
 {{|UsageCommand|}}--theme-ansi-override{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}] [{{|UsageOption|}}<menu|programbox|cli|a,b,c>{{[-]}}]
 	Enable already-configured ANSI color overrides. Either arg may be
 	omitted (meaning all) or given in either order. A trailing ":" on an
@@ -408,9 +421,9 @@ CLI Commands:
 	Enable and apply the capability grant directly, without asking.
 {{|UsageCommand|}}--config-no-setcap{{[-]}}
 	Disable the capability grant and remove it from the binary.
-{{|UsageCommand|}}-V --version{{[-]}} [{{|UsageBranch|}}<AppBranch>{{[-]}} [{{|UsageBranch|}}<TemplateBranch>{{[-]}}]]
-	Display version information. Optionally specify branches to check remote
-	versions.
+{{|UsageCommand|}}-V --version{{[-]}} [{{|UsageBranch|}}<AppVersionOrChannel>{{[-]}} [{{|UsageBranch|}}<TemplateBranch>{{[-]}}]]
+	Display version information. With a version, channel or branch, as {{|UsageCommand|}}-u{{[-]}}
+	takes them, display the newest version there instead.
 {{|UsageCommand|}}--sysinfo{{[-]}}
 	Display diagnostic system info (versions, paths, user info) -- the same
 	info shown in a fatal-crash report. Handy for troubleshooting issues
@@ -461,21 +474,24 @@ Menu Commands:
 {{|UsageCommand|}}-a --add{{[-]}} {{|UsageApp|}}<app>{{[-]}} [{{|UsageApp|}}<app>{{[-]}} ...]{{[-]}}
 	Add the default variables for the app(s) specified
 === -h --ansi-override
-{{|UsageCommand|}}--ansi-override{{[-]}} {{|UsageOption|}}<slot>{{[-]}} {{|UsageOption|}}<value>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
-	Override one of the 16 standard ANSI colors directly, independent of any
-	tint. <value> "none" clears it. No connection type means all.
-	  <slot>: black, red, green, yellow, blue, magenta, cyan, white, or
-	  bright-<one of those>; or the equivalent base16/base24 slot name
-	  (base08 for red, etc.)
+{{|UsageCommand|}}--ansi-override{{[-]}} {{|UsageOption|}}<slot>{{[-]}} {{|UsageOption|}}<value>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}] [{{|UsageOption|}}<menu|programbox|cli|a,b,c>{{[-]}}]
+	Override one of the palette's colors directly, independent of any tint.
+	Connection type and element may be given in either order; no connection
+	type means all, and no element means {{|UsageOption|}}menu{{[-]}}.
+	  {{|UsageOption|}}<slot>{{[-]}}: black, red, green, yellow, blue, magenta, cyan, white, or
+	  bright-<one of those>; or a base16/base24 slot name (base08 for red,
+	  etc.)
+	  {{|UsageOption|}}<value>{{[-]}}: a color name, a hex color such as {{|UsageOption|}}ff8800{{[-]}} (with its #, put it
+	  in quotes for the shell), or {{|UsageOption|}}none{{[-]}} to clear it
 === -h --app-template-extract
-{{|UsageCommand|}}--app-template-extract{{[-]}} {{|UsageApp|}}<appname>{{[-]}} {{|UsageOption|}}user:<subfolder>{{[-]}}
+{{|UsageCommand|}}--app-template-extract{{[-]}} {{|UsageApp|}}<appname>{{[-]}} [{{|UsageOption|}}user:<subfolder>{{[-]}}]
 	Extract a bundled app template's folder into the user app templates
 	folder (optional subfolder is purely organizational, auto-suffixed
 	".d"). A user copy takes precedence over the bundled template while it
 	exists -- useful for drafting/testing changes before a PR. Fails if the
 	destination already exists; add {{|UsageOption|}}-f{{[-]}}/{{|UsageOption|}}--force{{[-]}} to wipe and re-extract it.
 === -h --app-template-new
-{{|UsageCommand|}}--app-template-new{{[-]}} {{|UsageApp|}}<appname>{{[-]}} {{|UsageOption|}}user:<subfolder>{{[-]}}
+{{|UsageCommand|}}--app-template-new{{[-]}} {{|UsageApp|}}<appname>{{[-]}} [{{|UsageOption|}}user:<subfolder>{{[-]}}]
 	Scaffold a brand-new app template in the user app templates folder from
 	the .TEMPLATE reference. The optional subfolder is purely organizational
 	(its segments are auto-suffixed ".d"); the app is still identified by
@@ -512,10 +528,12 @@ Menu Commands:
 {{|UsageCommand|}}--config-show{{[-]}}
 {{|UsageCommand|}}--show-config{{[-]}}
 	Shows the current configuration options
-{{|UsageCommand|}}--config-folder{{[-]}} {{|UsageFile|}}<path>{{[-]}}
-	Sets the folder where application variables are stored.
-{{|UsageCommand|}}--config-compose-folder{{[-]}} {{|UsageFile|}}<path>{{[-]}}
-	Sets the folder where the docker-compose.yml file is stored.
+{{|UsageCommand|}}--config-folder{{[-]}} [{{|UsageFile|}}<path>{{[-]}}]
+	Sets the folder where application variables are stored; no argument
+	shows it.
+{{|UsageCommand|}}--config-compose-folder{{[-]}} [{{|UsageFile|}}<path>{{[-]}}]
+	Sets the folder where the docker-compose.yml file is stored; no argument
+	shows it.
 {{|UsageCommand|}}--config-panel{{[-]}} {{|UsageOption|}}<log|console|none>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Sets which panel shows below the menus (see {{|UsageCommand|}}-T{{[-]}} for connection types).
 {{|UsageCommand|}}--config-web-ancestors{{[-]}} [{{|UsageVar|}}<site>{{[-]}} ...|{{|UsageOption|}}none{{[-]}}]
@@ -536,10 +554,12 @@ Menu Commands:
 {{|UsageCommand|}}--config-show{{[-]}}
 {{|UsageCommand|}}--show-config{{[-]}}
 	Shows the current configuration options
-{{|UsageCommand|}}--config-folder{{[-]}} {{|UsageFile|}}<path>{{[-]}}
-	Sets the folder where application variables are stored.
-{{|UsageCommand|}}--config-compose-folder{{[-]}} {{|UsageFile|}}<path>{{[-]}}
-	Sets the folder where the docker-compose.yml file is stored.
+{{|UsageCommand|}}--config-folder{{[-]}} [{{|UsageFile|}}<path>{{[-]}}]
+	Sets the folder where application variables are stored; no argument
+	shows it.
+{{|UsageCommand|}}--config-compose-folder{{[-]}} [{{|UsageFile|}}<path>{{[-]}}]
+	Sets the folder where the docker-compose.yml file is stored; no argument
+	shows it.
 {{|UsageCommand|}}--config-panel{{[-]}} {{|UsageOption|}}<log|console|none>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Sets which panel shows below the menus (see {{|UsageCommand|}}-T{{[-]}} for connection types).
 {{|UsageCommand|}}--config-web-ancestors{{[-]}} [{{|UsageVar|}}<site>{{[-]}} ...|{{|UsageOption|}}none{{[-]}}]
@@ -570,10 +590,12 @@ Menu Commands:
 {{|UsageCommand|}}--config-show{{[-]}}
 {{|UsageCommand|}}--show-config{{[-]}}
 	Shows the current configuration options
-{{|UsageCommand|}}--config-folder{{[-]}} {{|UsageFile|}}<path>{{[-]}}
-	Sets the folder where application variables are stored.
-{{|UsageCommand|}}--config-compose-folder{{[-]}} {{|UsageFile|}}<path>{{[-]}}
-	Sets the folder where the docker-compose.yml file is stored.
+{{|UsageCommand|}}--config-folder{{[-]}} [{{|UsageFile|}}<path>{{[-]}}]
+	Sets the folder where application variables are stored; no argument
+	shows it.
+{{|UsageCommand|}}--config-compose-folder{{[-]}} [{{|UsageFile|}}<path>{{[-]}}]
+	Sets the folder where the docker-compose.yml file is stored; no argument
+	shows it.
 {{|UsageCommand|}}--config-panel{{[-]}} {{|UsageOption|}}<log|console|none>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Sets which panel shows below the menus (see {{|UsageCommand|}}-T{{[-]}} for connection types).
 {{|UsageCommand|}}--config-web-ancestors{{[-]}} [{{|UsageVar|}}<site>{{[-]}} ...|{{|UsageOption|}}none{{[-]}}]
@@ -676,10 +698,12 @@ Menu Commands:
 {{|UsageCommand|}}--config-show{{[-]}}
 {{|UsageCommand|}}--show-config{{[-]}}
 	Shows the current configuration options
-{{|UsageCommand|}}--config-folder{{[-]}} {{|UsageFile|}}<path>{{[-]}}
-	Sets the folder where application variables are stored.
-{{|UsageCommand|}}--config-compose-folder{{[-]}} {{|UsageFile|}}<path>{{[-]}}
-	Sets the folder where the docker-compose.yml file is stored.
+{{|UsageCommand|}}--config-folder{{[-]}} [{{|UsageFile|}}<path>{{[-]}}]
+	Sets the folder where application variables are stored; no argument
+	shows it.
+{{|UsageCommand|}}--config-compose-folder{{[-]}} [{{|UsageFile|}}<path>{{[-]}}]
+	Sets the folder where the docker-compose.yml file is stored; no argument
+	shows it.
 {{|UsageCommand|}}--config-panel{{[-]}} {{|UsageOption|}}<log|console|none>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Sets which panel shows below the menus (see {{|UsageCommand|}}-T{{[-]}} for connection types).
 {{|UsageCommand|}}--config-web-ancestors{{[-]}} [{{|UsageVar|}}<site>{{[-]}} ...|{{|UsageOption|}}none{{[-]}}]
@@ -700,10 +724,12 @@ Menu Commands:
 {{|UsageCommand|}}--config-show{{[-]}}
 {{|UsageCommand|}}--show-config{{[-]}}
 	Shows the current configuration options
-{{|UsageCommand|}}--config-folder{{[-]}} {{|UsageFile|}}<path>{{[-]}}
-	Sets the folder where application variables are stored.
-{{|UsageCommand|}}--config-compose-folder{{[-]}} {{|UsageFile|}}<path>{{[-]}}
-	Sets the folder where the docker-compose.yml file is stored.
+{{|UsageCommand|}}--config-folder{{[-]}} [{{|UsageFile|}}<path>{{[-]}}]
+	Sets the folder where application variables are stored; no argument
+	shows it.
+{{|UsageCommand|}}--config-compose-folder{{[-]}} [{{|UsageFile|}}<path>{{[-]}}]
+	Sets the folder where the docker-compose.yml file is stored; no argument
+	shows it.
 {{|UsageCommand|}}--config-panel{{[-]}} {{|UsageOption|}}<log|console|none>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Sets which panel shows below the menus (see {{|UsageCommand|}}-T{{[-]}} for connection types).
 {{|UsageCommand|}}--config-web-ancestors{{[-]}} [{{|UsageVar|}}<site>{{[-]}} ...|{{|UsageOption|}}none{{[-]}}]
@@ -724,10 +750,12 @@ Menu Commands:
 {{|UsageCommand|}}--config-show{{[-]}}
 {{|UsageCommand|}}--show-config{{[-]}}
 	Shows the current configuration options
-{{|UsageCommand|}}--config-folder{{[-]}} {{|UsageFile|}}<path>{{[-]}}
-	Sets the folder where application variables are stored.
-{{|UsageCommand|}}--config-compose-folder{{[-]}} {{|UsageFile|}}<path>{{[-]}}
-	Sets the folder where the docker-compose.yml file is stored.
+{{|UsageCommand|}}--config-folder{{[-]}} [{{|UsageFile|}}<path>{{[-]}}]
+	Sets the folder where application variables are stored; no argument
+	shows it.
+{{|UsageCommand|}}--config-compose-folder{{[-]}} [{{|UsageFile|}}<path>{{[-]}}]
+	Sets the folder where the docker-compose.yml file is stored; no argument
+	shows it.
 {{|UsageCommand|}}--config-panel{{[-]}} {{|UsageOption|}}<log|console|none>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Sets which panel shows below the menus (see {{|UsageCommand|}}-T{{[-]}} for connection types).
 {{|UsageCommand|}}--config-web-ancestors{{[-]}} [{{|UsageVar|}}<site>{{[-]}} ...|{{|UsageOption|}}none{{[-]}}]
@@ -748,10 +776,12 @@ Menu Commands:
 {{|UsageCommand|}}--config-show{{[-]}}
 {{|UsageCommand|}}--show-config{{[-]}}
 	Shows the current configuration options
-{{|UsageCommand|}}--config-folder{{[-]}} {{|UsageFile|}}<path>{{[-]}}
-	Sets the folder where application variables are stored.
-{{|UsageCommand|}}--config-compose-folder{{[-]}} {{|UsageFile|}}<path>{{[-]}}
-	Sets the folder where the docker-compose.yml file is stored.
+{{|UsageCommand|}}--config-folder{{[-]}} [{{|UsageFile|}}<path>{{[-]}}]
+	Sets the folder where application variables are stored; no argument
+	shows it.
+{{|UsageCommand|}}--config-compose-folder{{[-]}} [{{|UsageFile|}}<path>{{[-]}}]
+	Sets the folder where the docker-compose.yml file is stored; no argument
+	shows it.
 {{|UsageCommand|}}--config-panel{{[-]}} {{|UsageOption|}}<log|console|none>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Sets which panel shows below the menus (see {{|UsageCommand|}}-T{{[-]}} for connection types).
 {{|UsageCommand|}}--config-web-ancestors{{[-]}} [{{|UsageVar|}}<site>{{[-]}} ...|{{|UsageOption|}}none{{[-]}}]
@@ -772,10 +802,12 @@ Menu Commands:
 {{|UsageCommand|}}--config-show{{[-]}}
 {{|UsageCommand|}}--show-config{{[-]}}
 	Shows the current configuration options
-{{|UsageCommand|}}--config-folder{{[-]}} {{|UsageFile|}}<path>{{[-]}}
-	Sets the folder where application variables are stored.
-{{|UsageCommand|}}--config-compose-folder{{[-]}} {{|UsageFile|}}<path>{{[-]}}
-	Sets the folder where the docker-compose.yml file is stored.
+{{|UsageCommand|}}--config-folder{{[-]}} [{{|UsageFile|}}<path>{{[-]}}]
+	Sets the folder where application variables are stored; no argument
+	shows it.
+{{|UsageCommand|}}--config-compose-folder{{[-]}} [{{|UsageFile|}}<path>{{[-]}}]
+	Sets the folder where the docker-compose.yml file is stored; no argument
+	shows it.
 {{|UsageCommand|}}--config-panel{{[-]}} {{|UsageOption|}}<log|console|none>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Sets which panel shows below the menus (see {{|UsageCommand|}}-T{{[-]}} for connection types).
 {{|UsageCommand|}}--config-web-ancestors{{[-]}} [{{|UsageVar|}}<site>{{[-]}} ...|{{|UsageOption|}}none{{[-]}}]
@@ -803,25 +835,31 @@ Menu Commands:
 	command, e.g. {{|UsageCommand|}}-D -c stop{{[-]}} {{|UsageApp|}}<app>{{[-]}}
 === -h --disconnect
 {{|UsageCommand|}}--disconnect{{[-]}}
-	Release the active editor session edit lock (graceful, waits up to 10s).
-{{|UsageCommand|}}--disconnect{{[-]}} [{{|UsageOption|}}all{{[-]}}|{{|UsageOption|}}web{{[-]}}|{{|UsageOption|}}ssh{{[-]}}|{{|UsageVar|}}<port>{{[-]}}|{{|UsageVar|}}<ip:port>{{[-]}}]
-	Disconnect sessions matching the target. A bare port number (SSH or web)
-	disconnects all sessions on the server instance using that port.
-{{|UsageCommand|}}--server{{[-]}}
-	Show the server status (default when no subcommand is given).
+	Close the session that is editing the configuration, waiting up to 10
+	seconds for it. With {{|UsageCommand|}}-f{{[-]}}, the program it runs in is stopped if it doesn't
+	close; for a server, that ends every session.
+{{|UsageCommand|}}--disconnect{{[-]}} {{|UsageOption|}}all{{[-]}}|{{|UsageOption|}}web{{[-]}}|{{|UsageOption|}}ssh{{[-]}}|{{|UsageVar|}}<port>{{[-]}}|{{|UsageVar|}}<ip>{{[-]}}
+	Disconnect server sessions: all of them, those of the web or the SSH
+	server, those of the server using a port, or those from an IP address.
+{{|UsageCommand|}}--server{{[-]}} [{{|UsageOption|}}status{{[-]}}]
+	Show the server status.
 {{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}start{{[-]}} [{{|UsageVar|}}<sshPort>{{[-]}} [{{|UsageVar|}}<webPort>{{[-]}}]]
 	Start the server daemon in the background. Port args override the config
-	file.
+	file; 0 leaves that server off.
+{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}start-ssh{{[-]}} [{{|UsageVar|}}<sshPort>{{[-]}}]
+{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}start-web{{[-]}} [{{|UsageVar|}}<webPort>{{[-]}}]
+	Start the server daemon with only its SSH or its web server, whatever
+	the config file says.
 {{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}stop{{[-]}} [{{|UsageVar|}}<port>{{[-]}}]
 	Stop the running server daemon. Specify a port (SSH or web) to stop a
 	specific instance.
 {{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}restart{{[-]}} [{{|UsageVar|}}<port>{{[-]}} [{{|UsageVar|}}<newSshPort>{{[-]}} [{{|UsageVar|}}<newWebPort>{{[-]}}]]]
-	Stop and restart the server daemon. Optionally target a specific
-	instance by port (SSH or web) and override ports for the new instance.
-	Use 0 or "" to target the single running instance when changing ports
-	without specifying a target port.
-{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}disconnect{{[-]}} [{{|UsageOption|}}all{{[-]}}|{{|UsageOption|}}web{{[-]}}|{{|UsageOption|}}ssh{{[-]}}|{{|UsageVar|}}<port>{{[-]}}|{{|UsageVar|}}<ip:port>{{[-]}}]
-	Alias for --disconnect. See --disconnect for full details.
+	Stop and restart the server daemon, or start it if it isn't running.
+	Optionally target a specific instance by port (SSH or web) and override
+	ports for the new instance. Use 0 or "" to target the single running
+	instance when changing ports without specifying a target port.
+{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}disconnect{{[-]}} [{{|UsageOption|}}all{{[-]}}|{{|UsageOption|}}web{{[-]}}|{{|UsageOption|}}ssh{{[-]}}|{{|UsageVar|}}<port>{{[-]}}|{{|UsageVar|}}<ip>{{[-]}}]
+	Same as {{|UsageCommand|}}--disconnect{{[-]}}.
 {{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}install{{[-]}} [{{|UsageVar|}}<sshPort>{{[-]}} [{{|UsageVar|}}<webPort>{{[-]}}]]
 	Install the OS service unit for the server daemon. Port args are written
 	into the service unit and override the config file.
@@ -1195,25 +1233,31 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 	Load the {{|UsagePage|}}Application Selection{{[-]}} page in the menu.
 === -h --server
 {{|UsageCommand|}}--disconnect{{[-]}}
-	Release the active editor session edit lock (graceful, waits up to 10s).
-{{|UsageCommand|}}--disconnect{{[-]}} [{{|UsageOption|}}all{{[-]}}|{{|UsageOption|}}web{{[-]}}|{{|UsageOption|}}ssh{{[-]}}|{{|UsageVar|}}<port>{{[-]}}|{{|UsageVar|}}<ip:port>{{[-]}}]
-	Disconnect sessions matching the target. A bare port number (SSH or web)
-	disconnects all sessions on the server instance using that port.
-{{|UsageCommand|}}--server{{[-]}}
-	Show the server status (default when no subcommand is given).
+	Close the session that is editing the configuration, waiting up to 10
+	seconds for it. With {{|UsageCommand|}}-f{{[-]}}, the program it runs in is stopped if it doesn't
+	close; for a server, that ends every session.
+{{|UsageCommand|}}--disconnect{{[-]}} {{|UsageOption|}}all{{[-]}}|{{|UsageOption|}}web{{[-]}}|{{|UsageOption|}}ssh{{[-]}}|{{|UsageVar|}}<port>{{[-]}}|{{|UsageVar|}}<ip>{{[-]}}
+	Disconnect server sessions: all of them, those of the web or the SSH
+	server, those of the server using a port, or those from an IP address.
+{{|UsageCommand|}}--server{{[-]}} [{{|UsageOption|}}status{{[-]}}]
+	Show the server status.
 {{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}start{{[-]}} [{{|UsageVar|}}<sshPort>{{[-]}} [{{|UsageVar|}}<webPort>{{[-]}}]]
 	Start the server daemon in the background. Port args override the config
-	file.
+	file; 0 leaves that server off.
+{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}start-ssh{{[-]}} [{{|UsageVar|}}<sshPort>{{[-]}}]
+{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}start-web{{[-]}} [{{|UsageVar|}}<webPort>{{[-]}}]
+	Start the server daemon with only its SSH or its web server, whatever
+	the config file says.
 {{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}stop{{[-]}} [{{|UsageVar|}}<port>{{[-]}}]
 	Stop the running server daemon. Specify a port (SSH or web) to stop a
 	specific instance.
 {{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}restart{{[-]}} [{{|UsageVar|}}<port>{{[-]}} [{{|UsageVar|}}<newSshPort>{{[-]}} [{{|UsageVar|}}<newWebPort>{{[-]}}]]]
-	Stop and restart the server daemon. Optionally target a specific
-	instance by port (SSH or web) and override ports for the new instance.
-	Use 0 or "" to target the single running instance when changing ports
-	without specifying a target port.
-{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}disconnect{{[-]}} [{{|UsageOption|}}all{{[-]}}|{{|UsageOption|}}web{{[-]}}|{{|UsageOption|}}ssh{{[-]}}|{{|UsageVar|}}<port>{{[-]}}|{{|UsageVar|}}<ip:port>{{[-]}}]
-	Alias for --disconnect. See --disconnect for full details.
+	Stop and restart the server daemon, or start it if it isn't running.
+	Optionally target a specific instance by port (SSH or web) and override
+	ports for the new instance. Use 0 or "" to target the single running
+	instance when changing ports without specifying a target port.
+{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}disconnect{{[-]}} [{{|UsageOption|}}all{{[-]}}|{{|UsageOption|}}web{{[-]}}|{{|UsageOption|}}ssh{{[-]}}|{{|UsageVar|}}<port>{{[-]}}|{{|UsageVar|}}<ip>{{[-]}}]
+	Same as {{|UsageCommand|}}--disconnect{{[-]}}.
 {{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}install{{[-]}} [{{|UsageVar|}}<sshPort>{{[-]}} [{{|UsageVar|}}<webPort>{{[-]}}]]
 	Install the OS service unit for the server daemon. Port args are written
 	into the service unit and override the config file.
@@ -1228,21 +1272,25 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 	you want to manage the process yourself rather than using '{{|UsageOption|}}--server
 	start{{[-]}}'.
 === -h --server-daemon
-{{|UsageCommand|}}--server{{[-]}}
-	Show the server status (default when no subcommand is given).
+{{|UsageCommand|}}--server{{[-]}} [{{|UsageOption|}}status{{[-]}}]
+	Show the server status.
 {{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}start{{[-]}} [{{|UsageVar|}}<sshPort>{{[-]}} [{{|UsageVar|}}<webPort>{{[-]}}]]
 	Start the server daemon in the background. Port args override the config
-	file.
+	file; 0 leaves that server off.
+{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}start-ssh{{[-]}} [{{|UsageVar|}}<sshPort>{{[-]}}]
+{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}start-web{{[-]}} [{{|UsageVar|}}<webPort>{{[-]}}]
+	Start the server daemon with only its SSH or its web server, whatever
+	the config file says.
 {{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}stop{{[-]}} [{{|UsageVar|}}<port>{{[-]}}]
 	Stop the running server daemon. Specify a port (SSH or web) to stop a
 	specific instance.
 {{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}restart{{[-]}} [{{|UsageVar|}}<port>{{[-]}} [{{|UsageVar|}}<newSshPort>{{[-]}} [{{|UsageVar|}}<newWebPort>{{[-]}}]]]
-	Stop and restart the server daemon. Optionally target a specific
-	instance by port (SSH or web) and override ports for the new instance.
-	Use 0 or "" to target the single running instance when changing ports
-	without specifying a target port.
-{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}disconnect{{[-]}} [{{|UsageOption|}}all{{[-]}}|{{|UsageOption|}}web{{[-]}}|{{|UsageOption|}}ssh{{[-]}}|{{|UsageVar|}}<port>{{[-]}}|{{|UsageVar|}}<ip:port>{{[-]}}]
-	Alias for --disconnect. See --disconnect for full details.
+	Stop and restart the server daemon, or start it if it isn't running.
+	Optionally target a specific instance by port (SSH or web) and override
+	ports for the new instance. Use 0 or "" to target the single running
+	instance when changing ports without specifying a target port.
+{{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}disconnect{{[-]}} [{{|UsageOption|}}all{{[-]}}|{{|UsageOption|}}web{{[-]}}|{{|UsageOption|}}ssh{{[-]}}|{{|UsageVar|}}<port>{{[-]}}|{{|UsageVar|}}<ip>{{[-]}}]
+	Same as {{|UsageCommand|}}--disconnect{{[-]}}.
 {{|UsageCommand|}}--server{{[-]}} {{|UsageOption|}}install{{[-]}} [{{|UsageVar|}}<sshPort>{{[-]}} [{{|UsageVar|}}<webPort>{{[-]}}]]
 	Install the OS service unit for the server daemon. Port args are written
 	into the service unit and override the config file.
@@ -1270,10 +1318,12 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--config-show{{[-]}}
 {{|UsageCommand|}}--show-config{{[-]}}
 	Shows the current configuration options
-{{|UsageCommand|}}--config-folder{{[-]}} {{|UsageFile|}}<path>{{[-]}}
-	Sets the folder where application variables are stored.
-{{|UsageCommand|}}--config-compose-folder{{[-]}} {{|UsageFile|}}<path>{{[-]}}
-	Sets the folder where the docker-compose.yml file is stored.
+{{|UsageCommand|}}--config-folder{{[-]}} [{{|UsageFile|}}<path>{{[-]}}]
+	Sets the folder where application variables are stored; no argument
+	shows it.
+{{|UsageCommand|}}--config-compose-folder{{[-]}} [{{|UsageFile|}}<path>{{[-]}}]
+	Sets the folder where the docker-compose.yml file is stored; no argument
+	shows it.
 {{|UsageCommand|}}--config-panel{{[-]}} {{|UsageOption|}}<log|console|none>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Sets which panel shows below the menus (see {{|UsageCommand|}}-T{{[-]}} for connection types).
 {{|UsageCommand|}}--config-web-ancestors{{[-]}} [{{|UsageVar|}}<site>{{[-]}} ...|{{|UsageOption|}}none{{[-]}}]
@@ -1352,7 +1402,8 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 	that don't produce an actual crash.
 === -h --test
 {{|UsageCommand|}}-t --test{{[-]}} {{|UsageFile|}}<test_name>{{[-]}}
-	Run tests to check the program
+	For developers: run the Go tests with that name, in the source folder
+	this is started in
 === -h --theme
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -1421,12 +1472,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-ansi-override
 {{|UsageCommand|}}--theme-ansi-override{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}] [{{|UsageOption|}}<menu|programbox|cli|a,b,c>{{[-]}}]
 	Enable already-configured ANSI color overrides. Either arg may be
@@ -1503,12 +1555,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-border-color
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -1577,12 +1630,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-borders
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -1651,12 +1705,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-checkbox-brackets
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -1725,12 +1780,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-dialog-title
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -1799,12 +1855,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-extract
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -1873,12 +1930,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-extract-all
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -1947,12 +2005,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-hyperlinks
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -2021,12 +2080,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-large-buttons
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -2095,12 +2155,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-large-titlebars
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -2169,12 +2230,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-line
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -2243,12 +2305,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-lines
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -2317,12 +2380,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-list
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -2391,12 +2455,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-logo
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -2465,12 +2530,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-markdown-hyperlinks
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -2539,12 +2605,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-menu-brackets
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -2613,12 +2680,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-no-ansi-override
 {{|UsageCommand|}}--theme-ansi-override{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}] [{{|UsageOption|}}<menu|programbox|cli|a,b,c>{{[-]}}]
 	Enable already-configured ANSI color overrides. Either arg may be
@@ -2695,12 +2763,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-no-borders
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -2769,12 +2838,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-no-large-buttons
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -2843,12 +2913,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-no-large-titlebars
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -2917,12 +2988,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-no-line
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -2991,12 +3063,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-no-lines
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -3065,12 +3138,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-no-menu-brackets
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -3139,12 +3213,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-no-scrollbar
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -3213,12 +3288,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-no-scrollbars
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -3287,12 +3363,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-no-shadow
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -3361,12 +3438,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-no-shadows
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -3435,12 +3513,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-no-show-preview
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -3509,12 +3588,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-no-spinner
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -3583,12 +3663,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-no-spinners
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -3657,12 +3738,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-no-tint
 {{|UsageCommand|}}--theme-tint{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}] [{{|UsageOption|}}<menu|programbox|cli|a,b,c>{{[-]}}]
 	Enable an already-configured ANSI palette tint. Either arg may be
@@ -3739,12 +3821,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-panel-title
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -3813,12 +3896,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-radio-brackets
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -3887,12 +3971,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-refresh-rate
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -3961,12 +4046,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-scrollbar
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -4035,12 +4121,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-scrollbars
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -4109,12 +4196,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-shadow
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -4183,12 +4271,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-shadow-level
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -4257,12 +4346,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-shadows
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -4331,12 +4421,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-show-preview
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -4405,12 +4496,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-spinner
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -4479,12 +4571,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-spinner-speed
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -4553,12 +4646,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-spinners
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -4627,12 +4721,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-status-bar-size
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -4701,12 +4796,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-submenu-title
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -4775,12 +4871,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-tab-layout
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -4849,12 +4946,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-table
 {{|UsageCommand|}}-T --theme{{[-]}} [{{|UsageTheme|}}<themename>{{[-]}} | {{|UsageTheme|}}user:<themename>{{[-]}} | {{|UsageTheme|}}<path>.ds2theme{{[-]}} | {{|UsageTheme|}}file:<path>{{[-]}}] [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Apply a theme. No arg shows the current theme.
@@ -4923,12 +5021,13 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h --theme-tint
 {{|UsageCommand|}}--theme-tint{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}] [{{|UsageOption|}}<menu|programbox|cli|a,b,c>{{[-]}}]
 	Enable an already-configured ANSI palette tint. Either arg may be
@@ -5127,9 +5226,9 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 	layers too. {{|UsageCommand|}}-v=N{{[-]}} or {{|UsageCommand|}}--verbose=N{{[-]}} (or {{|UsageCommand|}}:N{{[-]}}) sets the level to N, e.g. {{|UsageCommand|}}-v=2{{[-]}}
 	is {{|UsageCommand|}}-vv{{[-]}} and {{|UsageCommand|}}-v=0{{[-]}} turns it off; a later {{|UsageCommand|}}-v{{[-]}} still adds one
 === -h --version
-{{|UsageCommand|}}-V --version{{[-]}} [{{|UsageBranch|}}<AppBranch>{{[-]}} [{{|UsageBranch|}}<TemplateBranch>{{[-]}}]]
-	Display version information. Optionally specify branches to check remote
-	versions.
+{{|UsageCommand|}}-V --version{{[-]}} [{{|UsageBranch|}}<AppVersionOrChannel>{{[-]}} [{{|UsageBranch|}}<TemplateBranch>{{[-]}}]]
+	Display version information. With a version, channel or branch, as {{|UsageCommand|}}-u{{[-]}}
+	takes them, display the newest version there instead.
 === -h --yes
 {{|UsageCommand|}}-y --yes{{[-]}}
 	Assume Yes for all prompts
@@ -5230,16 +5329,17 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 {{|UsageCommand|}}--theme-pane-layout{{[-]}} {{|UsageOption|}}<layout>{{[-]}} [{{|UsageOption|}}<local|ssh|web|all|a,b,c>{{[-]}}]
 	Set the layout of Appearance Settings' Theme/Tint/Overrides panes
 	({{|UsageOption|}}maximized{{[-]}}, {{|UsageOption|}}sidebyside{{[-]}}, or {{|UsageOption|}}stacked{{[-]}})
-{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} {{|UsageOption|}}<destdir>{{[-]}} {{|UsageOption|}}<filename>{{[-]}}
+{{|UsageCommand|}}--theme-extract{{[-]}} {{|UsageTheme|}}<themename>{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}} [{{|UsageOption|}}<filename>{{[-]}}]]
 	Extract a theme to a file (use {{|UsageTheme|}}user:<name>{{[-]}} for user themes; {{|UsageOption|}}user:{{[-]}} as
-	destdir for the user themes folder)
-{{|UsageCommand|}}--theme-extract-all{{[-]}} {{|UsageOption|}}<destdir>{{[-]}}
+	destdir for the user themes folder). An existing file is only replaced
+	with {{|UsageCommand|}}-f{{[-]}}.
+{{|UsageCommand|}}--theme-extract-all{{[-]}} [{{|UsageOption|}}<destdir>{{[-]}}]
 	Extract all embedded themes to a directory (use {{|UsageOption|}}user:{{[-]}} for the user
-	themes folder)
+	themes folder). Existing files are only replaced with {{|UsageCommand|}}-f{{[-]}}.
 === -h -V
-{{|UsageCommand|}}-V --version{{[-]}} [{{|UsageBranch|}}<AppBranch>{{[-]}} [{{|UsageBranch|}}<TemplateBranch>{{[-]}}]]
-	Display version information. Optionally specify branches to check remote
-	versions.
+{{|UsageCommand|}}-V --version{{[-]}} [{{|UsageBranch|}}<AppVersionOrChannel>{{[-]}} [{{|UsageBranch|}}<TemplateBranch>{{[-]}}]]
+	Display version information. With a version, channel or branch, as {{|UsageCommand|}}-u{{[-]}}
+	takes them, display the newest version there instead.
 === -h -a
 {{|UsageCommand|}}-a --add{{[-]}} {{|UsageApp|}}<app>{{[-]}} [{{|UsageApp|}}<app>{{[-]}} ...]{{[-]}}
 	Add the default variables for the app(s) specified
@@ -5328,7 +5428,8 @@ Unknown option '{{|UsageCommand|}}--no-such-flag{{[-]}}'.
 	Returns the enabled/disabled status for the app specified
 === -h -t
 {{|UsageCommand|}}-t --test{{[-]}} {{|UsageFile|}}<test_name>{{[-]}}
-	Run tests to check the program
+	For developers: run the Go tests with that name, in the source folder
+	this is started in
 === -h -u
 {{|UsageCommand|}}-u --update{{[-]}} [{{|UsageBranch|}}<AppVersionOrChannel>{{[-]}} [{{|UsageBranch|}}<TemplateBranch>{{[-]}}]]
 	Update {{|ApplicationName|}}DockSTARTer2{{[-]}} and {{|ApplicationName|}}DockSTARTer-Templates{{[-]}}. Optionally specify

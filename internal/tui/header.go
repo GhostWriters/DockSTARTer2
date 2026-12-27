@@ -1,8 +1,6 @@
 package tui
 
 import (
-	"context"
-
 	tea "charm.land/bubbletea/v2"
 
 	"DockSTARTer2/internal/displayengine"
@@ -114,13 +112,13 @@ func headerActivate(h *displayengine.HeaderModel, f displayengine.HeaderFocus) t
 		h.SetFocus(displayengine.HeaderFocusNone)
 		return func() tea.Msg { return ShowOptionsMsg{} }
 	case displayengine.HeaderFocusTitle:
-		return OpenAppLink(context.Background(), displayengine.ProjectURL, version.ApplicationName+" Site")
+		return OpenAppLink(displayengine.ProjectURL, version.ApplicationName+" Site")
 	case displayengine.HeaderFocusFlags:
 		h.StartProcessing(f)
 		return func() tea.Msg { return ShowGlobalFlagsMsg{} }
 	case displayengine.HeaderFocusApp:
 		h.StartProcessing(f)
-		if update.RestartPending {
+		if update.PendingRestart() != "" {
 			return func() tea.Msg { return ShowPendingRestartMsg{} }
 		}
 		return TriggerAppUpdate()

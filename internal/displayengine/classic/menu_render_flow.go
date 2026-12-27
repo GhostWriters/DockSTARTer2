@@ -13,9 +13,6 @@ import (
 // FlowItemSpacing is the gap between adjacent items on a flow-mode row: the
 // left item's trailing changed marker and closing menu bracket, then the
 // right item's opening menu bracket.
-// Shared by renderFlowContent, GetFlowHeight, and HitRegions' flow-mode hit
-// testing -- all three must agree or wrapping/hit-boxes desync from the
-// actual render.
 const FlowItemSpacing = 3
 
 // focusedOptionValue swaps a dropdown value's styles (see
@@ -36,8 +33,8 @@ func (m *MenuModel) renderFlow() string {
 	return m.renderFlowContent(maxWidth)
 }
 
-// renderFlowContent renders the flow items at the given content width.
-// Used by both renderFlow (standalone) and viewSubMenu (subMenu+flow combination).
+// renderFlowContent renders the flow items at the given content width, with a 1-column
+// margin each side.
 func (m *MenuModel) renderFlowContent(maxWidth int) string {
 	if m.FlowColumns >= 2 {
 		return m.renderColumnContent(maxWidth, m.FlowColumns)
@@ -47,24 +44,19 @@ func (m *MenuModel) renderFlowContent(maxWidth int) string {
 	styles := GetStyles()
 	dialogBG := styles.Dialog.GetBackground()
 
-	// flowCell is an item drawn on a row, with what goes in the gap columns
-	// around it: its trailing mark (a changed marker, or the processing
-	// spinner; one column) and, while focused with Menu Brackets on, its
-	// menu brackets; each blank when not shown. Its lock gutter goes before
-	// the opening bracket.
-	type flowCell struct {
+	// drawnCell is a cell with what goes in the gap columns around it: its
+	// trailing mark (a changed marker, or the processing spinner; one column)
+	// and, while focused with Menu Brackets on, its menu brackets; each blank
+	// when not shown. Its lock gutter goes before the opening bracket.
+	type drawnCell struct {
 		gutter, text, trail, open, closeCh string
 	}
-	var lines []string
-	var currentLine []flowCell
-	currentLineWidth := 0
-	itemSpacing := FlowItemSpacing
 	neutral := lipgloss.NewStyle().Background(dialogBG)
 	blank := neutral.Render(" ")
 	// after returns what follows a cell's text, up to n columns: its
 	// trailing mark, then its closing bracket; without a mark the bracket
 	// hugs the text, except in a marking grid, which keeps the mark's column.
-	after := func(c flowCell, n int) string {
+	after := func(c drawnCell, n int) string {
 		first, second := c.trail, c.closeCh
 		if c.trail == blank && !m.marksChanges() {
 			first, second = c.closeCh, c.trail
@@ -78,64 +70,37 @@ func (m *MenuModel) renderFlowContent(maxWidth int) string {
 		return ""
 	}
 
-	// joinLine joins a row's cells with the item gap: the trailing mark, the
-	// closing bracket, then the next cell's gutter and opening bracket, so
-	// focus never moves anything. The first cell's opening bracket takes the
-	// row's left margin; the last cell's trailing mark and closing bracket
-	// take the row's spare width and right margin.
-	joinLine := func(cells []flowCell, width int) string {
-		var b strings.Builder
-		b.WriteString(cells[0].gutter + cells[0].open)
-		for k, c := range cells {
-			b.WriteString(c.text)
-			if k < len(cells)-1 {
-				b.WriteString(after(c, 2) + neutral.Render(strutil.Repeat(" ", itemSpacing-3)) + cells[k+1].gutter + cells[k+1].open)
-				continue
-			}
-			// The last cell's: as much as fits in the spare width and margin.
-			b.WriteString(after(c, maxWidth-width+1))
-		}
-		return b.String()
-	}
-	for i, item := range m.items {
-		if item.IsSeparator {
+	cells, rows := m.flowCells(maxWidth)
+	startRow, endRow := flowVisibleRows(rows, m.MaxFlowRows, m.ViewStartY)
+
+	// Cells are joined with the item gap: the trailing mark, the closing
+	// bracket, then the next cell's gutter and opening bracket, so focus never
+	// moves anything. The first cell's opening bracket takes the row's left
+	// margin; the last cell's trailing mark and closing bracket take what fits
+	// of the row's spare width and right margin.
+	lines := make([]string, endRow-startRow)
+	var previous drawnCell
+	for k, pos := range cells {
+		if pos.row < startRow || pos.row >= endRow {
 			continue
 		}
+		i, item := pos.idx, m.items[pos.idx]
 		isSelected := i == m.cursor && m.IsListActive()
 		isDisabled := m.disabled || item.Locked
+		tagStyle, keyStyle := rowTagStyles(isSelected, isDisabled)
 
-		var tagStyle, keyStyle lipgloss.Style
-		switch {
-		case isDisabled && isSelected:
-			tagStyle, _ = ResolveDisabledStyle("TagFocused")
-			keyStyle, _ = ResolveDisabledStyle("TagKeyFocused")
-		case isDisabled:
-			tagStyle, _ = ResolveDisabledStyle("Tag")
-			keyStyle, _ = ResolveDisabledStyle("TagKey")
-		case isSelected:
-			tagStyle = theme.ThemeSemanticStyle("{{|TagFocused|}}")
-			keyStyle = theme.ThemeSemanticStyle("{{|TagKeyFocused|}}")
-		default:
-			tagStyle = theme.ThemeSemanticStyle("{{|Tag|}}")
-			keyStyle = theme.ThemeSemanticStyle("{{|TagKey|}}")
-		}
-
-		neutralStyle := lipgloss.NewStyle().Background(dialogBG)
-
-		hasValue := !item.IsCheckbox && !item.IsRadioButton && item.Desc != ""
 		// A focused cell's menu brackets go in the gap columns around it, as
 		// does a spinning cell's spinner.
-		cellOpen, cellClose := boxBracketSlots(isSelected, ctx, neutralStyle)
+		cellOpen, cellClose := boxBracketSlots(isSelected, ctx, neutral)
 		if i == m.processingItemIdx {
-			cellOpen, cellClose = m.spinSlots(ctx, neutralStyle)
+			cellOpen, cellClose = m.spinSlots(ctx, neutral)
 		}
 		// Only a marking grid shows changed markers (see SetChangeMarks).
 		changed := item.Changed && m.marksChanges()
 		markL, markR := blank, blank
 		if m.marksChanges() {
-			markL, markR = rowMarkers(item, changed, ctx, neutralStyle)
+			markL, markR = rowMarkers(item, changed, ctx, neutral)
 		}
-		trail := markR
 
 		// Checkbox/Radio visual
 		prefix := ""
@@ -143,74 +108,33 @@ func (m *MenuModel) renderFlowContent(maxWidth int) string {
 			// Flow/grid lists always keep their brackets, regardless of focus,
 			// but the color still follows real keyboard focus (isSelected).
 			content, bracket := checkboxStylePair(item.IsRadioButton, item.Checked, isSelected, isDisabled)
-			space := neutralStyle.Render(" ")
-			prefix = renderCheckbox(item.IsRadioButton, item.Checked, ctx.LineCharacters, true, "always", content, bracket) + space
+			prefix = renderCheckbox(item.IsRadioButton, item.Checked, ctx.LineCharacters, true, "always", content, bracket) + blank
 		}
 
-		// Tag with first-letter shortcut
-		tag := item.Tag
-		tagStr := ""
-		if len(tag) > 0 {
-			letterIdx := 0
-			if strings.HasPrefix(tag, "[") && len(tag) > 1 {
-				letterIdx = 1
+		gutterItem := item
+		gutterItem.IsReferenced, gutterItem.IsCheckbox = false, false // a grid has no activity markers
+		itemGutter := m.RenderItemGutter(gutterItem, neutral, "")
+		if item.IsNew && !item.IsInvalid && !item.Locked && m.showLockGutter && !m.marksChanges() {
+			// As App Select marks a row just added or renamed.
+			arrow := subMenuCollapsed
+			if !ctx.LineCharacters {
+				arrow = subMenuCollapsedAscii
 			}
-			p := tag[:letterIdx]
-			f := string(tag[letterIdx])
-			r := tag[letterIdx+1:]
-			tagStr = tagStyle.Render(p) + keyStyle.Render(f) + tagStyle.Render(r)
-		}
-
-		itemGutter := ""
-		if m.showLockGutter {
-			lockChar := ""
-			if item.IsInvalid {
-				marker := invalidMarker
-				if !ctx.LineCharacters {
-					marker = invalidMarkerAscii
-				}
-				lockChar = RenderThemeText("{{|MarkerInvalid|}}"+marker+"{{[-]}}", neutralStyle)
-			} else if item.Locked {
-				marker := lockedMarker
-				if !ctx.LineCharacters {
-					marker = lockedMarkerAscii
-				}
-				lockChar = RenderThemeText("{{|MarkerLocked|}}"+marker+"{{[-]}}", neutralStyle)
-			} else if item.IsNew && !m.marksChanges() {
-				// Same transient "changed" indicator as App Select's
-				// just-added/renamed marker, reusing the same field and glyph.
-				arrow := subMenuCollapsed
-				if !ctx.LineCharacters {
-					arrow = subMenuCollapsedAscii
-				}
-				lockChar = RenderThemeText("{{|MarkerAdded|}}"+arrow+"{{[-]}}", neutralStyle)
-			} else {
-				lockChar = neutralStyle.Render(" ")
-			}
-			itemGutter = lockChar
-		}
-
-		if m.activityGutterWidth >= 1 {
-			// For flow menus, we reserve space for activity but dont typically show it
-			itemGutter += neutralStyle.Render(strutil.Repeat(" ", m.activityGutterWidth))
+			itemGutter = RenderThemeText("{{|MarkerAdded|}}"+arrow+"{{[-]}}", neutral) + neutral.Render(strutil.Repeat(" ", m.activityGutterWidth))
 		}
 
 		leadMark := ""
 		if m.marksChanges() {
 			leadMark = markL
 		}
-		itemContent := leadMark + prefix + tagStr
+		itemContent := leadMark + prefix + styledTag(item.Tag, tagStyle, keyStyle)
 
-		// For non-checkbox/non-radio items (e.g. dropdowns), append the value inline.
-		// Neutral space (dialogBG) breaks the selection background color in the gap only.
-		if hasValue {
-			// Neutral space breaks the tag background before the value color
-			// starts.
-			space := neutralStyle.Render(" ")
+		// A dropdown's value.
+		if !item.IsCheckbox && !item.IsRadioButton && item.Desc != "" {
 			if isSelected {
-				itemContent += space + RenderThemeText(focusedOptionValue.Replace(item.Desc), ctx.OptionValueFocused)
+				itemContent += blank + RenderThemeText(focusedOptionValue.Replace(item.Desc), ctx.OptionValueFocused)
 			} else {
-				itemContent += space + RenderThemeText(item.Desc, neutralStyle)
+				itemContent += blank + RenderThemeText(item.Desc, neutral)
 			}
 		}
 
@@ -218,48 +142,65 @@ func (m *MenuModel) renderFlowContent(maxWidth int) string {
 		// don't bleed into the itemSpacing gaps.
 		itemContent += semstyle.CodeReset
 
-		itemWidth := lipgloss.Width(GetPlainText(itemGutter + itemContent))
-		cell := flowCell{gutter: itemGutter, text: itemContent, trail: trail, open: cellOpen, closeCh: cellClose}
-
-		// Check if we need to wrap
-		if currentLineWidth > 0 && currentLineWidth+itemSpacing+itemWidth > maxWidth {
-			lines = append(lines, joinLine(currentLine, currentLineWidth))
-			currentLine = []flowCell{cell}
-			currentLineWidth = itemWidth
-		} else {
-			currentLine = append(currentLine, cell)
-			if currentLineWidth > 0 {
-				currentLineWidth += itemSpacing
-			}
-			currentLineWidth += itemWidth
+		cell := drawnCell{gutter: itemGutter, text: itemContent, trail: markR, open: cellOpen, closeCh: cellClose}
+		line := &lines[pos.row-startRow]
+		if pos.x > 0 {
+			*line += after(previous, 2) + neutral.Render(strutil.Repeat(" ", FlowItemSpacing-3))
 		}
+		*line += cell.gutter + cell.open + cell.text
+		if k == len(cells)-1 || cells[k+1].row != pos.row {
+			*line += after(cell, maxWidth-(pos.x+pos.width)+1)
+		}
+		previous = cell
 	}
 
-	// Add final line
-	if len(currentLine) > 0 {
-		lines = append(lines, joinLine(currentLine, currentLineWidth))
+	// maxWidth leaves out the 1-column side margins (see renderFlow). The
+	// scrollbar goes on the border (see viewSubMenu).
+	lineStyle := neutral.Width(maxWidth + 2)
+	for i, line := range lines {
+		lines[i] = lineStyle.Render(line)
 	}
+	m.Scroll.Info = ScrollbarInfo{Height: len(lines)}
+	if rows > len(lines) {
+		m.Scroll.Info = ComputeScrollbarInfo(rows, len(lines), startRow, len(lines))
+	}
+	return lipgloss.JoinVertical(lipgloss.Left, lines...)
+}
 
-	// Clip to viewport when maxFlowRows is set -- same windowing helper
-	// renderColumnContent uses for the FlowColumns>=2 grid case.
-	rows := len(lines)
-	startRow, endRow := columnModeVisibleRows(rows, m.MaxFlowRows, m.ViewStartY)
-	visible := lines[startRow:endRow]
-	scrolling := m.MaxFlowRows > 0 && rows > m.MaxFlowRows
+// flowCell is where an item of a wrapping flow goes: its row, its column within the
+// flow's content, and its width with its gutter.
+type flowCell struct {
+	idx, row, x, width int
+}
 
-	// 1-char side margins match MenuItemDelegate.Render; joinLine fills the
-	// left one. maxWidth+2 undoes renderFlow/viewSubMenu's own
-	// pre-subtraction (see this func's doc comment). The scrollbar goes on
-	// the border (see viewSubMenu).
-	lineStyle := lipgloss.NewStyle().Background(dialogBG).Width(maxWidth + 2)
-	for i, line := range visible {
-		visible[i] = lineStyle.Render(line)
+// flowCells lays out a wrapping flow at the given content width.
+func (m *MenuModel) flowCells(maxWidth int) (cells []flowCell, rows int) {
+	gutter := m.StatusGutterWidth() + m.flowMarkWidth()
+	for i, item := range m.items {
+		if item.IsSeparator {
+			continue
+		}
+		width := gutter + lipgloss.Width(GetPlainText(item.Tag))
+		switch {
+		case item.IsCheckbox, item.IsRadioButton:
+			width += GetLayout().CheckboxWidth() + 1
+		case item.Desc != "":
+			width += 1 + lipgloss.Width(GetPlainText(item.Desc))
+		}
+		cell := flowCell{idx: i, width: width}
+		if n := len(cells); n > 0 {
+			last := cells[n-1]
+			cell.row, cell.x = last.row, last.x+last.width+FlowItemSpacing
+			if cell.x+width > maxWidth {
+				cell.row, cell.x = last.row+1, 0
+			}
+		}
+		cells = append(cells, cell)
 	}
-	m.Scroll.Info = ScrollbarInfo{Height: endRow - startRow}
-	if scrolling {
-		m.Scroll.Info = ComputeScrollbarInfo(rows, endRow-startRow, startRow, endRow-startRow)
+	if len(cells) == 0 {
+		return nil, 0
 	}
-	return lipgloss.JoinVertical(lipgloss.Left, visible...)
+	return cells, cells[len(cells)-1].row + 1
 }
 
 // boxSlotsWidth returns the width of the menu bracket columns either side
@@ -278,12 +219,12 @@ func (m *MenuModel) flowMarkWidth() int {
 	return 0
 }
 
-// columnModeVisibleRows returns the [startRow, endRow) window of column-mode
+// flowVisibleRows returns the [startRow, endRow) window of column-mode
 // rows actually drawn, given the total row count and the menu's current
 // MaxFlowRows/ViewStartY scroll state. Used by both renderColumnContent and
 // its hit-region counterpart so a scrolled column-mode menu can't render one
 // window while hit-testing against a different one.
-func columnModeVisibleRows(rows, maxFlowRows, viewStartY int) (startRow, endRow int) {
+func flowVisibleRows(rows, maxFlowRows, viewStartY int) (startRow, endRow int) {
 	if maxFlowRows <= 0 {
 		return 0, rows
 	}
@@ -308,56 +249,10 @@ func (m *MenuModel) renderColumnContent(maxWidth, numCols int) string {
 	styles := GetStyles()
 	dialogBG := styles.Dialog.GetBackground()
 	neutralStyle := lipgloss.NewStyle().Background(dialogBG)
-	colGap := 2
 
-	// index of non-separator items in m.items
-	var itemIndices []int
-	for i, item := range m.items {
-		if !item.IsSeparator {
-			itemIndices = append(itemIndices, i)
-		}
-	}
-
-	n := len(itemIndices)
-	if n == 0 {
-		lineStyle := lipgloss.NewStyle().Background(dialogBG).Padding(0, 1).Width(maxWidth + 2)
-		return lineStyle.Render("")
-	}
-
-	// Distribute items into columns top-to-bottom.
-	rows := (n + numCols - 1) / numCols
-
-	// Measure plain-text width of each item (without selection styling).
-	itemWidths := make([]int, n)
-	for ni, ii := range itemIndices {
-		item := m.items[ii]
-		cbWidth := 0
-		if item.IsRadioButton || item.IsCheckbox {
-			glyph := radioOffAscii + " "
-			if ctx.LineCharacters {
-				glyph = radioOff + " "
-			}
-			cbWidth = lipgloss.Width(glyph) + boxSlotsWidth(ctx)
-		}
-		itemWidths[ni] = cbWidth + lipgloss.Width(GetPlainText(item.Tag))
-	}
-
-	// Find the widest item in each column.
-	colWidths := make([]int, numCols)
-	for col := 0; col < numCols; col++ {
-		for row := 0; row < rows; row++ {
-			ni := col*rows + row
-			if ni >= n {
-				break
-			}
-			if itemWidths[ni] > colWidths[col] {
-				colWidths[col] = itemWidths[ni]
-			}
-		}
-	}
-
-	// Clip to viewport when maxFlowRows is set.
-	startRow, endRow := columnModeVisibleRows(rows, m.MaxFlowRows, m.ViewStartY)
+	grid := m.flowGrid(numCols)
+	rows := grid.rows
+	startRow, endRow := flowVisibleRows(rows, m.MaxFlowRows, m.ViewStartY)
 
 	// Build each row: render each item then pad to its column width.
 	var lines []string
@@ -365,32 +260,17 @@ func (m *MenuModel) renderColumnContent(maxWidth, numCols int) string {
 		var parts []string
 		for col := 0; col < numCols; col++ {
 			ni := col*rows + row
-			colW := colWidths[col]
-			if ni >= n {
-				// Empty cell — fill with neutral background to keep columns aligned.
-				parts = append(parts, neutralStyle.Width(colW).Render(""))
+			colW := grid.colWidths[col]
+			if ni >= len(grid.items) {
+				parts = append(parts, neutralStyle.Render(strutil.Repeat(" ", colW)))
 				continue
 			}
-			ii := itemIndices[ni]
+			ii := grid.items[ni]
 			item := m.items[ii]
 			isSelected := ii == m.cursor && m.IsListActive()
 			isDisabled := m.disabled || item.Locked
 
-			var tagStyle, keyStyle lipgloss.Style
-			switch {
-			case isDisabled && isSelected:
-				tagStyle, _ = ResolveDisabledStyle("TagFocused")
-				keyStyle, _ = ResolveDisabledStyle("TagKeyFocused")
-			case isDisabled:
-				tagStyle, _ = ResolveDisabledStyle("Tag")
-				keyStyle, _ = ResolveDisabledStyle("TagKey")
-			case isSelected:
-				tagStyle = theme.ThemeSemanticStyle("{{|TagFocused|}}")
-				keyStyle = theme.ThemeSemanticStyle("{{|TagKeyFocused|}}")
-			default:
-				tagStyle = theme.ThemeSemanticStyle("{{|Tag|}}")
-				keyStyle = theme.ThemeSemanticStyle("{{|TagKey|}}")
-			}
+			tagStyle, keyStyle := rowTagStyles(isSelected, isDisabled)
 
 			prefix := ""
 			if item.IsRadioButton || item.IsCheckbox {
@@ -404,199 +284,118 @@ func (m *MenuModel) renderColumnContent(maxWidth, numCols int) string {
 				prefix = open + renderCheckbox(item.IsRadioButton, item.Checked, ctx.LineCharacters, true, "always", content, bracket) + closeCh + neutralStyle.Render(" ")
 			}
 
-			tag := item.Tag
-			tagStr := ""
-			if len(tag) > 0 {
-				letterIdx := 0
-				if strings.HasPrefix(tag, "[") && len(tag) > 1 {
-					letterIdx = 1
-				}
-				p := tag[:letterIdx]
-				f := string(tag[letterIdx])
-				r := tag[letterIdx+1:]
-				tagStr = tagStyle.Render(p) + keyStyle.Render(f) + tagStyle.Render(r)
-			}
-
-			content := prefix + tagStr + semstyle.CodeReset
+			content := prefix + styledTag(item.Tag, tagStyle, keyStyle) + semstyle.CodeReset
 			// Pad to column width with neutral background so hit zone is exact.
-			pad := colW - itemWidths[ni]
+			pad := colW - grid.widths[ni]
 			if pad > 0 {
 				content += neutralStyle.Render(strutil.Repeat(" ", pad))
 			}
 			parts = append(parts, content)
 		}
 		// Join columns with a neutral gap.
-		lines = append(lines, strings.Join(parts, neutralStyle.Render(strutil.Repeat(" ", colGap))))
+		lines = append(lines, strings.Join(parts, neutralStyle.Render(strutil.Repeat(" ", flowColumnGap))))
 	}
 
-	scrolling := m.MaxFlowRows > 0 && rows > m.MaxFlowRows
-	visibleRows := endRow - startRow
-
-	// The lineStyle width must match maxWidth exactly (the outer border's content width).
-	// Padding(0,1) adds 1 char on each side, so inner content = maxWidth - 2.
-	// The scrollbar goes on the border (see viewSubMenu).
-	lineStyle := lipgloss.NewStyle().Background(dialogBG).Padding(0, 1).Width(maxWidth)
+	// The 1-column side margins. The scrollbar goes on the border (see viewSubMenu).
+	lineStyle := neutralStyle.Padding(0, 1).Width(maxWidth + 2)
 	for i, line := range lines {
 		lines[i] = lineStyle.Render(line)
 	}
-	m.Scroll.Info = ScrollbarInfo{Height: visibleRows}
-	if scrolling {
-		m.Scroll.Info = ComputeScrollbarInfo(rows, visibleRows, startRow, visibleRows)
+	m.Scroll.Info = ScrollbarInfo{Height: len(lines)}
+	if rows > len(lines) {
+		m.Scroll.Info = ComputeScrollbarInfo(rows, len(lines), startRow, len(lines))
 	}
 	return lipgloss.JoinVertical(lipgloss.Left, lines...)
 }
 
-// GetFlowHeight calculates required lines for the given maxWidth.
-// maxWidth must already be the usable content width (same value passed to renderFlowContent).
-func (m *MenuModel) GetFlowHeight(maxWidth int) int {
-	if len(m.items) == 0 {
-		m.lastFlowRows = 0
-		return 0
-	}
+// flowColumnGap is the gap between the columns of a column grid.
+const flowColumnGap = 2
 
-	if m.FlowColumns >= 2 {
-		// Count non-separator items and divide into columns.
-		n := 0
-		for _, item := range m.items {
-			if !item.IsSeparator {
-				n++
-			}
-		}
-		rows := (n + m.FlowColumns - 1) / m.FlowColumns
-		if m.MaxFlowRows > 0 && rows > m.MaxFlowRows {
-			return m.MaxFlowRows
-		}
-		return rows
-	}
-
-	ctx := GetActiveContext()
-
-	lines := 1
-	currentLineWidth := 0
-	itemSpacing := FlowItemSpacing
-
-	for _, item := range m.items {
-		if item.IsSeparator {
-			continue
-		}
-		// Dynamic width calculation
-		cbWidth := 0
-		if item.IsRadioButton || item.IsCheckbox {
-			glyph := ""
-			if ctx.LineCharacters {
-				if item.IsRadioButton {
-					glyph = radioOff + " "
-				} else {
-					glyph = checkOff + " "
-				}
-			} else {
-				// ASCII glyphs also get a trailing space (matching renderFlowContent's
-				// `renderCheckbox(...) + neutralStyle.Render(" ")` which adds the space).
-				if item.IsRadioButton {
-					glyph = radioOffAscii + " "
-				} else {
-					glyph = checkOffAscii + " "
-				}
-			}
-			cbWidth = lipgloss.Width(glyph)
-		}
-
-		lockMarkerWidth := 0
-		if m.showLockGutter {
-			lockMarkerWidth = m.StatusGutterWidth()
-		}
-
-		itemWidth := lockMarkerWidth + m.flowMarkWidth() + cbWidth + lipgloss.Width(GetPlainText(item.Tag))
-
-		// For non-checkbox/non-radio items, include the Desc width
-		// to match renderFlow which appends Desc inline
-		if !item.IsCheckbox && !item.IsRadioButton && item.Desc != "" {
-			itemWidth += 1 + lipgloss.Width(GetPlainText(item.Desc))
-		}
-
-		if currentLineWidth > 0 && currentLineWidth+itemSpacing+itemWidth > maxWidth {
-			lines++
-			currentLineWidth = itemWidth
-		} else {
-			if currentLineWidth > 0 {
-				currentLineWidth += itemSpacing
-			}
-			currentLineWidth += itemWidth
-		}
-	}
-
-	// Always the true, uncapped natural row count -- MaxFlowRows for
-	// FlowColumns<2 wrap mode is derived fresh inside SetSize from whatever
-	// height was last given (see menu_update.go), not a stable property of
-	// this content, so baking it into GetFlowHeight's own return value would
-	// leak a transient, possibly-stale cap into every caller, including ones
-	// (like SectionHeight, asking "how much do you actually need") that
-	// must see the real natural size to avoid a stale-cap/stale-allocation
-	// feedback loop. Callers that specifically want the capped, currently-
-	// rendered row count (SetSize's own flowLines, hit-region button
-	// positioning) apply MaxFlowRows themselves at their own call site.
-	m.lastFlowRows = lines
-	return lines
+// flowGrid is how a column grid lays out its items: down each column, then on to the next.
+type flowGrid struct {
+	items     []int // the items' indexes, separators left out
+	widths    []int // each of items' width
+	colWidths []int // each column's width
+	rows      int
 }
 
-// flowRowForCursor returns which wrapped row (0-based) m.cursor's item
-// currently falls on, for FlowColumns<2 wrap mode. Unlike the FlowColumns>=2
-// grid case (rows derivable from index arithmetic alone), a wrap row depends
-// on cumulative item width, so this replays the same line-break logic
-// GetFlowHeight uses -- needed so the scrolled viewport can follow the
-// keyboard cursor correctly (see SetSize's viewStartY-follows-cursor block).
-func (m *MenuModel) flowRowForCursor(maxWidth int) int {
-	ctx := GetActiveContext()
-	row := 0
-	currentLineWidth := 0
-	itemSpacing := FlowItemSpacing
-
+// flowGrid lays the items out in numCols columns.
+func (m *MenuModel) flowGrid(numCols int) flowGrid {
+	g := flowGrid{colWidths: make([]int, numCols)}
 	for i, item := range m.items {
 		if item.IsSeparator {
 			continue
 		}
-		cbWidth := 0
+		width := lipgloss.Width(GetPlainText(item.Tag))
 		if item.IsRadioButton || item.IsCheckbox {
-			glyph := ""
-			if ctx.LineCharacters {
-				if item.IsRadioButton {
-					glyph = radioOff + " "
-				} else {
-					glyph = checkOff + " "
-				}
-			} else {
-				if item.IsRadioButton {
-					glyph = radioOffAscii + " "
-				} else {
-					glyph = checkOffAscii + " "
-				}
-			}
-			cbWidth = lipgloss.Width(glyph)
+			width += GetLayout().CheckboxWidth() + 1 + boxSlotsWidth(GetActiveContext())
 		}
+		g.items, g.widths = append(g.items, i), append(g.widths, width)
+	}
+	g.rows = (len(g.items) + numCols - 1) / numCols
+	for i, w := range g.widths {
+		g.colWidths[i/g.rows] = max(g.colWidths[i/g.rows], w)
+	}
+	return g
+}
 
-		lockMarkerWidth := 0
-		if m.showLockGutter {
-			lockMarkerWidth = m.StatusGutterWidth()
+// GetFlowHeight returns the rows that the flow takes at maxWidth, the content width given
+// to renderFlowContent. A column grid's are capped to MaxFlowRows; a wrapping flow's
+// aren't, as SetSize takes its cap from them.
+func (m *MenuModel) GetFlowHeight(maxWidth int) int {
+	if m.FlowColumns >= 2 {
+		rows := m.flowGrid(m.FlowColumns).rows
+		if m.MaxFlowRows > 0 {
+			rows = min(rows, m.MaxFlowRows)
 		}
+		return rows
+	}
+	_, m.lastFlowRows = m.flowCells(maxWidth)
+	return m.lastFlowRows
+}
 
-		itemWidth := lockMarkerWidth + m.flowMarkWidth() + cbWidth + lipgloss.Width(GetPlainText(item.Tag))
-		if !item.IsCheckbox && !item.IsRadioButton && item.Desc != "" {
-			itemWidth += 1 + lipgloss.Width(GetPlainText(item.Desc))
+// flowRowForCursor returns the row of a wrapping flow that the cursor's item is on.
+func (m *MenuModel) flowRowForCursor(maxWidth int) int {
+	cells, _ := m.flowCells(maxWidth)
+	row := 0
+	for _, c := range cells {
+		if c.idx > m.cursor {
+			break
 		}
-
-		if currentLineWidth > 0 && currentLineWidth+itemSpacing+itemWidth > maxWidth {
-			row++
-			currentLineWidth = itemWidth
-		} else {
-			if currentLineWidth > 0 {
-				currentLineWidth += itemSpacing
-			}
-			currentLineWidth += itemWidth
-		}
-
-		if i == m.cursor {
-			return row
-		}
+		row = c.row
 	}
 	return row
+}
+
+// rowTagStyles returns the styles of a row's tag and of its first letter.
+func rowTagStyles(selected, disabled bool) (tag, key lipgloss.Style) {
+	suffix := ""
+	if selected {
+		suffix = "Focused"
+	}
+	if disabled {
+		tag, _ = ResolveDisabledStyle("Tag" + suffix)
+		key, _ = ResolveDisabledStyle("TagKey" + suffix)
+		return tag, key
+	}
+	return theme.ThemeSemanticStyle("{{|Tag" + suffix + "|}}"), theme.ThemeSemanticStyle("{{|TagKey" + suffix + "|}}")
+}
+
+// styledTag renders tag, its first letter, after a "[", in the key style.
+func styledTag(tag string, tagStyle, keyStyle lipgloss.Style) string {
+	runes := []rune(tag)
+	if len(runes) == 0 {
+		return ""
+	}
+	letter := 0
+	if runes[0] == '[' && len(runes) > 1 {
+		letter = 1
+	}
+	rest := string(runes[letter+1:])
+	if strings.Contains(rest, "{{") {
+		rest = RenderThemeText(rest, tagStyle)
+	} else {
+		rest = tagStyle.Render(rest)
+	}
+	return tagStyle.Render(string(runes[:letter])) + keyStyle.Render(string(runes[letter])) + rest
 }

@@ -2,14 +2,11 @@ package appenv
 
 import (
 	"context"
-	"os"
 	"regexp"
 	"strings"
 	"sync"
 	"unicode"
 	"unicode/utf8"
-
-	"go.yaml.in/yaml/v4"
 
 	"DockSTARTer2/internal/console"
 )
@@ -49,13 +46,6 @@ func AppURL(appName string) string {
 	}
 	appURLCache.Store(appName, url)
 	return url
-}
-
-// LabelsFile structure for unmarshaling labels.yml
-type LabelsFile struct {
-	Services map[string]struct {
-		Labels map[string]string `yaml:"labels"`
-	} `yaml:"services"`
 }
 
 // stripServiceSuffix removes a multi-service var-file marker from appName,
@@ -122,6 +112,14 @@ func VarNameToAppName(varName string) string {
 	return stripServiceSuffix(VarNameToAppNameService(varName))
 }
 
+// The names of an app's variables: APP[__INSTANCE]___SERVICE__VAR, APP__INSTANCE__VAR and
+// APP__VAR.
+var (
+	serviceVar  = regexp.MustCompile(`^([A-Z][A-Z0-9]*)(?:__([A-Z0-9]+))?___([A-Z0-9]+)__[A-Za-z0-9_]`)
+	instanceVar = regexp.MustCompile(`^([A-Z][A-Z0-9]*)__([A-Z0-9]+)__[A-Za-z0-9_]`)
+	appVar      = regexp.MustCompile(`^([A-Z][A-Z0-9]*)__[A-Za-z0-9_]`)
+)
+
 // VarNameToAppNameService returns the DS application name based on the
 // variable name passed, preserving any service/shared qualifier (e.g.
 // "IMMICH___ML" for "IMMICH___ML__CONTAINER_NAME"). Mirrors
@@ -137,42 +135,21 @@ func VarNameToAppNameService(varName string) string {
 	if !strings.Contains(varName, "__") {
 		return ""
 	}
-	// Regex matches:
-	// Group 1: The App Name (can be builtin or instance)
-	// __: The separator
-	// Group 2: The starting character of the variable name (can be _ or alphanumeric)
-	// followed by the rest.
-	// 0. Try to match APP[__INST]___SERVICE__VAR first (most specific --
-	// must be tried before re3, which would otherwise partially match a
-	// service-bearing name and silently drop the service segment: its
-	// instance group excludes "_", so a leading "_" from a triple-underscore
-	// marker gets absorbed into re3's var-name group instead of being
-	// recognized as a service marker).
-	reService := regexp.MustCompile(`^([A-Z][A-Z0-9]*)(?:__([A-Z0-9]+))?___([A-Z0-9]+)__([A-Za-z0-9_].*)`)
-	mService := reService.FindStringSubmatch(varName)
-	if len(mService) > 4 {
-		result := mService[1]
-		if mService[2] != "" {
-			result += "__" + mService[2]
+	// The most specific one comes first: the others would take a service for part of the
+	// variable's name.
+	if m := serviceVar.FindStringSubmatch(varName); m != nil {
+		app := m[1]
+		if m[2] != "" {
+			app += "__" + m[2]
 		}
-		result += "___" + mService[3]
-		return result
+		return app + "___" + m[3]
 	}
-
-	// 1. Try to match APP__INST__VAR
-	re3 := regexp.MustCompile(`^([A-Z][A-Z0-9]*)__([A-Z0-9]+)__([A-Za-z0-9_].*)`)
-	m3 := re3.FindStringSubmatch(varName)
-	if len(m3) > 3 {
-		return m3[1] + "__" + m3[2]
+	if m := instanceVar.FindStringSubmatch(varName); m != nil {
+		return m[1] + "__" + m[2]
 	}
-
-	// 2. Try to match APP__VAR
-	re2 := regexp.MustCompile(`^([A-Z][A-Z0-9]*)__([A-Za-z0-9_].*)`)
-	m2 := re2.FindStringSubmatch(varName)
-	if len(m2) > 2 {
-		return m2[1]
+	if m := appVar.FindStringSubmatch(varName); m != nil {
+		return m[1]
 	}
-
 	return ""
 }
 
@@ -236,137 +213,4 @@ func StyledInstanceName(ctx context.Context, appName string) string {
 		label += "-" + service
 	}
 	return console.FormatLink(AppStyleTag(base), label, AppURL(base))
-}
-
-// GetNiceName returns a nicely formatted app name.
-// Checks template labels first, then falls back to title casing.
-func GetNiceName(ctx context.Context, appName string) string {
-	// 1. Try to get from labels
-	labelsFile, err := AppInstanceFile(ctx, appName, "*.labels.yml")
-	if err == nil && labelsFile != "" {
-		content, err := os.ReadFile(labelsFile)
-		if err == nil {
-			var labels LabelsFile
-			if err := yaml.Unmarshal(content, &labels); err == nil {
-				for _, service := range labels.Services {
-					if name, ok := service.Labels["com.dockstarter.appinfo.nicename"]; ok {
-						return strings.Trim(name, `"' `)
-					}
-				}
-			}
-		}
-	}
-
-	// 2. Fallback
-	appUpper := strings.ToUpper(appName)
-	parts := strings.Split(appUpper, "__")
-	var niceParts []string
-	for _, part := range parts {
-		niceParts = append(niceParts, CapitalizeFirstLetter(part))
-	}
-	return strings.Join(niceParts, " ")
-}
-
-// GetDescription returns the description of an application.
-func GetDescription(ctx context.Context, appName string, envFile string) string {
-	// Check if user defined (not built-in OR missing ENABLED var)
-	if IsAppUserDefined(ctx, appName, envFile) {
-		return "{{|UserApp|}}" + GetNiceName(ctx, appName) + "{{[-]}} is a user defined application"
-	}
-
-	// Prefer description from .meta.toml (supports style tags) over labels.yml
-	if appMeta, err := LoadAppMeta(ctx, appName); err == nil && appMeta != nil && appMeta.App.Description != "" {
-		return appMeta.App.Description
-	}
-
-	// Try to get from labels
-	labelsFile, err := AppInstanceFile(ctx, appName, "*.labels.yml")
-	if err != nil || labelsFile == "" {
-		return "! Missing description !"
-	}
-
-	content, err := os.ReadFile(labelsFile)
-	if err != nil {
-		return "! Missing description !"
-	}
-
-	var labels LabelsFile
-	if err := yaml.Unmarshal(content, &labels); err != nil {
-		return "! Missing description !"
-	}
-
-	for _, service := range labels.Services {
-		if desc, ok := service.Labels["com.dockstarter.appinfo.description"]; ok {
-			return console.Literal(strings.Trim(desc, `"' `))
-		}
-	}
-
-	return "! Missing description !"
-}
-
-// GetDescriptionFromLines returns the description using staged env lines to determine
-// user-defined status, instead of reading from disk.
-func GetDescriptionFromLines(ctx context.Context, appName string, lines []string) string {
-	if IsAppUserDefinedFromLines(ctx, appName, lines) {
-		return "{{|UserApp|}}" + GetNiceName(ctx, appName) + "{{[-]}} is a user defined application"
-	}
-	// Fall through to the same metadata/labels lookup as GetDescription.
-	if appMeta, err := LoadAppMeta(ctx, appName); err == nil && appMeta != nil && appMeta.App.Description != "" {
-		return appMeta.App.Description
-	}
-	labelsFile, err := AppInstanceFile(ctx, appName, "*.labels.yml")
-	if err != nil || labelsFile == "" {
-		return "! Missing description !"
-	}
-	content, err := os.ReadFile(labelsFile)
-	if err != nil {
-		return "! Missing description !"
-	}
-	var labels LabelsFile
-	if err := yaml.Unmarshal(content, &labels); err != nil {
-		return "! Missing description !"
-	}
-	for _, service := range labels.Services {
-		if desc, ok := service.Labels["com.dockstarter.appinfo.description"]; ok {
-			return console.Literal(strings.Trim(desc, `"' `))
-		}
-	}
-	return "! Missing description !"
-}
-
-// GetDescriptionFromTemplate returns the description of an application.
-func GetDescriptionFromTemplate(ctx context.Context, appName string, envFile string) string {
-	// Check if user defined (not built-in OR missing ENABLED var)
-	if !IsAppBuiltIn(appName) {
-		return "{{|UserApp|}}" + GetNiceName(ctx, appName) + "{{[-]}} is a user defined application"
-	}
-
-	// Prefer description from .meta.toml (supports style tags) over labels.yml
-	if appMeta, err := LoadAppMeta(ctx, appName); err == nil && appMeta != nil && appMeta.App.Description != "" {
-		return appMeta.App.Description
-	}
-
-	// Try to get from labels
-	labelsFile, err := AppInstanceFile(ctx, appName, "*.labels.yml")
-	if err != nil || labelsFile == "" {
-		return "! Missing description !"
-	}
-
-	content, err := os.ReadFile(labelsFile)
-	if err != nil {
-		return "! Missing description !"
-	}
-
-	var labels LabelsFile
-	if err := yaml.Unmarshal(content, &labels); err != nil {
-		return "! Missing description !"
-	}
-
-	for _, service := range labels.Services {
-		if desc, ok := service.Labels["com.dockstarter.appinfo.description"]; ok {
-			return console.Literal(strings.Trim(desc, `"' `))
-		}
-	}
-
-	return "! Missing description !"
 }

@@ -2,351 +2,217 @@ package screens
 
 import (
 	"context"
-	"fmt"
+	"slices"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
 
 	"DockSTARTer2/internal/appenv"
 	"DockSTARTer2/internal/displayengine"
-	"DockSTARTer2/internal/tui"
 )
 
-func (s *AppSelectionScreen) editingTag(niceName, content, errMsg string) string {
-	var display string
-	if content == "" {
-		display = niceName
-	} else {
-		display = niceName + "__" + appenv.CapitalizeFirstLetter(content)
-	}
-	if errMsg != "" {
-		display += "  {{|TitleError|}}" + errMsg + "{{[-]}}"
-	}
-	return display
+// nameEdit is an instance's name being typed, in a row of its own.
+type nameEdit struct {
+	base     string // the app that it's an instance of
+	niceName string // base's
+	text     string // typed so far
+	err      string // what's wrong with it
+	// renaming is the row that the edited one stands for, nil for a new instance.
+	renaming *displayengine.MenuItem
 }
 
-func (s *AppSelectionScreen) refreshEditRow() {
-	items := s.menu.GetItems()
-	if s.editingIdx < 0 || s.editingIdx >= len(items) {
-		return
+// label is the instance's name as typed so far.
+func (e *nameEdit) label() string {
+	if e.text == "" {
+		return e.niceName
 	}
+	return e.niceName + "__" + appenv.CapitalizeFirstLetter(e.text)
+}
+
+// row is the row that the name is typed in.
+func (e *nameEdit) row() displayengine.MenuItem {
 	ctx := context.Background()
-	niceName := appenv.GetNiceName(ctx, s.editingBaseApp)
-	updated := items[s.editingIdx]
-	updated.Tag = s.editingTag(niceName, s.editContent, s.editError)
-	s.menu.SetItem(s.editingIdx, updated)
-}
-
-func (s *AppSelectionScreen) startEditing(baseApp string) {
-	if s.isEditing {
-		return
+	what := "Type a name for the new instance of " + appenv.StyledAppName(ctx, e.base)
+	if e.renaming != nil {
+		what = "Rename the instance " + appenv.StyledInstanceName(ctx, e.renaming.Metadata["appName"])
 	}
-	items := s.menu.GetItems()
-	insertAt := -1
-	simpleIdx := -1
-	inGroup := false
-
-	for i, item := range items {
-		if item.IsGroupHeader && item.BaseApp == baseApp {
-			inGroup = true
-			insertAt = i + 1
-			continue
-		}
-		if inGroup {
-			if item.IsSubItem && item.BaseApp == baseApp {
-				insertAt = i + 1
-			} else if item.IsAddInstance && item.BaseApp == baseApp {
-				insertAt = i
-				break
-			} else {
-				break
-			}
-		}
-		if !item.IsGroupHeader && !item.IsSubItem && item.IsCheckbox && item.BaseApp == baseApp {
-			simpleIdx = i
-			insertAt = i + 1
-			break
-		}
-	}
-	if insertAt < 0 {
-		return
-	}
-
-	editRow := displayengine.MenuItem{
-		Tag:        s.editingTag(appenv.GetNiceName(context.Background(), baseApp), "", ""),
-		Help:       "Type name of new instance of " + appenv.StyledAppName(context.Background(), baseApp) + ". Press {{|KeyCap|}}[Enter]{{[-]}} to confirm, {{|KeyCap|}}[Esc]{{[-]}} to cancel.",
+	row := displayengine.MenuItem{
+		Tag:        e.label(),
+		Help:       what + ". Press {{|KeyCap|}}[Enter]{{[-]}} to confirm, {{|KeyCap|}}[Esc]{{[-]}} to cancel.",
 		IsEditing:  true,
 		IsSubItem:  true,
 		IsCheckbox: true,
 		Selectable: true,
 		Checked:    true,
-		BaseApp:    baseApp,
+		BaseApp:    e.base,
 	}
-	workItems := items
-	if simpleIdx >= 0 {
-		ctx := context.Background()
-		niceName := appenv.GetNiceName(ctx, baseApp)
-		orig := items[simpleIdx]
-		s.convertedSimpleOriginal = orig
-		promoted := displayengine.MenuItem{
-			Tag:           orig.Tag,
-			Desc:          orig.Desc,
-			Help:          fmt.Sprintf("Press alt+→ to manage %s instances", niceName),
-			IsGroupHeader: true,
-			Checked:       orig.Checked,
-			IsReferenced:  orig.IsReferenced,
-			BaseApp:       baseApp,
-			Metadata:      orig.Metadata,
+	if e.renaming != nil {
+		row.Checked = e.renaming.Checked
+	}
+	if e.err != "" {
+		row.Tag += "  {{|TitleError|}}" + e.err + "{{[-]}}"
+	}
+	return row
+}
+
+// editRow returns the row that a name is being typed in.
+func (s *AppSelectionScreen) editRow() int {
+	return slices.IndexFunc(s.GetItems(), func(it displayengine.MenuItem) bool { return it.IsEditing })
+}
+
+// addInstance has a name typed for a new instance of base, which has a group.
+func (s *AppSelectionScreen) addInstance(base string) {
+	rows := slices.Clone(s.GetItems())
+	i := slices.IndexFunc(rows, func(it displayengine.MenuItem) bool { return it.IsAddInstance && it.BaseApp == base })
+	if s.edit != nil || i < 0 {
+		return
+	}
+	s.edit = &nameEdit{base: base, niceName: appenv.GetNiceName(context.Background(), base)}
+	s.SetItems(slices.Insert(rows, i, s.edit.row()))
+	s.Select(i)
+}
+
+// canRename reports whether it is an instance that only has a name here so far: one
+// in the files has variables by its name.
+func canRename(it displayengine.MenuItem) bool {
+	return it.IsCheckbox && !it.IsEditing && !it.WasAdded && !it.IsReferenced
+}
+
+// rename has the name of row idx typed again. An app without instances gets a group
+// for it first.
+func (s *AppSelectionScreen) rename(idx int) {
+	rows := s.GetItems()
+	if s.edit != nil || idx < 0 || idx >= len(rows) || !rows[idx].IsCheckbox {
+		return
+	}
+	row := rows[idx]
+	if !row.IsSubItem {
+		s.expand(row.BaseApp)
+		s.tidy(row.BaseApp)
+		idx = s.Index()
+		row = s.GetItems()[idx]
+	}
+	if !canRename(row) {
+		return
+	}
+	s.edit = &nameEdit{
+		base:     row.BaseApp,
+		niceName: appenv.GetNiceName(context.Background(), row.BaseApp),
+		text:     appenv.AppNameToInstanceName(row.Metadata["appName"]),
+		renaming: &row,
+	}
+	s.SetItem(idx, s.edit.row())
+	s.Select(idx)
+	// The name comes after Enable, which Esc goes back to.
+	s.SetActiveColumn(displayengine.ColEnable)
+}
+
+// editKey does what a key does while a name is typed.
+func (s *AppSelectionScreen) editKey(msg tea.KeyPressMsg) {
+	switch msg.String() {
+	case "enter":
+		s.confirmEdit()
+	case "esc":
+		s.cancelEdit()
+	case "backspace", "ctrl+h": // which some terminals send for it
+		if text := []rune(s.edit.text); len(text) > 0 {
+			s.setEditText(string(text[:len(text)-1]), "")
 		}
-		workItems = make([]displayengine.MenuItem, len(items))
-		copy(workItems, items)
-		workItems[simpleIdx] = promoted
-		s.convertedFromSimple = true
+	default:
+		if msg.Text != "" {
+			s.setEditText(s.edit.text+strings.ToUpper(msg.Text), "")
+		}
 	}
-
-	newItems := make([]displayengine.MenuItem, 0, len(workItems)+1)
-	newItems = append(newItems, workItems[:insertAt]...)
-	newItems = append(newItems, editRow)
-	newItems = append(newItems, workItems[insertAt:]...)
-
-	s.isEditing = true
-	tui.CurrentScreenHasUnsavedEdit = true
-	s.editingBaseApp = baseApp
-	s.editingIdx = insertAt
-	s.editContent = ""
-	s.editError = ""
-
-	s.menu.SetItems(newItems)
-	s.menu.Select(insertAt)
 }
 
-func (s *AppSelectionScreen) startRenaming(subIdx int) {
-	if s.isEditing {
-		return
-	}
-	items := s.menu.GetItems()
-	if subIdx < 0 || subIdx >= len(items) || !items[subIdx].IsSubItem {
-		return
-	}
-	if items[subIdx].IsReferenced || items[subIdx].WasAdded {
-		return
-	}
-	subItem := items[subIdx]
-	suffix := appenv.AppNameToInstanceName(subItem.Metadata["appName"])
-
-	editRow := displayengine.MenuItem{
-		Tag:        s.editingTag(appenv.GetNiceName(context.Background(), subItem.BaseApp), suffix, ""),
-		Help:       "Rename instance " + appenv.StyledInstanceName(context.Background(), subItem.Metadata["appName"]) + ". Press {{|KeyCap|}}[Enter]{{[-]}} to confirm, {{|KeyCap|}}[Esc]{{[-]}} to cancel.",
-		IsEditing:  true,
-		IsSubItem:  true,
-		IsCheckbox: subItem.IsCheckbox,
-		Selectable: true,
-		Checked:    subItem.Checked,
-		BaseApp:    subItem.BaseApp,
-	}
-
-	newItems := make([]displayengine.MenuItem, len(items))
-	copy(newItems, items)
-	newItems[subIdx] = editRow
-
-	s.isEditing = true
-	tui.CurrentScreenHasUnsavedEdit = true
-	s.isRenaming = true
-	s.renamingOriginal = subItem
-	s.editingBaseApp = subItem.BaseApp
-	s.editingIdx = subIdx
-	s.editContent = suffix
-	s.editError = ""
-
-	s.menu.SetItems(newItems)
-	s.menu.Select(subIdx)
-	// Renaming a name is conceptually "on" that name, which for sub-items sits
-	// right after Enable (there's no dedicated Name column for sub-items the
-	// way the top-level Add/Enable/Expand/Name row has one) -- so landing back
-	// on Enable when Esc cancels the edit matches that ordering, regardless of
-	// which column was active before editing started (e.g. a direct click on
-	// the name itself, which doesn't otherwise touch the active column).
-	s.menu.SetActiveColumn(displayengine.ColEnable)
+// setEditText shows text as the name typed so far, and err as what's wrong with it.
+func (s *AppSelectionScreen) setEditText(text, err string) {
+	s.edit.text, s.edit.err = text, err
+	s.SetItem(s.editRow(), s.edit.row())
 }
 
+// cancelEdit ends the typing without a change.
 func (s *AppSelectionScreen) cancelEdit() {
-	items := s.menu.GetItems()
-	newItems := make([]displayengine.MenuItem, 0, len(items))
-	if s.isRenaming {
-		for i, item := range items {
-			if i == s.editingIdx {
-				newItems = append(newItems, s.renamingOriginal)
-			} else {
-				newItems = append(newItems, item)
-			}
-		}
-	} else if s.convertedFromSimple {
-		for i, item := range items {
-			if item.IsGroupHeader && item.BaseApp == s.editingBaseApp {
-				newItems = append(newItems, s.convertedSimpleOriginal)
-			} else if i == s.editingIdx {
-				// skip
-			} else {
-				newItems = append(newItems, item)
-			}
-		}
+	i := s.editRow()
+	if old := s.edit.renaming; old != nil {
+		s.SetItem(i, *old)
 	} else {
-		for i, item := range items {
-			if i != s.editingIdx {
-				newItems = append(newItems, item)
-			}
-		}
+		s.SetItems(slices.Delete(slices.Clone(s.GetItems()), i, i+1))
 	}
-	s.isEditing = false
-	tui.CurrentScreenHasUnsavedEdit = false
-	s.isRenaming = false
-	s.convertedFromSimple = false
-	s.convertedSimpleOriginal = displayengine.MenuItem{}
-	s.renamingOriginal = displayengine.MenuItem{}
-	s.editingBaseApp = ""
-	s.editContent = ""
-	s.editError = ""
-	s.editingIdx = -1
-	s.menu.SetItems(newItems)
+	s.edit = nil
 }
 
+// confirmEdit gives the instance the name that was typed, if it can have that.
 func (s *AppSelectionScreen) confirmEdit() {
-	base := s.editingBaseApp
-	suffix := s.editContent
-	var newAppName string
-	if suffix == "" {
-		newAppName = base
-	} else {
-		newAppName = base + "__" + suffix
+	edit := s.edit
+	name := edit.base
+	if edit.text != "" {
+		name += "__" + edit.text
 	}
-	if s.isRenaming && newAppName == s.renamingOriginal.Metadata["appName"] {
+	if edit.renaming != nil && name == edit.renaming.Metadata["appName"] {
 		s.cancelEdit()
 		return
 	}
-	if suffix != "" && !appenv.InstanceNameIsValid(suffix) {
-		s.editError = "reserved name"
-		s.refreshEditRow()
+	switch {
+	case edit.text != "" && !appenv.InstanceNameIsValid(edit.text):
+		s.setEditText(edit.text, "reserved name")
+		return
+	case !appenv.IsAppNameValid(name):
+		s.setEditText(edit.text, "invalid name")
 		return
 	}
-	if !appenv.IsAppNameValid(newAppName) {
-		s.editError = "invalid name"
-		s.refreshEditRow()
+
+	named := func(it displayengine.MenuItem) bool { return it.IsSubItem && it.Metadata["appName"] == name }
+	rows := slices.Clone(s.GetItems())
+	if i := slices.IndexFunc(rows, named); i >= 0 {
+		if rows[i].Checked || rows[i].WasAdded {
+			s.setEditText(edit.text, "already exists")
+			return
+		}
+		// It's there without being added: it's added now, or takes the new name.
+		rows = slices.Delete(rows, i, i+1)
+	}
+
+	row := instanceRow(context.Background(), s.apps, name)
+	row.IsNew, row.Checked, row.Enabled = true, true, true
+	if edit.renaming != nil && edit.renaming.Checked {
+		row.Enabled = edit.renaming.Enabled
+	}
+	i := slices.IndexFunc(rows, func(it displayengine.MenuItem) bool { return it.IsEditing })
+	rows[i] = row
+	if edit.renaming == nil && edit.text != "" {
+		// With a named instance the app itself no longer needs a row to be added by,
+		// unless the files have it.
+		rows = slices.DeleteFunc(rows, func(it displayengine.MenuItem) bool {
+			return it.IsSubItem && it.Metadata["appName"] == edit.base && !it.Checked && !it.WasAdded && !it.IsReferenced
+		})
+	}
+	sortInstances(rows, edit.base)
+	s.edit = nil
+	s.SetItems(rows)
+
+	// A renamed instance stays selected. After adding one, the row to add another
+	// is.
+	s.Select(slices.IndexFunc(rows, func(it displayengine.MenuItem) bool {
+		if edit.renaming != nil {
+			return named(it)
+		}
+		return it.IsAddInstance && it.BaseApp == edit.base
+	}))
+}
+
+// sortInstances sorts the instances in base's group by name.
+func sortInstances(rows []displayengine.MenuItem, base string) {
+	inGroup := func(it displayengine.MenuItem) bool { return it.IsSubItem && it.BaseApp == base }
+	first := slices.IndexFunc(rows, inGroup)
+	if first < 0 {
 		return
 	}
-	items := s.menu.GetItems()
-	// A group always keeps an inert placeholder row for the base app itself
-	// (unchecked, not added) so there's somewhere to convert back into a
-	// simple row later. If the confirmed name collides with that placeholder,
-	// fold into it (check it) instead of a spurious "already exists" -- it
-	// was never really there from the user's perspective. A merely
-	// Referenced row (in config but not formally added) is the same story.
-	// Only a row that's genuinely already checked or added is a real collision.
-	existingIdx := -1
-	for i, item := range items {
-		if item.IsSubItem && item.BaseApp == base && item.Metadata["appName"] == newAppName {
-			if item.Checked || item.WasAdded {
-				s.editError = "already exists"
-				s.refreshEditRow()
-				return
-			}
-			existingIdx = i
-			break
-		}
+	last := first
+	for last < len(rows) && inGroup(rows[last]) {
+		last++
 	}
-	ctx := context.Background()
-	baseNiceName := appenv.GetNiceName(ctx, base)
-	displayName := appenv.InstanceDisplayName(baseNiceName, newAppName)
-	checkedState := true
-	enabledState := true
-	// Renaming a real instance (already checked or persisted) preserves its
-	// checked/enabled state. Renaming an inert, never-added placeholder --
-	// e.g. giving the base app's own unchecked row a suffix -- is really an
-	// add wearing a rename's clothes, so it gets the same true/true a fresh
-	// add gets instead of carrying over "unchecked".
-	if s.isRenaming && (s.renamingOriginal.Checked || s.renamingOriginal.WasAdded) {
-		checkedState = s.renamingOriginal.Checked
-		enabledState = s.renamingOriginal.Enabled
-	}
-	newSubRow := displayengine.MenuItem{
-		Tag:               displayName,
-		Help:              fmt.Sprintf("Toggle %s", displayName),
-		IsSubItem:         true,
-		IsCheckbox:        true,
-		Selectable:        true,
-		IsNew:             true,
-		Checked:           checkedState,
-		Enabled:           enabledState && checkedState,
-		ShowEnabledGutter: checkedState,
-		BaseApp:           base,
-		Metadata:          map[string]string{"appName": newAppName},
-	}
-	newItems := make([]displayengine.MenuItem, 0, len(items))
-	for i, item := range items {
-		switch i {
-		case existingIdx:
-			newItems = append(newItems, newSubRow)
-		case s.editingIdx:
-			// Folding into existingIdx above -- drop the temporary edit row
-			// entirely rather than also inserting newSubRow here.
-			if existingIdx < 0 {
-				newItems = append(newItems, newSubRow)
-			}
-		default:
-			newItems = append(newItems, item)
-		}
-	}
-	newItems = s.refreshGroupHeaders(newItems)
-	if suffix != "" && !s.isRenaming {
-		cleaned := newItems[:0:len(newItems)]
-		for _, it := range newItems {
-			if it.IsSubItem && it.BaseApp == base && it.Metadata["appName"] == base && !it.Checked && !it.IsReferenced {
-				continue
-			}
-			cleaned = append(cleaned, it)
-		}
-		hasNamed := false
-		for _, it := range cleaned {
-			if it.IsSubItem && it.BaseApp == base && it.Metadata["appName"] != base {
-				hasNamed = true
-				break
-			}
-		}
-		if hasNamed {
-			newItems = cleaned
-		}
-	}
-	newItems = sortGroupInstances(newItems, base)
-
-	wasRenaming := s.isRenaming
-	s.isEditing = false
-	tui.CurrentScreenHasUnsavedEdit = false
-	s.isRenaming = false
-	s.convertedFromSimple = false
-	s.convertedSimpleOriginal = displayengine.MenuItem{}
-	s.renamingOriginal = displayengine.MenuItem{}
-	s.editingBaseApp = ""
-	s.editContent = ""
-	s.editError = ""
-	s.editingIdx = -1
-	s.menu.SetItems(newItems)
-
-	// Land explicitly on the right row by identity rather than relying on
-	// whatever raw index happened to fall out of the edits above (pruning
-	// the placeholder row, folding into an existing one, and sorting can
-	// all shift positions independently of each other). Renaming lands on
-	// the instance just renamed; adding stays on "+ Add instance..." so
-	// adding several in a row doesn't require re-navigating back down each
-	// time.
-	if wasRenaming {
-		for i, it := range newItems {
-			if it.Metadata["appName"] == newAppName {
-				s.menu.Select(i)
-				break
-			}
-		}
-	} else {
-		for i, it := range newItems {
-			if it.IsAddInstance && it.BaseApp == base {
-				s.menu.Select(i)
-				break
-			}
-		}
-	}
+	slices.SortFunc(rows[first:last], func(a, b displayengine.MenuItem) int {
+		return strings.Compare(a.Metadata["appName"], b.Metadata["appName"])
+	})
 }

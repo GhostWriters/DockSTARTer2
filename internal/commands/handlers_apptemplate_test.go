@@ -1,45 +1,72 @@
 package commands
 
 import (
-	"context"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
+
+	"DockSTARTer2/internal/config"
+	"DockSTARTer2/internal/paths"
 )
 
-// The refusals happen before any file is read, so no templates folder is needed.
-func TestHandleAppTemplateExtractRefuses(t *testing.T) {
-	tests := []struct {
-		arg     string
-		wantErr string
-	}{
-		{".TEMPLATE", ".TEMPLATE can't be extracted"},
-		{".template", ".TEMPLATE can't be extracted"},
-		{"radarr__4k", "invalid app name: radarr__4k"},
-		{"bad-name", "invalid app name: bad-name"},
-		{"4radarr", "invalid app name: 4radarr"},
+// readFile returns a file's content, or "" when it can't be read.
+func readFile(path string) string {
+	data, _ := os.ReadFile(path)
+	return string(data)
+}
+
+func TestAppTemplateExtract(t *testing.T) {
+	useTempFolders(t)
+	config.LoadAppConfig() // has the user's templates be in the compose folder
+	writeFile(t, filepath.Join(paths.GetTemplatesDir(), ".apps", "radarr", "radarr.yml"), "new")
+	writeFile(t, filepath.Join(paths.GetTemplatesDir(), ".apps", "radarr", "more", "a.txt"), "a")
+	folder := filepath.Join(paths.GetUserAppsDir(), "mine.d", "radarr")
+
+	if out, err := runLine(t, "--app-template-extract", "Radarr", "user:mine"); err != nil || !strings.Contains(out, "(2 files)") {
+		t.Fatalf("extract: %q, %v", out, err)
 	}
-	for _, tt := range tests {
-		t.Run(tt.arg, func(t *testing.T) {
-			err := HandleAppTemplateExtract(context.Background(), &CommandGroup{
-				Command: "--app-template-extract",
-				Args:    []string{tt.arg},
-			})
-			if err == nil || err.Error() != tt.wantErr {
-				t.Errorf("HandleAppTemplateExtract(%q) error = %v, want %q", tt.arg, err, tt.wantErr)
-			}
-		})
+	if got := readFile(filepath.Join(folder, "radarr.yml")) + readFile(filepath.Join(folder, "more", "a.txt")); got != "newa" {
+		t.Errorf("the copied files have %q, want %q", got, "newa")
+	}
+
+	mine := filepath.Join(folder, "mine.txt")
+	writeFile(t, mine, "mine")
+	if _, err := runLine(t, "--app-template-extract", "radarr", "user:mine"); err == nil || readFile(mine) == "" {
+		t.Errorf("without -f, an existing template was replaced (%v)", err)
+	}
+	if _, err := runLine(t, "-f", "--app-template-extract", "radarr", "user:mine.d"); err != nil || readFile(mine) != "" {
+		t.Errorf("with -f, the existing template wasn't replaced (%v)", err)
 	}
 }
 
-func TestHandleAppTemplateNewRefuses(t *testing.T) {
-	for _, arg := range []string{"radarr__4k", "bad-name", "4radarr"} {
-		t.Run(arg, func(t *testing.T) {
-			err := HandleAppTemplateNew(context.Background(), &CommandGroup{
-				Command: "--app-template-new",
-				Args:    []string{arg},
-			})
-			if want := "invalid app name: " + arg; err == nil || err.Error() != want {
-				t.Errorf("HandleAppTemplateNew(%q) error = %v, want %q", arg, err, want)
+func TestAppTemplateNew(t *testing.T) {
+	useTempFolders(t)
+	config.LoadAppConfig()
+	writeFile(t, filepath.Join(paths.GetTemplatesDir(), ".apps", ".TEMPLATE", "appname.yml"), "<appname> <APPNAME> <AppName> <__instance> appname")
+	if _, err := runLine(t, "--app-template-new", "MyApp"); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(paths.GetUserAppsDir(), "myapp", "myapp.yml")
+	if got, want := readFile(file), "myapp MYAPP MyApp <__instance> appname"; got != want {
+		t.Errorf("%s has %q, want %q", file, got, want)
+	}
+	if _, err := runLine(t, "-f", "--app-template-new", "myapp"); err == nil {
+		t.Error("an existing template was replaced")
+	}
+}
+
+func TestAppTemplateRefusals(t *testing.T) {
+	useTempFolders(t)
+	for _, command := range []string{"--app-template-extract", "--app-template-new"} {
+		for _, args := range [][]string{{"radarr__4k"}, {"bad-name"}, {"4radarr"}, {".TEMPLATE"}, {"radarr", "folder"}, {"radarr", "user:../x"}, {"radarr", `user:x\..`}} {
+			if filepath.Separator == '/' && strings.Contains(args[len(args)-1], `\`) {
+				continue
 			}
-		})
+			out, err := runLine(t, append([]string{command}, args...)...)
+			if err == nil || strings.Contains(err.Error(), "not found") {
+				t.Errorf("%s %q: %q, %v; want it refused", command, args, out, err)
+			}
+		}
 	}
 }

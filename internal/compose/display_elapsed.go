@@ -1,6 +1,7 @@
 package compose
 
 import (
+	"slices"
 	"time"
 
 	"github.com/docker/compose/v5/pkg/api"
@@ -8,17 +9,18 @@ import (
 	"DockSTARTer2/internal/strutil"
 )
 
-const elapsedShortFmt = "5.0s" // "9.1s" / "42.7s"
+// Layouts of an elapsed time (strutil.FormatDuration): under a minute, and from a minute
+// on, still in seconds ("200.3s"; "4m05.0s" would show minutes).
+const (
+	elapsedShortFmt = "5.0s"
+	elapsedLongFmt  = "5.0s"
+)
 
-// const elapsedLongFmt = "4m05.0s" // "1m02.3s" (minutes + zero-padded seconds)
-const elapsedLongFmt = "5.0s" // total seconds: "62.3s" / "200.3s"
-
-// FormatElapsed formats a duration for display.
-// < 60s → elapsedShortFmt, >= 60s → elapsedLongFmt.
-// Truncates to 100ms precision before branching to avoid e.g. 59.95s → "60.0s" with short format.
+// FormatElapsed formats a duration for display, cut to tenths of a second first, so that
+// 59.95s isn't rounded up to a minute.
 func FormatElapsed(d time.Duration) string {
-	d = (d / (100 * time.Millisecond)) * (100 * time.Millisecond)
-	if d < 60*time.Second {
+	d = d.Truncate(100 * time.Millisecond)
+	if d < time.Minute {
 		return strutil.FormatDuration(d, elapsedShortFmt)
 	}
 	return strutil.FormatDuration(d, elapsedLongFmt)
@@ -115,7 +117,7 @@ func (p *consoleEventProcessor) serviceSectionTask(svcIDs []string) *consoleTask
 // imageForService returns the image svcID runs, or "".
 func (p *consoleEventProcessor) imageForService(svcID string) string {
 	for _, imgName := range p.imageOrder {
-		if contains(p.serviceIDsForImage(imgName), svcID) {
+		if slices.Contains(p.serviceIDsForImage(imgName), svcID) {
 			return imgName
 		}
 	}

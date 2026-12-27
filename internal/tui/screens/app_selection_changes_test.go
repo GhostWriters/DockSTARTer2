@@ -1,40 +1,48 @@
 package screens
 
 import (
+	"strings"
 	"testing"
 
 	"DockSTARTer2/internal/displayengine"
 )
 
-// TestAppSelectHasChanges checks App Select's change check, which enables
-// Apply and Reset: added, removed, enabled or disabled rows, and an added
-// row gone from the list.
-func TestAppSelectHasChanges(t *testing.T) {
+// TestAppSelectChanges checks what App Select applies: the rows that were ticked or
+// unticked since the list loaded.
+func TestAppSelectChanges(t *testing.T) {
 	row := func(app string, added, enabled bool) displayengine.MenuItem {
 		return displayengine.MenuItem{Tag: app, Checked: added, Enabled: enabled, IsCheckbox: true, Selectable: true,
 			Metadata: map[string]string{"appName": app}}
 	}
-	loaded := []displayengine.MenuItem{row("PLEX", true, true), row("SONARR", true, false), row("RADARR", false, false)}
-	newScreen := func(items []displayengine.MenuItem) *AppSelectionScreen {
-		s := &AppSelectionScreen{menu: displayengine.NewMenuModel("app_select", "", "", items)}
-		s.loaded = map[string]appRowState{"PLEX": {true, true}, "SONARR": {true, false}, "RADARR": {false, false}}
-		return s
-	}
+	plex, sonarr, radarr := row("PLEX", true, true), row("SONARR", true, false), row("RADARR", false, false)
 	for _, tt := range []struct {
-		name  string
-		items []displayengine.MenuItem
-		want  bool
+		name                    string
+		rows                    []displayengine.MenuItem
+		remove, disable, enable string
 	}{
-		{"as loaded", loaded, false},
-		{"added", []displayengine.MenuItem{loaded[0], loaded[1], row("RADARR", true, false)}, true},
-		{"removed", []displayengine.MenuItem{row("PLEX", false, true), loaded[1], loaded[2]}, true},
-		{"enabled", []displayengine.MenuItem{loaded[0], row("SONARR", true, true), loaded[2]}, true},
-		{"enabled while not added", []displayengine.MenuItem{loaded[0], loaded[1], row("RADARR", false, true)}, false},
-		{"new instance added", append(append([]displayengine.MenuItem{}, loaded...), row("PLEX__4K", true, false)), true},
-		{"added row gone", []displayengine.MenuItem{loaded[1], loaded[2]}, true},
+		{"as loaded", []displayengine.MenuItem{plex, sonarr, radarr}, "", "", ""},
+		{"added", []displayengine.MenuItem{plex, sonarr, row("RADARR", true, true)}, "", "", "RADARR"},
+		{"added but not enabled", []displayengine.MenuItem{plex, sonarr, row("RADARR", true, false)}, "", "RADARR", ""},
+		{"removed", []displayengine.MenuItem{row("PLEX", false, false), sonarr, radarr}, "PLEX", "", ""},
+		{"enabled", []displayengine.MenuItem{plex, row("SONARR", true, true), radarr}, "", "", "SONARR"},
+		{"disabled", []displayengine.MenuItem{row("PLEX", true, false), sonarr, radarr}, "", "PLEX", ""},
+		{"new instance", []displayengine.MenuItem{plex, sonarr, radarr, row("PLEX__4K", true, true)}, "", "", "PLEX__4K"},
 	} {
-		if got := newScreen(tt.items).hasChanges(); got != tt.want {
-			t.Errorf("%s: hasChanges = %v; want %v", tt.name, got, tt.want)
+		s := &AppSelectionScreen{MenuModel: displayengine.NewMenuModel("app_select", "", "", tt.rows)}
+		s.apps = map[string]appState{"PLEX": {added: true, enabled: true}, "SONARR": {added: true}}
+		names := func(apps []changedApp) string {
+			var out []string
+			for _, app := range apps {
+				out = append(out, app.name)
+			}
+			return strings.Join(out, " ")
+		}
+		c := s.changes()
+		if remove, disable, enable := names(c.remove), names(c.disable), names(c.enable); remove != tt.remove || disable != tt.disable || enable != tt.enable {
+			t.Errorf("%s: removes %q, disables %q, enables %q; want %q, %q, %q", tt.name, remove, disable, enable, tt.remove, tt.disable, tt.enable)
+		}
+		if s.HasUnsavedChanges() != (tt.remove+tt.disable+tt.enable != "") {
+			t.Errorf("%s: unsaved changes %v", tt.name, s.HasUnsavedChanges())
 		}
 	}
 }

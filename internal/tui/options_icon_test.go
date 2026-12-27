@@ -30,7 +30,6 @@ func (s *fakeScreen) Title() string       { return s.id }
 func (s *fakeScreen) HelpText() string    { return "" }
 func (s *fakeScreen) SetSize(int, int)    {}
 func (s *fakeScreen) IsMaximized() bool   { return false }
-func (s *fakeScreen) HasDialog() bool     { return false }
 func (s *fakeScreen) MenuName() string    { return s.id }
 func (s *fakeScreen) IsDestructive() bool { return false }
 func (s *fakeScreen) ID() string          { return s.id }
@@ -139,9 +138,9 @@ func TestOptionsIconUnwinds(t *testing.T) {
 	}
 }
 
-// TestOptionsIconUnwindCancelled checks a cancelled unsaved-changes prompt
+// TestOptionsIconUnwindCanceled checks a canceled unsaved-changes prompt
 // leaves the screen up, and a later Back goes only one screen.
-func TestOptionsIconUnwindCancelled(t *testing.T) {
+func TestOptionsIconUnwindCanceled(t *testing.T) {
 	m, _ := iconModel(t)
 	pump(t, m, ShowOptionsMsg{})
 	options := m.activeScreen
@@ -152,10 +151,10 @@ func TestOptionsIconUnwindCancelled(t *testing.T) {
 	if m.activeScreen != ScreenModel(appearance) || m.iconUnwind == nil {
 		t.Fatalf("active %v; want Appearance waiting on its prompt", m.activeScreen)
 	}
-	// Input with no prompt up means it was cancelled.
+	// Input with no prompt up means it was canceled.
 	pump(t, m, tea.KeyPressMsg{Code: 'x', Text: "x"})
 	if m.iconUnwind != nil {
-		t.Error("the cancelled Back is still pending")
+		t.Error("the canceled Back is still pending")
 	}
 	pump(t, m, NavigateBackMsg{})
 	if m.activeScreen != options {
@@ -231,30 +230,34 @@ func TestConfigChangedReachesStack(t *testing.T) {
 // screen opened from it, resumes on the screen the icon was clicked from,
 // keeping the editor's app.
 func TestOptionsIconResumePage(t *testing.T) {
-	wasPage, wasApp := CurrentPageName, CurrentEditorApp
-	t.Cleanup(func() { CurrentPageName, CurrentEditorApp = wasPage, wasApp })
-	m, editor := iconModel(t)
-	editor.id = "tabbed_vars"
-	CurrentPageName, CurrentEditorApp = "tabbed_vars", "sonarr"
-
-	pump(t, m, ShowOptionsMsg{})
-	if CurrentPageName != "tabbed_vars" {
-		t.Errorf("page %q on the icon's Options; want tabbed_vars", CurrentPageName)
+	t.Cleanup(func() { delete(screenRegistry, "options") })
+	RegisterScreen("options", nil, "Options", []string{"main"})
+	m, _ := iconModel(t)
+	editor := &fakeEditor{fakeScreen{id: "tabbed_vars"}}
+	pump(t, m, NavigateMsg{Screen: editor})
+	check := func(when string, want ...string) {
+		t.Helper()
+		if got := m.navArgs(); !slices.Equal(got, want) {
+			t.Errorf("%s: resumes with %q; want %q", when, got, want)
+		}
 	}
+	check("on the editor", "--edit-app", "sonarr")
+	pump(t, m, ShowOptionsMsg{})
+	check("on the icon's Options", "--edit-app", "sonarr")
 	pump(t, m, NavigateMsg{Screen: &fakeScreen{id: "appearance"}})
-	if CurrentPageName != "tabbed_vars" {
-		t.Errorf("page %q on Appearance from the icon; want tabbed_vars", CurrentPageName)
-	}
+	check("on Appearance from the icon", "--edit-app", "sonarr")
 	pump(t, m, ShowOptionsMsg{})
-	if CurrentPageName != "tabbed_vars" || CurrentEditorApp != "sonarr" {
-		t.Errorf("page %q, app %q back on the editor; want tabbed_vars, sonarr", CurrentPageName, CurrentEditorApp)
-	}
-
+	check("back on the editor", "--edit-app", "sonarr")
 	pump(t, m, NavigateMsg{Screen: &fakeScreen{id: "options"}})
-	if CurrentPageName != "options" {
-		t.Errorf("page %q on Options opened normally; want options", CurrentPageName)
-	}
+	check("on Options opened normally", "--menu", "start-options")
 }
+
+// fakeEditor is a screen with arguments of its own to resume on it.
+type fakeEditor struct{ fakeScreen }
+
+func (s *fakeEditor) Update(tea.Msg) (tea.Model, tea.Cmd) { return s, nil }
+
+func (*fakeEditor) NavArgs(bool) []string { return []string{"--edit-app", "sonarr"} }
 
 // TestOptionsIconMenuSessionFlags checks the Current Session heading
 // becomes a line carrying its label, and Flags stays on with the icon's

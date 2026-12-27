@@ -120,10 +120,10 @@ func (f *tabFrameSection) Init() tea.Cmd                { return nil }
 func (f *tabFrameSection) SetSubFocused(v bool) tea.Cmd { return f.inner.SetSubFocused(v) }
 func (f *tabFrameSection) SetIsDialog(v bool)           { f.inner.SetIsDialog(v) }
 func (f *tabFrameSection) SetLockedByOthers(v bool)     { f.inner.SetLockedByOthers(v) }
+func (f *tabFrameSection) SetCommandLocked(v bool)      { f.inner.SetCommandLocked(v) }
 func (f *tabFrameSection) IsVariableHeight() bool       { return f.inner.IsVariableHeight() }
 func (f *tabFrameSection) Height() int                  { return f.inner.Height() + f.edgeRows() }
 func (f *tabFrameSection) ID() string                   { return f.inner.ID() }
-func (f *tabFrameSection) ScrollID() string             { return f.inner.ScrollID() }
 func (f *tabFrameSection) WantsHorizontalKeys() bool    { return f.inner.WantsHorizontalKeys() }
 func (f *tabFrameSection) WantsAllMessages() bool       { return f.inner.WantsAllMessages() }
 func (f *tabFrameSection) Focusable() bool              { return f.inner.Focusable() }
@@ -138,8 +138,7 @@ func (f *tabFrameSection) MatchesID(msgID string) bool {
 	return f.inner.MatchesID(msgID) || (f.top && f.frame.strip.OwnsID(msgID))
 }
 
-// ClearProcessingState, IsDragging and HelpText pass through the
-// optional interfaces ContentColumn/ContentRow probe their items for.
+// ClearProcessingState and IsDragging are optional for what a ContentColumn holds.
 func (f *tabFrameSection) ClearProcessingState() {
 	if cp, ok := f.inner.(interface{ ClearProcessingState() }); ok {
 		cp.ClearProcessingState()
@@ -149,11 +148,4 @@ func (f *tabFrameSection) ClearProcessingState() {
 func (f *tabFrameSection) IsDragging() bool {
 	d, ok := f.inner.(interface{ IsDragging() bool })
 	return ok && d.IsDragging()
-}
-
-func (f *tabFrameSection) HelpText() string {
-	if h, ok := f.inner.(interface{ HelpText() string }); ok {
-		return h.HelpText()
-	}
-	return ""
 }

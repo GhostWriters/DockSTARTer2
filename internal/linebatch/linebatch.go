@@ -41,6 +41,7 @@ type Writer struct {
 	cut       bool
 	styledCut bool
 	closed    bool
+	discard   bool // nobody takes the output any more (see Discard)
 	err       error
 }
 
@@ -69,11 +70,14 @@ func (w *Writer) Write(p []byte) (int, error) { return w.write(p, true) }
 func (w *Writer) write(p []byte, plain bool) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	for w.queued >= maxQueued && !w.closed {
+	for w.queued >= maxQueued && !w.closed && !w.discard {
 		w.cond.Wait()
 	}
 	if w.closed {
 		return 0, io.ErrClosedPipe
+	}
+	if w.discard {
+		return len(p), nil
 	}
 	partial, cut := &w.partial, &w.cut
 	if !plain {
@@ -113,7 +117,7 @@ func (w *Writer) Replace(lines []string) {
 	lines = append([]string(nil), lines...)
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.closed {
+	if w.closed || w.discard {
 		return
 	}
 	if n := len(w.items); n > 0 && w.items[n-1].Replace {
@@ -121,6 +125,16 @@ func (w *Writer) Replace(lines []string) {
 	} else {
 		w.items = append(w.items, Item{Lines: lines, Replace: true})
 	}
+	w.cond.Broadcast()
+}
+
+// Discard drops what's queued and everything written from now on, for when nobody
+// will take it: the command isn't held up by a full queue.
+func (w *Writer) Discard() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.discard = true
+	w.items, w.queued, w.partial, w.styledPartial = nil, 0, nil, nil
 	w.cond.Broadcast()
 }
 

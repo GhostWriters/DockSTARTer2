@@ -81,7 +81,7 @@ func TestKeyHintsBindingsKeepKeysAndDescriptions(t *testing.T) {
 	cols := [][]key.Binding{{b}}
 	got := glyphHints.Bindings(cols)[0][0]
 	if got.Help().Key != "⌃a" || got.Help().Desc != "add var" || !slices.Equal(got.Keys(), b.Keys()) {
-		t.Errorf("relabelled binding = %q %q %v", got.Help().Key, got.Help().Desc, got.Keys())
+		t.Errorf("relabeled binding = %q %q %v", got.Help().Key, got.Help().Desc, got.Keys())
 	}
 	if cols[0][0].Help().Key != "alt+a" {
 		t.Error("Bindings changed the caller's binding")

@@ -39,6 +39,9 @@ type ContextMenuItem struct {
 // submenu from the rest.
 func (i ContextMenuItem) split() bool { return len(i.SubItems) > 0 && i.Action != nil }
 
+// selectable reports whether the item can be highlighted and run.
+func (i ContextMenuItem) selectable() bool { return !i.IsSeparator && !i.IsHeader && !i.Disabled }
+
 // marked reports whether the row draws a checkbox or radio button.
 func (i ContextMenuItem) marked() bool { return i.IsCheckbox || i.IsRadioButton }
 

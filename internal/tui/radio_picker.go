@@ -8,86 +8,67 @@ import (
 	"DockSTARTer2/internal/displayengine"
 )
 
-// RadioChoices is a picker's radio list: its rows, and the message picking
-// each sends, closing nothing. The picker's dialog and its row's context
-// menu share it.
+// RadioChoices has the rows of a picker, and for each the command that picks it, which
+// doesn't close anything. The picker's dialog and the context menu of its row share it.
 type RadioChoices struct {
 	Items []displayengine.MenuItem
-	Picks []func() tea.Msg
+	Picks []tea.Cmd
 }
 
-// Add appends a row and the message picking it sends.
-func (c *RadioChoices) Add(item displayengine.MenuItem, pick func() tea.Msg) {
+// Add appends a row and the command that picks it.
+func (c *RadioChoices) Add(item displayengine.MenuItem, pick tea.Cmd) {
 	item.IsRadioButton, item.Selectable = true, true
 	c.Items = append(c.Items, item)
 	c.Picks = append(c.Picks, pick)
 }
 
-// checked returns the index of the current choice, or -1.
-func (c RadioChoices) checked() int {
-	return slices.IndexFunc(c.Items, func(it displayengine.MenuItem) bool { return it.Checked })
-}
-
-// RadioPicker is a picker row's radio list, which builds both its dialog and
-// the choices its context menu lists.
+// RadioPicker is a list to pick one of a few choices from.
 type RadioPicker struct {
 	ID, Title, Subtitle string
-	Done                string     // Done's help
-	CancelHelp          string     // Cancel's help; "Cancel and close." when empty
-	Saved               func() int // the saved choice, for the reset mark; -1 for none
-	Choices             func() RadioChoices
+	Done                string              // the help of its Done button
+	Saved               func() int          // the saved choice, for the changed mark, or -1; nil for a picker without the mark
+	Choices             func() RadioChoices // called in the session's Update
 }
 
-// WithRadioPicker returns item opening p's dialog, its context menu listing
-// p's choices.
+// WithRadioPicker returns item as a row that opens p's dialog, and whose context menu
+// lists p's choices.
 func WithRadioPicker(item displayengine.MenuItem, p RadioPicker) displayengine.MenuItem {
 	item.SpaceOnly = true
 	item.Action = p.Show()
-	item.Choices = p.pickerChoices
+	item.Choices = func() *displayengine.PickerChoices {
+		c := p.Choices()
+		return &displayengine.PickerChoices{Items: c.Items, Pick: func(i int) tea.Msg { return c.Picks[i]() }, Saved: p.Saved}
+	}
 	return item
 }
 
-// Show returns the command showing p's dialog: its choices, the current one
-// marked, with Done and Cancel.
+// Show returns a command that opens p's dialog, with the current choice marked.
 func (p RadioPicker) Show() tea.Cmd {
-	return func() tea.Msg {
+	return displayengine.Do(func() tea.Cmd {
 		c := p.Choices()
 		menu := displayengine.NewMenuModel(p.ID, p.Title, p.Subtitle, c.Items)
-		menu.SetSavedRadio(p.Saved())
 		menu.SetUpdateInterceptor(RadioGroupInterceptor(p.ID))
-		done := func() tea.Msg {
-			if pick := checkedPick(menu.GetItems(), c.Picks); pick != nil {
-				return CloseDialogThen(pick)()
+		done := displayengine.Do(func() tea.Cmd {
+			if i := checkedRow(menu.GetItems()); i >= 0 {
+				return CloseDialogThen(c.Picks[i])
 			}
-			return displayengine.CloseDialogMsg{}
-		}
-		cancelHelp := p.CancelHelp
-		if cancelHelp == "" {
-			cancelHelp = "Cancel and close."
-		}
+			return CloseDialog()
+		})
 		menu.SetButtons([]displayengine.ButtonDef{
 			{Label: "Done", ZoneID: "btn-select", Action: done, Disabled: menu.ChecksUnchanged(), Help: p.Done},
-			{Label: "Cancel", ZoneID: "btn-cancel", Action: func() tea.Msg { return displayengine.CloseDialogMsg{} }, Help: cancelHelp},
+			{Label: "Cancel", ZoneID: "btn-cancel", Action: CloseDialog(), Help: "Cancel and close."},
 		})
 		menu.SetDisabledEnterFallback("btn-cancel")
-		menu.AddSavedReset()
-		menu.Select(max(c.checked(), 0))
-		return displayengine.ShowDialogMsg{Dialog: menu}
-	}
-}
-
-// checkedPick returns the pick of the checked row, or nil.
-func checkedPick(items []displayengine.MenuItem, picks []func() tea.Msg) func() tea.Msg {
-	for i, it := range items {
-		if it.Checked && i < len(picks) {
-			return picks[i]
+		if p.Saved != nil {
+			menu.SetSavedRadio(p.Saved())
+			menu.AddSavedReset()
 		}
-	}
-	return nil
+		menu.Select(max(checkedRow(c.Items), 0))
+		return func() tea.Msg { return displayengine.ShowDialogMsg{Dialog: menu} }
+	})
 }
 
-// pickerChoices is p's row's Choices hook.
-func (p RadioPicker) pickerChoices() *displayengine.PickerChoices {
-	c := p.Choices()
-	return &displayengine.PickerChoices{Items: c.Items, Pick: func(i int) tea.Msg { return c.Picks[i]() }, Saved: p.Saved}
+// checkedRow returns the index of the row that's checked, or -1.
+func checkedRow(items []displayengine.MenuItem) int {
+	return slices.IndexFunc(items, func(it displayengine.MenuItem) bool { return it.Checked })
 }

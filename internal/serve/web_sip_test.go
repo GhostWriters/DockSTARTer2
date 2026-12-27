@@ -57,22 +57,6 @@ func TestWebHostAllowed(t *testing.T) {
 	}
 }
 
-func TestValidAllowedHost(t *testing.T) {
-	for _, host := range []string{"ds2.example.com", "dstest", "*", "192.168.1.5", "my_host.lan", "dstest.lan."} {
-		if err := config.ValidAllowedHost(host); err != nil {
-			t.Errorf("%q: %v", host, err)
-		}
-	}
-	for _, host := range []string{"", " ", "a.com b.com", "a.com,b.com", "https://ds2.example.com",
-		"https:foo", "user@host", "host?x", "host:40080", "-host", "host-", "a..b", ".host", "*.example.com"} {
-		if config.ValidAllowedHost(host) == nil {
-			t.Errorf("%q was accepted", host)
-		}
-	}
-}
-
-// TestLogLimiter checks the first event logs at once, later ones at most
-// once per interval, with the count of those skipped in between.
 func TestLogLimiter(t *testing.T) {
 	var l logLimiter
 	start := time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC)

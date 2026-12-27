@@ -216,7 +216,7 @@ func TestJobEnd(t *testing.T) {
 		{0, nil, jobSucceededText, api.Done, false},
 		{3, nil, "Failed 3", api.Error, true},
 		{255, nil, "Failed 255", api.Error, true},
-		{130, errors.New("cancelled"), jobCancelledText, api.Warning, true},
+		{130, errors.New("canceled"), jobCanceledText, api.Warning, true},
 		{124, errors.New("timed out"), jobTimedOutText, api.Error, true},
 		{0, errors.New("dependency failed to start"), notStartedText, api.Error, true},
 	} {
@@ -257,7 +257,7 @@ func TestRunRefusal(t *testing.T) {
 func TestCleanOutputLine(t *testing.T) {
 	for _, tc := range []struct{ in, want string }{
 		{"plain text", "plain text"},
-		{"\x1b[31mred\x1b[0m", "\x1b[31mred\x1b[0m\x1b[0m"},    // colours stay, reset added
+		{"\x1b[31mred\x1b[0m", "\x1b[31mred\x1b[0m\x1b[0m"},    // colors stay, reset added
 		{"\x1b[2J\x1b[Hcleared", "cleared"},                    // cursor and screen moves go
 		{"10%\r50%\r100%", "100%"},                             // a progress line shows its last state
 		{"done\r", "done"},                                     // a CRLF line ending

@@ -119,7 +119,7 @@ type AppColors struct {
 	DockerBar           string
 	DockerSharedLayer   string
 	DockerSection       string // the final status word on a section or kind heading's line
-	DockerTitle         string // a kind heading's title (services:, N networks:), its items' colour at high intensity
+	DockerTitle         string // a kind heading's title (services:, N networks:), its items' color at high intensity
 	DockerTitleImage    string // the same for images
 	DockerGroupHeading  string // the changed and unchanged headings and their timers
 	DockerGroupStatus   string // the final status word on those headings' lines (Complete, or the word their rows share)

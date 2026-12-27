@@ -19,19 +19,9 @@ type buttonRowDeferredActionMsg struct {
 	action tea.Cmd
 }
 
-// ButtonRow is a self-contained button row for single-row, no-list dialogs
-// (confirm/choice/message/prompt/etc). It owns its own processing/spinner
-// state and satisfies SpinnerAdvancer directly, so embedding types don't
-// need their own forwarding method unless they have other spinner-bearing
-// subcomponents.
-//
-// Usage:
-//  1. Embed *ButtonRow (via NewButtonRow) in your model struct.
-//  2. In Update, call m.buttons.Update(msg) first; if it returns a non-nil
-//     cmd, return it.
-//  3. When a button is clicked, call m.buttons.SetProcessing(zoneID, action)
-//     and return the cmd it returns.
-//  4. Before rendering, call m.buttons.Specs(focused, focusedIndex) to get []ButtonSpec.
+// ButtonRow is a dialog's row of buttons, with which of them is being pressed and its
+// spinner. Embed it; have Update hand it messages first (Update), start a pressed button's
+// action with SetProcessing, and render Specs.
 type ButtonRow struct {
 	instanceID      string
 	buttons         []ButtonDef
@@ -77,14 +67,8 @@ func (b *ButtonRow) ZoneIDAt(idx int) string {
 	return b.buttons[idx].ZoneID
 }
 
-// SetProcessing marks the given button zone ID as spinning and defers the
-// action by a short fixed delay so the button's active state renders before
-// the action runs. Use this instead of running action directly for any
-// action that is synchronous/blocking (e.g. opens a confirm dialog on the
-// same goroutine).
-//
-// A disabled button (ButtonDef.Disabled) isn't started: no spinner, no
-// action, whichever way it was pressed.
+// SetProcessing marks the button zoneID as pressed and runs action a moment later, so the
+// button is drawn that way first. A disabled button does nothing.
 func (b *ButtonRow) SetProcessing(zoneID string, action tea.Cmd) tea.Cmd {
 	if b.IsDisabled(zoneID) {
 		return nil

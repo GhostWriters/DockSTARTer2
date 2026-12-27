@@ -5,8 +5,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/docker/compose/v5/pkg/api"
-
 	"DockSTARTer2/internal/dockerlayout"
 	"DockSTARTer2/internal/strutil"
 )
@@ -26,12 +24,11 @@ type resourceDecl struct {
 type resourceKind struct {
 	singular, plural string
 	nameTag          string // the style of a name, e.g. {{|IPAddress|}}
-	statusTag        func(api.EventStatus, string, string) string
 }
 
 var (
-	networkKind = resourceKind{"network", "networks", "{{|IPAddress|}}", networkStatusTag}
-	volumeKind  = resourceKind{"volume", "volumes", "{{|Folder|}}", volumeStatusTag}
+	networkKind = resourceKind{"network", "networks", "{{|IPAddress|}}"}
+	volumeKind  = resourceKind{"volume", "volumes", "{{|Folder|}}"}
 )
 
 // groupsResources reports whether networks and volumes are grouped like services,
@@ -89,21 +86,19 @@ func (p *consoleEventProcessor) resourceGroups(kind resourceKind, decl resourceD
 		return l, t
 	}
 	row := func(name string) {
-		t := p.tasks[name]
+		if p.tasks[name] != nil {
+			l, t := p.resourceRow(kind, name)
+			lines, timers = append(lines, l...), append(timers, t...)
+			return
+		}
 		var icon, statusText, statusTag string
 		switch {
-		case t != nil:
-			icon, statusText, statusTag = p.spinnerIcon(t), abbreviateStatus(t.text), kind.statusTag(t.status, t.text, p.command)
 		case decl.exists[name]:
 			icon, statusText, statusTag = "{{|DockerMarkerDone|}}"+p.icons().done+"{{[-]}}", existingText, serviceFinalTag+existingText+"{{[-]}}"
 		default:
 			icon, statusText, statusTag = "{{|DockerStatusPending|}}"+p.icons().pending+"{{[-]}}", notCreatedText, "{{|DockerStatusPending|}}"+notCreatedText+"{{[-]}}"
 		}
-		add(globalIndent+icon+" "+statusTag+strutil.Repeat(" ", sectionStatusW-utf8.RuneCountInString(statusText))+
-			sectionChildIndent+kind.nameTag+name+"{{[-]}}{{|DockerColon|}}:{{[-]}}", t, timerService)
-		if line := p.errorLine(t); line != "" {
-			add(line, nil, timerLayer)
-		}
+		add(resourceRowLine(kind, icon, statusTag, statusText, name), nil, timerService)
 	}
 
 	for _, name := range changed {
@@ -130,6 +125,39 @@ func (p *consoleEventProcessor) resourceGroups(kind resourceKind, decl resourceD
 	out.unchanged = groupSet{count: len(unchanged), state: unchangedState}
 	out.unchanged.lines, out.unchanged.timers = take()
 	return out
+}
+
+// resourceRowLine returns a network's or volume's line: its icon and status, then its name.
+func resourceRowLine(kind resourceKind, icon, statusTag, statusText, name string) string {
+	return globalIndent + icon + " " + statusTag + strutil.Repeat(" ", sectionStatusW-utf8.RuneCountInString(statusText)) +
+		sectionChildIndent + kind.nameTag + name + "{{[-]}}{{|DockerColon|}}:{{[-]}}"
+}
+
+// resourceRow returns the row of a network or volume that compose reported on, and its
+// error.
+func (p *consoleEventProcessor) resourceRow(kind resourceKind, name string) ([]string, []timerEntry) {
+	t := p.tasks[name]
+	lines := []string{resourceRowLine(kind, p.spinnerIcon(t), resourceStatusTag(t.status, t.text, p.command), abbreviateStatus(t.text), name)}
+	timers := []timerEntry{{task: t, style: timerService}}
+	if line := p.errorLine(t); line != "" {
+		lines, timers = append(lines, line), append(timers, timerEntry{style: timerLayer})
+	}
+	return lines, timers
+}
+
+// resourceSection returns the section of the networks or volumes names, for a display that
+// doesn't group rows: nothing when there are none.
+func (p *consoleEventProcessor) resourceSection(kind resourceKind, names []string) ([]string, []timerEntry) {
+	if len(names) == 0 {
+		return nil, nil
+	}
+	lines := []string{p.sectionHeading(kind.plural, p.rollupState(names, nil))}
+	timers := []timerEntry{{task: p.sectionTaskFor(names), style: timerSection}}
+	for _, name := range names {
+		l, t := p.resourceRow(kind, name)
+		lines, timers = append(lines, l...), append(timers, t...)
+	}
+	return lines, timers
 }
 
 // resourceGroupLines returns a folded network or volume group: groupLines' layout,

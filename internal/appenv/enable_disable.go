@@ -11,54 +11,31 @@ import (
 	"DockSTARTer2/internal/logger"
 )
 
-// Enable sets the __ENABLED variable to 'true' for the specified app(s).
-// Mirrors enable_app.sh functionality.
+// Enable sets the apps' __ENABLED variables to 'true'. It mirrors enable_app.sh.
 func Enable(ctx context.Context, appNames []string, conf config.AppConfig) error {
-	envFile := filepath.Join(conf.ComposeDir, constants.EnvFileName)
-
-	for _, appName := range appNames {
-		appUpper := strings.TrimSpace(strings.ToUpper(appName))
-		niceName := GetNiceName(ctx, appUpper)
-
-		if IsAppBuiltIn(appUpper) {
-			enabledVar := appUpper + "__ENABLED"
-			logger.Info(ctx, "Enabling application '{{|App|}}%s{{[-]}}'", niceName)
-			logger.Notice(ctx, "Setting variable in '"+console.FormatFilePath(envFile)+"':")
-			logger.Notice(ctx, "\t{{|Var|}}%s='true'{{[-]}}", enabledVar)
-
-			if err := Set(ctx, enabledVar, "true", envFile); err != nil {
-				return err
-			}
-		} else {
-			logger.Warn(ctx, "Application '{{|App|}}%s{{[-]}}' does not exist.", niceName)
-		}
-	}
-
-	return nil
+	return setEnabled(ctx, appNames, "Enabling", "true", conf)
 }
 
-// Disable sets the __ENABLED variable to 'false' for the specified app(s).
-// Mirrors disable_app.sh functionality.
+// Disable sets the apps' __ENABLED variables to 'false'. It mirrors disable_app.sh.
 func Disable(ctx context.Context, appNames []string, conf config.AppConfig) error {
+	return setEnabled(ctx, appNames, "Disabling", "false", conf)
+}
+
+func setEnabled(ctx context.Context, appNames []string, doing, value string, conf config.AppConfig) error {
 	envFile := filepath.Join(conf.ComposeDir, constants.EnvFileName)
-
-	for _, appName := range appNames {
-		appUpper := strings.TrimSpace(strings.ToUpper(appName))
-		niceName := GetNiceName(ctx, appUpper)
-
-		if IsAppBuiltIn(appUpper) {
-			enabledVar := appUpper + "__ENABLED"
-			logger.Info(ctx, "Disabling application '{{|App|}}%s{{[-]}}'", niceName)
-			logger.Notice(ctx, "Setting variable in '"+console.FormatFilePath(envFile)+"':")
-			logger.Notice(ctx, "\t{{|Var|}}%s='false'{{[-]}}", enabledVar)
-
-			if err := Set(ctx, enabledVar, "false", envFile); err != nil {
-				return err
-			}
-		} else {
+	for _, app := range appNames {
+		app = strings.ToUpper(strings.TrimSpace(app))
+		niceName := console.Literal(GetNiceName(ctx, app))
+		if !IsAppNameValid(app) || !IsAppBuiltIn(app) {
 			logger.Warn(ctx, "Application '{{|App|}}%s{{[-]}}' does not exist.", niceName)
+			continue
+		}
+		logger.Info(ctx, doing+" application '{{|App|}}%s{{[-]}}'", niceName)
+		logger.Notice(ctx, "Setting variable in '%s':", console.FormatFilePath(envFile))
+		logger.Notice(ctx, "\t{{|Var|}}%s='%s'{{[-]}}", app+"__ENABLED", value)
+		if err := Set(ctx, app+"__ENABLED", value, envFile); err != nil {
+			return err
 		}
 	}
-
 	return nil
 }

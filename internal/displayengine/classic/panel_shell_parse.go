@@ -10,19 +10,12 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 )
 
-// parseShellArgs parses cmdStr as a single simple command -- no pipes,
-// `&&`/`||`/`;` chaining, subshells, background execution, or redirections
-// -- and returns its fully expanded argv. Wildcards are expanded against
-// the real filesystem; variable references are limited to a fixed
-// whitelist (HOME, USER, PWD), not the full process environment.
+// parseShellArgs returns the arguments of cmdStr, one simple command without pipes,
+// chains, subshells, redirections or background runs. Wildcards are expanded, and the
+// variables HOME, USER and PWD.
 //
-// This never invokes an actual shell: the whole point is that no string
-// handed to sh -c is ever "reconstructed" by shell expansion into something
-// a raw-text blacklist didn't see (command substitution, adjacent-empty-
-// quote concatenation, etc.) -- there's no shell in the loop to do that
-// reconstruction. Command substitution ($(...) and backticks) has no
-// CmdSubst callback wired up below, so it fails expansion outright rather
-// than running anything.
+// No shell sees it, so none can make something of it that the checks haven't seen. A
+// command substitution is an error.
 func parseShellArgs(cmdStr string) ([]string, error) {
 	file, err := syntax.NewParser().Parse(strings.NewReader(cmdStr), "")
 	if err != nil {

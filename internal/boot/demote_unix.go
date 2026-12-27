@@ -13,22 +13,12 @@ import (
 	"github.com/adrg/xdg"
 )
 
-// demoteSudoPrivileges makes an accidental "sudo ds2" behave like a plain
-// invocation by the original user, instead of contaminating their config
-// tree with root-owned files: when root AND sudo's SUDO_UID/SUDO_GID
-// identify the real invoking user, drops privileges back to that user
-// (supplementary groups, then gid, then uid -- a dropped uid can no longer
-// change the others) and re-points HOME/XDG at their account.
+// demoteSudoPrivileges makes "sudo ds2" run as the user who typed it, so that no files of
+// theirs end up as root's: it takes SUDO_UID's user and groups, and points HOME and the
+// XDG folders at their account. The user goes last, as only root can change the groups.
 //
-// Three cases:
-//   - root via sudo (SUDO_UID present, non-root): demote, scrub env, go on.
-//   - true root (direct login, or root sudo'ing to root): left untouched;
-//     CheckNotRoot rejects it once logging is initialized.
-//   - not root: only scrub stale SUDO_* breadcrumbs. Chains like
-//     "sudo su <user>" leave SUDO_UID pointing at the original account
-//     while the process runs as the account switched TO -- clearing the
-//     stale values makes downstream code (GetIDs, ownership targets,
-//     capability failsafes) trust the real current user.
+// A real root login stays root, which CheckNotRoot refuses later. For anyone else it only
+// removes sudo's variables, as after "sudo su <user>" they still name the first user.
 func demoteSudoPrivileges() error {
 	if os.Geteuid() != 0 && os.Getuid() != 0 {
 		clearSudoEnv()

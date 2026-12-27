@@ -9,7 +9,7 @@ import (
 )
 
 // TestRenderConsolePlainKeepsTags checks plain text keeps tag-shaped text and its
-// own colours, on the console background after each reset.
+// own colors, on the console background after each reset.
 func TestRenderConsolePlainKeepsTags(t *testing.T) {
 	style := lipgloss.NewStyle().Background(lipgloss.Color("#102030"))
 	bg := strings.Split(style.Render("_"), "_")[0]

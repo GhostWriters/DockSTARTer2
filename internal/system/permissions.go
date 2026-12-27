@@ -1,41 +1,26 @@
 package system
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"os"
 	"os/user"
+	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
-	"strings"
 
 	"DockSTARTer2/internal/console"
 	dsexec "DockSTARTer2/internal/exec"
 	"DockSTARTer2/internal/logger"
 )
 
-// applyPermissionFix runs the ownership/permission fix natively in-process
-// (see fixPermissions) when this process already holds the privileges each
-// requested operation needs, otherwise re-execs DS2 via sudo into the hidden
-// --internal-fix-permissions helper to run the same native fix as root.
-// Either way it's a single tree walk with no chown/chmod binaries involved;
-// only which process runs the walk differs.
+// applyPermissionFix sets the owner and permissions of path (fixPermissions), in this
+// process if it may, else in a DS2 run by sudo (RunInternalFixPermissions).
 //
-// Native eligibility, per operation:
-//   - chown requires CAP_CHOWN (see "sudo setcap cap_chown,cap_fowner+ep
-//     <binary>" for the opt-in that grants it).
-//   - chmod requires owning the files, or CAP_FOWNER. Ownership is judged
-//     against puid/pgid: checkPermissions guarantees everything is already
-//     owned by puid:pgid when doChown is false, and when doChown is true the
-//     chown runs first in the same walk -- either way the process's own
-//     UID/GID matching puid:pgid is sufficient.
-//
-// A plain "sudo ds2" never reaches here still elevated (see CheckNotRoot), so
-// the invoking user is normally already puid:pgid and chmod-only fixes stay
-// native with no capabilities granted; the UID/GID check is a failsafe for
-// rare divergence (e.g. a stale SUDO_UID/SUDO_GID from an unrelated earlier
-// "sudo -u otheruser" shell). A genuine root login trivially satisfies it.
+// Changing the owner takes CAP_CHOWN (see AutoSetcapStartup), and the permissions
+// CAP_FOWNER or owning the files. The files are puid's by then: either they were already,
+// or that was changed just before.
 func applyPermissionFix(ctx context.Context, path string, puid, pgid int, doChown, doChmod, recursive bool) error {
 	nativeChown := !doChown || hasCapChown()
 	nativeChmod := !doChmod || hasCapFowner() || (os.Getuid() == puid && os.Getgid() == pgid)
@@ -49,23 +34,11 @@ func applyPermissionFix(ctx context.Context, path string, puid, pgid int, doChow
 		return fmt.Errorf("cannot locate own executable for elevated re-exec: %w", err)
 	}
 	logger.Debug(ctx, "Re-executing via sudo to fix ownership/permissions.")
-	cmd, err := dsexec.SudoCommand(ctx, exe,
+	return dsexec.Sudo(ctx, exe,
 		InternalFixPermissionsArg,
 		strconv.Itoa(puid), strconv.Itoa(pgid),
 		bit(doChown), bit(doChmod), bit(recursive),
 		path)
-	if err != nil {
-		return err
-	}
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		if msg := strings.TrimSpace(stderr.String()); msg != "" {
-			return fmt.Errorf("%s", msg)
-		}
-		return err
-	}
-	return nil
 }
 
 func bit(b bool) string {
@@ -124,7 +97,7 @@ func TrySetPermissions(ctx context.Context, path string) error {
 
 	// 3. Take Ownership and/or Set Permissions -- only whichever is needed.
 	home, _ := os.UserHomeDir()
-	if !strings.HasPrefix(path, home) {
+	if !isInside(path, home) {
 		logger.Warn(ctx, "Setting permissions for '"+console.FormatFolderPath(path)+"' outside of '"+console.FormatFolderPath(home)+"' may be unsafe.")
 	} else {
 		logger.Info(ctx, "Setting permissions for '"+console.FormatFolderPath(path)+"'")
@@ -240,6 +213,12 @@ func GetIDs() (int, int) {
 	return uid, gid
 }
 
+// isInside reports whether path is folder or somewhere in it.
+func isInside(path, folder string) bool {
+	rel, err := filepath.Rel(folder, path)
+	return err == nil && filepath.IsLocal(rel)
+}
+
 func isSystemPath(path string) bool {
 	systemPaths := []string{
 		"/", "/bin", "/boot", "/dev", "/etc", "/home", "/lib", "/media",
@@ -247,10 +226,5 @@ func isSystemPath(path string) bool {
 		"/usr", "/usr/include", "/usr/lib", "/usr/libexec", "/usr/local", "/usr/share",
 		"/var", "/var/log", "/var/mail", "/var/spool", "/var/tmp",
 	}
-	for _, sp := range systemPaths {
-		if path == sp {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(systemPaths, filepath.Clean(path))
 }

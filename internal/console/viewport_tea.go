@@ -1,9 +1,5 @@
 package console
 
-// cliViewportModel is a minimal Bubble Tea program that shows a full-screen
-// scrollable viewport. We manage the alt screen ourselves with raw escapes so
-// Bubble Tea's renderer never issues its own save/restore sequences on exit.
-
 import (
 	"strings"
 
@@ -13,17 +9,16 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// -- messages -----------------------------------------------------------------
+// What a Viewport sends its view: lines printed, and compose's lines.
+type (
+	cliAppendMsg   struct{ lines []string }
+	cliSetLinesMsg struct{ lines []string }
+)
 
-type cliAppendMsg struct{ lines []string }
-type cliSetLinesMsg struct{ lines []string }
-type cliQuitMsg struct{}
-
-// -- model --------------------------------------------------------------------
-
-// Log lines wrap at the viewport's width, as they do on the terminal after it
-// closes; they're kept as written and rewrapped when the width changes. Compose's
-// lines are already laid out for the width and are only cut to it.
+// cliViewportModel is the program a Viewport shows its view with. Log lines wrap at the
+// view's width, as they do on the terminal after it closes; they're kept as written and
+// rewrapped when the width changes. Compose's lines are already laid out for the width
+// and are only cut to it.
 type cliViewportModel struct {
 	vp              viewport.Model
 	historyLines    []string // as written
@@ -85,9 +80,6 @@ func (m *cliViewportModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.rebuild(atBottom)
 		return m, nil
 
-	case cliQuitMsg:
-		return m, tea.Quit
-
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "ctrl+c":
@@ -118,18 +110,13 @@ func (m *cliViewportModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 }
 
-// View never sets AltScreen — we own the alt screen via raw escapes in
-// viewport.go so Bubble Tea's renderer never issues its own restore sequence.
+// View leaves AltScreen off: Viewport switches screens itself (see Activate).
 func (m *cliViewportModel) View() tea.View {
 	content := ""
 	if m.ready {
 		content = m.vp.View()
 	}
-	return tea.View{
-		Content:   content,
-		AltScreen: false,
-		MouseMode: tea.MouseModeCellMotion,
-	}
+	return tea.View{Content: content, MouseMode: tea.MouseModeCellMotion}
 }
 
 // wrapLine wraps a log line at the viewport's width, keeping its styles and links.

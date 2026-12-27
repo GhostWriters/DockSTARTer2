@@ -15,6 +15,7 @@ import (
 
 	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/logger"
+	"DockSTARTer2/internal/strutil"
 	"DockSTARTer2/internal/version"
 )
 
@@ -57,15 +58,16 @@ func reregisterChangedJobs(ctx context.Context, yes bool, dockerCLI command.Cli,
 	answer, err := console.QuestionPrompt(ctx, logger.Notice, "Docker Compose",
 		"Remove it, and any other job registered differently, and register them again? Their kept runs are removed.", "Y", yes)
 	if err != nil || !answer {
-		logger.Notice(ctx, "Not registering the job again. Run '{{|UserCommand|}}ds2 -c down{{[-]}}', then '{{|UserCommand|}}ds2 -c %s{{[-]}}'.", cmd)
+		logger.Notice(ctx, "Not registering the job again. Run '{{|UserCommand|}}%s -c down{{[-]}}', then '{{|UserCommand|}}%s -c %s{{[-]}}'.",
+			version.CommandName, version.CommandName, cmd)
 		return false, err
 	}
 	removed, err := removeChangedJobs(ctx, dockerCLI, project, first)
 	if err != nil {
 		return false, err
 	}
-	logger.Notice(ctx, "Removed %s %s; running '%s' again to register %s.", plural(len(removed), "job", "jobs"),
-		"{{|App|}}"+strings.Join(removed, "{{[-]}}, {{|App|}}")+"{{[-]}}", cmd, plural(len(removed), "it", "them"))
+	logger.Notice(ctx, "Removed %s %s; running '%s' again to register %s.", strutil.Plural(len(removed), "job", "jobs"),
+		"{{|App|}}"+strings.Join(removed, "{{[-]}}, {{|App|}}")+"{{[-]}}", cmd, strutil.Plural(len(removed), "it", "them"))
 	return true, nil
 }
 

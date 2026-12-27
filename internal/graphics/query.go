@@ -69,7 +69,7 @@ func ProtocolFromContext(ctx context.Context) (Protocol, bool) {
 	return p, ok
 }
 
-// kittyProbeID tags the Kitty graphics probe so its reply is recognised.
+// kittyProbeID tags the Kitty graphics probe so its reply is recognized.
 const kittyProbeID = 31
 
 // KittyProbe asks the terminal whether it supports the Kitty graphics
@@ -84,17 +84,11 @@ func IsKittyProbeReply(id int, payload []byte) bool {
 	return id == kittyProbeID && strings.HasPrefix(string(payload), "OK")
 }
 
-// QueryProtocol queries a real, local terminal for its inline graphics
-// protocol, used for the standalone `ds2 --man` CLI path where no Bubble Tea
-// Program is running yet to own input. It sends KittyProbe and a Primary
-// Device Attributes (DA1) request: a Kitty reply means Kitty graphics,
-// otherwise a DA1 reply listing Sixel means Sixel, else none.
+// QueryProtocol asks the terminal which kind of images it draws, for --man on the command
+// line. An answer to KittyProbe means Kitty's, else Sixel if the DA1 answer lists it.
 //
-// Not safe to call while a Bubble Tea Program already owns in/out (e.g.
-// `--man` run from the TUI's console panel) -- both would race to read the
-// same stream. That path instead reuses the owning session's own
-// already-resolved capability (see PanelModel.GraphicsSupported), which comes
-// from the DA1 query run once via tea.Raw from AppModel.Init().
+// Not for use while the menus run, which read the same input. They have asked already
+// (PanelModel.GraphicsSupported).
 func QueryProtocol(inFd int, in io.Reader, out io.Writer, timeout time.Duration) Protocol {
 	if !term.IsTerminal(inFd) || basicterm.Active() {
 		// Not a real terminal (piped output, redirected input, etc) --

@@ -128,7 +128,7 @@ func (m *MenuModel) inputControlPieces() ([]TitleControl, []string, int) {
 	pieces := titleControlPiecesFor(controls, nil, GetActiveContext(), false)
 	width := 0
 	for _, p := range pieces {
-		width += 1 + WidthWithoutZones(p)
+		width += 1 + CellWidth(p)
 	}
 	return controls, pieces, width
 }
@@ -272,7 +272,7 @@ func newSinputSectionWithEcho(id, title, initialValue string, echoMode textinput
 		x := offsetX + m.width - layout.SingleBorder() - 1 - controlsWidth
 		for i, p := range pieces {
 			x++
-			w := WidthWithoutZones(p)
+			w := CellWidth(p)
 			regions = append(regions, HitRegion{ID: m.InputControlID(i), X: x, Y: offsetY + layout.SingleBorder(),
 				Width: w, Height: 1, ZOrder: baseZ + 20, Label: controls[i].Help})
 			x += w
@@ -393,10 +393,6 @@ func sinputStyles(disabled, editing bool) textinput.Styles {
 // InputFieldStyle returns a text input's field style (see
 // inputFieldStyle), for inputs drawn outside an input section.
 func InputFieldStyle(editing bool) lipgloss.Style { return inputFieldStyle(false, editing) }
-
-// InputTextStyles returns a text input's text styles (see
-// inputFieldStyle), for inputs drawn outside an input section.
-func InputTextStyles(editing bool) textinput.Styles { return sinputStyles(false, editing) }
 
 // inputFieldFocusedStyle returns the field style of an input focused but not
 // editing: InputFieldFocused, filled in from the dialog style.

@@ -8,7 +8,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/displayengine"
 )
 
@@ -192,7 +191,7 @@ func TestIconUnderDialog(t *testing.T) {
 	}
 
 	// A prompt the task box shows locks them, as any dialog does.
-	box.subDialog = NewFlagsToggleDialog(console.NewSessionFlags()).outer
+	box.ask(question{dialog: newConfirmDialog("Sure?", "Sure?", true), answer: func(any) {}})
 	m.dialog, m.dialogStack = box, nil
 	if !m.flagsLocked() {
 		t.Error("flags open over a task's prompt")

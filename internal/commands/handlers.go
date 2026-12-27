@@ -30,6 +30,9 @@ type Host interface {
 	EditVars(ctx context.Context, appName string, root bool) error
 	EditValue(ctx context.Context, appName, varName, file string) error
 	ManProtocol(ctx context.Context) graphics.Protocol
+	// ReExecArgs returns what to start DS2 again with after an update, given
+	// the commands left to run.
+	ReExecArgs(ctx context.Context, rest []string) []string
 }
 
 // RunFunc runs a command.
@@ -60,7 +63,9 @@ func Handler(flag string) RunFunc {
 		return run
 	}
 	return func(c *Call) error {
-		appenv.EnsureEnv(c.Ctx, config.LoadAppConfig())
+		if err := appenv.EnsureEnv(c.Ctx, config.LoadAppConfig()); err != nil {
+			return err
+		}
 		return run(c)
 	}
 }
@@ -125,7 +130,7 @@ func runEditVars(c *Call) error {
 // runEnvEdit opens Set Value for the variable the group names, in the folders an
 // earlier group may have just changed.
 func runEnvEdit(c *Call) error {
-	appName, varName, file, err := EnvEditArgs(c.Ctx, c.Group, config.LoadAppConfig())
+	appName, varName, file, err := EnvEditArgs(c.Group, config.LoadAppConfig())
 	if err != nil {
 		return err
 	}
@@ -140,7 +145,7 @@ func runMan(c *Call) error {
 // runUpdate updates DS2 and the templates, passing the groups after it on for a
 // re-exec.
 func runUpdate(c *Call) error {
-	return HandleUpdate(c.Ctx, c.Group, c.State, c.RestArgs)
+	return HandleUpdate(c.Ctx, c.Group, c.State, c.Host.ReExecArgs(c.Ctx, c.RestArgs))
 }
 
 // runConfigShow shows the loaded config.
@@ -150,7 +155,7 @@ func runConfigShow(c *Call) error {
 
 // runConfigSetcap turns the capability grant on (--config-setcap) or off.
 func runConfigSetcap(c *Call) error {
-	return HandleConfigSetcap(c.Ctx, c.Group.Command == "--config-setcap")
+	return HandleConfigSetcap(c.Ctx, c.Group.Command == "--config-setcap", c.RestArgs)
 }
 
 func init() {

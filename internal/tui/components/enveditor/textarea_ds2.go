@@ -9,8 +9,6 @@ import (
 	"image/color"
 	"slices"
 	"strings"
-	"time"
-	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -18,6 +16,7 @@ import (
 
 	"DockSTARTer2/internal/colorutil"
 	"DockSTARTer2/internal/tui/components/enveditor/memoization"
+	"DockSTARTer2/internal/tui/components/selection"
 )
 
 // undoSnapshot captures editor state before a modifying operation.
@@ -29,39 +28,20 @@ type undoSnapshot struct {
 
 // Line represents a single line in our environment variable editor.
 type Line struct {
-	Text             string
 	ReadOnly         bool
-	IsVariable       bool // specific formatting for KEY=VALUE
+	IsVariable       bool // KEY=VALUE
 	IsUserDefined    bool // can be reordered
 	EditableStartCol int
 	DefaultValue     string
-	PendingDelete    bool   // marked for deletion on next save; shown with strikethrough
-	InitialLine      string // full line text at load time, used for changed (~) gutter marker
-	IsNewLine        bool   // added by the user after load; shows + in gutter
-	IsInvalid        bool   // in user-defined section but key is in readOnlyVars; shows ! in gutter
-	IsComment        bool   // line is a comment (# or ***)
-	// InitialPrevLine/HadPrevLine capture whichever line sat directly above
-	// this one at load time: HadPrevLine is false only when this was the
-	// very first line, and InitialPrevLine is that neighbor's InitialLine
-	// otherwise. Kept as two fields rather than using "" as an implicit
-	// "no line above" sentinel -- a genuinely blank original line also has
-	// InitialLine == "", so an empty-string sentinel could collide with a
-	// real blank-line neighbor and wrongly read as "no line above".
-	//
-	// Compared against the *current* line immediately above this one --
-	// but only when DirectlyMoved is also set -- to decide the M gutter
-	// marker for a reorder. Gating on DirectlyMoved means only the line the
-	// user actually invoked Move-Up/Down on gets marked, not every line it
-	// happened to pass over along the way (those never get DirectlyMoved
-	// set, so their own shifted neighbor is irrelevant). Using the
-	// immediately-preceding line as the reference point, rather than an
-	// absolute row index, keeps this correct even if the user inserts or
-	// deletes lines elsewhere in the file -- an absolute index would drift
-	// out of sync with every line below the insertion/deletion point, none
-	// of which actually moved. Comparing live (not a set-only flag) means a
-	// line moved and then moved back stops showing M again once it's back
-	// where it started, the same way editing a value back to its original
-	// text does for InitialLine, instead of staying stuck "moved" forever.
+	PendingDelete    bool   // removed by the next save; shown struck through
+	InitialLine      string // the line as loaded, "" for one that's added
+	IsNewLine        bool   // added by the user after loading
+	IsInvalid        bool   // has a name that isn't allowed there
+	IsComment        bool   // starts with # or ***
+	// InitialPrevLine is the InitialLine of the line that was above this one when loaded,
+	// and HadPrevLine whether there was one. A line that the user moved (DirectlyMoved)
+	// counts as moved while another one is above it: rows would shift with every line
+	// added or removed higher up.
 	InitialPrevLine string
 	HadPrevLine     bool
 	DirectlyMoved   bool
@@ -80,60 +60,22 @@ func (m *Model) ToggleOverwrite() {
 // IsEditableAtCursor returns true when the cursor is on an editable position.
 func (m Model) IsEditableAtCursor() bool { return m.isEditableAtCursor() }
 
-// SetLineMeta updates the metadata for a specific row.
-func (m *Model) SetLineMeta(row int, l Line) {
-	if row >= 0 && row < len(m.lineMeta) {
-		m.lineMeta[row] = l
-		m.cacheValid = false
-	}
-}
-
 // CurrentVariableName returns the variable key on the current cursor line, or "" if none.
 func (m Model) CurrentVariableName() string {
-	if m.row >= len(m.value) || m.row >= len(m.lineMeta) {
+	if m.row >= len(m.lineMeta) || !m.lineMeta[m.row].IsVariable {
 		return ""
 	}
-	if !m.lineMeta[m.row].IsVariable {
-		return ""
-	}
-	line := string(m.value[m.row])
-	eqIdx := strings.Index(line, "=")
-	if eqIdx <= 0 {
-		return ""
-	}
-	return strings.TrimSpace(line[:eqIdx])
+	return m.rowVarName(m.row)
 }
 
-// LineAt returns the raw string content of the given row, or "" if out of range.
-func (m Model) LineAt(row int) string {
-	if row < 0 || row >= len(m.value) {
-		return ""
-	}
-	return string(m.value[row])
-}
+// VariableNameAt returns the variable key on row, or "" if none.
+func (m Model) VariableNameAt(row int) string { return m.rowVarName(row) }
 
-// IsNewLineKey reports whether key's line was added by the user after the
-// tab loaded, not reintroduced by a template/formatter pass -- lets a
-// caller distinguish "the user just typed this" from "the formatter
-// reintroduced a template default" for keys not yet in its own baseline
-// tracking, e.g. deciding whether it's safe to treat a key as already-saved
-// before it's actually been written to disk. Same IsNewLine||InitialLine=="
-// signal the + gutter marker uses, so this always agrees with what's shown.
+// IsNewLineKey reports whether key's line was added since the tab loaded, by the user or
+// by the formatter, as its + in the gutter shows.
 func (m *Model) IsNewLineKey(key string) bool {
-	for i, line := range m.value {
-		if i >= len(m.lineMeta) || !m.lineMeta[i].IsVariable {
-			continue
-		}
-		s := string(line)
-		eqIdx := strings.Index(s, "=")
-		if eqIdx <= 0 {
-			continue
-		}
-		if strings.TrimSpace(s[:eqIdx]) == key {
-			return m.lineMeta[i].IsNewLine || m.lineMeta[i].InitialLine == ""
-		}
-	}
-	return false
+	row := m.findVar(key, nil)
+	return row >= 0 && (m.lineMeta[row].IsNewLine || m.lineMeta[row].InitialLine == "")
 }
 
 // GotoFirstEditable moves the cursor to the first editable position in the
@@ -162,15 +104,13 @@ func (m *Model) GotoFirstEditable() {
 // GotoVariable moves the cursor to the start of varName's value on its line
 // that isn't staged for deletion, reporting whether it has one.
 func (m *Model) GotoVariable(varName string) bool {
-	for row, meta := range m.lineMeta {
-		if meta.IsVariable && !meta.PendingDelete && m.rowVarName(row) == varName {
-			m.row = row
-			m.col = meta.EditableStartCol
-			m.repositionView()
-			return true
-		}
+	row := m.findVar(varName, isKept)
+	if row < 0 {
+		return false
 	}
-	return false
+	m.row, m.col = row, m.lineMeta[row].EditableStartCol
+	m.repositionView()
+	return true
 }
 
 // GetContent returns the reconstituted .env file content, excluding any lines
@@ -195,37 +135,21 @@ func (m *Model) GetContent() string {
 	return sb.String()
 }
 
-// currentPrevInitialLine returns (hasPrev, InitialLine) for whichever line
-// currently sits directly above row i -- InitialLine rather than that
-// neighbor's live Text, so editing the neighbor's value doesn't by itself
-// make row i look like it moved. hasPrev is false only when i is first,
-// mirroring Line.HadPrevLine so "no line above" is never confused with a
-// real neighbor whose InitialLine happens to be "" (e.g. a blank line).
-func (m *Model) currentPrevInitialLine(i int) (hasPrev bool, line string) {
-	if i <= 0 || i-1 >= len(m.lineMeta) {
-		return false, ""
-	}
-	return true, m.lineMeta[i-1].InitialLine
-}
-
-// isDirectlyMoved reports whether row i was directly relocated by
-// MoveVariableUp/Down and is still sitting somewhere other than where it
-// started, per InitialPrevLine/HadPrevLine (see Line's doc comment).
+// isDirectlyMoved reports whether the user moved row i and another line than at first is
+// above it now.
 func (m *Model) isDirectlyMoved(i int) bool {
 	meta := m.lineMeta[i]
-	if !meta.DirectlyMoved {
+	switch {
+	case !meta.DirectlyMoved:
 		return false
+	case i == 0:
+		return meta.HadPrevLine
+	default:
+		return !meta.HadPrevLine || m.lineMeta[i-1].InitialLine != meta.InitialPrevLine
 	}
-	hasPrev, line := m.currentPrevInitialLine(i)
-	return hasPrev != meta.HadPrevLine || line != meta.InitialPrevLine
 }
 
-// HasMovedLines reports whether any line the user directly relocated via
-// MoveVariableUp/Down is still sitting somewhere other than where it
-// started -- the M gutter marker's own signal, exposed here for callers
-// like hasChanges() that need to know a reorder happened even when every
-// line's own content is unchanged (a value-keyed map diff can't see
-// position by itself).
+// HasMovedLines reports whether any line is moved.
 func (m *Model) HasMovedLines() bool {
 	for i := range m.lineMeta {
 		if m.isDirectlyMoved(i) {
@@ -268,7 +192,6 @@ func (m *Model) CurrentLineMeta() (Line, bool) {
 
 // AddVariable appends a new variable line to the editor
 func (m *Model) AddVariable(key string, value string) {
-	m.diffCache = make(map[int][]bool)
 	m.insertVariableAt(len(m.value), key, value)
 }
 
@@ -279,11 +202,9 @@ func (m *Model) insertVariableAt(row int, key string, value string) {
 		newLine = ""
 	}
 	l := Line{
-		Text:             newLine,
-		IsVariable:       key != "",
-		IsUserDefined:    true,
-		EditableStartCol: 0,
-		IsNewLine:        true, // added by user after load
+		IsVariable:    key != "",
+		IsUserDefined: true,
+		IsNewLine:     true,
 	}
 
 	if key != "" && m.ValidateFunc != nil {
@@ -310,71 +231,37 @@ func (m *Model) insertVariableAt(row int, key string, value string) {
 	m.repositionView()
 }
 
-// MoveVariableUp swaps the current row with the row above it if both are not read-only.
-func (m *Model) MoveVariableUp() {
-	if m.row <= 0 || m.row >= len(m.value) {
-		return
-	}
-	// Allow pending-delete lines to move (they can be restored); block truly read-only lines.
-	cur, prev := m.lineMeta[m.row], m.lineMeta[m.row-1]
-	if (cur.ReadOnly && !cur.PendingDelete) || (prev.ReadOnly && !prev.PendingDelete) {
-		return
-	}
-	if !cur.IsUserDefined || !prev.IsUserDefined {
-		return
-	}
+// MoveVariableUp swaps the current row with the one above it, if both can move.
+func (m *Model) MoveVariableUp() { m.moveVariable(m.row - 1) }
 
-	// Swap value
-	m.value[m.row], m.value[m.row-1] = m.value[m.row-1], m.value[m.row]
-	// Swap meta
-	m.lineMeta[m.row], m.lineMeta[m.row-1] = m.lineMeta[m.row-1], m.lineMeta[m.row]
-	// Only the line the user is actively relocating (cur, now at m.row-1)
-	// gets flagged -- not the one it displaced (prev, now at m.row) -- so a
-	// multi-step move only ever marks the one line the user actually moved.
-	m.lineMeta[m.row-1].DirectlyMoved = true
-	// diffCache is keyed by row index, not by line identity -- without
-	// this, the row the swap displaced (m.row) keeps serving the OTHER
-	// line's stale cached mask under its old row number, making that
-	// untouched line appear modified too.
-	m.invalidateDiffCache(m.row)
-	m.invalidateDiffCache(m.row - 1)
+// MoveVariableDown swaps the current row with the one below it, if both can move.
+func (m *Model) MoveVariableDown() { m.moveVariable(m.row + 1) }
 
-	m.row--
-	m.repositionView()
-	m.InvalidateCache()
+func (m *Model) moveVariable(to int) {
+	if m.canMove(m.row) && m.canMove(to) {
+		m.pushUndoSnapshot()
+		m.swapWith(to)
+		m.repositionView()
+	}
 }
 
-// MoveVariableDown swaps the current row with the row below it if both are not read-only.
-func (m *Model) MoveVariableDown() {
-	if m.row >= len(m.value)-1 {
-		return
+// canMove reports whether row is a line of the user's, also one marked for deletion.
+func (m *Model) canMove(row int) bool {
+	if row < 0 || row >= len(m.lineMeta) {
+		return false
 	}
-	// Allow pending-delete lines to move (they can be restored); block truly read-only lines.
-	cur, next := m.lineMeta[m.row], m.lineMeta[m.row+1]
-	if (cur.ReadOnly && !cur.PendingDelete) || (next.ReadOnly && !next.PendingDelete) {
-		return
-	}
-	if !cur.IsUserDefined || !next.IsUserDefined {
-		return
-	}
+	meta := m.lineMeta[row]
+	return meta.IsUserDefined && (!meta.ReadOnly || meta.PendingDelete)
+}
 
-	// Swap value
-	m.value[m.row], m.value[m.row+1] = m.value[m.row+1], m.value[m.row]
-	// Swap meta
-	m.lineMeta[m.row], m.lineMeta[m.row+1] = m.lineMeta[m.row+1], m.lineMeta[m.row]
-	// Only the line the user is actively relocating (cur, now at m.row+1)
-	// gets flagged -- not the one it displaced (next, now at m.row) -- so a
-	// multi-step move only ever marks the one line the user actually moved.
-	m.lineMeta[m.row+1].DirectlyMoved = true
-	// diffCache is keyed by row index, not by line identity -- without
-	// this, the row the swap displaced (m.row) keeps serving the OTHER
-	// line's stale cached mask under its old row number, making that
-	// untouched line appear modified too.
-	m.invalidateDiffCache(m.row)
-	m.invalidateDiffCache(m.row + 1)
-
-	m.row++
-	m.repositionView()
+// swapWith moves the cursor's line to a neighboring row. Only that line counts as moved,
+// not the one that makes way.
+func (m *Model) swapWith(to int) {
+	from := m.row
+	m.value[from], m.value[to] = m.value[to], m.value[from]
+	m.lineMeta[from], m.lineMeta[to] = m.lineMeta[to], m.lineMeta[from]
+	m.lineMeta[to].DirectlyMoved = true
+	m.row = to
 	m.InvalidateCache()
 }
 
@@ -405,46 +292,24 @@ func (m *Model) UndeleteCurrentVariable() bool {
 	return true
 }
 
-// UndeleteVariableByName finds the first PendingDelete row containing varName= and restores it.
+// UndeleteVariableByName restores the line of varName that's marked for deletion.
 func (m *Model) UndeleteVariableByName(varName string) bool {
-	prefix := varName + "="
-	for row, meta := range m.lineMeta {
-		if !meta.PendingDelete {
-			continue
-		}
-		line := strings.TrimSpace(string(m.value[row]))
-		if strings.HasPrefix(line, prefix) {
-			saved := m.row
-			m.row = row
-			ok := m.UndeleteCurrentVariable()
-			if !ok {
-				m.row = saved
-			}
-			return ok
-		}
+	row := m.findVar(varName, func(l Line) bool { return l.PendingDelete })
+	if row < 0 {
+		return false
 	}
-	return false
+	m.row = row
+	return m.UndeleteCurrentVariable()
 }
 
-// DeleteVariableByName finds the first row containing varName= and deletes it.
+// DeleteVariableByName marks varName's line for deletion.
 func (m *Model) DeleteVariableByName(varName string) bool {
-	prefix := varName + "="
-	for row, meta := range m.lineMeta {
-		if meta.ReadOnly {
-			continue
-		}
-		line := strings.TrimSpace(string(m.value[row]))
-		if strings.HasPrefix(line, prefix) {
-			saved := m.row
-			m.row = row
-			ok := m.DeleteCurrentVariable()
-			if !ok {
-				m.row = saved
-			}
-			return ok
-		}
+	row := m.findVar(varName, func(l Line) bool { return !l.ReadOnly })
+	if row < 0 {
+		return false
 	}
-	return false
+	m.row = row
+	return m.DeleteCurrentVariable()
 }
 
 // CursorVisualCol returns the visual (screen) column of the cursor, including
@@ -475,38 +340,17 @@ func (m *Model) CursorVisualRow() int {
 	return curr
 }
 
-// SetVariableValue finds the row for varName, replaces its value, and invalidates the cache.
-// The new value is written as-is after the '=' sign (include quoting if needed by the caller).
-// Returns true if the variable was found and updated. Read-only rows are skipped.
+// SetVariableValue puts newValue, quotes and all, in varName's line, and reports whether
+// there's one that can be changed.
 func (m *Model) SetVariableValue(varName, newValue string) bool {
-	for row, meta := range m.lineMeta {
-		if !meta.IsVariable || meta.ReadOnly {
-			continue
-		}
-		// The editable start column is len(varName)+1 (position after '=').
-		// Verify this row's key matches varName.
-		startCol := meta.EditableStartCol
-		if startCol < 1 || startCol > len(m.value[row]) {
-			continue
-		}
-		rowKey := string(m.value[row][:startCol-1]) // everything before '='
-		if rowKey != varName {
-			continue
-		}
-		m.pushUndoSnapshot()
-		// Update the value portion of the line.
-		prefix := string(m.value[row][:startCol]) // includes '='
-		m.value[row] = []rune(prefix + newValue)
-		m.lineMeta[row].Text = string(m.value[row])
-		m.InvalidateCache()
-		return true
+	row := m.findVar(varName, func(l Line) bool { return !l.ReadOnly })
+	if row < 0 {
+		return false
 	}
-	return false
-}
-
-// GetSelectedText returns the currently selected text, or "" if no selection is active.
-func (m *Model) GetSelectedText() string {
-	return m.SelectedText()
+	m.pushUndoSnapshot()
+	m.value[row] = []rune(string(m.value[row][:slices.Index(m.value[row], '=')+1]) + newValue)
+	m.InvalidateCache()
+	return true
 }
 
 // DeleteSelection deletes the active text selection (see deleteSelectionDS2
@@ -522,99 +366,81 @@ func (m *Model) DeleteSelection() {
 	m.deleteSelectionDS2()
 }
 
-// GetVariableValue returns everything after '=' for varName (raw, including any surrounding quotes), or "" if not found.
-func (m *Model) GetVariableValue(varName string) string {
+// findVar returns the row of name's first line that filter, if there's one, lets through,
+// preferring one that isn't marked for deletion; -1 if there's none.
+func (m *Model) findVar(name string, filter func(Line) bool) int {
+	found := -1
+	if name == "" {
+		return found
+	}
 	for row, meta := range m.lineMeta {
-		if !meta.IsVariable {
+		if !meta.IsVariable || m.rowVarName(row) != name || filter != nil && !filter(meta) {
 			continue
 		}
-		lineStr := string(m.value[row])
-		if eqIdx := strings.Index(lineStr, "="); eqIdx > 0 {
-			if strings.TrimSpace(lineStr[:eqIdx]) == varName {
-				return lineStr[eqIdx+1:]
-			}
+		if !meta.PendingDelete {
+			return row
+		}
+		if found < 0 {
+			found = row
 		}
 	}
-	return ""
+	return found
 }
 
-// GetVariableMeta returns the Line metadata for varName, or false if not found.
+// isKept reports whether a line isn't marked for deletion.
+func isKept(l Line) bool { return !l.PendingDelete }
+
+// GetVariableValue returns varName's value as written, quotes and all, or "" if it isn't
+// there.
+func (m *Model) GetVariableValue(varName string) string { return m.rowValue(m.findVar(varName, nil)) }
+
+// GetVariableMeta returns what's known of varName's line, or false if it isn't there.
 func (m *Model) GetVariableMeta(varName string) (Line, bool) {
-	for row, meta := range m.lineMeta {
-		if !meta.IsVariable {
-			continue
-		}
-		lineStr := string(m.value[row])
-		if eqIdx := strings.Index(lineStr, "="); eqIdx > 0 {
-			if strings.TrimSpace(lineStr[:eqIdx]) == varName {
-				return meta, true
-			}
-		}
-	}
-	return Line{}, false
+	return m.LineMetaAt(m.findVar(varName, nil))
 }
 
-// GetVariableInitialValue returns everything after '=' in InitialLine for varName, or "" if not found.
+// GetVariableInitialValue returns the value varName's line had when loaded, or "" if it
+// wasn't there.
 func (m *Model) GetVariableInitialValue(varName string) string {
 	for _, meta := range m.lineMeta {
-		if !meta.IsVariable {
-			continue
-		}
-		if eqIdx := strings.Index(meta.InitialLine, "="); eqIdx > 0 {
-			if strings.TrimSpace(meta.InitialLine[:eqIdx]) == varName {
-				return meta.InitialLine[eqIdx+1:]
-			}
+		if name, value, ok := strings.Cut(meta.InitialLine, "="); ok && meta.IsVariable && strings.TrimSpace(name) == varName {
+			return value
 		}
 	}
 	return ""
-}
-
-// HasVariable returns true if varName exists in the editor (regardless of its value).
-func (m *Model) HasVariable(varName string) bool {
-	for row, meta := range m.lineMeta {
-		if !meta.IsVariable {
-			continue
-		}
-		lineStr := string(m.value[row])
-		if eqIdx := strings.Index(lineStr, "="); eqIdx > 0 {
-			if strings.TrimSpace(lineStr[:eqIdx]) == varName {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // HasKeptVariable reports whether varName has a line that isn't staged for
 // deletion.
-func (m *Model) HasKeptVariable(varName string) bool {
-	for row, meta := range m.lineMeta {
-		if meta.IsVariable && !meta.PendingDelete && m.rowVarName(row) == varName {
-			return true
-		}
-	}
-	return false
-}
+func (m *Model) HasKeptVariable(varName string) bool { return m.findVar(varName, isKept) >= 0 }
 
 // DeletedVariableValue returns the value of varName's line staged for
 // deletion, and whether it has one.
 func (m *Model) DeletedVariableValue(varName string) (string, bool) {
-	for row, meta := range m.lineMeta {
-		if meta.IsVariable && meta.PendingDelete && m.rowVarName(row) == varName {
-			line := string(m.value[row])
-			return line[strings.Index(line, "=")+1:], true
-		}
-	}
-	return "", false
+	row := m.findVar(varName, func(l Line) bool { return l.PendingDelete })
+	return m.rowValue(row), row >= 0
 }
 
 // rowVarName returns the variable name on row, or "" when it has no "=".
 func (m *Model) rowVarName(row int) string {
-	line := string(m.value[row])
-	if eqIdx := strings.Index(line, "="); eqIdx > 0 {
-		return strings.TrimSpace(line[:eqIdx])
+	if row < 0 || row >= len(m.value) {
+		return ""
 	}
-	return ""
+	return lineVarName(m.value[row])
+}
+
+// lineVarName returns the variable name in a line, or "" when it has no "=".
+func lineVarName(line []rune) string {
+	return strings.TrimSpace(string(line[:max(slices.Index(line, '='), 0)]))
+}
+
+// rowValue returns what's after the "=" on row, or "" without one.
+func (m *Model) rowValue(row int) string {
+	if row < 0 || row >= len(m.value) {
+		return ""
+	}
+	_, value, _ := strings.Cut(string(m.value[row]), "=")
+	return value
 }
 
 // snapshot returns a deep copy of the current editor state.
@@ -634,6 +460,7 @@ func (m *Model) snapshot() undoSnapshot {
 func (m *Model) restoreSnapshot(s undoSnapshot) {
 	m.value = s.value
 	m.lineMeta = s.lineMeta
+	m.ClearSelection()
 	m.row = clamp(s.row, 0, max(0, len(s.value)-1))
 	m.col = clamp(s.col, 0, len(m.value[m.row]))
 	m.cache = memoization.NewMemoCache[line, [][]rune](m.cache.Capacity())
@@ -695,309 +522,143 @@ func scrollbarThumbStart(trackH, thumbH, offset, maxOff int) int {
 	return min(((trackH-thumbH)*offset+maxOff/2)/maxOff, trackH-thumbH)
 }
 
-func (m *Model) handleMouseClick(msg tea.MouseClickMsg) {
-	styles := m.activeStyle()
-	msg.X -= styles.Base.GetMarginLeft() + styles.Base.GetPaddingLeft() + styles.Base.GetBorderLeftSize()
-	msg.Y -= styles.Base.GetMarginTop() + styles.Base.GetPaddingTop() + styles.Base.GetBorderTopSize()
+// fromBase returns screen coordinates within the base style's frame.
+func (m *Model) fromBase(x, y int) (int, int) {
+	base := m.activeStyle().Base
+	return x - base.GetMarginLeft() - base.GetPaddingLeft() - base.GetBorderLeftSize(),
+		y - base.GetMarginTop() - base.GetPaddingTop() - base.GetBorderTopSize()
+}
 
-	// Every left-click clears any prior text selection.
+// gutterWidth returns the columns before the text: the prompt and the line number.
+func (m *Model) gutterWidth() int {
+	return lipgloss.Width(m.promptView(0, -1)) + lipgloss.Width(m.lineNumberView(0, false, -1))
+}
+
+func (m *Model) handleMouseClick(msg tea.MouseClickMsg) {
+	x, y := m.fromBase(msg.X, msg.Y)
 	m.ClearSelection()
 
-	// Gutter width (prompts + line numbers)
-	gutterWidth := lipgloss.Width(m.promptView(0, -1)) + lipgloss.Width(m.lineNumberView(0, false, -1))
-
-	total := m.totalDisplayLines()
-	visible := m.height
-	scrollbarX := m.width + gutterWidth
-
-	// Check if click is on the scrollbar (last column of the viewport area)
-	if total > visible && msg.X >= scrollbarX {
-		// Two rows hold just the arrows; three or more add the track.
-		if visible >= 2 {
-			// Check up arrow
-			if msg.Y == 0 {
-				m.viewport.ScrollUp(1)
-				m.constrainCursorToView()
-				m.sbScrolled = true
-				m.InvalidateCache()
-				return
-			}
-			// Check down arrow
-			if msg.Y == visible-1 {
-				m.viewport.ScrollDown(1)
-				m.constrainCursorToView()
-				m.sbScrolled = true
-				m.InvalidateCache()
-				return
-			}
-
-			trackH := visible - 2
-			maxOff := total - visible
-			thumbH := max(1, trackH*visible/total)
-			offset := m.viewport.YOffset()
-
-			thumbStart := scrollbarThumbStart(trackH, thumbH, offset, maxOff)
-			thumbEnd := thumbStart + thumbH
-
-			trackRelY := msg.Y - 1
-			if trackRelY >= thumbStart && trackRelY < thumbEnd {
-				m.isScrollbarDragging = true
-				m.sbDragMouseOffsetY = trackRelY - thumbStart
-			} else {
-				if trackH > 1 {
-					targetPct := float64(trackRelY) / float64(trackH-1)
-					targetOffset := int(targetPct * float64(maxOff))
-					m.viewport.SetYOffset(clamp(targetOffset, 0, maxOff))
-				}
-				m.constrainCursorToView()
-				m.sbScrolled = true
-				m.InvalidateCache()
-			}
-		} else {
-			trackH := visible
-			thumbH := max(1, trackH*visible/total)
-			maxOff := total - visible
-
-			offset := m.viewport.YOffset()
-			thumbTrackStart := 0
-			if maxOff > 0 {
-				thumbTrackStart = (trackH - thumbH) * offset / maxOff
-			}
-			thumbEnd := thumbTrackStart + thumbH
-
-			if msg.Y >= thumbTrackStart && msg.Y < thumbEnd {
-				// Clicked on the thumb
-				m.isScrollbarDragging = true
-				m.sbDragMouseOffsetY = msg.Y - thumbTrackStart
-			} else {
-				if trackH > 1 {
-					targetPct := float64(msg.Y) / float64(trackH-1)
-					targetOffset := int(targetPct * float64(maxOff))
-					m.viewport.SetYOffset(clamp(targetOffset, 0, maxOff))
-				}
-				m.constrainCursorToView()
-				m.sbScrolled = true
-				m.InvalidateCache()
-			}
+	gutter := m.gutterWidth()
+	if m.totalDisplayLines() > m.height && x >= m.width+gutter {
+		m.clickScrollbar(y)
+		return
+	}
+	row := m.VisualRowToLogical(y + m.viewport.YOffset())
+	if row < 0 {
+		return
+	}
+	if x < gutter {
+		if m.canMove(row) {
+			m.isDragging, m.dragMoved = true, false
+			m.row = row
+			m.CursorStart()
 		}
 		return
 	}
 
-	// Adjust for viewport scroll
-	targetViewLine := msg.Y + m.viewport.YOffset()
-	targetColX := msg.X - gutterWidth
-
-	// Check if click is in the gutter area (line numbers)
-	if msg.X < gutterWidth {
-		// Find which logical row was clicked
-		currViewLine := 0
-		for l, lineRunes := range m.value {
-			wrappedLines := m.memoizedWrap(lineRunes, m.width)
-			numWrapped := len(wrappedLines)
-			if targetViewLine >= currViewLine && targetViewLine < currViewLine+numWrapped {
-				lm := m.lineMeta[l]
-				if lm.IsUserDefined && (!lm.ReadOnly || lm.PendingDelete) {
-					m.isDragging = true
-					m.draggedRow = l
-					m.row = l
-					m.CursorStart()
-				}
-				return
-			}
-			currViewLine += numWrapped
-		}
+	pos := m.PositionAt(x, y)
+	m.moveCursorTo(pos)
+	line := m.value[pos.Row]
+	selectCols := func(start, end int) {
+		m.selectFrom(Position{Row: pos.Row, Col: start}, Position{Row: pos.Row, Col: end})
 	}
-
-	// Find logical row and column by iterating through m.value and wrapped lines
-	currViewLine := 0
-	for l, lineRunes := range m.value {
-		wrappedLines := m.memoizedWrap(lineRunes, m.width)
-		numWrapped := len(wrappedLines)
-
-		if targetViewLine >= currViewLine && targetViewLine < currViewLine+numWrapped {
-			// Click is on this logical line
-			m.row = l
-
-			// Find which wrapped line it is
-			wrappedLineIdx := targetViewLine - currViewLine
-
-			// Find the character index in the logical line
-			charIdx := 0
-			for i := 0; i < wrappedLineIdx; i++ {
-				charIdx += len(wrappedLines[i])
-			}
-
-			// Find the column within the wrapped line
-			clickedWrappedCol := clamp(targetColX, 0, len(wrappedLines[wrappedLineIdx]))
-			m.col = charIdx + clickedWrappedCol
-
-			// Clamp to actual line length
-			if m.col > len(lineRunes) {
-				m.col = len(lineRunes)
-			}
-
-			// Multi-click detection: same row, same col, within 400 ms.
-			const multiClickWindow = 400 * time.Millisecond
-			now := time.Now()
-			if m.row == m.lastClickRow && m.col == m.lastClickCol &&
-				now.Sub(m.lastClickTime) <= multiClickWindow {
-				m.clickCount++
-			} else {
-				m.clickCount = 1
-			}
-			m.lastClickTime = now
-			m.lastClickRow = m.row
-			m.lastClickCol = m.col
-
-			switch m.clickCount {
-			case 2:
-				// Double-click: select the word at cursor ('=' is a boundary).
-				s, e := wordBoundsAt(lineRunes, m.col)
-				if s < e {
-					m.selectFrom(Position{Row: m.row, Col: s}, Position{Row: m.row, Col: e})
-					m.selecting = false // selection complete
-				}
-			case 3:
-				// Triple-click on value side: select entire value (after '=').
-				// On key side: no change — keep the word selection from double-click.
-				eqIdx := -1
-				for i, r := range lineRunes {
-					if r == '=' {
-						eqIdx = i
-						break
-					}
-				}
-				if eqIdx >= 0 && m.col > eqIdx {
-					m.selectFrom(Position{Row: m.row, Col: eqIdx + 1}, Position{Row: m.row, Col: len(lineRunes)})
-					m.selecting = false
-				}
-				// On key side: selection stays as-is from double-click.
-			default: // 1 or 4+
-				if m.clickCount >= 4 {
-					// Four clicks: select entire line.
-					m.selectFrom(Position{Row: m.row, Col: 0}, Position{Row: m.row, Col: len(lineRunes)})
-					m.selecting = false
-				} else {
-					// Single click: just set anchor for potential drag.
-					m.selecting = true
-					m.selectFrom(Position{Row: m.row, Col: m.col}, Position{Row: m.row, Col: m.col})
-				}
-			}
-
-			return
+	switch m.clicks.Track(pos) {
+	case 1:
+		// Where a drag may start selecting.
+		selectCols(pos.Col, pos.Col)
+		m.selecting = true
+	case 2:
+		if start, end := selection.WordBoundsAt(line, pos.Col, '='); start < end {
+			selectCols(start, end)
 		}
-		currViewLine += numWrapped
+	case 3:
+		// The value, or the name as the second click selected it.
+		if eq := slices.Index(line, '='); eq >= 0 && pos.Col > eq {
+			selectCols(eq+1, len(line))
+		} else if start, end := selection.WordBoundsAt(line, pos.Col, '='); start < end {
+			selectCols(start, end)
+		}
+	default:
+		selectCols(0, len(line))
 	}
 }
 
+// scrollTrack returns the scrollbar's track: the rows above it, taken by an arrow, its
+// height, the thumb's height and how far the view can scroll.
+func (m *Model) scrollTrack() (top, height, thumb, maxOff int) {
+	height = m.height
+	if height >= 2 {
+		top, height = 1, height-2
+	}
+	total := m.totalDisplayLines()
+	return top, height, max(1, height*m.height/max(total, 1)), max(total-m.height, 0)
+}
+
+// clickScrollbar scrolls to what's clicked on row y of the scrollbar, or starts dragging
+// its thumb.
+func (m *Model) clickScrollbar(y int) {
+	top, height, thumb, maxOff := m.scrollTrack()
+	start := scrollbarThumbStart(height, thumb, m.viewport.YOffset(), maxOff)
+	at := y - top
+	switch {
+	case at < 0:
+		m.viewport.ScrollUp(1)
+	case at >= height:
+		m.viewport.ScrollDown(1)
+	case at >= start && at < start+thumb:
+		m.isScrollbarDragging = true
+		m.sbDragMouseOffsetY = at - start
+		return
+	case height > 1:
+		m.viewport.SetYOffset(clamp(at*maxOff/(height-1), 0, maxOff))
+	}
+	m.scrolled()
+}
+
+// scrolled keeps the view where the scrollbar has put it.
+func (m *Model) scrolled() {
+	m.constrainCursorToView()
+	m.sbScrolled = true
+	m.InvalidateCache()
+}
+
 func (m *Model) handleMouseMotion(msg tea.MouseMotionMsg) {
-	styles := m.activeStyle()
-	msg.X -= styles.Base.GetMarginLeft() + styles.Base.GetPaddingLeft() + styles.Base.GetBorderLeftSize()
-	msg.Y -= styles.Base.GetMarginTop() + styles.Base.GetPaddingTop() + styles.Base.GetBorderTopSize()
+	x, y := m.fromBase(msg.X, msg.Y)
+	switch {
+	case m.isScrollbarDragging:
+		top, height, thumb, maxOff := m.scrollTrack()
+		travel := max(height-thumb, 1)
+		at := clamp(y-top-m.sbDragMouseOffsetY, 0, travel)
+		// Round to nearest, the inverse of scrollbarThumbStart.
+		m.viewport.SetYOffset(clamp((at*maxOff+travel/2)/travel, 0, maxOff))
+		m.scrolled()
 
-	if m.isScrollbarDragging {
-		total := m.totalDisplayLines()
-		visible := m.height
-		if total > visible {
-			if visible >= 3 {
-				trackH := visible - 2
-				maxOff := total - visible
-				thumbH := max(1, trackH*visible/total)
-				thumbTravel := trackH - thumbH
-				if thumbTravel < 1 {
-					thumbTravel = 1
-				}
+	case m.selecting:
+		m.ExtendSelection(x, y)
 
-				trackRelY := msg.Y - 1
-				thumbTrackStart := trackRelY - m.sbDragMouseOffsetY
-				if thumbTrackStart < 0 {
-					thumbTrackStart = 0
-				}
-				if thumbTrackStart > thumbTravel {
-					thumbTrackStart = thumbTravel
-				}
-
-				// Round to nearest, the inverse of scrollbarThumbStart.
-				newOff := (thumbTrackStart*maxOff + thumbTravel/2) / thumbTravel
-				m.viewport.SetYOffset(clamp(newOff, 0, maxOff))
-			} else {
-				trackH := visible
-				maxOff := total - visible
-				thumbH := max(1, trackH*visible/total)
-				thumbTravel := trackH - thumbH
-				if thumbTravel < 1 {
-					thumbTravel = 1
-				}
-
-				thumbTrackStart := msg.Y - m.sbDragMouseOffsetY
-				if thumbTrackStart < 0 {
-					thumbTrackStart = 0
-				}
-				if thumbTrackStart > thumbTravel {
-					thumbTrackStart = thumbTravel
-				}
-
-				newOff := thumbTrackStart * maxOff / thumbTravel
-				m.viewport.SetYOffset(clamp(newOff, 0, maxOff))
+	case m.isDragging:
+		target := m.VisualRowToLogical(y + m.viewport.YOffset())
+		for target >= 0 && m.row != target {
+			next := m.row + 1
+			if target < m.row {
+				next = m.row - 1
 			}
-			m.constrainCursorToView()
-			m.sbScrolled = true
+			if !m.canMove(next) {
+				break
+			}
+			if !m.dragMoved {
+				m.pushUndoSnapshot()
+				m.dragMoved = true
+			}
+			m.swapWith(next)
 		}
-		return
-	}
-
-	if m.selecting {
-		// PositionAt (see selection.go) does the same wrap-aware row/col
-		// resolution this used to hand-roll here, but isn't limited to the
-		// anchor's own row -- a drag can now extend across multiple lines.
-		m.ExtendSelection(msg.X, msg.Y)
-		return
-	}
-
-	if !m.isDragging {
-		return
-	}
-
-	targetViewLine := msg.Y + m.viewport.YOffset()
-
-	// Find which logical row the mouse is over
-	currViewLine := 0
-	for l, lineRunes := range m.value {
-		wrappedLines := m.memoizedWrap(lineRunes, m.width)
-		numWrapped := len(wrappedLines)
-
-		if targetViewLine >= currViewLine && targetViewLine < currViewLine+numWrapped {
-			targetRow := l
-			if targetRow == m.draggedRow {
-				currViewLine += numWrapped
-				continue
-			}
-
-			// Only allow moving to adjacent rows
-			if targetRow == m.draggedRow-1 || targetRow == m.draggedRow+1 {
-				// Check both rows are user-defined
-				dragMeta := m.lineMeta[m.draggedRow]
-				targetMeta := m.lineMeta[targetRow]
-				if dragMeta.IsUserDefined && targetMeta.IsUserDefined {
-					// Swap the rows
-					m.value[m.draggedRow], m.value[targetRow] = m.value[targetRow], m.value[m.draggedRow]
-					m.lineMeta[m.draggedRow], m.lineMeta[targetRow] = m.lineMeta[targetRow], m.lineMeta[m.draggedRow]
-					m.row = targetRow
-					m.draggedRow = targetRow
-					m.InvalidateCache()
-				}
-			}
-			return
-		}
-		currViewLine += numWrapped
 	}
 }
 
 func (m *Model) handleMouseRelease(_ tea.MouseReleaseMsg) {
 	m.isDragging = false
 	m.isScrollbarDragging = false
-	m.EndSelection()
-	// hasSelection persists — selection remains visible until the next left-click.
+	m.EndSelection() // the selection stays
 }
 
 // IsDragging returns true if the user is currently dragging a line, scrollbar, or text selection.
@@ -1005,18 +666,8 @@ func (m Model) IsDragging() bool {
 	return m.isDragging || m.isScrollbarDragging || m.selecting
 }
 
-// IsScrollbarDragging reports whether the scrollbar thumb is currently being dragged.
-func (m Model) IsScrollbarDragging() bool {
-	return m.isScrollbarDragging
-}
-
-// invalidateDiffCache removes cached diff data for a single row and marks the view cache stale.
-func (m *Model) invalidateDiffCache(row int) {
-	if m.diffCache != nil {
-		delete(m.diffCache, row)
-	}
-	m.cacheValid = false
-}
+// invalidateDiffCache forgets the diff of a single row.
+func (m *Model) invalidateDiffCache(row int) { delete(m.diffCache, row) }
 
 func (m *Model) getDiffMask(row int) []bool {
 	if m.diffCache == nil {
@@ -1075,7 +726,7 @@ func (m *Model) getDiffMask(row int) []bool {
 // renderRunes formats runes with partial highlighting.
 func (m *Model) renderRunes(runes []rune, l int, startIdx int, baseStyle lipgloss.Style) string {
 	// Strip trailing newline so it is never included in a styled Render call —
-	// styled newlines appear as a trailing coloured/reversed block in the terminal.
+	// styled newlines appear as a trailing colored/reversed block in the terminal.
 	for len(runes) > 0 && (runes[len(runes)-1] == '\n' || runes[len(runes)-1] == '\r') {
 		runes = runes[:len(runes)-1]
 	}
@@ -1118,28 +769,16 @@ func (m *Model) renderRunes(runes []rune, l int, startIdx int, baseStyle lipglos
 	// Determine if the current variable name is valid
 	keyIsValid := true
 	keyIsDuplicate := false
-	eqIdx := -1
-	if (meta.IsVariable || meta.IsUserDefined) && m.ValidateFunc != nil && m.ValidationType != "" {
-		lineRunes := m.value[l]
-		for i, r := range lineRunes {
-			if r == '=' {
-				eqIdx = i
-				break
-			}
+	eqIdx := slices.Index(m.value[l], '=')
+	if m.ValidateFunc != nil && m.ValidationType != "" {
+		key := lineVarName(m.value[l])
+		if eqIdx < 0 {
+			key = strings.TrimSpace(string(m.value[l]))
 		}
-		if eqIdx > 0 {
-			key := strings.TrimSpace(string(lineRunes[:eqIdx]))
-			keyIsValid = m.ValidVarName(key)
-
-			// Duplicate check using the pre-calculated map
-			if m.duplicateKeys != nil && m.duplicateKeys[key] > 1 {
-				keyIsDuplicate = true
-			}
-		} else if len(lineRunes) > 0 {
-			// Early validation: check if the partial key is valid in this context
-			key := strings.TrimSpace(string(lineRunes))
+		if len(m.value[l]) > 0 && eqIdx != 0 {
 			keyIsValid = m.ValidVarName(key)
 		}
+		keyIsDuplicate = eqIdx > 0 && m.duplicateKeys[key] > 1
 	}
 
 	var b strings.Builder
@@ -1306,56 +945,19 @@ func (m *Model) HasValidationErrors() bool {
 			return true
 		}
 
-		// Validation check for variables
-		if meta.IsVariable {
-			// Find '=' index
-			eqIdx := -1
-			for j, r := range lineRunes {
-				if r == '=' {
-					eqIdx = j
-					break
-				}
-			}
-
-			if eqIdx > 0 {
-				// Validate key
-				key := string(lineRunes[:eqIdx])
-				if !m.ValidVarName(key) {
-					return true
-				}
-			}
+		if name := lineVarName(lineRunes); meta.IsVariable && name != "" && !m.ValidVarName(name) {
+			return true
 		}
 	}
 	return false
 }
 
-// InvalidateCache clears the rendered view cache.
-func (m *Model) InvalidateCache() {
-	m.cacheValid = false
-	m.diffCache = make(map[int][]bool)
-}
-
-// CheckCache returns the cached rendered screen if it's still valid.
-func (m *Model) CheckCache() (string, bool) {
-	if m.cacheValid && m.lastView != "" {
-		return m.lastView, true
-	}
-	return "", false
-}
-
-// SaveCache saves the newly generated screen string to the cache and marks it as valid.
-func (m *Model) SaveCache(view string) string {
-	m.lastView = view
-	m.cacheValid = true
-	return view
-}
+// InvalidateCache forgets every row's diff.
+func (m *Model) InvalidateCache() { m.diffCache = make(map[int][]bool) }
 
 // SetLineCharacters sets whether the textarea should use stylized line-art
 // characters for its scrollbar.
-func (m *Model) SetLineCharacters(v bool) {
-	m.LineCharacters = v
-	m.InvalidateCache()
-}
+func (m *Model) SetLineCharacters(v bool) { m.LineCharacters = v }
 
 // constrainCursorToView moves the cursor so it is within the visible viewport.
 // It is used during free scrolling to prevent snap-back.
@@ -1427,22 +1029,11 @@ func (m *Model) reclassifyCurrentLine() {
 		return
 	}
 	line := m.value[m.row]
-	eqIdx := -1
-	for i, r := range line {
-		if r == '=' {
-			eqIdx = i
-			break
-		}
-	}
+	eqIdx := slices.Index(line, '=')
 	if eqIdx >= 0 {
 		meta.IsVariable = true
 		meta.EditableStartCol = eqIdx + 1
 		meta.IsUserDefined = true
-		// Same "did this line exist when the tab loaded" signal the +
-		// gutter marker already uses (see its own IsNewLine||InitialLine=="
-		// check) -- keeps the flag itself truthful instead of relying on
-		// InitialLine=="" as an implicit stand-in wherever IsNewLine is
-		// checked directly.
 		if meta.InitialLine == "" {
 			meta.IsNewLine = true
 		}
@@ -1478,15 +1069,8 @@ func (m *Model) reclassifyCurrentLine() {
 	}
 }
 
-// syncLineMetaAfterMultilinePaste keeps lineMeta aligned with m.value after
-// insertRunes' upstream multi-line-splitting logic grows the value grid --
-// see its call site's comment for why this is needed. Inserts numExtraLines
-// fresh entries right after startRow (matching where insertRunes put the
-// new rows), then classifies every row the paste touched -- from the
-// original cursor row through the last new one -- the same way typing a
-// line does (reclassifyCurrentLine), so pasted KEY=VALUE lines are
-// recognized as variables (duplicate/validity detection, etc.) instead of
-// silently reading whatever metadata used to belong to a different row.
+// syncLineMetaAfterMultilinePaste gives the numExtraLines lines that a paste added after
+// startRow their metadata, and works out what each pasted line is.
 func (m *Model) syncLineMetaAfterMultilinePaste(startRow, numExtraLines int) {
 	if startRow+1 <= len(m.lineMeta) {
 		fresh := make([]Line, numExtraLines)
@@ -1504,94 +1088,8 @@ func (m *Model) syncLineMetaAfterMultilinePaste(startRow, numExtraLines int) {
 	m.row = savedRow
 }
 
-// wordBoundsAt returns the start (inclusive) and end (exclusive) column indices
-// of the word at col within line. '=' is treated as a word separator.
-func wordBoundsAt(line []rune, col int) (start, end int) {
-	n := len(line)
-	if n == 0 || col >= n {
-		return col, col
-	}
-	isSep := func(r rune) bool { return r == '=' || unicode.IsSpace(r) }
-	if isSep(line[col]) {
-		return col, col
-	}
-	start = col
-	for start > 0 && !isSep(line[start-1]) {
-		start--
-	}
-	end = col
-	for end < n && !isSep(line[end]) {
-		end++
-	}
-	return start, end
-}
-
-// mergeLineBelow merges the current line the cursor is on with the line below.
-func (m *Model) mergeLineBelow(row int) {
-	m.diffCache = make(map[int][]bool)
-	if row >= len(m.value)-1 {
-		return
-	}
-
-	// To perform a merge, we will need to combine the two lines and then
-	m.value[row] = append(m.value[row], m.value[row+1]...)
-
-	// Shift all lines up by one
-	for i := row + 1; i < len(m.value)-1; i++ {
-		m.value[i] = m.value[i+1]
-	}
-	if row+1 < len(m.lineMeta) {
-		m.lineMeta = append(m.lineMeta[:row+1], m.lineMeta[row+2:]...)
-	}
-
-	// And, remove the last line
-	if len(m.value) > 0 {
-		m.value = m.value[:len(m.value)-1]
-	}
-}
-
-// mergeLineAbove merges the current line the cursor is on with the line above.
-func (m *Model) mergeLineAbove(row int) {
-	m.diffCache = make(map[int][]bool)
-	if row <= 0 {
-		return
-	}
-
-	m.col = len(m.value[row-1])
-	m.row = m.row - 1
-
-	// To perform a merge, we will need to combine the two lines and then
-	m.value[row-1] = append(m.value[row-1], m.value[row]...)
-
-	// Shift all lines up by one
-	for i := row; i < len(m.value)-1; i++ {
-		m.value[i] = m.value[i+1]
-	}
-	if row < len(m.lineMeta) {
-		m.lineMeta = append(m.lineMeta[:row], m.lineMeta[row+1:]...)
-	}
-
-	// And, remove the last line
-	if len(m.value) > 0 {
-		m.value = m.value[:len(m.value)-1]
-	}
-}
-
-// deleteSelectionDS2 removes the active selection and clears it. Callers are
-// responsible for their own pushUndoSnapshot() beforehand -- this is a
-// building block for several key handlers (Cut, Delete/Backspace-over-
-// selection, typing-replace), not itself the single undo boundary for all
-// of them. No-op if there's no selection.
-//
-// A single-row selection is a normal splice, like deleting any other
-// range on one line. A multi-row selection (already snapped to whole-line
-// boundaries by selectFrom/ExtendSelection) is handled per-row instead:
-// read-only lines in range are left in place, everything else is removed
-// -- filtering m.value and m.lineMeta together in the same pass is what
-// keeps them aligned, rather than upstream's plain splice which only
-// touches m.value and would leave every row after the deletion point
-// reading the wrong metadata. If every line in range is read-only, this
-// is a no-op (selection still clears).
+// deleteSelectionDS2 deletes the selection. Callers save the undo step. Of several lines,
+// which are always whole, the locked ones stay.
 func (m *Model) deleteSelectionDS2() {
 	start, end, ok := m.Selection()
 	if !ok {
@@ -1607,6 +1105,11 @@ func (m *Model) deleteSelectionDS2() {
 		line := m.value[start.Row]
 		s := clamp(start.Col, 0, len(line))
 		e := clamp(end.Col, 0, len(line))
+		if meta := m.lineMeta[start.Row]; meta.IsVariable && !meta.IsUserDefined && !meta.IsNewLine {
+			// The name of a variable that the app has can't be changed.
+			s = max(s, min(meta.EditableStartCol, len(line)))
+			e = max(s, e)
+		}
 		m.value[start.Row] = append(line[:s:s], line[e:]...)
 		m.row = start.Row
 		m.SetCursorColumn(s)
@@ -1636,18 +1139,9 @@ func (m *Model) deleteSelectionDS2() {
 	m.ClearSelection()
 }
 
-// replaceSelectionForInsert is deleteSelectionDS2's companion for typing and
-// paste: if a selection is active, removes it (read-only lines skipped, as
-// usual) and leaves the cursor ready to receive the incoming text. For a
-// single-line selection that's just the same splice deleteSelectionDS2
-// already does -- the caller's normal insert lands in the gap. For a
-// multi-line selection, splicing the incoming text into whatever survives
-// at the collapse point (e.g. a read-only line that was skipped) would be
-// the same kind of fragment-fusion cross-line delete already avoids, so a
-// fresh blank line is inserted at the collapse point instead, via the same
-// insertVariableAt used for Enter-adds-a-line -- the caller's insert then
-// lands in that new, empty, fully-editable line. No-op if there's no
-// selection.
+// replaceSelectionForInsert deletes the selection to make room for typed or pasted text.
+// In place of several lines it leaves an empty one for that, so it doesn't end up in a
+// line that stayed.
 func (m *Model) replaceSelectionForInsert() {
 	start, end, ok := m.Selection()
 	if !ok {
@@ -1658,6 +1152,17 @@ func (m *Model) replaceSelectionForInsert() {
 	if multiLine {
 		m.insertVariableAt(m.row, "", "")
 	}
+}
+
+// paste puts text in at the cursor, in place of the selection.
+func (m *Model) paste(text string) {
+	if text == "" || !m.isEditableAtCursor() {
+		return
+	}
+	m.pushUndoSnapshot()
+	m.replaceSelectionForInsert()
+	m.insertRunes([]rune(text), true)
+	m.reclassifyCurrentLine()
 }
 
 // splitLine splits the line at row at col, creating a new line below.
@@ -1675,21 +1180,13 @@ func (m *Model) splitLine(row, col int) {
 	m.value[row] = head
 	m.value[row+1] = tail
 
-	// Duplicate meta if it exists
-	if row < len(m.lineMeta) {
-		oldMeta := m.lineMeta[row]
-		newMeta := oldMeta
-		if oldMeta.IsUserDefined {
-			// New user-defined line starts fresh for a new key
-			newMeta.EditableStartCol = 0
-			newMeta.IsVariable = true
-			newMeta.DefaultValue = ""
-		}
-		m.lineMeta = append(m.lineMeta[:row+1], append([]Line{newMeta}, m.lineMeta[row+1:]...)...)
-	}
+	fresh := Line{IsUserDefined: m.lineMeta[row].IsUserDefined, IsNewLine: true}
+	m.lineMeta = slices.Insert(m.lineMeta, row+1, fresh)
+	m.reclassifyCurrentLine()
 
 	m.col = 0
 	m.row++
+	m.reclassifyCurrentLine()
 }
 
 // computedLineNumberFocused, computedLineNumberModified,
@@ -1723,19 +1220,6 @@ func (s StyleState) computedLineNumberBrackets() lipgloss.Style {
 // not LineCount, when deciding whether to show a scroll-percent indicator.
 func (m Model) TotalDisplayLines() int {
 	return m.totalDisplayLines()
-}
-
-// ResetCurrentVariable restores the DefaultValue if the line is a built-in variable
-func (m *Model) ResetCurrentVariable() bool {
-	if m.row >= len(m.lineMeta) || m.lineMeta[m.row].ReadOnly || m.lineMeta[m.row].DefaultValue == "" {
-		return false
-	}
-	meta := &m.lineMeta[m.row]
-	prefix := string(m.value[m.row][:meta.EditableStartCol])
-	m.value[m.row] = []rune(prefix + meta.DefaultValue)
-	m.repositionView()
-	m.InvalidateCache()
-	return true
 }
 
 // LineMetaAt returns the metadata for any row by absolute index.
