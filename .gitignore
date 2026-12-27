@@ -65,3 +65,4 @@ ds2_prev
 
 # Local agent tooling config (not needed by CI/GitHub)
 .agent/
+.claude/settings.local.json
