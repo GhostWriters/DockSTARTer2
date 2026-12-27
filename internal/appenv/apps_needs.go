@@ -27,7 +27,7 @@ func NeedsCreateAll(ctx context.Context, force bool, added []string, conf config
 	state := StateFolder(timestampsFolder)
 
 	// 1. Check Global .env
-	if state.Changed(envFile, constants.EnvFileName) {
+	if state.Changed(envFile, constants.EnvFileName) || foldersChanged(envFile, conf) {
 		return true
 	}
 

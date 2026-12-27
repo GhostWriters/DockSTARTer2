@@ -81,6 +81,34 @@ func EnvCreate(ctx context.Context, conf config.AppConfig) error {
 	return nil
 }
 
+// homeFolder returns the user's home folder, or the one in vars if it isn't known.
+func homeFolder(vars map[string]string) string {
+	if home, err := os.UserHomeDir(); err == nil {
+		return home
+	}
+	return vars["HOME"]
+}
+
+// folderValues returns the values of DOCKER_CONFIG_FOLDER and DOCKER_COMPOSE_FOLDER for the
+// folders in the settings, and the folders of the variables that values are written with.
+func folderValues(home string, conf config.AppConfig) (configFolder, composeFolder string, folders map[string]string) {
+	clean := func(folder string) string { return filepath.ToSlash(filepath.Clean(folder)) }
+	folders = map[string]string{"HOME": clean(home)}
+	configFolder = ReplaceWithVars(clean(conf.ConfigDir), folders)
+	folders["DOCKER_CONFIG_FOLDER"] = clean(conf.ConfigDir)
+	return configFolder, ReplaceWithVars(clean(conf.ComposeDir), folders), folders
+}
+
+// foldersChanged reports whether envFile, the .env file, has other folders than the settings.
+func foldersChanged(envFile string, conf config.AppConfig) bool {
+	vars, err := ListVars(envFile)
+	if err != nil {
+		return true
+	}
+	configFolder, composeFolder, _ := folderValues(homeFolder(vars), conf)
+	return vars["DOCKER_CONFIG_FOLDER"] != ParseValue(configFolder) || vars["DOCKER_COMPOSE_FOLDER"] != ParseValue(composeFolder)
+}
+
 // SanitizeEnv adds the global variables that file, the .env file, doesn't have, corrects
 // those that depend on the system, and removes the apps' files that aren't used any more.
 // It mirrors env_sanitize.sh.
@@ -104,23 +132,16 @@ func SanitizeEnv(ctx context.Context, file string, conf config.AppConfig) error 
 		vars[name] = ParseValue(literal)
 	}
 
-	home, err := os.UserHomeDir()
-	if err != nil {
-		home = vars["HOME"]
-	}
+	home := homeFolder(vars)
 	if vars["HOME"] != home {
 		set("HOME", home)
 	}
-	home = filepath.ToSlash(filepath.Clean(home))
-	configFolder := filepath.ToSlash(filepath.Clean(conf.ConfigDir))
-	composeFolder := filepath.ToSlash(filepath.Clean(conf.ComposeDir))
-	folders := map[string]string{"HOME": home}
-	if folder := ReplaceWithVars(configFolder, folders); vars["DOCKER_CONFIG_FOLDER"] != folder {
-		set("DOCKER_CONFIG_FOLDER", folder)
+	configFolder, composeFolder, folders := folderValues(home, conf)
+	if vars["DOCKER_CONFIG_FOLDER"] != configFolder {
+		set("DOCKER_CONFIG_FOLDER", configFolder)
 	}
-	folders["DOCKER_CONFIG_FOLDER"] = configFolder
-	if folder := ReplaceWithVars(composeFolder, folders); vars["DOCKER_COMPOSE_FOLDER"] != folder {
-		set("DOCKER_COMPOSE_FOLDER", folder)
+	if vars["DOCKER_COMPOSE_FOLDER"] != composeFolder {
+		set("DOCKER_COMPOSE_FOLDER", composeFolder)
 	}
 
 	for _, name := range []string{"DOCKER_HOSTNAME", "TZ"} {

@@ -433,6 +433,32 @@ func TestSanitizeEnv(t *testing.T) {
 	}
 }
 
+// TestCreateAllFolders checks that .env gets a folder that was changed in the settings, with
+// nothing else having changed.
+func TestCreateAllFolders(t *testing.T) {
+	f := newTestFolders(t)
+	f.template("plex", ".env", "PLEX__ENABLED='true'\n")
+	f.write(f.env(".env"), "DOCKER_VOLUME_CONFIG=\"${DOCKER_CONFIG_FOLDER?}/appdata\"\nPLEX__ENABLED='true'\n")
+	create := func() {
+		t.Helper()
+		if err := CreateAll(t.Context(), false, f.conf); err != nil {
+			t.Fatal(err)
+		}
+		if NeedsCreateAll(t.Context(), false, []string{"PLEX"}, f.conf) {
+			t.Error("the variables still need to be created")
+		}
+	}
+	create()
+	f.conf.ConfigDir = filepath.Join(f.dir, "my #1 folder")
+	if !NeedsCreateAll(t.Context(), false, []string{"PLEX"}, f.conf) {
+		t.Error("the changed folder isn't noticed")
+	}
+	create()
+	if got, _ := GetLiteral("DOCKER_CONFIG_FOLDER", f.env(".env")); !strings.HasSuffix(got, "/my #1 folder") {
+		t.Errorf("DOCKER_CONFIG_FOLDER=%s", got)
+	}
+}
+
 func TestRemove(t *testing.T) {
 	f := newTestFolders(t)
 	f.template("plex", ".env", "PLEX__ENABLED='false'\nPLEX__TAG=''\n")
