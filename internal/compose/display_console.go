@@ -52,6 +52,7 @@ const (
 	// Compose-specific constants.
 	sizeColW          = 8  // width of one fixedSize() value
 	sizeSepW          = 1  // width of "/" between current/total sizes
+	barBracketsW      = 2  // width of the "[" and "]" around a progress bar
 	timerReserveW     = 10 // reserved trailing width for the right-aligned elapsed timer + gutter (e.g. "  9999.9s")
 	imageSizesColBase = globalIndentW + iconW + spaceW + sectionStatusW + imageLabelW
 	minDetailW        = 20 // narrowest a detail line's text wraps or cuts to

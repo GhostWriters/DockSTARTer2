@@ -594,6 +594,13 @@ func (p *consoleEventProcessor) buildImageLine(imgName string, t *consoleTask, l
 	return globalIndent + icon + " " + statusTag + "{{[-]}}" + statusPad + imageLabel + urlWithCount + imgPad + sizes + bar
 }
 
+// barRoom returns how many cells a progress bar after the size column has in termW, the
+// timer's columns left free.
+func barRoom(maxImgNameW, termW int) int {
+	usedW := imageSizesColBase + maxImgNameW + spaceW + sizeColW + sizeSepW + sizeColW + spaceW + barBracketsW
+	return termW - usedW - timerReserveW - summaryHeaderIndentW
+}
+
 func (p *consoleEventProcessor) buildImageSizesAndBar(layers []*consoleTask, maxImgNameW int, termW int) (string, string) {
 	if len(layers) == 0 {
 		return "", ""
@@ -618,9 +625,8 @@ func (p *consoleEventProcessor) buildImageSizesAndBar(layers []*consoleTask, max
 		sizes = strutil.Repeat(" ", 1+8+1+8)
 	}
 
-	usedW := imageSizesColBase + maxImgNameW + spaceW + sizeColW + sizeSepW + sizeColW
 	barW := len(layers)
-	maxBarW := termW - usedW - timerReserveW - summaryHeaderIndentW
+	maxBarW := barRoom(maxImgNameW, termW)
 	if maxBarW < 1 {
 		return sizes, ""
 	}
@@ -726,13 +732,7 @@ func (p *consoleEventProcessor) buildLayerLines(layers []*consoleTask, maxImgNam
 		return nil, nil
 	}
 
-	// Bar starts after the size column; cap its width so the line stays within termW,
-	// leaving timerReserveW chars for the timer column.
-	usedW := imageSizesColBase + maxImgNameW + spaceW + sizeColW + sizeSepW + sizeColW
-	maxBarW := termW - usedW - timerReserveW - summaryHeaderIndentW
-	if maxBarW < 1 {
-		maxBarW = 1
-	}
+	maxBarW := max(barRoom(maxImgNameW, termW), 1)
 
 	// Per-layer bar WIDTH is proportional to the layer's byte size relative to the
 	// largest layer in this image (so a big layer gets a wide bar, a small one a short
