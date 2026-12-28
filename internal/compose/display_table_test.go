@@ -2,6 +2,7 @@ package compose
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -94,6 +95,37 @@ func TestNarrowTableWrapsItsHeading(t *testing.T) {
 	for _, l := range plainLines(p.buildLines(60, 0)) {
 		if w := utf8.RuneCountInString(l); w > 60 {
 			t.Errorf("line %d wide at 60: %q", w, l)
+		}
+	}
+}
+
+// The progress bars of images with many layers end inside the table, however long the
+// run's timer.
+func TestTableFitsItsProgressBars(t *testing.T) {
+	const layers = 60
+	for _, elapsed := range []time.Duration{5 * time.Second, 34 * time.Second, 340 * time.Second, 3400 * time.Second} {
+		for _, level := range []int{0, dockerlayout.VerboseDetails, dockerlayout.VerboseLayers} {
+			for _, width := range []int{80, 100, 121, 160} {
+				p := newGroupsTestProcessor("up")
+				p.startTime = time.Now().Add(-elapsed)
+				for _, img := range []string{dbImg, webImg} {
+					p.tasks[img] = &consoleTask{id: img, text: "Pulled", status: api.Done, startTime: p.startTime, endTime: time.Now()}
+					for i := range layers {
+						id := img + strconv.Itoa(i)
+						addRawDownload(p, img, id, 100)
+						p.tasks[id].startTime, p.tasks[id].endTime = p.startTime, time.Now()
+					}
+				}
+				p.On(containerEvent("db", "Recreated", api.Done))
+				p.On(containerEvent("web", "Recreated", api.Done))
+				lines := plainLines(p.buildLines(width, level))
+				if !strings.Contains(strings.Join(lines, ""), "[⣿") {
+					t.Fatalf("no progress bar at width %d:\n%s", width, strings.Join(lines, "\n"))
+				}
+				if w := utf8.RuneCountInString(lines[0]); w > width {
+					t.Errorf("table %d wide at width %d, after %s at level %d", w, width, elapsed, level)
+				}
+			}
 		}
 	}
 }
