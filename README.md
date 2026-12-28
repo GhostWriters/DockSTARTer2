@@ -13,6 +13,14 @@ The main goal of DockSTARTer2 is to make it quick and easy to get up and running
 
 You may choose to rely on DockSTARTer2 for various changes to your Docker system or use DockSTARTer2 as a stepping stone and learn to do more advanced configurations.
 
+## What You Can Do
+
+- [Choose from more than 180 apps](https://dockstarter.com/basics/choosing-apps/), and add any number of instances of each
+- [Change their settings](https://dockstarter.com/basics/editing-variables/) in an editor that explains them and suggests values
+- Start, stop and update your apps [from the menus](https://dockstarter.com/basics/menus/), with the keyboard or the mouse, or [with commands](https://dockstarter.com/basics/command-line-usage/)
+- [Open the menus from another computer](https://dockstarter.com/advanced/server/) or a phone, with the built-in web and SSH server
+- [Change how the menus look](https://dockstarter.com/basics/appearance/) with themes and tints, or make your own
+
 ![Main Menu](docs/assets/menu_main.png "Main Menu")
 
 ![App Select](docs/assets/menu_app_select.png "App Select")
