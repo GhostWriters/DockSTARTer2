@@ -460,6 +460,7 @@ func (m *TabbedVarsEditorModel) showAddVarDialog() tea.Cmd {
 	templates := []struct{ prefix, label, tag, help string }{
 		{appUpper + "__", appUpper + "__", "Generic", "Complete this with any variable name you want."},
 		{appUpper + "__ENVIRONMENT_", appUpper + "__ENVIRONMENT_", "Environment", "Complete with a var for the environment: section of your override."},
+		{appUpper + "__IP_", appUpper + "__IP_", "IP Address", "Complete with a port number or a name, for the address that a port is open on in the ports: section of your override."},
 		{appUpper + "__PORT_", appUpper + "__PORT_", "Port", "Complete with a port number for the ports: section of your override."},
 		{appUpper + "__VOLUME_", appUpper + "__VOLUME_", "Volume", "Complete with a path for the volumes: section of your override."},
 	}

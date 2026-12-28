@@ -59,7 +59,7 @@ type AppMeta struct {
 //   - e.g. "PLEX:VERSION" (no instance) or "PLEX__2:VERSION" (instance "2")
 //
 // Main .env vars (carry APPNAME__ prefix): key IS the full variable name
-//   - e.g. "ADGUARD__ENVIRONMENT_SERVERIP" or "ADGUARD__HOME__ENVIRONMENT_SERVERIP"
+//   - e.g. "ADGUARD__IP_53" or "ADGUARD__HOME__IP_53"
 //
 // Returns zero value and false if no metadata exists.
 func (m *AppMeta) GetVarMeta(varName, appName string) (VarMeta, bool) {

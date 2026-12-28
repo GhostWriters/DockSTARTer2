@@ -19,6 +19,10 @@ type VarOption struct {
 // portRegexp matches variables like APPNAME__PORT_0, APPNAME__PORT_1, etc.
 var portRegexp = regexp.MustCompile(`^[A-Z0-9_]+__PORT_[0-9]+$`)
 
+// ipRegexp matches the variables with the address that a port is open on, such as
+// APPNAME__IP_8080 for the one in APPNAME__PORT_8080, or APPNAME__IP_WEB.
+var ipRegexp = regexp.MustCompile(`^[A-Z0-9_]+__IP_[A-Z0-9_]+$`)
+
 // systemDetectedVars are variables whose default is determined by probing the
 // running system (hostname, group IDs, LAN network, timezone). The context
 // menu labels these "System Value" rather than "Default Value".
@@ -109,6 +113,21 @@ func GetVarOptions(varName, appName, computedDefault string, meta *AppMeta) []Va
 		case portRegexp.MatchString(varName):
 			if len(opts) > 0 {
 				opts[0].Help = "Must be an unused port between 0 and 65535."
+			}
+
+		case ipRegexp.MatchString(varName):
+			if len(opts) > 0 {
+				opts[0].Help = "Must be an IP address, or blank for all addresses. Names such as localhost don't work."
+			}
+			opts = append(opts,
+				VarOption{Display: "All Addresses", Value: "''",
+					Help: "Every computer that can reach this one can use the port."},
+				VarOption{Display: "This Computer Only", Value: "'127.0.0.1'",
+					Help: "Other computers can't use the port, except through an SSH tunnel or a proxy on this one."},
+			)
+			if address := DetectLANAddress(); address != "" {
+				opts = append(opts, VarOption{Display: "LAN Address", Value: "'" + address + "'",
+					Help: "The port is only open on this computer's address in your home network."})
 			}
 
 		default:

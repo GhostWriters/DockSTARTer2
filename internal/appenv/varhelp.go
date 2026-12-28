@@ -75,6 +75,9 @@ var appVarSuffixHelp = map[string]varHelpEntry{
 // portSuffixRe matches a PORT_N suffix (where N is one or more digits).
 var portSuffixRe = regexp.MustCompile(`^PORT_[0-9]+$`)
 
+// ipSuffixRe matches an IP_* suffix, the address that a port is open on.
+var ipSuffixRe = regexp.MustCompile(`^IP_[A-Z0-9_]+$`)
+
 // GetVarHelpText returns a multi-line description for the given variable name.
 // Returns empty string if no description is available.
 func GetVarHelpText(varName string) string {
@@ -131,6 +134,14 @@ func lookupVarHelp(varName string) (varHelpEntry, bool) {
 		return varHelpEntry{
 			helpText: "Must be an unused port between {{|Highlight|}}0{{[-]}} and {{|Highlight|}}65535{{[-]}}.",
 			helpLine: "A port number between {{|Highlight|}}0{{[-]}} and {{|Highlight|}}65535{{[-]}}.",
+		}, true
+	}
+
+	// IP_* (e.g. IP_8080)
+	if ipSuffixRe.MatchString(suffix) {
+		return varHelpEntry{
+			helpText: "The IP address of this computer that a port is open on. Leave it blank for all of its addresses, or use {{|Highlight|}}127.0.0.1{{[-]}} to keep other computers out. Names such as {{|Highlight|}}localhost{{[-]}} don't work.",
+			helpLine: "IP address that a port is open on (blank for all, {{|Highlight|}}127.0.0.1{{[-]}} for this computer only).",
 		}, true
 	}
 
