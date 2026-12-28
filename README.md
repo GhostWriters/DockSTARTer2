@@ -27,168 +27,20 @@ You may choose to rely on DockSTARTer2 for various changes to your Docker system
 
 ### System Requirements
 
-- You must be running a [supported platform](https://docs.docker.com/install/#supported-platforms) or an operating system based on a supported platform. Platforms named below will link to documentation listing compatible versions.
+- You must be running a [supported platform](https://docs.docker.com/engine/install/) or an operating system based on a supported platform.
 - You must be logged in as a non-root user with sudo permissions.
 - The only dependency is a working Docker install. `sh` and `curl` or `wget` are needed only to fetch and run the install script.
 
 ### One Time Setup (required)
 
-Below are the commands for various systems to install curl and Docker:
+If Docker isn't installed yet, start with [Installing Docker](https://dockstarter.com/docker/). It has the commands for each system.
 
-- APK Systems (Alpine)
-
-  ```bash
-  sudo apk add curl docker
-  sudo rc-update add docker boot
-  sudo service docker start
-  ```
-
-- APT Systems ([Debian](https://docs.docker.com/install/linux/docker-ce/debian/#os-requirements))
-
-  Use Docker's convenience script (this also installs Docker Compose):
-
-  ```bash
-  sudo apt-get install curl
-  bash -c "$(curl -fsSL https://get.docker.com)"
-  ```
-
-  or install manually (this doesn't install Docker Compose):
-
-  ```bash
-  sudo apt-get update
-  sudo apt-get install ca-certificates curl
-  sudo install -m 0755 -d /etc/apt/keyrings
-  sudo curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
-  sudo chmod a+r /etc/apt/keyrings/docker.asc
-  sudo tee /etc/apt/sources.list.d/docker.sources <<EOF
-  Types: deb
-  URIs: https://download.docker.com/linux/debian
-  Suites: $(. /etc/os-release && echo "$VERSION_CODENAME")
-  Components: stable
-  Architectures: $(dpkg --print-architecture)
-  Signed-By: /etc/apt/keyrings/docker.asc
-  EOF
-  sudo apt-get update
-  sudo apt-get install docker-ce docker-ce-cli containerd.io
-  ```
-
-  > Raspbian requires a few extra commands, and isn't reliably covered by the manual apt repository method above -- use Docker's convenience script instead
-
-  ```bash
-  sudo apt-get update
-  sudo apt-get dist-upgrade
-  sudo apt-get install curl
-  bash -c "$(curl -fsSL https://get.docker.com)"
-  ```
-
-  > OpenMediaVault (OMV) requires [special instructions found here](https://dockstarter.com/advanced/openmediavault/)
-
-- APT Systems ([Ubuntu](https://docs.docker.com/install/linux/docker-ce/ubuntu/#os-requirements))
-
-  Use Docker's convenience script (this also installs Docker Compose):
-
-  ```bash
-  sudo apt-get install curl
-  bash -c "$(curl -fsSL https://get.docker.com)"
-  ```
-
-  or install manually (this doesn't install Docker Compose):
-
-  ```bash
-  sudo apt-get update
-  sudo apt-get install ca-certificates curl
-  sudo install -m 0755 -d /etc/apt/keyrings
-  sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-  sudo chmod a+r /etc/apt/keyrings/docker.asc
-  sudo tee /etc/apt/sources.list.d/docker.sources <<EOF
-  Types: deb
-  URIs: https://download.docker.com/linux/ubuntu
-  Suites: $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}")
-  Components: stable
-  Architectures: $(dpkg --print-architecture)
-  Signed-By: /etc/apt/keyrings/docker.asc
-  EOF
-  sudo apt-get update
-  sudo apt-get install docker-ce docker-ce-cli containerd.io
-  ```
-
-- DNF Systems ([Fedora](https://docs.docker.com/install/linux/docker-ce/fedora/#os-requirements))
-
-  Use Docker's convenience script (this also installs Docker Compose):
-
-  ```bash
-  sudo dnf install curl
-  bash -c "$(curl -fsSL https://get.docker.com)"
-  ```
-
-  or install manually (this doesn't install Docker Compose):
-
-  ```bash
-  sudo dnf install curl
-  sudo dnf config-manager addrepo --from-repofile https://download.docker.com/linux/fedora/docker-ce.repo
-  sudo dnf install docker-ce docker-ce-cli containerd.io
-  sudo systemctl enable --now docker
-  ```
-
-- Pacman Systems (Arch, Manjaro, EndeavourOS, etc.)
-
-  ```bash
-  sudo pacman -Sy curl docker
-  sudo systemctl enable --now docker
-  ```
-
-- DNF/YUM Systems ([CentOS](https://docs.docker.com/install/linux/docker-ce/centos/#os-requirements))
-
-  Use Docker's convenience script (this also installs Docker Compose):
-
-  ```bash
-  sudo yum install curl
-  bash -c "$(curl -fsSL https://get.docker.com)"
-  ```
-
-  or install manually (this doesn't install Docker Compose):
-
-  ```bash
-  sudo dnf -y install dnf-plugins-core curl
-  sudo dnf config-manager --add-repo https://download.docker.com/linux/centos/docker-ce.repo
-  sudo dnf install docker-ce docker-ce-cli containerd.io
-  sudo systemctl enable --now docker
-  ```
-
-- macOS Systems ([Homebrew](https://brew.sh))
-
-  ```bash
-  brew update
-  brew upgrade --cask
-  brew upgrade
-  brew install --cask docker
-  ```
-
-  or
-
-  ```bash
-  brew update
-  brew upgrade --cask
-  brew upgrade
-  brew install docker
-  ```
-
-  ```bash
-  brew install curl
-  ```
-
-Then run the installer:
+Then install DockSTARTer2:
 
 ```bash
 sh -c "$(curl -fsSL https://getv2.dockstarter.com)"
 sudo reboot
 ```
-
-- Additional Steps for macOS:
-  - Run Docker at startup:
-    - In Docker Desktop (Docker.app) open settings and ensure "Start Docker Desktop when you sign in to your computer" is enabled in the General heading. This step is required to start Docker automatically after a restart and allow DockSTARTer2 to communicate with the Docker daemon.
-  - Approve Docker keychain permissions:
-    - At least once after installing DockSTARTer2 open the terminal.app from the macOS desktop and run the DockSTARTer2 command `ds2`. A keychain access dialog will pop up. Type your macOS login password into the dialog and click on "Always Allow".
 
 ### Running DockSTARTer2
 
@@ -197,6 +49,8 @@ ds2
 ```
 
 To run DockSTARTer2, use the command above. You should now see the main menu from the screenshots. Select `Configuration` and then `Full Setup`, and you will be guided through your settings and selecting apps. After that, select `Start All Applications`.
+
+> Note: On macOS, run it in the Terminal app on the desktop the first time. A dialog asks for access to your keychain: type your macOS login password, and click **Always Allow**.
 
 See our [documentation](https://dockstarter.com/introduction/) for more detailed information.
 
