@@ -149,8 +149,8 @@ func IsAppDisabledFromLines(appName string, lines []string) bool {
 // reservedInstances can't be the names of instances, as they're the start of the names of
 // apps' variables.
 var reservedInstances = []string{
-	"CONTAINER", "DEVICE", "DEVICES", "ENABLED", "ENVIRONMENT", "HOSTNAME", "PORT", "NETWORK",
-	"RESTART", "STORAGE", "STORAGE2", "STORAGE3", "STORAGE4", "TAG",
+	"CONTAINER", "DEVICE", "DEVICES", "ENABLED", "ENVIRONMENT", "HOSTNAME", "IP", "PORT",
+	"NETWORK", "RESTART", "STORAGE", "STORAGE2", "STORAGE3", "STORAGE4", "TAG",
 }
 
 // InstanceNameIsValid checks if an instance name is allowed.

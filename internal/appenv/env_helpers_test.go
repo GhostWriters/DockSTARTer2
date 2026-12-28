@@ -210,6 +210,7 @@ func TestInstanceNameIsValid(t *testing.T) {
 		{"DEVICES", false},
 		{"ENVIRONMENT", false},
 		{"HOSTNAME", false},
+		{"IP", false},
 		{"PORT", false},
 		{"NETWORK", false},
 		{"RESTART", false},
