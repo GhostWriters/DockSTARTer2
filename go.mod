@@ -4,9 +4,9 @@ go 1.27.5
 
 require (
 	charm.land/bubbles/v2 v2.2.2
-	charm.land/bubbletea/v2 v2.4.1
-	charm.land/glamour/v2 v2.1.0
-	charm.land/lipgloss/v2 v2.1.1
+	charm.land/bubbletea/v2 v2.4.2
+	charm.land/glamour/v2 v2.2.0
+	charm.land/lipgloss/v2 v2.1.2
 	charm.land/log/v2 v2.0.1
 	charm.land/ssh v0.4.3
 	charm.land/wish/v2 v2.0.6
@@ -16,8 +16,8 @@ require (
 	github.com/atotto/clipboard v0.1.4
 	github.com/buger/goterm v1.0.4
 	github.com/charmbracelet/colorprofile v0.4.3
-	github.com/charmbracelet/ultraviolet v0.0.0-20261216112014-4a8c41abade1
-	github.com/charmbracelet/x/ansi v0.12.2
+	github.com/charmbracelet/ultraviolet v0.0.0-20261229051714-6c80e1a8e858
+	github.com/charmbracelet/x/ansi v0.12.3
 	github.com/charmbracelet/x/input v0.3.7
 	github.com/compose-spec/compose-go/v2 v2.18.0
 	github.com/containerd/errdefs v1.0.0
@@ -56,7 +56,7 @@ require (
 	github.com/Microsoft/go-winio v0.6.4 // indirect
 	github.com/ProtonMail/go-crypto v1.5.2 // indirect
 	github.com/acarl005/stripansi v0.0.0-20180116102854-5a71ef0e047d // indirect
-	github.com/alecthomas/chroma/v2 v2.27.0 // indirect
+	github.com/alecthomas/chroma/v3 v3.0.0 // indirect
 	github.com/anmitsu/go-shlex v0.0.0-20200514113438-38f4b401e2be // indirect
 	github.com/aymanbagabas/go-osc52/v2 v2.0.1 // indirect
 	github.com/aymerick/douceur v0.2.0 // indirect
@@ -91,7 +91,7 @@ require (
 	github.com/creack/pty v1.1.24 // indirect
 	github.com/cyphar/filepath-securejoin v0.7.0 // indirect
 	github.com/dlclark/regexp2 v1.12.0 // indirect
-	github.com/dlclark/regexp2/v2 v2.8.0 // indirect
+	github.com/dlclark/regexp2/v2 v2.10.1 // indirect
 	github.com/docker/docker-credential-helpers v0.9.9 // indirect
 	github.com/docker/go-connections v0.8.2 // indirect
 	github.com/docker/secrets-engine/client v1.0.0 // indirect
@@ -202,14 +202,14 @@ require (
 	tags.cncf.io/container-device-interface v1.1.2 // indirect
 )
 
-// bubbletea v2.4.1 with hyperlinks kept under images, so the status-bar logo links in the terminal,
-// and Sixel pictures kept whole when the cell height isn't a multiple of 6 (bubbletea #1952).
-// Remove once upstream has both fixes: drop this line and bump charm.land/bubbletea/v2.
-replace charm.land/bubbletea/v2 => github.com/CLHatch/bubbletea/v2 v2.4.1-links.1.0.20261220204102-98cb74a1860a
+// bubbletea v2.4.2 with hyperlinks kept under images, so the status-bar logo links in the terminal
+// (bubbletea #1929).
+// Remove once upstream has the fix: drop this line and bump charm.land/bubbletea/v2.
+replace charm.land/bubbletea/v2 => github.com/CLHatch/bubbletea/v2 v2.4.2-links.1
 
-// Branch ds2 of the fork: upstream's wide-cell fix plus the icon-redraw fix (ultraviolet #250).
+// Branch ds2 of the fork: upstream's main plus the icon-redraw fix (ultraviolet #250).
 // Remove once #250 is released upstream: drop this line and bump github.com/charmbracelet/ultraviolet.
-replace github.com/charmbracelet/ultraviolet => github.com/CLHatch/ultraviolet v0.0.0-20261216231627-5ab39be90cab
+replace github.com/charmbracelet/ultraviolet => github.com/CLHatch/ultraviolet v0.0.0-20261229062415-2fa372da4b0e
 
 // sip v0.10.1 plus the first-tap keyboard fixes that are on sip's main but not in a tag (sip #22),
 // and a logger that doesn't ask the terminal for its colors: 10 seconds in one that never answers.
