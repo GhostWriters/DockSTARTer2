@@ -55,6 +55,44 @@ func TestLoadProjectVars(t *testing.T) {
 	}
 }
 
+// A literal $ in a template or a variable file survives the merge into docker-compose.yml.
+func TestMergedYAMLKeepsDollarSigns(t *testing.T) {
+	conf := config.AppConfig{ComposeDir: t.TempDir()}
+	file := func(name, text string) string {
+		t.Helper()
+		path := filepath.Join(conf.ComposeDir, name)
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	file(constants.EnvFileName, "NAME='a$b'\n")
+	file(".env.app.app", "PASSWORD='pa$word$$1'\nHASH='$2y$10$abc'\n")
+	template := file("app.yml", "services:\n  app:\n    image: app\n    command: echo $$HOME $${HOME}\n    env_file: .env.app.app\n    environment:\n      - NAME=${NAME?}\n")
+
+	project, err := loadProject(context.Background(), conf, []string{template})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := mergedYAML(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file(constants.ComposeFileName, string(data))
+	if project, err = loadMergedProject(context.Background(), conf); err != nil {
+		t.Fatalf("%v in\n%s", err, data)
+	}
+	app := project.Services["app"]
+	if got := strings.Join(app.Command, " "); got != "echo $HOME ${HOME}" {
+		t.Errorf("the command is %q", got)
+	}
+	for name, want := range map[string]string{"NAME": "a$b", "PASSWORD": "pa$word$$1", "HASH": "$2y$10$abc"} {
+		if got := app.Environment[name]; got == nil || *got != want {
+			t.Errorf("%s isn't %q in\n%s", name, want, data)
+		}
+	}
+}
+
 func TestCommandTexts(t *testing.T) {
 	for _, tt := range []struct{ command, apps, question, yes, no string }{
 		{"up", "", "Start containers for all enabled services?", "Starting containers for all enabled services.", "Not starting containers for all enabled services."},

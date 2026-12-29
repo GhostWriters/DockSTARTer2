@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/compose-spec/compose-go/v2/loader"
+	"github.com/compose-spec/compose-go/v2/types"
 
 	"DockSTARTer2/internal/appenv"
 	"DockSTARTer2/internal/atomicfile"
@@ -106,7 +107,7 @@ func MergeYML(ctx context.Context, force bool) error {
 		project.Services[i] = service
 	}
 
-	marshaledProject, err := project.MarshalYAML()
+	marshaledProject, err := mergedYAML(project)
 	if err != nil {
 		return fmt.Errorf("Failed to write the merged app templates as YAML: %w", err)
 	}
@@ -122,6 +123,17 @@ func MergeYML(ctx context.Context, force bool) error {
 	}
 
 	return nil
+}
+
+// mergedYAML returns project as the content of docker-compose.yml. Loading that file
+// expands its variables again, so a literal $ is written as $$, as `docker compose
+// config` does.
+func mergedYAML(project *types.Project) ([]byte, error) {
+	data, err := project.MarshalYAML()
+	if err != nil {
+		return nil, err
+	}
+	return bytes.ReplaceAll(data, []byte("$"), []byte("$$")), nil
 }
 
 // writeComposeFile makes data the content of docker-compose.yml, unless it is already.
