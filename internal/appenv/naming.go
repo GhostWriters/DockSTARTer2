@@ -42,7 +42,7 @@ func AppURL(appName string) string {
 	url := ""
 	if IsRepoTemplate(appName) {
 		base := strings.ToLower(AppNameToBaseAppName(appName))
-		url = "https://dockstarter.com/apps/" + base + "/"
+		url = appDocsURL + base + "/"
 	}
 	appURLCache.Store(appName, url)
 	return url

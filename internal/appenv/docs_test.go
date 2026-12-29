@@ -21,3 +21,21 @@ func TestStripFrontMatter(t *testing.T) {
 		}
 	}
 }
+
+func TestLinkAppDocs(t *testing.T) {
+	tests := []struct{ name, in, want string }{
+		{"templates repo", "for [Sonarr](../sonarr/README.md).", "for [Sonarr](https://dockstarter.com/apps/sonarr/)."},
+		{"documentation site", "Use [Gluetun](gluetun.md):", "Use [Gluetun](https://dockstarter.com/apps/gluetun/):"},
+		{"several", "[A](../a1/README.md)/[B](b.md)", "[A](https://dockstarter.com/apps/a1/)/[B](https://dockstarter.com/apps/b/)"},
+		{"section", "[SWAG](../swag/README.md#examples)", "[SWAG](https://dockstarter.com/apps/swag/#examples)"},
+		{"same page", "[Choosing an Image](#choosing-an-image)", "[Choosing an Image](#choosing-an-image)"},
+		{"full address", "[docs](https://example.com/readme.md)", "[docs](https://example.com/readme.md)"},
+		{"another file", "[notes](docs/notes.md)", "[notes](docs/notes.md)"},
+		{"no link", "edit sonarr.md (../sonarr/README.md)", "edit sonarr.md (../sonarr/README.md)"},
+	}
+	for _, tt := range tests {
+		if got := linkAppDocs(tt.in); got != tt.want {
+			t.Errorf("%s: linkAppDocs(%q) = %q; want %q", tt.name, tt.in, got, tt.want)
+		}
+	}
+}
