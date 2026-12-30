@@ -100,16 +100,14 @@ func TestDisplayNameInHeadings(t *testing.T) {
 	InvalidateAppMetaCache()
 	t.Cleanup(InvalidateAppMetaCache)
 	titles := func(lines []string) (titles []string) {
-		for i, line := range lines {
-			if line == "###" && i+2 < len(lines) && lines[i+2] == "###" && strings.HasPrefix(lines[i+1], "### ") {
-				titles = append(titles, strings.TrimPrefix(lines[i+1], "### "))
-			}
+		for _, part := range strings.Split("\n"+strings.Join(lines, "\n")+"\n", "\n###\n") {
+			titles = append(titles, strings.ReplaceAll(strings.TrimPrefix(part, "### "), "\n### ", " | "))
 		}
-		return titles
+		return titles[1:]
 	}
 	for _, tt := range []struct{ app, enabled, want string }{
-		{"HOME", "HOME__ENABLED='true'", "Home (New)"},
-		{"HOME", "HOME__ENABLED='false'", "Home (New) (Disabled)"},
+		{"HOME", "HOME__ENABLED='true'", "Home (New) | Name in commands: Home"},
+		{"HOME", "HOME__ENABLED='false'", "Home (New) (Disabled) | Name in commands: Home"},
 		{"HOME__4K", "HOME__4K__ENABLED='true'", "Home__4K"},
 		{"HOME", "", "Home (User Defined)"},
 	} {
