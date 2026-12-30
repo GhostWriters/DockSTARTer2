@@ -19,7 +19,11 @@ func TestIsUnused(t *testing.T) {
 		t.Skip("the test's folders aren't of the account that DS2 runs for")
 	}
 	empty, full, link := filepath.Join(f.dir, "empty"), filepath.Join(f.dir, "full"), filepath.Join(f.dir, "link")
-	f.write(filepath.Join(full, ".hidden"), "")
+	f.write(filepath.Join(full, "folder", ".hidden"), "")
+	nested := filepath.Join(f.dir, "nested")
+	if err := os.MkdirAll(filepath.Join(nested, "a", "b"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Mkdir(empty, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -34,11 +38,16 @@ func TestIsUnused(t *testing.T) {
 		{"empty, for another user", AppFolder{Path: empty, UID: uid + 1, GID: gid}, true},
 		{"empty, for another group", AppFolder{Path: empty, UID: uid, GID: gid + 1}, true},
 		{"empty, with its owner", AppFolder{Path: empty, UID: uid, GID: gid}, false},
-		{"with a file in it", AppFolder{Path: full, UID: uid + 1, GID: gid}, false},
+		{"with only folders in it", AppFolder{Path: nested, UID: uid + 1, GID: gid}, true},
+		{"with a file in a folder in it", AppFolder{Path: full, UID: uid + 1, GID: gid}, false},
 		{"a link to an empty one", AppFolder{Path: link, UID: uid + 1, GID: gid}, false},
 		{"missing", AppFolder{Path: filepath.Join(f.dir, "none"), UID: uid + 1, GID: gid}, false},
 	} {
-		if got := test.isUnused(f.conf); got != test.want {
+		if test.IsUnused(f.conf) {
+			t.Errorf("%s, but not only for apps: got true", test.name)
+		}
+		test.OnlyApps = true
+		if got := test.IsUnused(f.conf); got != test.want {
 			t.Errorf("%s: got %v", test.name, got)
 		}
 	}

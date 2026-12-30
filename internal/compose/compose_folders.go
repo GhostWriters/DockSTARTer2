@@ -37,7 +37,7 @@ func prepareFolders(ctx context.Context, conf config.AppConfig, project *types.P
 	if err != nil {
 		return false, fmt.Errorf("failed to get the folders that the apps need: %w", err)
 	}
-	folders, ok, err := checkFolders(ctx, folders, yes)
+	folders, ok, err := checkFolders(ctx, folders, conf, yes)
 	if err != nil || !ok {
 		return false, err
 	}
@@ -97,9 +97,11 @@ func neededFolders(ctx context.Context, conf config.AppConfig, project *types.Pr
 	if err != nil {
 		return nil, nil, err
 	}
+	appdata, noAppdata := appenv.ConfigFolder(conf)
 	for _, path := range mounted {
 		if !known[path] && !system.IsSystemFolder(path) {
-			folders = append(folders, appenv.AppFolder{Path: path, UID: uid, GID: gid})
+			onlyApps := noAppdata == nil && system.IsInside(path, appdata)
+			folders = append(folders, appenv.AppFolder{Path: path, UID: uid, GID: gid, OnlyApps: onlyApps})
 		}
 	}
 	return folders, files, nil
@@ -161,7 +163,7 @@ var findMissingFolder = system.FindMissingFolder
 // checkFolders returns folders, without the ones that aren't to be created. It asks about
 // those that may be on a disk that isn't mounted, and ok is false if they aren't wanted.
 // With yes, it warns about them instead, and leaves them out.
-func checkFolders(ctx context.Context, folders []appenv.AppFolder, yes bool) (checked []appenv.AppFolder, ok bool, err error) {
+func checkFolders(ctx context.Context, folders []appenv.AppFolder, conf config.AppConfig, yes bool) (checked []appenv.AppFolder, ok bool, err error) {
 	var unsure []appenv.AppFolder
 	var names []string
 	for _, folder := range folders {
@@ -174,7 +176,7 @@ func checkFolders(ctx context.Context, folders []appenv.AppFolder, yes bool) (ch
 			continue
 		}
 		checked = append(checked, folder)
-		if !isMissing && folder.Name == "" && folder.IsClosed() {
+		if !isMissing && folder.IsClosed() && !folder.IsUnused(conf) {
 			logger.Warn(ctx, []string{
 				"The folder '%s' is empty and belongs to root, so your apps may not be able to write to it.",
 				"If a disk or a network share belongs there, it may not be mounted.",

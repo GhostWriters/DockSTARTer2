@@ -45,9 +45,9 @@ func StarterFiles(appName string, folders []AppFolder, conf config.AppConfig) ([
 	if err != nil {
 		return nil, err
 	}
-	configFolder := ExpandVars("${DOCKER_VOLUME_CONFIG}", vars)
-	if !filepath.IsAbs(configFolder) {
-		return nil, errors.New("DOCKER_VOLUME_CONFIG isn't a full path")
+	appdata, err := configFolder(vars)
+	if err != nil {
+		return nil, err
 	}
 	uid, gid := defaultOwner(vars)
 
@@ -70,7 +70,7 @@ func StarterFiles(appName string, folders []AppFolder, conf config.AppConfig) ([
 		}
 		file := StarterFile{
 			Source: source,
-			Path:   filepath.Join(configFolder, strings.ToLower(appName)+container, filepath.FromSlash(rest)),
+			Path:   filepath.Join(appdata, strings.ToLower(appName)+container, filepath.FromSlash(rest)),
 			UID:    uid, GID: gid,
 		}
 		nearest := ""
@@ -87,7 +87,7 @@ func StarterFiles(appName string, folders []AppFolder, conf config.AppConfig) ([
 
 // Folder returns the folder that f is in.
 func (f StarterFile) Folder() AppFolder {
-	return AppFolder{Path: filepath.Dir(f.Path), UID: f.UID, GID: f.GID}
+	return AppFolder{Path: filepath.Dir(f.Path), UID: f.UID, GID: f.GID, OnlyApps: true}
 }
 
 // CopyStarterFiles copies those of files that don't exist yet. One whose folder doesn't

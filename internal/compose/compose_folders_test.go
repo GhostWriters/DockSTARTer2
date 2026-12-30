@@ -309,6 +309,30 @@ func TestPrepareFoldersStarterFiles(t *testing.T) {
 	}
 }
 
+// TestNeededFoldersOnlyApps checks which mounted folders are only for apps, rather than the
+// user's own.
+func TestNeededFoldersOnlyApps(t *testing.T) {
+	for config, want := range map[string]string{"HOME/appdata": "appdata/plex", "./appdata": ""} {
+		conf, home := folderSetup(t, "DOCKER_VOLUME_CONFIG='"+config+"'")
+		project := folderProject(map[string][]string{
+			"plex": {filepath.Join(home, "appdata", "plex"), filepath.Join(home, "appdata2"), filepath.Join(home, "storage")},
+		})
+		folders, _, err := neededFolders(t.Context(), conf, project)
+		if err != nil || len(folders) != 3 {
+			t.Fatalf("got %v, %v", folders, err)
+		}
+		var got []string
+		for _, folder := range folders {
+			if name, _ := filepath.Rel(home, folder.Path); folder.OnlyApps {
+				got = append(got, filepath.ToSlash(name))
+			}
+		}
+		if strings.Join(got, ",") != want {
+			t.Errorf("DOCKER_VOLUME_CONFIG='%s': only for apps are %q, want %q", config, got, want)
+		}
+	}
+}
+
 // TestPrepareFoldersMountedFile checks that no folder is created for what looks like a file.
 func TestPrepareFoldersMountedFile(t *testing.T) {
 	conf, home := folderSetup(t, "DOCKER_VOLUME_CONFIG='HOME/appdata'")
