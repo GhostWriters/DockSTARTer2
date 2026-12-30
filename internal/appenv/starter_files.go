@@ -106,7 +106,7 @@ func CopyStarterFiles(ctx context.Context, files []StarterFile) {
 	if len(missing) == 0 {
 		return
 	}
-	logger.Notice(ctx, "Copying the config files that the apps need to start:")
+	logger.Notice(ctx, "Copying default config files:")
 	for _, file := range missing {
 		logger.Notice(ctx, "\t"+console.FormatFilePath(file.Path))
 	}
