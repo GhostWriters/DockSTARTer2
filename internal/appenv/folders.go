@@ -22,13 +22,13 @@ import (
 	"DockSTARTer2/internal/system"
 )
 
-// AppFolder is a folder that apps use: its name as its .folders file has it, blank if none
-// does, its path, and the user and group that own it. OnlyApps is set for one that is only
-// for apps, as those in .folders files and in ConfigFolder are, and not for the user's own.
+// AppFolder is a folder that apps use, and the user and group that own it. OnlyApps is set
+// for one that is only for apps, as those in .folders files and in ConfigFolder are, and not
+// for the user's own.
 type AppFolder struct {
-	Name, Path string
-	UID, GID   int
-	OnlyApps   bool
+	Path     string
+	UID, GID int
+	OnlyApps bool
 }
 
 // folderGroup is folders with the same owner: User has a UID, or "UID:GID", and is nil for
@@ -85,7 +85,7 @@ func AppFolders(ctx context.Context, appNameRaw string, conf config.AppConfig) (
 				skipped[name] = true
 				continue
 			}
-			folder.Name, folder.Path = name, filepath.Clean(path)
+			folder.Path = filepath.Clean(path)
 			if i := slices.IndexFunc(folders, func(f AppFolder) bool { return f.Path == folder.Path }); i >= 0 {
 				folders[i] = folder
 			} else {
