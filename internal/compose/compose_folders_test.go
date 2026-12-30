@@ -11,6 +11,7 @@ import (
 	"github.com/GhostWriters/semstyle"
 	"github.com/compose-spec/compose-go/v2/types"
 
+	"DockSTARTer2/internal/appenv"
 	"DockSTARTer2/internal/config"
 	"DockSTARTer2/internal/console"
 	"DockSTARTer2/internal/constants"
@@ -216,5 +217,120 @@ func TestCheckFoldersAsks(t *testing.T) {
 	}
 	if !run(false, false) || len(asked) != 2 {
 		t.Errorf("once they're there: stopped, or asked %q", asked)
+	}
+}
+
+// TestPrepareFoldersStarterFiles checks that a template's config files are copied where
+// there are none yet, for the app that's started and the image that it uses.
+func TestPrepareFoldersStarterFiles(t *testing.T) {
+	conf, home := folderSetup(t,
+		"HOME='HOME/'",
+		"DOCKER_VOLUME_CONFIG=\"${HOME?}appdata\"",
+		"PLEX__ENABLED='true'",
+		"PLEX__4K__ENABLED='true'",
+		"PLEX__4K__IMAGE_SOURCE='Other'",
+		"PLEX__HD__ENABLED='true'",
+		"PLEX__HD__IMAGE_SOURCE='third'",
+		"SONARR__ENABLED='true'",
+	)
+	templates := filepath.Join(home, "templates", ".apps")
+	for name, text := range map[string]string{
+		"plex/.env":                           "",
+		"plex/config/plex/etc/plex.yml":       "a: ${b}\n",
+		"plex/config/plex/plex.conf":          "conf\n",
+		"plex/config-other/plex/config.toml":  "other\n",
+		"plex/config-other/plex-db/db/my.cnf": "db\n",
+		// These aren't in a folder of the app's.
+		"plex/config-other/plexus/config.toml": "plexus\n",
+		"plex/config-other/sonarr/config.toml": "sonarr\n",
+		"plex/config-other/plex.toml":          "plex\n",
+		"sonarr/.env":                          "",
+		"sonarr/config/sonarr/config.xml":      "sonarr\n",
+	} {
+		writeTestFile(t, filepath.Join(templates, filepath.FromSlash(name)), text)
+	}
+	appdata := filepath.Join(home, "appdata")
+	writeTestFile(t, filepath.Join(appdata, "plex", "plex.conf"), "mine\n")
+	project := folderProject(map[string][]string{
+		// The second one is copied, so it's no folder.
+		"plex":     {filepath.Join(appdata, "plex", "etc"), filepath.Join(appdata, "plex", "etc", "plex.yml")},
+		"plex__4k": {filepath.Join(appdata, "plex__4k")},
+		"plex__hd": {filepath.Join(appdata, "plex__hd")},
+	})
+	start := func() {
+		t.Helper()
+		if ok, err := prepareFolders(noQuestions(t), conf, project, false); !ok || err != nil {
+			t.Fatalf("got %v, %v", ok, err)
+		}
+	}
+	files := func() string {
+		var got []string
+		if err := filepath.WalkDir(appdata, func(path string, entry os.DirEntry, err error) error {
+			if err != nil || entry.IsDir() {
+				return err
+			}
+			name, _ := filepath.Rel(appdata, path)
+			text, err := os.ReadFile(path)
+			got = append(got, filepath.ToSlash(name)+"="+strings.TrimSpace(string(text)))
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(got, "; ")
+	}
+
+	start()
+	const want = "plex/etc/plex.yml=a: ${b}; plex/plex.conf=mine; plex__4k/config.toml=other; plex__4k-db/db/my.cnf=db"
+	if got := files(); got != want {
+		t.Errorf("the files are %q, want %q", got, want)
+	}
+	if !dirExists(filepath.Join(appdata, "plex__hd")) {
+		t.Error("the folder of the app without config files wasn't created")
+	}
+
+	// A file that was changed stays, and one that was deleted comes back.
+	writeTestFile(t, filepath.Join(appdata, "plex__4k", "config.toml"), "changed\n")
+	if err := os.Remove(filepath.Join(appdata, "plex", "etc", "plex.yml")); err != nil {
+		t.Fatal(err)
+	}
+	start()
+	if got, want := files(), strings.Replace(want, "other", "changed", 1); got != want {
+		t.Errorf("the second time, the files are %q, want %q", got, want)
+	}
+
+	_, err := appenv.StarterFiles("PLEX__4K", nil, conf)
+	if err == nil {
+		t.Fatal("no error about the files that aren't in a folder of the app's")
+	}
+	for _, name := range []string{"plexus", "sonarr", "plex.toml"} {
+		if !strings.Contains(err.Error(), filepath.Join("config-other", name)) {
+			t.Errorf("the error doesn't name %s: %v", name, err)
+		}
+	}
+}
+
+// TestPrepareFoldersMountedFile checks that no folder is created for what looks like a file.
+func TestPrepareFoldersMountedFile(t *testing.T) {
+	conf, home := folderSetup(t, "DOCKER_VOLUME_CONFIG='HOME/appdata'")
+	project := folderProject(nil)
+	service := types.ServiceConfig{Name: "plex"}
+	for source, target := range map[string]string{
+		"plex.toml":   "/config/plex.toml",
+		"server.yml":  "/etc/server.YML",
+		"folder.conf": "/config",
+		"conf.d":      "/etc/conf.d",
+		".metadata":   "/.metadata",
+	} {
+		service.Volumes = append(service.Volumes, types.ServiceVolumeConfig{
+			Type: types.VolumeTypeBind, Source: filepath.Join(home, source), Target: target,
+		})
+	}
+	project.Services["plex"] = service
+	if ok, err := prepareFolders(noQuestions(t), conf, project, false); !ok || err != nil {
+		t.Fatalf("got %v, %v", ok, err)
+	}
+	got := existing(home, "plex.toml", "server.yml", "folder.conf", "conf.d", ".metadata")
+	if want := []string{"folder.conf", "conf.d", ".metadata"}; !slices.Equal(got, want) {
+		t.Errorf("the folders are %q, want %q", got, want)
 	}
 }

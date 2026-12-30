@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"syscall"
 	"testing"
 
 	"DockSTARTer2/internal/system"
@@ -81,6 +82,26 @@ func TestCreateFoldersOwner(t *testing.T) {
 		info, err := os.Stat(filepath.Join(config, path))
 		if err != nil || info.Mode().Perm() != 0o775 {
 			t.Errorf("%s has the permissions %v, %v", path, info.Mode(), err)
+		}
+	}
+
+	// A config file belongs to the owner of the folder in the .folders files that it's in.
+	f.template("plex", filepath.Join("config", "plex", "plex.conf"), "a\n")
+	f.template("plex", filepath.Join("config", "plex", "logs", "log.conf"), "b\n")
+	files, err := StarterFiles("PLEX", folders, f.conf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	CopyStarterFiles(t.Context(), files)
+	for path, want := range map[string]int{"plex/plex.conf": gid, "plex/logs/log.conf": os.Getgid()} {
+		info, err := os.Lstat(filepath.Join(config, path))
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		owner := info.Sys().(*syscall.Stat_t)
+		if int(owner.Uid) != uid || int(owner.Gid) != want || info.Mode().Perm() != 0o664 {
+			t.Errorf("%s has the owner %d:%d and permissions %v, want %d:%d and 664", path, owner.Uid, owner.Gid, info.Mode(), uid, want)
 		}
 	}
 }
