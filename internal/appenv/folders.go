@@ -225,7 +225,7 @@ func CreateFolders(ctx context.Context, folders []AppFolder, conf config.AppConf
 	}
 
 	if len(missing) > 0 {
-		logger.Notice(ctx, "Creating the folders that the apps need:")
+		logger.Notice(ctx, "Creating missing folders:")
 	}
 	for _, folder := range missing {
 		logger.Notice(ctx, "\t"+console.FormatFolderPath(folder.Path))
