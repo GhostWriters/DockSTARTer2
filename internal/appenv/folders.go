@@ -225,10 +225,12 @@ func CreateFolders(ctx context.Context, folders []AppFolder, conf config.AppConf
 	}
 
 	if len(missing) > 0 {
-		logger.Notice(ctx, "Creating the folders that the apps need.")
+		logger.Notice(ctx, "Creating missing folders:")
 	}
 	for _, folder := range missing {
-		logger.Notice(ctx, "Creating folder '"+console.FormatFolderPath(folder.Path)+"'")
+		logger.Notice(ctx, "\t"+console.FormatFolderPath(folder.Path))
+	}
+	for _, folder := range missing {
 		if err := system.TryMakeFolder(ctx, folder.Path); err != nil {
 			logger.Warn(ctx, []string{
 				"Could not create folder '%s'",
@@ -247,7 +249,7 @@ func CreateFolders(ctx context.Context, folders []AppFolder, conf config.AppConf
 
 	// This is done last, as a folder may not be writable any more once it has its owner.
 	for _, folder := range toOwn {
-		if err := system.SetFolderOwner(ctx, folder.Path, folder.UID, folder.GID); err != nil {
+		if err := system.SetOwner(ctx, folder.Path, folder.UID, folder.GID); err != nil {
 			logger.Warn(ctx, "Could not set the owner of folder '%s' to user '{{|User|}}%d{{[-]}}' and group '{{|User|}}%d{{[-]}}': %v",
 				console.FormatFolderPath(folder.Path), folder.UID, folder.GID, err)
 		}

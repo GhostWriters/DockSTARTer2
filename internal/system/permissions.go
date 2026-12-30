@@ -68,9 +68,9 @@ func TrySetPermissions(ctx context.Context, path string) error {
 	return setPermissions(ctx, path, puid, pgid, true)
 }
 
-// SetFolderOwner gives the folder path the owner uid:gid, and the permissions that
+// SetOwner gives the file or folder path the owner uid:gid, and the permissions that
 // SetPermissions does, but leaves what's in it alone.
-func SetFolderOwner(ctx context.Context, path string, uid, gid int) error {
+func SetOwner(ctx context.Context, path string, uid, gid int) error {
 	return setPermissions(ctx, path, uid, gid, false)
 }
 

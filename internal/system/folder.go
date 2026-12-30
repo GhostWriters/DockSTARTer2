@@ -47,6 +47,27 @@ func TryMakeFolder(ctx context.Context, dir string) error {
 	return err
 }
 
+// CopyNewFile copies the file source to path, where there's none yet, by sudo if this
+// process may not write there.
+func CopyNewFile(ctx context.Context, source, path string) error {
+	data, err := os.ReadFile(source)
+	if err != nil {
+		return err
+	}
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if errors.Is(err, fs.ErrPermission) {
+		return dsexec.Sudo(ctx, "cp", "-n", source, path)
+	}
+	if err != nil {
+		return err
+	}
+	_, err = file.Write(data)
+	if err = errors.Join(err, file.Close()); err != nil {
+		_ = os.Remove(path)
+	}
+	return err
+}
+
 // IsFolder reports whether path is a folder.
 func IsFolder(path string) bool {
 	info, err := os.Stat(path)

@@ -30,9 +30,10 @@ func startsContainers(command string) bool {
 }
 
 // prepareFolders creates the folders that project's services need and that don't exist
-// yet. It returns false if the user is asked about one, and doesn't want to continue.
+// yet, and copies the config files that the apps' templates have to those without them. It
+// returns false if the user is asked about a folder, and doesn't want to continue.
 func prepareFolders(ctx context.Context, conf config.AppConfig, project *types.Project, yes bool) (bool, error) {
-	folders, err := neededFolders(ctx, conf, project)
+	folders, files, err := neededFolders(ctx, conf, project)
 	if err != nil {
 		return false, fmt.Errorf("failed to get the folders that the apps need: %w", err)
 	}
@@ -43,17 +44,18 @@ func prepareFolders(ctx context.Context, conf config.AppConfig, project *types.P
 	if err := appenv.CreateFolders(ctx, folders, conf); err != nil {
 		return false, fmt.Errorf("failed to create the folders that the apps need: %w", err)
 	}
+	appenv.CopyStarterFiles(ctx, files)
 	return true, nil
 }
 
-// neededFolders returns the folders in the .folders files of project's apps, and the ones
-// that its services mount. The system's own are left to Docker.
-func neededFolders(ctx context.Context, conf config.AppConfig, project *types.Project) ([]appenv.AppFolder, error) {
+// neededFolders returns the folders in the .folders files of project's apps, the ones that
+// its services mount, and those of files, the apps' starter files. The system's own are
+// left to Docker, and so is what looks like a file.
+func neededFolders(ctx context.Context, conf config.AppConfig, project *types.Project) (folders []appenv.AppFolder, files []appenv.StarterFile, err error) {
 	apps, err := projectApps(conf, project)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var folders []appenv.AppFolder
 	known := map[string]bool{}
 	for _, app := range apps {
 		appFolders, err := appenv.AppFolders(ctx, app, conf)
@@ -64,51 +66,93 @@ func neededFolders(ctx context.Context, conf config.AppConfig, project *types.Pr
 			known[folder.Path] = true
 		}
 		folders = append(folders, appFolders...)
+
+		appFiles, err := appenv.StarterFiles(app, appFolders, conf)
+		if err != nil {
+			logger.Warn(ctx, "Failed to get the config files of %s: %v", app, err)
+		}
+		files = append(files, appFiles...)
+	}
+	for _, file := range files {
+		known[file.Path] = true
+		if folder := file.Folder(); !known[folder.Path] {
+			known[folder.Path] = true
+			folders = append(folders, folder)
+		}
 	}
 
-	mounted, err := mountedFolders(ctx, conf, project)
+	mounted, mountedFiles, err := mounts(ctx, conf, project)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	for _, path := range mountedFiles {
+		if _, isMissing := findMissingFolder(path); isMissing && !known[path] {
+			logger.Warn(ctx, []string{
+				"'%s' doesn't exist. It looks like a file, but Docker will create a folder with that name.",
+				"If an app needs that file, delete the folder, create the file, and start the app again.",
+			}, console.FormatFilePath(path))
+		}
 	}
 	uid, gid, err := appenv.DefaultOwner(conf)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, path := range mounted {
 		if !known[path] && !system.IsSystemFolder(path) {
 			folders = append(folders, appenv.AppFolder{Path: path, UID: uid, GID: gid})
 		}
 	}
-	return folders, nil
+	return folders, files, nil
 }
 
-// mountedFolders returns what project's services mount, except for what only the override
-// file has, as that may be something that isn't DS2's to create.
-func mountedFolders(ctx context.Context, conf config.AppConfig, project *types.Project) ([]string, error) {
+// fileExtensions are those of files that apps are often configured with.
+var fileExtensions = []string{
+	".cert", ".cfg", ".cnf", ".conf", ".crt", ".css", ".db", ".env", ".html", ".ini", ".js", ".json", ".key",
+	".log", ".pem", ".properties", ".sh", ".sock", ".sqlite", ".toml", ".txt", ".xml", ".yaml", ".yml",
+}
+
+// looksLikeFile reports whether path, and target, where a container mounts it, are named as
+// a file is.
+func looksLikeFile(path, target string) bool {
+	extension := strings.ToLower(filepath.Ext(path))
+	return slices.Contains(fileExtensions, extension) && strings.EqualFold(filepath.Ext(target), extension)
+}
+
+// mounts returns the folders that project's services mount, and what they mount that looks
+// like a file. A folder that only the override file has is left out, as it may be something
+// that isn't DS2's to create.
+func mounts(ctx context.Context, conf config.AppConfig, project *types.Project) (folders, files []string, err error) {
 	templates := project
 	if fileExists(filepath.Join(conf.ComposeDir, constants.ComposeOverrideFileName)) {
-		var err error
 		if templates, err = loadProject(ctx, conf, []string{filepath.Join(conf.ComposeDir, constants.ComposeFileName)}); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
-	mounts := func(services ...types.Services) map[string]bool {
+	// binds returns the paths on this computer, and whether each looks like a file.
+	binds := func(services ...types.Services) map[string]bool {
 		sources := map[string]bool{}
 		for _, some := range services {
 			for _, service := range some {
 				for _, volume := range service.Volumes {
 					if volume.Type == types.VolumeTypeBind {
-						sources[filepath.Clean(volume.Source)] = true
+						source := filepath.Clean(volume.Source)
+						sources[source] = sources[source] || looksLikeFile(source, volume.Target)
 					}
 				}
 			}
 		}
 		return sources
 	}
-	inTemplates := mounts(templates.Services, templates.DisabledServices)
-	sources := mounts(project.Services)
-	maps.DeleteFunc(sources, func(source string, _ bool) bool { return !inTemplates[source] })
-	return slices.Sorted(maps.Keys(sources)), nil
+	inTemplates := binds(templates.Services, templates.DisabledServices)
+	sources := binds(project.Services)
+	for _, source := range slices.Sorted(maps.Keys(sources)) {
+		if sources[source] {
+			files = append(files, source)
+		} else if _, ok := inTemplates[source]; ok {
+			folders = append(folders, source)
+		}
+	}
+	return folders, files, nil
 }
 
 // findMissingFolder is system.FindMissingFolder. Tests replace it.
