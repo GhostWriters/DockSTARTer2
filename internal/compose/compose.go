@@ -191,6 +191,15 @@ func ExecuteCompose(ctx context.Context, yes bool, force bool, deps DepsMode, co
 		}
 	}
 
+	if startsContainers(command) {
+		if ok, err := prepareFolders(ctx, conf, project, yes); err != nil {
+			return err
+		} else if !ok {
+			logger.Notice(ctx, noNotice)
+			return nil
+		}
+	}
+
 	serviceNames := slices.Sorted(maps.Keys(project.Services))
 	// targets are the services pause, unpause and kill act on, from their containers'
 	// states (filtered); without those, compose picks them itself.

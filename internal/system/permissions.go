@@ -108,7 +108,7 @@ func setPermissions(ctx context.Context, path string, puid, pgid int, recursive 
 
 	// 3. Take Ownership and/or Set Permissions -- only whichever is needed.
 	home, _ := os.UserHomeDir()
-	if !isInside(path, home) {
+	if !IsInside(path, home) {
 		logger.Warn(ctx, "Setting permissions for '"+console.FormatFolderPath(path)+"' outside of '"+console.FormatFolderPath(home)+"' may be unsafe.")
 	} else {
 		logger.Info(ctx, "Setting permissions for '"+console.FormatFolderPath(path)+"'")
@@ -224,10 +224,21 @@ func GetIDs() (int, int) {
 	return uid, gid
 }
 
-// isInside reports whether path is folder or somewhere in it.
-func isInside(path, folder string) bool {
+// IsInside reports whether path is folder or somewhere in it.
+func IsInside(path, folder string) bool {
 	rel, err := filepath.Rel(folder, path)
 	return err == nil && filepath.IsLocal(rel)
+}
+
+// IsSystemFolder reports whether path is one of the system's own folders, or in one.
+func IsSystemFolder(path string) bool {
+	systemFolders := []string{
+		"/bin", "/boot", "/dev", "/etc", "/lib", "/lib32", "/lib64", "/libx32", "/proc", "/root",
+		"/run", "/sbin", "/sys", "/usr", "/var/lib/docker", "/var/log", "/var/run",
+		"/Library", "/System",
+	}
+	return path == "/" || !IsInside(path, "/run/media") &&
+		slices.ContainsFunc(systemFolders, func(folder string) bool { return IsInside(path, folder) })
 }
 
 func isSystemPath(path string) bool {

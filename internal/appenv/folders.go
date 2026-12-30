@@ -21,8 +21,8 @@ import (
 	"DockSTARTer2/internal/system"
 )
 
-// AppFolder is a folder that an app uses: its name as its file has it, its path, and the
-// user and group that own it.
+// AppFolder is a folder that apps use: its name as its .folders file has it, blank if none
+// does, its path, and the user and group that own it.
 type AppFolder struct {
 	Name, Path string
 	UID, GID   int
@@ -188,19 +188,36 @@ func defaultOwner(vars map[string]string) (uid, gid int) {
 	return owner.UID, owner.GID
 }
 
-// CreateAppFolders creates the folders of appName that don't exist yet, and gives them
-// their owner. An unused one (isUnused) that's there already gets its owner too.
-func CreateAppFolders(ctx context.Context, appNameRaw string, conf config.AppConfig) error {
-	niceName := GetNiceName(ctx, strings.ToLower(appNameRaw))
-	folders, err := AppFolders(ctx, appNameRaw, conf)
+// DefaultOwner returns the user and group that apps run as.
+func DefaultOwner(conf config.AppConfig) (uid, gid int, err error) {
+	vars, err := ListVars(filepath.Join(conf.ComposeDir, constants.EnvFileName))
+	if err != nil {
+		return 0, 0, err
+	}
+	uid, gid = defaultOwner(vars)
+	return uid, gid, nil
+}
+
+// CreateFolders creates those of folders that don't exist yet, and gives them their owner.
+// The other folders created for them belong to the user and group that apps run as. One of
+// a .folders file that's there already, but unused (isUnused), gets its owner too.
+func CreateFolders(ctx context.Context, folders []AppFolder, conf config.AppConfig) error {
+	uid, gid, err := DefaultOwner(conf)
 	if err != nil {
 		return err
 	}
 	var missing, toOwn []AppFolder
+	created := map[string]system.MissingFolder{}
+	owned := map[string]bool{}
 	for _, folder := range folders {
-		if _, err := os.Stat(folder.Path); os.IsNotExist(err) {
-			missing = append(missing, folder)
-		} else if folder.isUnused(conf) {
+		if found, ok := system.FindMissingFolder(folder.Path); ok {
+			folder.Path = found.Path
+			if !owned[folder.Path] {
+				missing = append(missing, folder)
+				created[folder.Path] = found
+				owned[folder.Path] = true
+			}
+		} else if folder.Name != "" && folder.isUnused(conf) {
 			logger.Notice(ctx, "Changing the owner of the empty folder '%s' to user '{{|User|}}%d{{[-]}}' and group '{{|User|}}%d{{[-]}}'",
 				console.FormatFolderPath(folder.Path), folder.UID, folder.GID)
 			toOwn = append(toOwn, folder)
@@ -208,18 +225,24 @@ func CreateAppFolders(ctx context.Context, appNameRaw string, conf config.AppCon
 	}
 
 	if len(missing) > 0 {
-		logger.Notice(ctx, "Creating config folders for '{{|App|}}%s{{[-]}}'.", niceName)
-		for _, folder := range missing {
-			logger.Notice(ctx, "Creating folder '"+console.FormatFolderPath(folder.Path)+"'")
-			if err := system.TryMakeFolder(ctx, folder.Path); err != nil {
-				logger.Warn(ctx, []string{
-					"Could not create folder '%s'",
-					"Failing command: {{|FailingCommand|}}mkdir -p \"%s\"{{[-]}}",
-				}, console.FormatFolderPath(folder.Path), console.Literal(folder.Path))
-				continue
-			}
-			toOwn = append(toOwn, folder)
+		logger.Notice(ctx, "Creating the folders that the apps need.")
+	}
+	for _, folder := range missing {
+		logger.Notice(ctx, "Creating folder '"+console.FormatFolderPath(folder.Path)+"'")
+		if err := system.TryMakeFolder(ctx, folder.Path); err != nil {
+			logger.Warn(ctx, []string{
+				"Could not create folder '%s'",
+				"Failing command: {{|FailingCommand|}}mkdir -p \"%s\"{{[-]}}",
+			}, console.FormatFolderPath(folder.Path), console.Literal(folder.Path))
+			continue
 		}
+		for _, path := range created[folder.Path].Folders() {
+			if !owned[path] {
+				owned[path] = true
+				toOwn = append(toOwn, AppFolder{Path: path, UID: uid, GID: gid})
+			}
+		}
+		toOwn = append(toOwn, folder)
 	}
 
 	// This is done last, as a folder may not be writable any more once it has its owner.
@@ -245,6 +268,25 @@ func (f AppFolder) isUnused(conf config.AppConfig) bool {
 		return false
 	}
 	entries, err := os.ReadDir(f.Path)
+	return err == nil && len(entries) == 0
+}
+
+// IsClosed reports whether f is an empty folder of root's that its owner can't write to, as
+// Docker creates them, and as the folder of a disk that isn't mounted is.
+func (f AppFolder) IsClosed() bool {
+	path, err := filepath.EvalSymlinks(f.Path)
+	if err != nil {
+		return false
+	}
+	uid, gid, ok := system.FolderOwner(path)
+	if !ok || uid != 0 || f.UID == 0 {
+		return false
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.Mode()&0o002 != 0 || gid == f.GID && info.Mode()&0o020 != 0 {
+		return false
+	}
+	entries, err := os.ReadDir(path)
 	return err == nil && len(entries) == 0
 }
 

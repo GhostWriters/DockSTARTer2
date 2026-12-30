@@ -80,11 +80,6 @@ func MergeYML(ctx context.Context, force bool) error {
 		}
 		mergedSources[appName] = source
 		composeFiles = append(composeFiles, files...)
-
-		// Create config folders (mirrors yml_merge.sh logic)
-		if err := appenv.CreateAppFolders(ctx, appName, conf); err != nil {
-			logger.Warn(ctx, "Failed to create config folders for %s: %v", appName, err)
-		}
 	}
 
 	// Use SDK to load and merge all compose files
