@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	charm.land/bubbles/v2 v2.2.2
 	charm.land/bubbletea/v2 v2.4.2
-	charm.land/glamour/v2 v2.2.0
+	charm.land/glamour/v2 v2.3.0
 	charm.land/lipgloss/v2 v2.1.2
 	charm.land/log/v2 v2.0.1
 	charm.land/ssh v0.4.3
@@ -16,8 +16,8 @@ require (
 	github.com/atotto/clipboard v0.1.4
 	github.com/buger/goterm v1.0.4
 	github.com/charmbracelet/colorprofile v0.4.3
-	github.com/charmbracelet/ultraviolet v0.0.0-20261229051714-6c80e1a8e858
-	github.com/charmbracelet/x/ansi v0.12.3
+	github.com/charmbracelet/ultraviolet v0.0.0-20261229074204-f495e02b24d4
+	github.com/charmbracelet/x/ansi v0.12.4
 	github.com/charmbracelet/x/input v0.3.7
 	github.com/compose-spec/compose-go/v2 v2.18.0
 	github.com/containerd/errdefs v1.0.0
@@ -210,9 +210,10 @@ replace charm.land/bubbletea/v2 => github.com/CLHatch/bubbletea/v2 v2.4.2-links.
 
 // Branch ds2 of the fork: upstream's main plus the icon-redraw fix (ultraviolet #250).
 // Remove once #250 is released upstream: drop this line and bump github.com/charmbracelet/ultraviolet.
-replace github.com/charmbracelet/ultraviolet => github.com/CLHatch/ultraviolet v0.0.0-20261229062415-2fa372da4b0e
+replace github.com/charmbracelet/ultraviolet => github.com/CLHatch/ultraviolet v0.0.0-20261230222119-ed455efaf18c
 
 // sip v0.10.1 plus the first-tap keyboard fixes that are on sip's main but not in a tag (sip #22),
 // and a logger that doesn't ask the terminal for its colors: 10 seconds in one that never answers.
 // Remove once a sip release has them: drop this line and bump github.com/Gaurav-Gosain/sip.
+// sip's main has them, but not the two security fixes of v0.10.1.
 replace github.com/Gaurav-Gosain/sip => github.com/CLHatch/sip v0.10.2-0.20261225071949-144759f9b5c7
