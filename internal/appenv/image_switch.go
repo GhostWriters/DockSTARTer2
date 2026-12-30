@@ -33,7 +33,7 @@ func NoteImageSource(ctx context.Context, appName, source string, conf config.Ap
 	marker := filepath.Join(paths.GetInstanceDir(strings.ToLower(appName)), imageSourceFile)
 	previous, err := os.ReadFile(marker)
 	if string(previous) != source {
-		if folder, used := usedConfigFolder(ctx, appName, conf); used {
+		if folder, used := usedConfigFolder(appName, conf); used {
 			where := "its config folder"
 			if folder != "" {
 				where = "'" + console.FormatFolderPath(folder) + "'"
@@ -57,23 +57,15 @@ func NoteImageSource(ctx context.Context, appName, source string, conf config.Ap
 	}
 }
 
-// usedConfigFolder reports whether any of appName's config folders (those of
-// AppFolders in DOCKER_VOLUME_CONFIG) holds files, and the first that does. One
-// that can't be read counts as used, without a path if even the folder file
-// can't be; one that doesn't exist doesn't.
-func usedConfigFolder(ctx context.Context, appName string, conf config.AppConfig) (string, bool) {
-	folders, err := AppFolders(ctx, appName, conf)
+// usedConfigFolder returns appName's folder in ConfigFolder, blank if that isn't known, and
+// reports whether it holds files. One that can't be read counts as used; one that doesn't
+// exist doesn't.
+func usedConfigFolder(appName string, conf config.AppConfig) (string, bool) {
+	folder, err := ConfigFolder(conf)
 	if err != nil {
 		return "", true
 	}
-	for _, f := range folders {
-		if !strings.Contains(f.Name, "DOCKER_VOLUME_CONFIG") {
-			continue
-		}
-		entries, err := os.ReadDir(f.Path)
-		if err != nil && !os.IsNotExist(err) || len(entries) > 0 {
-			return f.Path, true
-		}
-	}
-	return "", false
+	folder = filepath.Join(folder, strings.ToLower(appName))
+	entries, err := os.ReadDir(folder)
+	return folder, err != nil && !os.IsNotExist(err) || len(entries) > 0
 }

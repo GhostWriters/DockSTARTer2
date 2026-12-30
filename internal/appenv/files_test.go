@@ -321,7 +321,7 @@ func TestAppFoldersFile(t *testing.T) {
 		folders, err := AppFolders(t.Context(), "plex__4k", f.conf)
 		var got []string
 		for _, folder := range folders {
-			got = append(got, folder.Name)
+			got = append(got, filepath.ToSlash(folder.Path))
 		}
 		if err != nil || !slices.Equal(got, want) {
 			t.Errorf("%s: got %q, %v; want %q", when, got, err, want)
