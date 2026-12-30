@@ -36,8 +36,17 @@ func listDescription(ctx context.Context, app, desc string, userDefined bool) st
 	return "{{|" + tag + "|}}" + displayengine.GetPlainText(desc)
 }
 
+// commandNameHelp tells the name of app in commands, if that isn't the one shown.
+func commandNameHelp(ctx context.Context, app string) string {
+	name := appenv.GetNiceName(ctx, app)
+	if name == appenv.GetDisplayName(ctx, app) {
+		return ""
+	}
+	return "Its name in commands is " + name + "."
+}
+
 // appHelp returns what help tells about app, a paragraph each: what its template
-// has for it, its website, and whether it's deprecated.
+// has for it, its name in commands, its website, and whether it's deprecated.
 func appHelp(ctx context.Context, app string) []string {
 	var parts []string
 	meta, err := appenv.LoadAppMeta(ctx, app)
@@ -45,6 +54,9 @@ func appHelp(ctx context.Context, app string) []string {
 		parts = append(parts, meta.App.HelpText)
 	} else if desc := appenv.GetDescriptionFromTemplate(ctx, app); desc != "" {
 		parts = append(parts, desc)
+	}
+	if name := commandNameHelp(ctx, app); name != "" {
+		parts = append(parts, name)
 	}
 	if err == nil && meta != nil && meta.App.Website != "" {
 		parts = append(parts, "Website: {{|URL|}}"+meta.App.Website+"{{[-]}}")

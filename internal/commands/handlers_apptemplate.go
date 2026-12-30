@@ -28,12 +28,15 @@ func templateArgs(args []string) (app, folder string, err error) {
 		return "", "", logger.Errorf("'{{|UserApp|}}%s{{[-]}}' is not a valid app name.", console.Literal(args[0]))
 	}
 	folder = paths.GetUserAppsDir()
-	if len(args) > 1 && args[1] != "" {
-		sub, ok := strings.CutPrefix(args[1], "user:")
-		if parts := strings.Split(filepath.ToSlash(sub), "/"); !ok || slices.Contains(parts, "..") || slices.Contains(parts, ".") {
-			return "", "", logger.Errorf("'%s' must be '{{|UsageOption|}}user:<subfolder>{{[-]}}', a folder for apps in '%s'.", console.Literal(args[1]), console.FormatFolderPath(folder))
+	for _, arg := range args[1:] {
+		if arg == "" {
+			continue
 		}
-		folder = filepath.Join(folder, appenv.WithDotDSuffix(sub))
+		sub, ok := strings.CutPrefix(arg, "user:")
+		if parts := strings.Split(filepath.ToSlash(sub), "/"); !ok || slices.Contains(parts, "..") || slices.Contains(parts, ".") {
+			return "", "", logger.Errorf("'%s' must be '{{|UsageOption|}}user:<subfolder>{{[-]}}', a folder for apps in '%s'.", console.Literal(arg), console.FormatFolderPath(paths.GetUserAppsDir()))
+		}
+		folder = filepath.Join(paths.GetUserAppsDir(), appenv.WithDotDSuffix(sub))
 	}
 	return app, filepath.Join(folder, strings.ToLower(app)), nil
 }
@@ -112,12 +115,30 @@ func HandleAppTemplateExtract(ctx context.Context, group *CommandGroup) error {
 // HandleAppTemplateNew implements --app-template-new, which starts a user template for a
 // new app from the .TEMPLATE folder. The app's name takes the place of "<APPNAME>",
 // "<appname>" and "<AppName>", which is as it's typed, in the files, and of the same
-// without brackets, which not every system allows there, in their names. The
-// placeholders for an instance's name stay: those are for the files of each instance.
+// without brackets, which not every system allows there, in their names. "<App Name>"
+// becomes the display name, given as "name:<App Name>", or else also the name as typed.
+// The placeholders for an instance's name stay: those are for the files of each instance.
 func HandleAppTemplateNew(ctx context.Context, group *CommandGroup) error {
-	app, folder, err := templateArgs(group.Args)
+	args, display := group.Args[:1:1], ""
+	for _, arg := range group.Args[1:] {
+		name, ok := strings.CutPrefix(arg, "name:")
+		switch {
+		case !ok && arg != "" && !strings.HasPrefix(arg, "user:"):
+			return logger.Errorf("'%s' must be '{{|UsageOption|}}\"name:<display name>\"{{[-]}}' or '{{|UsageOption|}}user:<subfolder>{{[-]}}'.", console.Literal(arg))
+		case !ok:
+			args = append(args, arg)
+			continue
+		}
+		if display = strings.TrimSpace(name); !appenv.ValidDisplayName(display) {
+			return logger.Errorf("'{{|UserApp|}}%s{{[-]}}' can't be the display name of an app.", console.Literal(name))
+		}
+	}
+	app, folder, err := templateArgs(args)
 	if err != nil {
 		return err
+	}
+	if display == "" {
+		display = app
 	}
 	source := filepath.Join(paths.GetUserAppsDir(), ".TEMPLATE")
 	if !isFolder(source) {
@@ -132,7 +153,7 @@ func HandleAppTemplateNew(ctx context.Context, group *CommandGroup) error {
 	lower, upper := strings.ToLower(app), strings.ToUpper(app)
 	count, err := copyTemplate(source, folder,
 		strings.NewReplacer("APPNAME", upper, "AppName", app, "appname", lower).Replace,
-		strings.NewReplacer("<APPNAME>", upper, "<AppName>", app, "<appname>", lower).Replace)
+		strings.NewReplacer("<APPNAME>", upper, "<AppName>", app, "<appname>", lower, "<App Name>", display).Replace)
 	appenv.InvalidateAppMetaCache()
 	if err != nil {
 		return fmt.Errorf("Failed to create the app template: %w", err)

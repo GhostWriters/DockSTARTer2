@@ -81,7 +81,7 @@ func FormatLinesCore(ctx context.Context, currentLines, defaultLines, envLines [
 		if app == "" {
 			lines = append(lines, heading(globalVarsHeading+userDefinedGlobalVarsTag)...)
 		} else if !userDefined {
-			lines = append(lines, heading(GetNiceName(ctx, app)+appUserDefinedVarsTag)...)
+			lines = append(lines, heading(GetDisplayName(ctx, app)+appUserDefinedVarsTag)...)
 		}
 		lines = append(lines, others...)
 	}
@@ -98,9 +98,9 @@ func heading(title string) []string { return []string{"###", "### " + title, "##
 // appHeading returns the lines above an app's variables: its name and what it is, and for
 // one that's added, its images and when its template changed.
 func appHeading(ctx context.Context, app string, userDefined bool, currentLines, envLines []string, varFileSuffix string) []string {
-	title := GetNiceName(ctx, app)
+	title := GetDisplayName(ctx, app)
 	if userDefined {
-		title += appUserDefinedTag
+		title = GetNiceName(ctx, app) + appUserDefinedTag
 	} else {
 		if IsUserTemplate(app) {
 			title += appUserTemplateTag

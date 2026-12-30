@@ -56,6 +56,33 @@ func TestAppTemplateNew(t *testing.T) {
 	}
 }
 
+func TestAppTemplateNewDisplayName(t *testing.T) {
+	useTempFolders(t)
+	config.LoadAppConfig()
+	writeFile(t, filepath.Join(paths.GetTemplatesDir(), ".apps", ".TEMPLATE", "README.md"), "# <App Name> (<AppName>)")
+	for _, tt := range []struct {
+		args         []string
+		folder, want string
+	}{
+		{[]string{"One"}, "one", "# One (One)"},
+		{[]string{"TwoPlus", "name:Two+"}, "twoplus", "# Two+ (TwoPlus)"},
+		{[]string{"Three", "name:Number Three", "user:mine"}, "mine.d/three", "# Number Three (Three)"},
+		{[]string{"Four", "user:mine", "name:Number Four"}, "mine.d/four", "# Number Four (Four)"},
+	} {
+		if _, err := runLine(t, append([]string{"--app-template-new"}, tt.args...)...); err != nil {
+			t.Errorf("%q: %v", tt.args, err)
+		}
+		if got := readFile(filepath.Join(paths.GetUserAppsDir(), filepath.FromSlash(tt.folder), "README.md")); got != tt.want {
+			t.Errorf("%q: the file has %q, want %q", tt.args, got, tt.want)
+		}
+	}
+	for _, args := range [][]string{{"Five", "name:"}, {"Five", `name:a"b`}, {"Five", "name:{{|App|}}x"}, {"Five", "Number Five"}} {
+		if _, err := runLine(t, append([]string{"--app-template-new"}, args...)...); err == nil {
+			t.Errorf("%q wasn't refused", args)
+		}
+	}
+}
+
 func TestAppTemplateRefusals(t *testing.T) {
 	useTempFolders(t)
 	for _, command := range []string{"--app-template-extract", "--app-template-new"} {

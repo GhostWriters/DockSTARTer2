@@ -97,7 +97,7 @@ func TestAddVarCreateDisabledWhileInvalid(t *testing.T) {
 // TestAddVarReset checks Reset: disabled with nothing entered, and clearing
 // the name to the prefix and every check; and the drawn default.
 func TestAddVarReset(t *testing.T) {
-	m := newAddVarDialog("Qbit", "", nil, []addVarItem{
+	m := newAddVarDialog("QBIT", "qBit+", "", nil, []addVarItem{
 		{kind: addVarKindStock, name: "QBIT__TAG", label: "QBIT__TAG"},
 	}, []string{"QBIT__TAG"})
 	cancelDrawn := func() bool { return m.buttonSpecs()[2].Active }

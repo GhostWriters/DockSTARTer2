@@ -200,6 +200,12 @@ func StyledAppName(ctx context.Context, appName string) string {
 	return console.FormatLink(AppStyleTag(base), GetNiceName(ctx, base), AppURL(base))
 }
 
+// StyledDisplayName is StyledAppName with the app's display name, for the menus.
+func StyledDisplayName(ctx context.Context, appName string) string {
+	base := AppNameToBaseAppName(appName)
+	return console.FormatLink(AppStyleTag(base), GetDisplayName(ctx, base), AppURL(base))
+}
+
 // StyledInstanceName is StyledAppName but the visible label keeps the
 // instance suffix (e.g. "Radarr__4k" instead of just "Radarr") -- the
 // hyperlink still resolves to the base app's docs page, since instances

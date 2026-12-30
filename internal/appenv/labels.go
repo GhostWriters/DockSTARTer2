@@ -17,6 +17,7 @@ import (
 // appLabels is what an app's labels.yml says about it.
 type appLabels struct {
 	niceName    string
+	displayName string
 	description string
 	deprecated  bool
 }
@@ -78,6 +79,7 @@ func parseLabels(data []byte) appLabels {
 	}
 	return appLabels{
 		niceName:    find("nicename"),
+		displayName: find("displayname"),
 		description: find("description"),
 		deprecated:  strings.EqualFold(find("deprecated"), "true"),
 	}
@@ -97,6 +99,22 @@ func GetNiceName(_ context.Context, appName string) string {
 		parts[i] = CapitalizeFirstLetter(part)
 	}
 	return strings.Join(parts, " ")
+}
+
+// GetDisplayName returns an app's name for people to read, such as "Home Assistant": the
+// one from its .meta.toml file or its labels, or else its nice name, which is the one for
+// commands.
+// A named instance always has its nice name, such as "HomeAssistant__Test".
+func GetDisplayName(ctx context.Context, appName string) string {
+	if AppNameToInstanceName(appName) == "" {
+		if meta, err := LoadAppMeta(ctx, appName); err == nil && meta != nil && meta.App.DisplayName != "" {
+			return meta.App.DisplayName
+		}
+		if name := labelsOf(appName).displayName; ValidDisplayName(name) {
+			return name
+		}
+	}
+	return GetNiceName(ctx, appName)
 }
 
 // MissingDescription is the description of an app whose template has none.

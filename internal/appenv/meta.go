@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/pelletier/go-toml/v2"
 )
@@ -38,8 +39,10 @@ type VarMeta struct {
 
 // AppInfo holds app-level metadata from the [app] section of a .meta.toml file.
 // These are fields that supplement (not duplicate) the labels.yml data.
-// nicename and deprecated remain in labels.yml.
+// nicename and deprecated remain in labels.yml. displayname and description are in both,
+// as DockSTARTer only reads labels.yml.
 type AppInfo struct {
+	DisplayName string `toml:"displayname"` // name for people to read, which the nicename can't always hold, such as "Home Assistant"
 	Description string `toml:"description"` // short description shown in lists (may contain style tags); overrides labels.yml when set
 	HelpText    string `toml:"helptext"`    // longer description for the help dialog
 	Website     string `toml:"website"`     // URL to the app's website or documentation
@@ -49,6 +52,45 @@ type AppInfo struct {
 type AppMeta struct {
 	App       AppInfo
 	Variables map[string]VarMeta
+}
+
+// appNamePlaceholder stands for the app's display name in the texts of a .meta.toml file.
+const appNamePlaceholder = "<App Name>"
+
+// ValidDisplayName reports whether name can be an app's display name: one line of plain
+// text that a .meta.toml file can have in quotes as it is.
+func ValidDisplayName(name string) bool {
+	return name != "" && name == strings.TrimSpace(name) && !strings.Contains(name, "{{") &&
+		!strings.ContainsFunc(name, func(r rune) bool { return unicode.IsControl(r) || r == '"' || r == '\\' })
+}
+
+// fillInName has the display name from the labels take the place of one that's missing or
+// can't be one, and the app's name that of appNamePlaceholder in the texts.
+func (m *AppMeta) fillInName(ctx context.Context, appName string) {
+	base := AppNameToBaseAppName(appName)
+	if !ValidDisplayName(m.App.DisplayName) {
+		m.App.DisplayName = ""
+		if name := labelsOf(base).displayName; ValidDisplayName(name) {
+			m.App.DisplayName = name
+		}
+	}
+	name := m.App.DisplayName
+	if name == "" {
+		name = GetNiceName(ctx, base)
+	}
+	fill := func(texts ...*string) {
+		for _, text := range texts {
+			*text = strings.ReplaceAll(*text, appNamePlaceholder, name)
+		}
+	}
+	fill(&m.App.Description, &m.App.HelpText)
+	for key, v := range m.Variables {
+		fill(&v.HelpLine, &v.HelpText)
+		for i := range v.Options {
+			fill(&v.Options[i].Display, &v.Options[i].Help)
+		}
+		m.Variables[key] = v
+	}
 }
 
 // GetVarMeta returns the metadata for a specific variable name. Keys in
@@ -140,6 +182,7 @@ func LoadAppMeta(ctx context.Context, appName string) (*AppMeta, error) {
 	}
 
 	result := &AppMeta{App: header.App, Variables: normalized}
+	result.fillInName(ctx, appName)
 	appMetaCacheMu.Lock()
 	appMetaCache[cacheKey] = result
 	appMetaCacheMu.Unlock()

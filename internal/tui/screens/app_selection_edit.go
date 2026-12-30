@@ -32,7 +32,7 @@ func (e *nameEdit) label() string {
 // row is the row that the name is typed in.
 func (e *nameEdit) row() displayengine.MenuItem {
 	ctx := context.Background()
-	what := "Type a name for the new instance of " + appenv.StyledAppName(ctx, e.base)
+	what := "Type a name for the new instance of " + appenv.StyledDisplayName(ctx, e.base)
 	if e.renaming != nil {
 		what = "Rename the instance " + appenv.StyledInstanceName(ctx, e.renaming.Metadata["appName"])
 	}

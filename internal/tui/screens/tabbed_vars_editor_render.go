@@ -603,8 +603,8 @@ func (m *TabbedVarsEditorModel) headingLines(tab *envTab, width int) []string {
 	if width < 4 {
 		return nil
 	}
-	params := MenuHeadingParams{AppName: tab.niceName, AppDescription: tab.description}
-	if tab.niceName == "" {
+	params := MenuHeadingParams{AppName: tab.displayName, AppDescription: tab.description}
+	if tab.displayName == "" {
 		params.FilePath = tab.envFilePath
 		if params.FilePath == "" {
 			params.FilePath = " " // keeps the line while the file is being read
@@ -674,7 +674,7 @@ func (m *TabbedVarsEditorModel) HelpContext(contentWidth int) displayengine.Help
 		parts = append(parts, "{{|TitleError|}}⚠ This app is deprecated.{{[-]}}")
 	}
 	if len(parts) > 0 {
-		help.ItemTitle = tab.niceName
+		help.ItemTitle = tab.displayName
 		help.ItemText = strings.Join(parts, "\n\n")
 	}
 	addAppDoc(&help, tab)
@@ -685,7 +685,7 @@ func (m *TabbedVarsEditorModel) HelpContext(contentWidth int) displayengine.Help
 func (m *TabbedVarsEditorModel) getVariableHelpContext(varName string, tab *envTab, contentWidth int) *displayengine.HelpContext {
 	meta, _ := tab.editor.GetVariableMeta(varName)
 	params := MenuHeadingParams{
-		AppName:        tab.niceName,
+		AppName:        tab.displayName,
 		AppDescription: tab.description,
 		FilePath:       tab.envFilePath,
 		VarName:        varName,
@@ -703,8 +703,8 @@ func (m *TabbedVarsEditorModel) getVariableHelpContext(varName string, tab *envT
 	}
 
 	title := varName
-	if tab.niceName != "" {
-		title = tab.niceName + ":" + varName
+	if tab.spec.App != "" {
+		title = appenv.GetNiceName(context.Background(), tab.spec.App) + ":" + varName
 	}
 	help := &displayengine.HelpContext{
 		ScreenName: m.title,
@@ -725,6 +725,6 @@ func addAppDoc(help *displayengine.HelpContext, tab *envTab) {
 	}
 	if doc, err := appenv.GetAppMarkdown(context.Background(), tab.spec.App); err == nil {
 		help.DocMarkdown = doc
-		help.DocAppName = tab.niceName
+		help.DocAppName = tab.displayName
 	}
 }

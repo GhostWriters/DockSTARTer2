@@ -34,7 +34,7 @@ type envTabData struct {
 	composeEnvPath string
 	readOnlyVars   []string
 	initialVars    map[string]string
-	niceName       string
+	displayName    string
 	description    string
 	envFilePath    string
 	defaultFunc    func(string) string
@@ -126,14 +126,14 @@ func readTab(ctx context.Context, spec EnvTabSpec, cfg config.AppConfig, envPath
 	}
 
 	if spec.App != "" {
-		tab.niceName = appenv.GetNiceName(ctx, spec.App)
+		tab.displayName = appenv.GetDisplayName(ctx, spec.App)
 		if desc := appenv.GetDescription(ctx, spec.App, envPath); desc != appenv.MissingDescription {
 			tab.description = desc
 		}
 		if !spec.IsGlobal {
 			var err error
 			if tab.appMeta, err = appenv.LoadAppMeta(ctx, spec.App); err != nil {
-				logger.Error(ctx, "Failed to load metadata for {{|App|}}%s{{[-]}}: %v", tab.niceName, err)
+				logger.Error(ctx, "Failed to load metadata for {{|App|}}%s{{[-]}}: %v", appenv.GetNiceName(ctx, spec.App), err)
 			}
 		}
 	}
@@ -182,7 +182,7 @@ func (m *TabbedVarsEditorModel) showLoaded(msg envLoadedMsg) tea.Cmd {
 		tab.defaultLines = data.defaultLines
 		tab.composeEnvPath = data.composeEnvPath
 		tab.readOnlyVars = data.readOnlyVars
-		tab.niceName = data.niceName
+		tab.displayName = data.displayName
 		tab.description = data.description
 		tab.envFilePath = data.envFilePath
 		tab.appMeta = data.appMeta
