@@ -43,9 +43,9 @@ func TestIsUnused(t *testing.T) {
 	}
 }
 
-// TestCreateAppFoldersOwner checks that each folder gets its own owner and permissions, with
-// the ones that need no privileges to set.
-func TestCreateAppFoldersOwner(t *testing.T) {
+// TestCreateFoldersOwner checks that each folder gets its own owner and permissions, and the
+// ones it's in too, with the ones that need no privileges to set.
+func TestCreateFoldersOwner(t *testing.T) {
 	f := newTestFolders(t)
 	uid := os.Getuid()
 	groups, err := os.Getgroups()
@@ -53,14 +53,27 @@ func TestCreateAppFoldersOwner(t *testing.T) {
 		t.Skip("no groups to give a folder to")
 	}
 	gid := groups[len(groups)-1]
-	config := filepath.Join(f.dir, "appdata")
+	existing := filepath.Join(f.dir, "existing")
+	if err := os.Mkdir(existing, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	config := filepath.Join(existing, "appdata")
 	f.write(f.env(".env"), "DOCKER_VOLUME_CONFIG='"+config+"'\nPUID='"+strconv.Itoa(uid)+"'\nPGID='"+strconv.Itoa(os.Getgid())+"'\n")
 	f.template("plex", "plex.folders", "${DOCKER_VOLUME_CONFIG?}/plex\n${DOCKER_VOLUME_CONFIG?}/plex/logs\n")
 	f.template("plex", "plex.folders.toml", "[[folders]]\nuser = '${PUID?}:"+strconv.Itoa(gid)+"'\npaths = ['${DOCKER_VOLUME_CONFIG?}/plex']\n")
-	if err := CreateAppFolders(t.Context(), "PLEX", f.conf); err != nil {
+	folders, err := AppFolders(t.Context(), "PLEX", f.conf)
+	if err != nil {
 		t.Fatal(err)
 	}
-	for path, want := range map[string]int{"plex": gid, "plex/logs": os.Getgid()} {
+	// The deepest is the first to be created.
+	folders = append([]AppFolder{{Path: filepath.Join(config, "plex", "logs", "old", "x"), UID: uid, GID: gid}}, folders...)
+	if err := CreateFolders(t.Context(), folders, f.conf); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(existing); err != nil || info.Mode().Perm() != 0o700 {
+		t.Errorf("the folder that was there has the permissions %v, %v", info.Mode(), err)
+	}
+	for path, want := range map[string]int{"": os.Getgid(), "plex": gid, "plex/logs": os.Getgid(), "plex/logs/old": os.Getgid(), "plex/logs/old/x": gid} {
 		gotUID, gotGID, ok := system.FolderOwner(filepath.Join(config, path))
 		if !ok || gotUID != uid || gotGID != want {
 			t.Errorf("%s has the owner %d:%d (%v), want %d:%d", path, gotUID, gotGID, ok, uid, want)

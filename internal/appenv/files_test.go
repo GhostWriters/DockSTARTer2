@@ -364,15 +364,25 @@ func TestDefaultOwner(t *testing.T) {
 	}
 }
 
-func TestCreateAppFolders(t *testing.T) {
+// createAppFolders creates the folders in the .folders files of appName.
+func createAppFolders(t *testing.T, f testFolders, appName string) {
+	t.Helper()
+	folders, err := AppFolders(t.Context(), appName, f.conf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := CreateFolders(t.Context(), folders, f.conf); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCreateFolders(t *testing.T) {
 	f := newTestFolders(t)
 	config := filepath.Join(f.dir, "app data")
 	f.write(f.env(".env"), "DOCKER_VOLUME_CONFIG='"+filepath.ToSlash(config)+"'\n")
 	f.template("plex", "plex.folders", "${DOCKER_VOLUME_CONFIG?}/plex/my logs\n${DOCKER_VOLUME_CONFIG?}/plex\n${NONE?}/x\n")
 	for range 2 {
-		if err := CreateAppFolders(t.Context(), "PLEX", f.conf); err != nil {
-			t.Fatal(err)
-		}
+		createAppFolders(t, f, "PLEX")
 	}
 	var got []string
 	err := filepath.WalkDir(config, func(path string, _ os.DirEntry, err error) error {
