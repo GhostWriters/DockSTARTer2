@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -22,10 +23,12 @@ import (
 )
 
 // AppFolder is a folder that apps use: its name as its .folders file has it, blank if none
-// does, its path, and the user and group that own it.
+// does, its path, and the user and group that own it. OnlyApps is set for one that is only
+// for apps, as those in .folders files and in ConfigFolder are, and not for the user's own.
 type AppFolder struct {
 	Name, Path string
 	UID, GID   int
+	OnlyApps   bool
 }
 
 // folderGroup is folders with the same owner: User has a UID, or "UID:GID", and is nil for
@@ -58,7 +61,7 @@ func AppFolders(ctx context.Context, appNameRaw string, conf config.AppConfig) (
 	var folders []AppFolder
 	skipped := map[string]bool{}
 	for _, group := range groups {
-		folder := AppFolder{UID: uid, GID: gid}
+		folder := AppFolder{UID: uid, GID: gid, OnlyApps: true}
 		if group.User != nil {
 			user := fmt.Sprint(group.User)
 			if !folder.setOwner(ExpandVars(user, vars), gid) {
@@ -188,6 +191,23 @@ func defaultOwner(vars map[string]string) (uid, gid int) {
 	return owner.UID, owner.GID
 }
 
+// ConfigFolder returns the folder that the apps' config folders are in.
+func ConfigFolder(conf config.AppConfig) (string, error) {
+	vars, err := ListVars(filepath.Join(conf.ComposeDir, constants.EnvFileName))
+	if err != nil {
+		return "", err
+	}
+	return configFolder(vars)
+}
+
+func configFolder(vars map[string]string) (string, error) {
+	folder := ExpandVars("${DOCKER_VOLUME_CONFIG}", vars)
+	if !filepath.IsAbs(folder) {
+		return "", errors.New("DOCKER_VOLUME_CONFIG isn't a full path")
+	}
+	return folder, nil
+}
+
 // DefaultOwner returns the user and group that apps run as.
 func DefaultOwner(conf config.AppConfig) (uid, gid int, err error) {
 	vars, err := ListVars(filepath.Join(conf.ComposeDir, constants.EnvFileName))
@@ -199,14 +219,14 @@ func DefaultOwner(conf config.AppConfig) (uid, gid int, err error) {
 }
 
 // CreateFolders creates those of folders that don't exist yet, and gives them their owner.
-// The other folders created for them belong to the user and group that apps run as. One of
-// a .folders file that's there already, but unused (isUnused), gets its owner too.
+// The other folders created for them belong to the user and group that apps run as. One
+// that's there already, but unused (IsUnused), gets its owner too.
 func CreateFolders(ctx context.Context, folders []AppFolder, conf config.AppConfig) error {
 	uid, gid, err := DefaultOwner(conf)
 	if err != nil {
 		return err
 	}
-	var missing, toOwn []AppFolder
+	var missing, unused, toOwn []AppFolder
 	created := map[string]system.MissingFolder{}
 	owned := map[string]bool{}
 	for _, folder := range folders {
@@ -217,11 +237,18 @@ func CreateFolders(ctx context.Context, folders []AppFolder, conf config.AppConf
 				created[folder.Path] = found
 				owned[folder.Path] = true
 			}
-		} else if folder.Name != "" && folder.isUnused(conf) {
-			logger.Notice(ctx, "Changing the owner of the empty folder '%s' to user '{{|User|}}%d{{[-]}}' and group '{{|User|}}%d{{[-]}}'",
-				console.FormatFolderPath(folder.Path), folder.UID, folder.GID)
-			toOwn = append(toOwn, folder)
+		} else if !owned[folder.Path] && folder.IsUnused(conf) {
+			unused = append(unused, folder)
+			owned[folder.Path] = true
 		}
+	}
+
+	if len(unused) > 0 {
+		logger.Notice(ctx, "Changing the owner of empty folders:")
+	}
+	for _, folder := range unused {
+		logger.Notice(ctx, "\t%s to '{{|User|}}%d:%d{{[-]}}'", console.FormatFolderPath(folder.Path), folder.UID, folder.GID)
+		toOwn = append(toOwn, folder)
 	}
 
 	if len(missing) > 0 {
@@ -257,11 +284,12 @@ func CreateFolders(ctx context.Context, folders []AppFolder, conf config.AppConf
 	return nil
 }
 
-// isUnused reports whether f is empty and, instead of to its owner, still belongs to root,
-// as the folders that Docker creates do, or to the user that runs DS2 or the apps.
-func (f AppFolder) isUnused(conf config.AppConfig) bool {
+// IsUnused reports whether f is only for apps, has no files in it and, instead of to its
+// owner, still belongs to root, as the folders that Docker creates do, or to the user that
+// runs DS2 or the apps.
+func (f AppFolder) IsUnused(conf config.AppConfig) bool {
 	uid, gid, ok := system.FolderOwner(f.Path)
-	if !ok || uid == f.UID && gid == f.GID {
+	if !f.OnlyApps || !ok || uid == f.UID && gid == f.GID {
 		return false
 	}
 	account, _ := system.GetIDs()
@@ -269,8 +297,13 @@ func (f AppFolder) isUnused(conf config.AppConfig) bool {
 	if !slices.Contains([]string{"0", strconv.Itoa(account), puid}, strconv.Itoa(uid)) {
 		return false
 	}
-	entries, err := os.ReadDir(f.Path)
-	return err == nil && len(entries) == 0
+	// Docker may have created the folders in it as well.
+	return filepath.WalkDir(f.Path, func(_ string, entry fs.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() {
+			err = fs.ErrExist
+		}
+		return err
+	}) == nil
 }
 
 // IsClosed reports whether f is an empty folder of root's that its owner can't write to, as
