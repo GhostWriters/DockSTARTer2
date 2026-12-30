@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -81,7 +82,7 @@ func FormatLinesCore(ctx context.Context, currentLines, defaultLines, envLines [
 		if app == "" {
 			lines = append(lines, heading(globalVarsHeading+userDefinedGlobalVarsTag)...)
 		} else if !userDefined {
-			lines = append(lines, heading(GetNiceName(ctx, app)+appUserDefinedVarsTag)...)
+			lines = append(lines, heading(GetDisplayName(ctx, app)+appUserDefinedVarsTag)...)
 		}
 		lines = append(lines, others...)
 	}
@@ -95,10 +96,14 @@ func FormatLinesCore(ctx context.Context, currentLines, defaultLines, envLines [
 // heading returns a heading's lines.
 func heading(title string) []string { return []string{"###", "### " + title, "###"} }
 
-// appHeading returns the lines above an app's variables: its name and what it is, and for
+// appHeading returns the lines above an app's variables: its names and what it is, and for
 // one that's added, its images and when its template changed.
 func appHeading(ctx context.Context, app string, userDefined bool, currentLines, envLines []string, varFileSuffix string) []string {
-	title := GetNiceName(ctx, app)
+	niceName, displayName := GetNiceName(ctx, app), GetDisplayName(ctx, app)
+	if userDefined {
+		displayName = niceName
+	}
+	title := displayName
 	if userDefined {
 		title += appUserDefinedTag
 	} else {
@@ -113,6 +118,9 @@ func appHeading(ctx context.Context, app string, userDefined bool, currentLines,
 		}
 	}
 	lines := heading(title)
+	if displayName != niceName {
+		lines = slices.Insert(lines, 2, "### Name in commands: "+niceName)
+	}
 	for _, line := range strutil.Wrap(semstyle.StripTags(GetDescriptionFromLines(ctx, app, envLines)), 75) {
 		lines = append(lines, strings.TrimRight("### "+line, " \r\t"))
 	}

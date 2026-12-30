@@ -140,7 +140,7 @@ func appRow(apps map[string]appState, app string) displayengine.MenuItem {
 // soleRow is the row of an app without instances.
 func soleRow(ctx context.Context, apps map[string]appState, base string) displayengine.MenuItem {
 	row := appRow(apps, base)
-	row.Tag = appenv.GetNiceName(ctx, base)
+	row.Tag = appenv.GetDisplayName(ctx, base)
 	row.Desc = listDescription(ctx, base, appenv.GetDescriptionFromTemplate(ctx, base), false)
 	return row
 }

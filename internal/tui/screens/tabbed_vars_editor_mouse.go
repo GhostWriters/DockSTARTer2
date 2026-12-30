@@ -534,7 +534,7 @@ func (m *TabbedVarsEditorModel) showAddVarDialog() tea.Cmd {
 		}
 	}
 
-	dlg := newAddVarDialog(tab.niceName, tab.description, templates, stockItems, addAllVars)
+	dlg := newAddVarDialog(tab.spec.App, tab.displayName, tab.description, templates, stockItems, addAllVars)
 	dlg.exists = editor.HasKeptVariable // the editor can't change while the dialog is open
 	dlg.validName = editor.ValidVarName
 	return func() tea.Msg {
@@ -568,11 +568,11 @@ func (m *TabbedVarsEditorModel) editValue(name string) tea.Cmd {
 	ctx := context.Background()
 	if tab.spec.App != "" && !appenv.IsAppUserDefined(ctx, tab.spec.App, tab.composeEnvPath) {
 		if text, err := appenv.GetAppMarkdown(ctx, tab.spec.App); err == nil {
-			doc, docApp = text, tab.niceName
+			doc, docApp = text, tab.displayName
 		}
 	}
 
-	dlg := newSetValueDialog(name, tab.niceName, tab.description, tab.envFilePath, value, opts, help, doc, docApp, nil, nil)
+	dlg := newSetValueDialog(name, tab.displayName, tab.description, tab.envFilePath, value, opts, help, doc, docApp, nil, nil)
 	dlg.restores = !tab.editor.HasKeptVariable(name)
 	return func() tea.Msg { return displayengine.ShowDialogMsg{Dialog: dlg} }
 }

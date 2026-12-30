@@ -1,6 +1,8 @@
 package screens
 
 import (
+	"context"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -10,6 +12,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"DockSTARTer2/internal/appenv"
+	"DockSTARTer2/internal/constants"
 	"DockSTARTer2/internal/displayengine"
 	"DockSTARTer2/internal/tui"
 	"DockSTARTer2/internal/tui/components/sinput"
@@ -163,12 +166,14 @@ func (m *setValueDialogModel) buttonSpecs() []displayengine.ButtonSpec {
 	}
 }
 
-// setValueTitle returns the dialog title, prefixing with the app nicename for app-specific files.
+// setValueTitle returns the dialog title, prefixing with the app's nicename for app-specific files.
 func (m *setValueDialogModel) setValueTitle() string {
-	if m.appName != "" && strings.Contains(m.filePath, ".env.app.") {
-		return "Set Value: " + m.appName + ":" + m.varName
+	_, app, ok := strings.Cut(filepath.Base(m.filePath), constants.AppEnvFileNamePrefix)
+	if !ok || m.appName == "" {
+		return "Set Value: " + m.varName
 	}
-	return "Set Value: " + m.varName
+	name := appenv.GetNiceName(context.Background(), appenv.AppNameToBaseAppName(app))
+	return "Set Value: " + appenv.InstanceDisplayName(name, app) + ":" + m.varName
 }
 
 // Title implements tui.ScreenModel for standalone use.

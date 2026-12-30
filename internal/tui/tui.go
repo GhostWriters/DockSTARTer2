@@ -176,8 +176,7 @@ func newVarValueScreen(ctx context.Context, appName, varName, file string, done 
 		return done
 	}
 
-	// Use the display-friendly app name (e.g. "Plex" not "PLEX") to match the tabbed editor
-	displayAppName := appenv.GetNiceName(ctx, metaAppName)
+	displayAppName := appenv.GetDisplayName(ctx, metaAppName)
 
 	// Fetch documentation if manageable
 	docMarkdown, docAppName := "", ""

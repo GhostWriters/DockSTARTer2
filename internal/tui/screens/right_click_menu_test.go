@@ -77,7 +77,7 @@ func TestRowMenuHelpAndFocus(t *testing.T) {
 func TestMenuKeyInBoxes(t *testing.T) {
 	for title, d := range map[string]tea.Model{
 		"Current Value": newSetValueDialog("QBIT__TAG", "Qbit", "", "/tmp/.env", "'latest'", nil, "", "", "", nil, nil),
-		"Variable Name": newAddVarDialog("Qbit", "", nil, []addVarItem{{name: "QBIT__TAG"}}, nil),
+		"Variable Name": newAddVarDialog("QBIT", "Qbit", "", nil, []addVarItem{{name: "QBIT__TAG"}}, nil),
 	} {
 		var m tea.Model = tui.NewAppModel(context.Background(), config.AppConfig{}, "", "local", "", nil, NewConfigMenuScreen(true, "local"))
 		m = pumpApp(m, tea.WindowSizeMsg{Width: 120, Height: 40})
@@ -108,7 +108,7 @@ func TestKeysOnFocus(t *testing.T) {
 		{"program box's title bar", server, func() tea.Model { return tui.NewProgramBoxModel("Task", "", "") }, tea.KeyF9, "Close this dialog.", "Close"},
 		{"editor pane's icon", func() tui.ScreenModel { return testEditor(t, envLayoutSideBySide) }, nil, tea.KeyF9, "Show only this tab", "Maximize"},
 		{"Add Variable's row", server, func() tea.Model {
-			return newAddVarDialog("Qbit", "", []struct{ prefix, label, tag, help string }{{"QBIT__", "QBIT__", "Generic", "Any name."}}, nil, nil)
+			return newAddVarDialog("QBIT", "Qbit", "", []struct{ prefix, label, tag, help string }{{"QBIT__", "QBIT__", "Generic", "Any name."}}, nil, nil)
 		}, tea.KeyTab, "Any name.", "Generic"},
 	} {
 		for key, want := range map[rune]string{tea.KeyF1: tt.help, tea.KeyF3: ">" + tt.menu + "<"} {

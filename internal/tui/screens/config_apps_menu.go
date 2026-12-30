@@ -76,7 +76,7 @@ func configAppItems(ctx context.Context, connType string) ([]displayengine.MenuI
 	envFile := filepath.Join(conf.ComposeDir, constants.EnvFileName)
 	var items []displayengine.MenuItem
 	for _, app := range apps {
-		name := appenv.GetNiceName(ctx, app)
+		name := appenv.GetDisplayName(ctx, app)
 		userDefined := appenv.IsAppUserDefined(ctx, app, envFile)
 		items = append(items, displayengine.MenuItem{
 			Tag:           name,

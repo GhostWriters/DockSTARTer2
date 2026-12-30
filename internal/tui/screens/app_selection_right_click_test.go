@@ -1,13 +1,19 @@
 package screens
 
 import (
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"DockSTARTer2/internal/appenv"
+	"DockSTARTer2/internal/constants"
 	"DockSTARTer2/internal/displayengine"
+	"DockSTARTer2/internal/paths"
 )
 
 // testAppSelect returns App Select with a list of the apps in bases, which the files have
@@ -119,6 +125,63 @@ func TestAppSelectInstances(t *testing.T) {
 	s.tidy("")
 	if row := s.GetItems()[rowOf(t, s, "RADARR")]; row.IsSubItem || row.Checked {
 		t.Errorf("row %+v; want RADARR's own, still unticked, without a group", row)
+	}
+}
+
+// TestAppSelectDisplayName checks an app's display name is shown for the app itself and its
+// group's header, and the name for commands in the group.
+func TestAppSelectDisplayName(t *testing.T) {
+	state, templates := paths.StateHomeOverride, paths.TemplatesDirOverride
+	paths.StateHomeOverride, paths.TemplatesDirOverride = t.TempDir(), t.TempDir()
+	appenv.InvalidateAppMetaCache()
+	t.Cleanup(func() {
+		paths.StateHomeOverride, paths.TemplatesDirOverride = state, templates
+		appenv.InvalidateAppMetaCache()
+	})
+	folder := filepath.Join(paths.GetTemplatesDir(), constants.TemplatesDirName, "myapp")
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(folder, "myapp.meta.toml"), []byte("[app]\ndisplayname = \"My App+\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	added := appState{added: true}
+	for _, tt := range []struct {
+		apps map[string]appState
+		want [][2]string // each row's name and help
+	}{
+		{map[string]appState{"MYAPP": added}, [][2]string{{"My App+", ""}}},
+		{map[string]appState{"MYAPP": added, "MYAPP__4K": added}, [][2]string{
+			{"My App+", "Press alt+→ to manage My App+ instances."},
+			{"Myapp", ""}, {"Myapp__4K", ""}, {"+ Add instance…", ""},
+		}},
+	} {
+		var got [][2]string
+		for _, row := range appRows(t.Context(), tt.apps, []string{"MYAPP"}) {
+			got = append(got, [2]string{row.Tag, row.Help})
+		}
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("rows %q, want %q", got, tt.want)
+		}
+	}
+	s := testAppSelect(t, map[string]appState{"MYAPP": added}, "MYAPP")
+	if got := displayengine.GetPlainText(s.HelpText()); got != "Add or remove My App+" {
+		t.Errorf("the hint is %q, want it with the display name", got)
+	}
+	if _, help := s.itemHelp(s.SelectedItem()); !strings.Contains(help, "Its name in commands is Myapp.") {
+		t.Errorf("help is %q, want it with the name for commands", help)
+	}
+	for file, want := range map[string]string{
+		".env":                      "Set Value: TZ",
+		".env.app.myapp":            "Set Value: Myapp:TZ",
+		".env.app.myapp__4k":        "Set Value: Myapp__4K:TZ",
+		".env.app.myapp-database":   "Set Value: Myapp:TZ",
+		".env.app.myapp__4k___main": "Set Value: Myapp__4K:TZ",
+	} {
+		set := newSetValueDialog("TZ", "My App+", "", filepath.Join("compose", file), "''", nil, "", "", "", nil, nil)
+		if got := set.Title(); got != want {
+			t.Errorf("title for %s: %q, want %q", file, got, want)
+		}
 	}
 }
 

@@ -146,7 +146,7 @@ type envTab struct {
 	readOnlyVars   []string          // Cached for Refresh
 	// Cached heading display info (populated during loadEnv)
 	envFilePath      string          // Actual .env file being edited
-	niceName         string          // App nicename (empty for global tabs)
+	displayName      string          // the app's display name (empty for global tabs)
 	description      string          // App description (empty for global tabs or if unavailable)
 	appMeta          *appenv.AppMeta // Optional metadata from appname.meta.toml (nil if not present)
 	lastEnabledState string          // "active", "disabled", or "absent" — triggers auto-refresh on change

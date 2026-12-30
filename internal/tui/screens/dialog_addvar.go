@@ -66,7 +66,7 @@ type addVarDialogModel struct {
 	displayengine.TitleBarFocus
 	buttons *displayengine.ButtonRow
 
-	appName string
+	appName string // the app's display name
 	appDesc string
 
 	// input is the name field, owned by inputSection (an input section
@@ -93,16 +93,16 @@ type addVarDialogModel struct {
 	validName func(name string) bool
 }
 
-// newAddVarDialog constructs the Add Variable dialog.
+// newAddVarDialog constructs the Add Variable dialog for app, which appName shows.
 func newAddVarDialog(
-	appName, appDesc string,
+	app, appName, appDesc string,
 	templates []struct{ prefix, label, tag, help string },
 	stockItems []addVarItem,
 	addAllVars []string,
 ) *addVarDialogModel {
 	prefix := ""
-	if len(appName) > 0 {
-		prefix = strings.ToUpper(appName) + "__"
+	if app != "" {
+		prefix = strings.ToUpper(app) + "__"
 	}
 	section, inp := displayengine.NewSinputSection(addVarInputID, "Variable Name", prefix)
 	section.SetInsOvrLabel(true)

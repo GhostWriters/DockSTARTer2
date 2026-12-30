@@ -5,6 +5,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/GhostWriters/semstyle"
 
@@ -39,8 +40,8 @@ func MergeNewOnly(ctx context.Context, targetFile, sourceFile string) ([]string,
 			continue
 		}
 		if _, exists := have[name]; !exists {
-			if app := VarNameToAppName(name); app != "" && app != currentApp && !headingExists(target, app) {
-				newLines = append(append(newLines, ""), heading(GetNiceName(ctx, app))...)
+			if app := VarNameToAppName(name); app != "" && app != currentApp && !headingExists(ctx, target, app) {
+				newLines = append(append(newLines, ""), heading(GetDisplayName(ctx, app))...)
 				if desc := GetDescriptionFromLines(ctx, app, target); desc != MissingDescription {
 					newLines = append(newLines, "### "+semstyle.StripTags(desc), "###")
 				}
@@ -69,8 +70,14 @@ func MergeNewOnly(ctx context.Context, targetFile, sourceFile string) ([]string,
 	return added, writeLines(ctx, targetFile, append(target, newLines...))
 }
 
-// headingExists reports whether lines have a heading for the app.
-func headingExists(lines []string, app string) bool {
-	re := regexp.MustCompile(`(?i)^###\s*` + regexp.QuoteMeta(app) + `(\s|$)`)
+// headingExists reports whether lines have a heading for the app, with its display name or
+// the one for commands. "Organizr (Rust)" isn't one for Organizr.
+func headingExists(ctx context.Context, lines []string, app string) bool {
+	names := regexp.QuoteMeta(app) + "|" + regexp.QuoteMeta(GetNiceName(ctx, app)) + "|" + regexp.QuoteMeta(GetDisplayName(ctx, app))
+	var tags []string
+	for _, tag := range []string{appDeprecatedTag, appDisabledTag, appUserDefinedTag, appUserTemplateTag, appUserDefinedVarsTag} {
+		tags = append(tags, regexp.QuoteMeta(tag))
+	}
+	re := regexp.MustCompile(`(?i)^###\s*(` + names + `)(` + strings.Join(tags, "|") + `)*\s*$`)
 	return slices.ContainsFunc(lines, re.MatchString)
 }

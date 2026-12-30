@@ -230,7 +230,7 @@ func (s *AppSelectionScreen) HelpText() string {
 	if item.IsEditing || item.BaseApp == "" {
 		return s.MenuModel.HelpText()
 	}
-	name := appenv.StyledAppName(context.Background(), item.BaseApp)
+	name := appenv.StyledDisplayName(context.Background(), item.BaseApp)
 	if item.IsAddInstance {
 		return "Add an instance of " + name
 	}

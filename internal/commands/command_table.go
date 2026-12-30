@@ -560,11 +560,11 @@ var commandTable = []usageEntry{
 	{
 		Section: usageCLI,
 		Commands: []command{
-			{Flags: []string{"--app-template-new"}, Args: argSpec{Min: 1, Max: 2, Missing: []string{"an app name"}}, Def: Def{Title: "New App Template", ConsoleSafe: true, NoComposeCheck: true}},
+			{Flags: []string{"--app-template-new"}, Args: argSpec{Min: 1, Max: 3, Missing: []string{"an app name"}}, Def: Def{Title: "New App Template", ConsoleSafe: true, NoComposeCheck: true}},
 		},
 		Lines: []string{
-			"{{|UsageCommand|}}--app-template-new{{[-]}} {{|UsageApp|}}<appname>{{[-]}} [{{|UsageOption|}}user:<subfolder>{{[-]}}]",
-			"	Scaffold a brand-new app template in the user app templates folder from the .TEMPLATE reference. The optional subfolder is purely organizational (its segments are auto-suffixed \".d\"); the app is still identified by its own folder name.",
+			"{{|UsageCommand|}}--app-template-new{{[-]}} {{|UsageApp|}}<appname>{{[-]}} [{{|UsageOption|}}name:<display name>{{[-]}}] [{{|UsageOption|}}user:<subfolder>{{[-]}}]",
+			"	Scaffold a brand-new app template in the user app templates folder from the .TEMPLATE reference. The optional display name is the one shown in menus, such as {{|UsageOption|}}\"name:My App\"{{[-]}}. The optional subfolder is purely organizational (its segments are auto-suffixed \".d\"); the app is still identified by its own folder name.",
 		},
 	},
 	{

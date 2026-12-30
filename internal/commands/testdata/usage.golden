@@ -200,11 +200,12 @@ CLI Commands:
 	".d"). A user copy takes precedence over the bundled template while it
 	exists -- useful for drafting/testing changes before a PR. Fails if the
 	destination already exists; add {{|UsageOption|}}-f{{[-]}}/{{|UsageOption|}}--force{{[-]}} to wipe and re-extract it.
-{{|UsageCommand|}}--app-template-new{{[-]}} {{|UsageApp|}}<appname>{{[-]}} [{{|UsageOption|}}user:<subfolder>{{[-]}}]
+{{|UsageCommand|}}--app-template-new{{[-]}} {{|UsageApp|}}<appname>{{[-]}} [{{|UsageOption|}}name:<display name>{{[-]}}] [{{|UsageOption|}}user:<subfolder>{{[-]}}]
 	Scaffold a brand-new app template in the user app templates folder from
-	the .TEMPLATE reference. The optional subfolder is purely organizational
-	(its segments are auto-suffixed ".d"); the app is still identified by
-	its own folder name.
+	the .TEMPLATE reference. The optional display name is the one shown in
+	menus, such as {{|UsageOption|}}"name:My App"{{[-]}}. The optional subfolder is purely
+	organizational (its segments are auto-suffixed ".d"); the app is still
+	identified by its own folder name.
 {{|UsageCommand|}}-p --prune{{[-]}}
 	Remove unused docker resources
 {{|UsageCommand|}}-r --remove{{[-]}}
@@ -491,11 +492,12 @@ Menu Commands:
 	exists -- useful for drafting/testing changes before a PR. Fails if the
 	destination already exists; add {{|UsageOption|}}-f{{[-]}}/{{|UsageOption|}}--force{{[-]}} to wipe and re-extract it.
 === -h --app-template-new
-{{|UsageCommand|}}--app-template-new{{[-]}} {{|UsageApp|}}<appname>{{[-]}} [{{|UsageOption|}}user:<subfolder>{{[-]}}]
+{{|UsageCommand|}}--app-template-new{{[-]}} {{|UsageApp|}}<appname>{{[-]}} [{{|UsageOption|}}name:<display name>{{[-]}}] [{{|UsageOption|}}user:<subfolder>{{[-]}}]
 	Scaffold a brand-new app template in the user app templates folder from
-	the .TEMPLATE reference. The optional subfolder is purely organizational
-	(its segments are auto-suffixed ".d"); the app is still identified by
-	its own folder name.
+	the .TEMPLATE reference. The optional display name is the one shown in
+	menus, such as {{|UsageOption|}}"name:My App"{{[-]}}. The optional subfolder is purely
+	organizational (its segments are auto-suffixed ".d"); the app is still
+	identified by its own folder name.
 === -h --compose
 {{|UsageCommand|}}-c --compose{{[-]}} < {{|UsageOption|}}pull{{[-]}} | {{|UsageOption|}}up{{[-]}} | {{|UsageOption|}}down{{[-]}} | {{|UsageOption|}}stop{{[-]}} | {{|UsageOption|}}start{{[-]}} | {{|UsageOption|}}restart{{[-]}} | {{|UsageOption|}}create{{[-]}} | {{|UsageOption|}}rm{{[-]}} | {{|UsageOption|}}kill{{[-]}} | {{|UsageOption|}}pause{{[-]}} | {{|UsageOption|}}unpause{{[-]}} | {{|UsageOption|}}update{{[-]}} > [{{|UsageApp|}}<app>{{[-]}} ...]{{[-]}}
 	Run docker compose commands. If no command is given, it does an

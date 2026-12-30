@@ -29,7 +29,7 @@ func testAddVarDialog(withStock bool) *addVarDialogModel {
 			all = append(all, s[0])
 		}
 	}
-	m := newAddVarDialog("Qbit", "A test app", tpls, items, all)
+	m := newAddVarDialog("QBIT", "Qbit", "A test app", tpls, items, all)
 	m.SetSize(100, 40)
 	m.SetFocused(true)
 	return m
@@ -83,7 +83,7 @@ func TestAddVarStockValueBesideName(t *testing.T) {
 }
 
 func TestAddVarDeletedNote(t *testing.T) {
-	m := newAddVarDialog("Qbit", "A test app", nil, []addVarItem{
+	m := newAddVarDialog("QBIT", "Qbit", "A test app", nil, []addVarItem{
 		{kind: addVarKindStock, name: "QBIT__HOSTNAME", label: "QBIT__HOSTNAME", subLabel: "'qbit'", note: "(deleted, was 'Old')"},
 	}, []string{"QBIT__HOSTNAME"})
 	m.SetSize(100, 40)
@@ -100,7 +100,7 @@ func TestAddVarAllRowAndManagementBox(t *testing.T) {
 	tag := addVarItem{kind: addVarKindStock, name: "QBIT__TAG", label: "QBIT__TAG", subLabel: "'latest'"}
 	enabled := addVarItem{kind: addVarKindStock, name: "QBIT__ENABLED", label: "QBIT__ENABLED", subLabel: "'true'", note: "(makes DS2 manage this app)"}
 
-	m := newAddVarDialog("Qbit", "", nil, []addVarItem{host, tag, enabled}, []string{"QBIT__HOSTNAME", "QBIT__TAG"})
+	m := newAddVarDialog("QBIT", "Qbit", "", nil, []addVarItem{host, tag, enabled}, []string{"QBIT__HOSTNAME", "QBIT__TAG"})
 	m.SetSize(120, 40)
 	// ENABLED is in the Management box, not the stock list.
 	if len(m.manage.items) != 1 || m.manage.items[0].name != "QBIT__ENABLED" {
@@ -164,7 +164,7 @@ func TestAddVarAllRowAndManagementBox(t *testing.T) {
 
 	// No All row for a single variable it would check, and no Management
 	// box without ENABLED.
-	m = newAddVarDialog("Qbit", "", nil, []addVarItem{tag}, []string{"QBIT__TAG"})
+	m = newAddVarDialog("QBIT", "Qbit", "", nil, []addVarItem{tag}, []string{"QBIT__TAG"})
 	if len(m.stock.items) != 1 || m.stock.items[0].kind != addVarKindStock || len(m.manage.items) != 0 {
 		t.Errorf("stock %+v, Management %+v; want TAG alone, no Management", m.stock.items, m.manage.items)
 	}
@@ -355,7 +355,7 @@ func TestAddVarTemplateClickFillsTheName(t *testing.T) {
 func TestDialogHeadingWraps(t *testing.T) {
 	desc := strings.TrimSpace(strings.Repeat("word ", 60))
 	for width := 60; width < 72; width++ {
-		add := newAddVarDialog("Qbit", desc, nil, nil, nil)
+		add := newAddVarDialog("QBIT", "Qbit", desc, nil, nil, nil)
 		set := newSetValueDialog("QBIT__TAG", "Qbit", desc, "", "'latest'", nil, "", "", "", nil, nil)
 		add.SetSize(width, 40)
 		set.SetSize(width, 40)

@@ -61,7 +61,7 @@ flags [] command "--app-template-new" args ["a"]
 === ["--app-template-new" "a" "b"]
 flags [] command "--app-template-new" args ["a" "b"]
 === ["--app-template-new" "a" "b" "c" "d"]
-error at 3, command "--app-template-new": Invalid option '{{|UserCommand|}}c{{[-]}}'
+error at 4, command "--app-template-new": Invalid option '{{|UserCommand|}}d{{[-]}}'
 === ["--app-template-new" "a" "-l"]
 flags [] command "--app-template-new" args ["a"]
 flags [] command "-l" args []

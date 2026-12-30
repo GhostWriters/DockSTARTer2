@@ -41,7 +41,7 @@ func navigateToAppConfigEditorWithRefresh(appName string, connType string) tea.C
 
 // newAppEditor creates the editor for the variables of an app.
 func newAppEditor(appName string, onClose tea.Cmd, showBack bool, connType string) tui.ScreenModel {
-	title := "Configure " + appenv.GetNiceName(context.Background(), appName)
+	title := "Configure " + appenv.GetDisplayName(context.Background(), appName)
 	return NewTabbedVarsEditorScreen(onClose, title, buildAppEditorSpecs(appName), showBack, connType)
 }
 
