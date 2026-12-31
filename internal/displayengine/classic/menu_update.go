@@ -798,18 +798,8 @@ func (m *MenuModel) Height() int {
 	return m.height
 }
 
-func (m *MenuModel) calculateLayout() {
-	if m.width == 0 || m.height == 0 {
-		return
-	}
-
-	// Sections-based layout: delegate to the specialized calculator.
-	if len(m.contentSections) > 0 {
-		m.calculateSectionLayout()
-		return
-	}
-
-	// 1. Calculate list width first — subtitle height measurement depends on it.
+// listWidthIn returns the width that the list gets in a menu width wide.
+func (m *MenuModel) listWidthIn(width int) int {
 	layout := GetLayout()
 	maxTagLen, maxDescLen := calculateMaxTagAndDescLength(m.items)
 	// Width = tag + spacing(2) + desc + margins(2) + buffer(4)
@@ -827,40 +817,43 @@ func (m *MenuModel) calculateLayout() {
 	if m.subMenuMode {
 		// viewSubMenu always wraps this section's content in its own border
 		// (renderBorderWithTitle), so the content width available to the
-		// list is m.width minus that border, minus the left margin unless
+		// list is width minus that border, minus the left margin unless
 		// suppressed (noLeftMargin).
-		maxListWidth, _ = layout.InnerContentSize(m.width, m.height)
+		maxListWidth, _ = layout.InnerContentSize(width, m.height)
 		if !m.noLeftMargin {
 			maxListWidth -= layout.ContentSideMargin
 		}
 	} else {
 		// Full dialog: Outer Border (2) + Margins (2) + Inner Border (2)
-		maxListWidth = m.width - (layout.BorderWidth() + layout.ContentMarginWidth() + layout.BorderWidth())
+		maxListWidth = width - (layout.BorderWidth() + layout.ContentMarginWidth() + layout.BorderWidth())
 	}
 
-	// Minimum width to avoid squished buttons
-	const minWidth = 34
-	if maxListWidth < minWidth {
-		maxListWidth = minWidth
-	}
+	maxListWidth = max(maxListWidth, 1)
 
-	// Maximized fills the maximum width; non-maximized is clamped between min
-	// and max. The scrollbar sits on the list's border, not beside it.
+	// The scrollbar sits on the list's border, not beside it.
 	if m.maximized {
-		listWidth = maxListWidth
-	} else {
-		// Wide enough for the title bar too, so the list fills the box.
-		listWidth = max(listWidth, m.titleMinWidth()-layout.BorderWidth()-layout.ContentMarginWidth())
-		if listWidth < minWidth {
-			listWidth = minWidth
-		}
-		if listWidth > maxListWidth {
-			listWidth = maxListWidth
-		}
+		return maxListWidth
 	}
-	if listWidth < 1 {
-		listWidth = 1
+	// Wide enough for the buttons, and for the title bar, so the list fills the box.
+	const minWidth = 34
+	listWidth = max(listWidth, minWidth, m.titleMinWidth()-layout.BorderWidth()-layout.ContentMarginWidth())
+	return min(listWidth, maxListWidth)
+}
+
+func (m *MenuModel) calculateLayout() {
+	if m.width == 0 || m.height == 0 {
+		return
 	}
+
+	// Sections-based layout: delegate to the specialized calculator.
+	if len(m.contentSections) > 0 {
+		m.calculateSectionLayout()
+		return
+	}
+
+	// 1. Calculate list width first — subtitle height measurement depends on it.
+	layout := GetLayout()
+	listWidth := m.listWidthIn(m.width)
 
 	// 2. Subtitle Height — measured at the actual render width (listWidth + 4) so
 	// word-wrap lines match what ViewString() produces. Using lipgloss.Height(m.shownSubtitle())
@@ -945,12 +938,11 @@ func (m *MenuModel) calculateLayout() {
 		maxListHeight = 3
 	}
 
-	// 5. Calculate intrinsic list height based on items
-	// Final list height is whichever is smaller: intrinsic or maximum.
-	// When maximized is true, we force the full height.
-	listHeight = len(m.items)
-	if listHeight > maxListHeight || m.maximized {
-		listHeight = maxListHeight
+	// 5. The list is as high as its rows, up to the maximum, and always that high when
+	// maximized. Every item has at least one row.
+	listHeight = maxListHeight
+	if !m.maximized && len(m.items) < maxListHeight {
+		listHeight = min(m.listRowCount(listWidth), maxListHeight)
 	}
 
 	m.Layout = DialogLayout{

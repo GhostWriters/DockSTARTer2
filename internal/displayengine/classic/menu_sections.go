@@ -481,7 +481,7 @@ func (m *MenuModel) SectionHeight(sectionWidth int) int {
 	case m.ContentRenderer != nil:
 		return 1 + layout.BorderHeight()
 	default:
-		return len(m.items) + layout.BorderHeight() + m.headerHeight(sectionWidth)
+		return m.listRowCount(m.listWidthIn(sectionWidth)) + layout.BorderHeight() + m.headerHeight(sectionWidth)
 	}
 }
 
@@ -617,12 +617,10 @@ func (m *MenuModel) calculateSectionLayout() {
 	innerHeight := m.height - layout.BorderHeight()
 
 	// Pass 1: measure fixed sections (flow mode or contentRenderer = intrinsic height).
-	// Expandable sections' natural height is also measured (via the same
-	// SectionHeight -- e.g. a plain list's len(items)+BorderHeight formula
-	// works regardless of IsVariableHeight) but kept separate from fixedTotal:
-	// it's only used below to compute a non-maximized dialog's natural total
-	// height, never added to the fixed budget an expandable section would
-	// otherwise be excluded from filling.
+	// Expandable sections' natural height is kept separate from fixedTotal: it's
+	// only used below to compute a non-maximized dialog's natural total height,
+	// never added to the fixed budget an expandable section would otherwise be
+	// excluded from filling.
 	sectionHeights := make([]int, len(m.contentSections))
 	fixedTotal := 0
 	expandableCount := 0
@@ -630,7 +628,9 @@ func (m *MenuModel) calculateSectionLayout() {
 	for i, sec := range m.contentSections {
 		if sec.IsVariableHeight() {
 			expandableCount++
-			expandableNaturalTotal += sec.SectionHeight(sectionWidth)
+			if !m.maximized {
+				expandableNaturalTotal += sec.SectionHeight(sectionWidth)
+			}
 			continue
 		}
 		sectionH := sec.SectionHeight(sectionWidth)
