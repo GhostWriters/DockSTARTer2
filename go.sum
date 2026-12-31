@@ -20,12 +20,12 @@ github.com/Azure/go-ansiterm v0.0.0-20261006220739-8c912ac31dd4 h1:m2xcjRABtG288
 github.com/Azure/go-ansiterm v0.0.0-20261006220739-8c912ac31dd4/go.mod h1:MTUE7ZuZO89FAtAwozGg6AWD83pcdefnEq5gF82MB8s=
 github.com/CLHatch/bubbletea/v2 v2.4.2-links.1 h1:goSzn3OU8NuPt2MqkMR082jiJw33AzmelGPrms2sYaA=
 github.com/CLHatch/bubbletea/v2 v2.4.2-links.1/go.mod h1:qVjikwd5HDmxFMgqFuHDjLk9Q9drsqUPYb/JlyCu7R0=
-github.com/CLHatch/sip v0.10.2-0.20261225071949-144759f9b5c7 h1:t3zPUZa9g0eqNw6IqNkLOzYEJ4mTkxpmRYmqurKEG8A=
-github.com/CLHatch/sip v0.10.2-0.20261225071949-144759f9b5c7/go.mod h1:BCi2XYCVFybEeSXPgSFmyPy+sO4xaPg47k+XCREyPDk=
 github.com/CLHatch/ultraviolet v0.0.0-20261230222119-ed455efaf18c h1:h0/QN54vDXnncjXDafouHo9dbsrMsIyAtX6V9FtehuQ=
 github.com/CLHatch/ultraviolet v0.0.0-20261230222119-ed455efaf18c/go.mod h1:3WVhFXY9q6Me6BgD5jBUGX89Qh3f/smPTjU/pM5cojM=
 github.com/DefangLabs/secret-detector v1.1.0 h1:uLwHshx7w7p8u7FMaeZdIqfohfVT/9YU2KX/Y8fyBpA=
 github.com/DefangLabs/secret-detector v1.1.0/go.mod h1:AKE3ccusL69/Lku0WQkDmIaNDqMyOt6YqRQwmZ0bvsI=
+github.com/Gaurav-Gosain/sip v0.10.4 h1:JciFiGbuNKFFW75cycBZNj7qX8IIYbDGkoUP48CtEeg=
+github.com/Gaurav-Gosain/sip v0.10.4/go.mod h1:oSeUN9EjdiWiCtvF3g9kb8CzAxBDtee4/IlMf4JG39g=
 github.com/GhostWriters/semstyle v0.5.0 h1:bOv/mpkhN5r+CRuZImZZH4dZ6bnpWZAexXh4I5rFYHM=
 github.com/GhostWriters/semstyle v0.5.0/go.mod h1:Z4xmKH1mbVfTFfjmmNWfeHYAe4vXggrwh1H0qC06Ipc=
 github.com/Microsoft/go-winio v0.5.2/go.mod h1:WpS1mjBmmwHBEWmogvA2mj8546UReBk4v8QkMxJ6pZY=

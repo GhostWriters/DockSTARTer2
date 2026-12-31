@@ -10,7 +10,7 @@ require (
 	charm.land/log/v2 v2.0.1
 	charm.land/ssh v0.4.3
 	charm.land/wish/v2 v2.0.6
-	github.com/Gaurav-Gosain/sip v0.10.1
+	github.com/Gaurav-Gosain/sip v0.10.4
 	github.com/GhostWriters/semstyle v0.5.0
 	github.com/adrg/xdg v0.5.3
 	github.com/atotto/clipboard v0.1.4
@@ -211,9 +211,3 @@ replace charm.land/bubbletea/v2 => github.com/CLHatch/bubbletea/v2 v2.4.2-links.
 // Branch ds2 of the fork: upstream's main plus the icon-redraw fix (ultraviolet #250).
 // Remove once #250 is released upstream: drop this line and bump github.com/charmbracelet/ultraviolet.
 replace github.com/charmbracelet/ultraviolet => github.com/CLHatch/ultraviolet v0.0.0-20261230222119-ed455efaf18c
-
-// sip v0.10.1 plus the first-tap keyboard fixes that are on sip's main but not in a tag (sip #22),
-// and a logger that doesn't ask the terminal for its colors: 10 seconds in one that never answers.
-// Remove once a sip release has them: drop this line and bump github.com/Gaurav-Gosain/sip.
-// sip's main has them, but not the two security fixes of v0.10.1.
-replace github.com/Gaurav-Gosain/sip => github.com/CLHatch/sip v0.10.2-0.20261225071949-144759f9b5c7
