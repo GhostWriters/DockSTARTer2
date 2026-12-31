@@ -286,11 +286,11 @@ func (c *ContentColumn) SetSize(width, height int) {
 	fixedTotal := 0
 	var expandable []int
 	for i, item := range c.items {
-		natural[i] = item.SectionHeight(width)
 		if item.IsVariableHeight() {
 			expandable = append(expandable, i)
 			continue
 		}
+		natural[i] = item.SectionHeight(width)
 		fixedTotal += natural[i]
 	}
 

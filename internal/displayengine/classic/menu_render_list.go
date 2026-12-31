@@ -134,7 +134,6 @@ func (m *MenuModel) spinSlots(ctx StyleContext, style lipgloss.Style) (open, clo
 // renderVariableHeightList renders items vertically with dynamic heights for word wrapping
 func (m *MenuModel) renderVariableHeightList() string {
 	ctx := GetActiveContext()
-	layout := GetLayout()
 
 	// Memoization Check. Skipped while an item shows a processing spinner,
 	// whose frame isn't part of the key.
@@ -154,13 +153,7 @@ func (m *MenuModel) renderVariableHeightList() string {
 		return m.lastListView
 	}
 
-	styles := GetStyles()
-	dialogBG := styles.Dialog.GetBackground()
-
-	maxWidth := m.list.Width()
-	if maxWidth < 1 {
-		maxWidth = 1
-	}
+	maxWidth := max(m.list.Width(), 1)
 	maxHeight := m.Layout.ViewportHeight
 	if maxHeight < 1 {
 		maxHeight = 1
@@ -178,11 +171,90 @@ func (m *MenuModel) renderVariableHeightList() string {
 
 	if len(m.items) == 0 {
 		return lipgloss.NewStyle().
-			Background(dialogBG).
+			Background(GetStyles().Dialog.GetBackground()).
 			Height(maxHeight).
 			Width(listContentWidth).
 			Padding(0, 1).
 			Render("No results found.")
+	}
+
+	renderedItems, itemHeights, itemMappings := m.renderListRows(maxWidth)
+	totalContentHeight := 0
+	for _, h := range itemHeights {
+		totalContentHeight += h
+	}
+	m.lastScrollTotal = totalContentHeight
+	m.lastItemHeights = itemHeights
+	m.lastItemMappings = itemMappings
+
+	scrolls := totalContentHeight > maxHeight
+	if scrolls {
+		// The cursor's row stays in view, except while the scrollbar is dragged.
+		if !m.Scroll.Drag.Dragging {
+			y, h := 0, 1
+			for i, vIdx := range itemMappings {
+				if vIdx == selectedIndex {
+					h = itemHeights[i]
+					break
+				}
+				y += itemHeights[i]
+			}
+			if selectedIndex < 0 {
+				y = 0
+			}
+			if y < m.ViewStartY {
+				m.ViewStartY = y
+			} else if y+h > m.ViewStartY+maxHeight {
+				m.ViewStartY = y + h - maxHeight
+			}
+		}
+		m.ViewStartY = min(max(m.ViewStartY, 0), totalContentHeight-maxHeight)
+	}
+	viewStart := 0
+	if scrolls {
+		viewStart = m.ViewStartY
+	}
+
+	var viewLines []string
+	m.lastHitRegions = nil
+	top := 0
+	for i, text := range renderedItems {
+		first, last := max(top, viewStart), min(top+itemHeights[i], viewStart+maxHeight)
+		if first < last {
+			m.lastHitRegions = append(m.lastHitRegions, m.rowHitRegions(itemMappings[i], first-viewStart, last-first, listContentWidth)...)
+			viewLines = append(viewLines, strings.Split(text, "\n")[first-top:last-top]...)
+		}
+		top += itemHeights[i]
+	}
+	m.lastListView = strings.Join(viewLines, "\n")
+	m.recordListMemo(ctx)
+	return m.lastListView
+}
+
+// listRowCount returns how many rows the list needs at width, wrapped descriptions
+// included.
+func (m *MenuModel) listRowCount(width int) int {
+	if !m.variableHeight {
+		return len(m.items)
+	}
+	_, heights, _ := m.renderListRows(max(width, 1))
+	total := 0
+	for _, h := range heights {
+		total += h
+	}
+	return total
+}
+
+// renderListRows draws the list's rows at maxWidth: the text of each, its height, and
+// the item it belongs to (see lastItemMappings).
+func (m *MenuModel) renderListRows(maxWidth int) (texts []string, heights, mappings []int) {
+	ctx := GetActiveContext()
+	layout := GetLayout()
+	dialogBG := GetStyles().Dialog.GetBackground()
+	listContentWidth := max(maxWidth-1, 1)
+	selectedIndex := m.list.Index()
+	if selectedIndex >= len(m.items) {
+		selectedIndex = -1
 	}
 
 	tagStyleBase := theme.ThemeSemanticStyle("{{|Tag|}}")
@@ -218,10 +290,6 @@ func (m *MenuModel) renderVariableHeightList() string {
 	}
 	maxTagLen := max(calculateMaxTagLength(mainItems), m.minTagWidth)
 
-	var renderedItems []string
-	var itemHeights []int
-	var itemMappings []int
-
 	// Rows are reused by content while the list-wide settings below are
 	// unchanged; none are cached while an item shows a processing spinner.
 	savedTag := m.savedRadioTag()
@@ -235,7 +303,7 @@ func (m *MenuModel) renderVariableHeightList() string {
 	}
 	allValues := m.allValueDescs()
 	cacheRows := m.processingItemIdx < 0
-	if stamp := fmt.Sprint(m.width, m.variableHeight, ActiveStylesKey(),
+	if stamp := fmt.Sprint(maxWidth, m.variableHeight, ActiveStylesKey(),
 		m.activeColumn, m.showLockGutter, m.activityGutterWidth, m.disabled, maxTagLen,
 		m.IsListActive(), savedTag, hasAnyCheckboxes, m.marksChanges(), allValues); stamp != m.rowCacheStamp || m.rowCache == nil || len(m.rowCache) > rowCacheLimit {
 		m.rowCache = map[string]cachedRow{}
@@ -304,9 +372,9 @@ func (m *MenuModel) renderVariableHeightList() string {
 			subLines, subH, subM := m.renderSubListSequence(subItems, i, selectedIndex, maxWidth, subGroupHasCursor, ctx)
 
 			for k := 0; k < len(subLines); k++ {
-				renderedItems = append(renderedItems, fill(subLines[k]))
-				itemHeights = append(itemHeights, subH[k])
-				itemMappings = append(itemMappings, subM[k])
+				texts = append(texts, fill(subLines[k]))
+				heights = append(heights, subH[k])
+				mappings = append(mappings, subM[k])
 			}
 
 			i = j - 1
@@ -337,9 +405,9 @@ func (m *MenuModel) renderVariableHeightList() string {
 				fill := max(sepWidth-lead-lipgloss.Width(label), 0)
 				line = lineStyle.Render(strutil.Repeat(sepChar, lead) + label + strutil.Repeat(sepChar, fill))
 			}
-			renderedItems = append(renderedItems, fill(line))
-			itemHeights = append(itemHeights, 1)
-			itemMappings = append(itemMappings, i)
+			texts = append(texts, fill(line))
+			heights = append(heights, 1)
+			mappings = append(mappings, i)
 			continue
 		}
 
@@ -352,9 +420,9 @@ func (m *MenuModel) renderVariableHeightList() string {
 			editStr := RenderThemeText(item.Tag, dStyle)
 			line := cbStr + editStr
 			rowStyle := neutralStyle.Width(maxWidth)
-			renderedItems = append(renderedItems, rowStyle.Render(line)+semstyle.CodeReset)
-			itemHeights = append(itemHeights, 1)
-			itemMappings = append(itemMappings, i)
+			texts = append(texts, rowStyle.Render(line)+semstyle.CodeReset)
+			heights = append(heights, 1)
+			mappings = append(mappings, i)
 			continue
 		}
 
@@ -364,9 +432,9 @@ func (m *MenuModel) renderVariableHeightList() string {
 			contentKey = rowContentKey(item)
 		}
 		if r, ok := m.rowCache[contentKey]; cacheRows && ok && r.key == rowKey {
-			renderedItems = append(renderedItems, r.text)
-			itemHeights = append(itemHeights, r.height)
-			itemMappings = append(itemMappings, i)
+			texts = append(texts, r.text)
+			heights = append(heights, r.height)
+			mappings = append(mappings, i)
 			continue
 		}
 
@@ -704,68 +772,19 @@ func (m *MenuModel) renderVariableHeightList() string {
 				finalItem += rowStyle.Render(itemGutter+sep+l) + semstyle.CodeReset
 			}
 		}
-		renderedItems = append(renderedItems, finalItem)
+		texts = append(texts, finalItem)
 		rowHeight := 1
 		if m.variableHeight {
 			rowHeight = len(lines)
 		}
-		itemHeights = append(itemHeights, rowHeight)
-		itemMappings = append(itemMappings, i)
+		heights = append(heights, rowHeight)
+		mappings = append(mappings, i)
 		if cacheRows {
 			m.rowCache[contentKey] = cachedRow{key: rowKey, text: finalItem, height: rowHeight}
 		}
 	}
 
-	totalContentHeight := 0
-	for _, h := range itemHeights {
-		totalContentHeight += h
-	}
-	m.lastScrollTotal = totalContentHeight
-	m.lastItemHeights = itemHeights
-	m.lastItemMappings = itemMappings
-
-	scrolls := totalContentHeight > maxHeight
-	if scrolls {
-		// The cursor's row stays in view, except while the scrollbar is dragged.
-		if !m.Scroll.Drag.Dragging {
-			y, h := 0, 1
-			for i, vIdx := range itemMappings {
-				if vIdx == selectedIndex {
-					h = itemHeights[i]
-					break
-				}
-				y += itemHeights[i]
-			}
-			if selectedIndex < 0 {
-				y = 0
-			}
-			if y < m.ViewStartY {
-				m.ViewStartY = y
-			} else if y+h > m.ViewStartY+maxHeight {
-				m.ViewStartY = y + h - maxHeight
-			}
-		}
-		m.ViewStartY = min(max(m.ViewStartY, 0), totalContentHeight-maxHeight)
-	}
-	viewStart := 0
-	if scrolls {
-		viewStart = m.ViewStartY
-	}
-
-	var viewLines []string
-	m.lastHitRegions = nil
-	top := 0
-	for i, text := range renderedItems {
-		first, last := max(top, viewStart), min(top+itemHeights[i], viewStart+maxHeight)
-		if first < last {
-			m.lastHitRegions = append(m.lastHitRegions, m.rowHitRegions(itemMappings[i], first-viewStart, last-first, listContentWidth)...)
-			viewLines = append(viewLines, strings.Split(text, "\n")[first-top:last-top]...)
-		}
-		top += itemHeights[i]
-	}
-	m.lastListView = strings.Join(viewLines, "\n")
-	m.recordListMemo(ctx)
-	return m.lastListView
+	return texts, heights, mappings
 }
 
 // rowHitRegions returns the hit regions, within a list width wide, of the row that
