@@ -10,7 +10,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
-	"github.com/charmbracelet/x/ansi"
 
 	"DockSTARTer2/internal/config"
 	"DockSTARTer2/internal/console"
@@ -131,8 +130,8 @@ type AppModel struct {
 	colorProfile colorprofile.Profile
 
 	// graphicsSupported is whether the terminal listed Sixel in its answer to the DA1
-	// query from Init, false until then. A web session isn't asked: sip's terminal draws
-	// Sixel and Kitty images.
+	// query of Init's RequestImageSupport, false until then. It isn't read for a web
+	// session: sip's terminal draws Sixel and Kitty images.
 	graphicsSupported bool
 
 	// kittyImages reports whether this session's terminal answered the
@@ -161,6 +160,9 @@ type AppModel struct {
 	ownTerminal bool
 	// root: the session started at a page of its own, which has no Back.
 	root bool
+	// buttonDown is whether a mouse button is held, and quitHeld whether the program
+	// ends once it's up (see holdQuit).
+	buttonDown, quitHeld bool
 	// startMsg, if set, is sent once the program runs.
 	startMsg tea.Msg
 
@@ -377,7 +379,10 @@ func (m *AppModel) Init() tea.Cmd {
 	if m.connType == "local" || m.connType == "ssh" {
 		// "web" is already trusted (see graphicsSupported's doc comment);
 		// querying it too would be harmless but pointless.
-		cmds = append(cmds, tea.Raw(ansi.RequestPrimaryDeviceAttributes), tea.Raw(graphics.KittyProbe), tea.RequestTerminalVersion)
+		// RequestImageSupport asks for the DA1 answer and the terminal's name too.
+		// Asked for here as well, a name could come in time for its check through
+		// Windows' ConPTY, which misplaces the images of the terminal around it.
+		cmds = append(cmds, tea.Raw(graphics.KittyProbe))
 	}
 	return logger.RecoverTUI(m.ctx, tea.Batch(cmds...))
 }

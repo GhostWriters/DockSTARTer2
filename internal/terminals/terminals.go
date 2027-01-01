@@ -110,6 +110,9 @@ func parse(data []byte) ([]Entry, error) {
 	return out, nil
 }
 
+// ConPTY is the name of the entry of Windows' pseudo-console.
+const ConPTY = "Windows ConPTY"
+
 // Lookup matches an XTVERSION reply against the table.
 func Lookup(xtversion string) (Info, bool) {
 	list, _ := Entries()
