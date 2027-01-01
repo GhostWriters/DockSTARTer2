@@ -581,9 +581,45 @@ func newProgram(m *AppModel, opts ProgramOptions) *tea.Program {
 	if opts.InitialWidth > 0 && opts.InitialHeight > 0 {
 		teaOpts = append(teaOpts, tea.WithWindowSize(opts.InitialWidth, opts.InitialHeight))
 	}
+	if opts.Input == nil && sessionlocks.BehindConPTY() {
+		teaOpts = append(teaOpts, tea.WithImageProtocol(tea.ImageProtocolHalfBlocks))
+	}
+	teaOpts = append(teaOpts, tea.WithFilter(m.holdQuit))
 	// Bubble Tea takes less than 1 frame a second for its default.
 	teaOpts = append(teaOpts, tea.WithFPS(max(1000/max(resolveRefreshRate(m.connType, m.webToken), 1), 1)))
 	return tea.NewProgram(m, teaOpts...)
+}
+
+// quitHoldTimeout is how long quitting waits for the mouse button to come up.
+const quitHoldTimeout = 500 * time.Millisecond
+
+// quitHoldEndedMsg ends the program, whether or not the button came up.
+type quitHoldEndedMsg struct{}
+
+// holdQuit is the program's filter. It keeps the program running until the button of
+// the click that ended it is up again: the shell would show that as text.
+func (m *AppModel) holdQuit(_ tea.Model, msg tea.Msg) tea.Msg {
+	switch msg.(type) {
+	case tea.MouseClickMsg:
+		m.buttonDown = true
+	case tea.MouseReleaseMsg:
+		m.buttonDown = false
+		if m.quitHeld {
+			return tea.QuitMsg{}
+		}
+	case tea.QuitMsg:
+		if !m.buttonDown {
+			return msg
+		}
+		if !m.quitHeld {
+			m.quitHeld = true
+			time.AfterFunc(quitHoldTimeout, func() { m.Send(quitHoldEndedMsg{}) })
+		}
+		return nil
+	case quitHoldEndedMsg:
+		return tea.QuitMsg{}
+	}
+	return msg
 }
 
 // parseClientInfo returns the address of a remote session's client and how it's

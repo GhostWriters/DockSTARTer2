@@ -189,9 +189,22 @@ func localAddress() string {
 	}
 }
 
-// terminalName is the terminal this process runs in. The question goes through
+// ownTerminal is the terminal this process runs in. The question goes through
 // the terminal itself, so it is asked once, before a TUI reads from it.
-var terminalName = sync.OnceValue(detectTerminal)
+var ownTerminal = sync.OnceValues(detectTerminal)
+
+func terminalName() string {
+	name, _ := ownTerminal()
+	return name
+}
+
+// BehindConPTY reports whether this process's terminal is reached through Windows'
+// ConPTY, as with ssh.exe. That draws the text again itself, without knowing of
+// images, which the terminal around it then shows in the wrong place.
+func BehindConPTY() bool {
+	_, conPTY := ownTerminal()
+	return conPTY
+}
 
 // joinTerminal adds TERM to a terminal's name, or returns it alone if there is
 // no name.
