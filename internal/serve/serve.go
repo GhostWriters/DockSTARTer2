@@ -9,10 +9,12 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"charm.land/ssh"
@@ -68,6 +70,11 @@ func StartServer(ctx context.Context, cfg config.ServerConfig, startMenu string)
 	defer stop()
 	console.DaemonShutdown = stop
 	defer func() { console.DaemonShutdown = nil }()
+
+	// A plain kill stops them the same way; a second one ends the process at once.
+	ctx, stopSignals := signal.NotifyContext(ctx, syscall.SIGTERM)
+	defer stopSignals()
+	context.AfterFunc(ctx, stopSignals)
 
 	if err := cfg.Check(); err != nil {
 		return err

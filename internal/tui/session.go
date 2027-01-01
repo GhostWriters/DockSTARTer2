@@ -558,7 +558,8 @@ func newProgram(m *AppModel, opts ProgramOptions) *tea.Program {
 	}
 	teaOpts := []tea.ProgramOption{tea.WithOutput(out), tea.WithoutCatchPanics()}
 	if opts.Input != nil {
-		teaOpts = append(teaOpts, tea.WithInput(opts.Input))
+		// The signals are the server's, which ends its sessions itself.
+		teaOpts = append(teaOpts, tea.WithInput(opts.Input), tea.WithoutSignalHandler())
 	}
 	if len(opts.Environ) > 0 {
 		// A remote session's output is never a terminal of this machine, which
