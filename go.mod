@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	charm.land/bubbles/v2 v2.2.2
-	charm.land/bubbletea/v2 v2.4.2
+	charm.land/bubbletea/v2 v2.5.0
 	charm.land/glamour/v2 v2.3.0
 	charm.land/lipgloss/v2 v2.1.2
 	charm.land/log/v2 v2.0.1
@@ -202,11 +202,6 @@ require (
 	gotest.tools/v3 v3.5.2 // indirect
 	tags.cncf.io/container-device-interface v1.1.2 // indirect
 )
-
-// bubbletea v2.4.2 with hyperlinks kept under images, so the status-bar logo links in the terminal
-// (bubbletea #1929).
-// Remove once upstream has the fix: drop this line and bump charm.land/bubbletea/v2.
-replace charm.land/bubbletea/v2 => github.com/CLHatch/bubbletea/v2 v2.4.2-links.1
 
 // Branch ds2 of the fork: upstream's main plus the icon-redraw fix (ultraviolet #250).
 // Remove once #250 is released upstream: drop this line and bump github.com/charmbracelet/ultraviolet.

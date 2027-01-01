@@ -1,5 +1,7 @@
 charm.land/bubbles/v2 v2.2.2 h1:lXTAX9eRzW4t92r+pG4qTzkV1vU6rIO6TaIoETFf7v4=
 charm.land/bubbles/v2 v2.2.2/go.mod h1:fuhrxpXZGQ6D+Yl2cr+/72Vyp/JNhpZFqsuIEmUiyLk=
+charm.land/bubbletea/v2 v2.5.0 h1:xIEyM4yGBkp14KZXDuSxgS3V9cnORY91TwnlKSG0tlk=
+charm.land/bubbletea/v2 v2.5.0/go.mod h1:AvTLK/xCet1El1vvc8d8QZIf2Ar5UTLB0gmGMbZa3Bc=
 charm.land/cvt v1.0.0 h1:w+G3wT0fV/nty77xUGJdz8oe4poWadUVgodt5Dpw+ME=
 charm.land/cvt v1.0.0/go.mod h1:OLYWGXOZMWQ4//ZktSScq43CbXduTU/294zdknIrlRI=
 charm.land/glamour/v2 v2.3.0 h1:93fUB3EiH729mUl9uwQfOikFLaUTv2LY68/2NeRxmsE=
@@ -18,8 +20,6 @@ github.com/AdaLogics/go-fuzz-headers v0.0.0-20240806141605-e8a1dd7889d6 h1:He8af
 github.com/AdaLogics/go-fuzz-headers v0.0.0-20240806141605-e8a1dd7889d6/go.mod h1:8o94RPi1/7XTJvwPpRSzSUedZrtlirdB3r9Z20bi2f8=
 github.com/Azure/go-ansiterm v0.0.0-20261006220739-8c912ac31dd4 h1:m2xcjRABtG288vnlV3U/PKh/HnPURxZp50RKNUwBxM8=
 github.com/Azure/go-ansiterm v0.0.0-20261006220739-8c912ac31dd4/go.mod h1:MTUE7ZuZO89FAtAwozGg6AWD83pcdefnEq5gF82MB8s=
-github.com/CLHatch/bubbletea/v2 v2.4.2-links.1 h1:goSzn3OU8NuPt2MqkMR082jiJw33AzmelGPrms2sYaA=
-github.com/CLHatch/bubbletea/v2 v2.4.2-links.1/go.mod h1:qVjikwd5HDmxFMgqFuHDjLk9Q9drsqUPYb/JlyCu7R0=
 github.com/CLHatch/ultraviolet v0.0.0-20261230222119-ed455efaf18c h1:h0/QN54vDXnncjXDafouHo9dbsrMsIyAtX6V9FtehuQ=
 github.com/CLHatch/ultraviolet v0.0.0-20261230222119-ed455efaf18c/go.mod h1:3WVhFXY9q6Me6BgD5jBUGX89Qh3f/smPTjU/pM5cojM=
 github.com/DefangLabs/secret-detector v1.1.0 h1:uLwHshx7w7p8u7FMaeZdIqfohfVT/9YU2KX/Y8fyBpA=
