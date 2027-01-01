@@ -94,6 +94,13 @@ func collectAnswers(tty io.Reader, timeout time.Duration) terminalAnswers {
 			}
 			last = a
 		case <-timer.C:
+			select {
+			case a, ok := <-answers:
+				if ok {
+					last = a
+				}
+			default:
+			}
 			return last
 		}
 	}
@@ -119,10 +126,12 @@ func parseXTVersion(response string) string {
 	if !ok {
 		return ""
 	}
-	if i := strings.IndexAny(s, "\x1b\a"); i >= 0 {
-		s = s[:i]
+	for _, end := range []string{"\x1b\\", "\a"} {
+		if name, _, ok := strings.Cut(s, end); ok {
+			return strings.TrimSpace(name)
+		}
 	}
-	return strings.TrimSpace(s)
+	return "" // the rest is still to come
 }
 
 // detectTerminal returns a terminal identifier string in the form

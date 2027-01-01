@@ -24,6 +24,7 @@ func TestCollectAnswers(t *testing.T) {
 		{"answers in pieces", []string{name[:7], name[7:] + other[:5], other[5:]}, terminalAnswers{"WezTerm 20240203", false}},
 		{"behind ConPTY, which answers first", []string{conPTY, name}, terminalAnswers{"WezTerm 20240203", true}},
 		{"behind ConPTY, the name in time", []string{name + conPTY}, terminalAnswers{"WezTerm 20240203", true}},
+		{"behind ConPTY, the name in pieces", []string{conPTY + name[:9], name[9 : len(name)-1], name[len(name)-1:]}, terminalAnswers{"WezTerm 20240203", true}},
 		{"ConPTY without a name", []string{conPTY}, terminalAnswers{"", true}},
 		{"no answer", nil, terminalAnswers{}},
 	} {
